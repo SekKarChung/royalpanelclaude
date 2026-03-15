@@ -1,0 +1,177 @@
+{% include 'header.twig' %}
+<link rel="stylesheet" type="text/css" href="{{ site.url|default('') }}/core/temp/client/Amazing/css/tickets.css">
+
+<div class="tickets-container">
+
+  <div class="tickets-content">
+    <div class="row">
+      <!-- Create New Ticket Card -->
+      <div class="col-lg-6 col-12">
+        <div class="ticket-card create-ticket-card">
+          <div class="card-header">
+            <div class="header-icon">
+              <i class="ri-add-circle-line"></i>
+            </div>
+            <div class="header-content">
+              <h3>Create New Ticket</h3>
+              <span>Tell us how we can help you</span>
+            </div>
+          </div>
+          
+          <div class="card-body">
+            <!-- Alert Messages -->
+            {% if error is defined and error %}
+              <div class="alert alert-error {% if site.rtl|default(false) %} rtl-alert {% endif %}">
+                <div class="alert-icon">
+                  <i class="ri-error-warning-line"></i>
+                </div>
+                <div class="alert-content">
+                  <span>{{ errorText|default('Something went wrong.') }}</span>
+                  <button type="button" class="alert-close" onclick="this.parentElement.parentElement.parentElement.remove()">
+                    <i class="ri-close-line"></i>
+                  </button>
+                </div>
+              </div>
+            {% elseif success is defined and success %}
+              <div class="alert alert-success {% if site.rtl|default(false) %} rtl-alert {% endif %}">
+                <div class="alert-icon">
+                  <i class="ri-checkbox-circle-line"></i>
+                </div>
+                <div class="alert-content">
+                  <span>{{ successText|default('Done!') }}</span>
+                  <button type="button" class="alert-close" onclick="this.parentElement.parentElement.parentElement.remove()">
+                    <i class="ri-close-line"></i>
+                  </button>
+                </div>
+              </div>
+            {% endif %}
+
+            <!-- Ticket Form -->
+            <form method="post" action="tickets" class="ticket-form">
+              <div class="form-field">
+                <label for="subject" class="field-label">
+                  <i class="ri-bookmark-line"></i>
+                  Subject
+                </label>
+              
+                {% if orders is defined and orders %}
+                  <div class="select-wrapper">
+                    <select class="form-input" id="subject" name="subject" required>
+                      {% for subject in orders %}
+                        <option value="{{ subject.id }}"
+                          {% if data.subject|default('') == subject.id %}selected{% endif %}>
+                          {{ subject.subject|default('Untitled') }}
+                        </option>
+                      {% endfor %}
+                    </select>
+                    <i class="ri-arrow-down-s-line select-arrow"></i>
+                  </div>
+                {% else %}
+                  <div class="text-muted" style="padding:8px 0">No subjects available.</div>
+                {% endif %}
+              </div>
+              
+              <div class="form-field">
+                <label for="message" class="field-label">
+                  <i class="ri-message-3-line"></i>
+                  Message
+                </label>
+                <textarea 
+                  class="form-input form-textarea" 
+                  id="message" 
+                  name="message" 
+                  rows="6"
+                  placeholder="Write your message here..."
+                  required
+                >{{ data.message|default('')|e }}</textarea>
+              </div>
+              
+              <button type="submit" class="submit-btn">
+                <i class="ri-send-plane-line"></i>
+                <span>Submit Ticket</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Support History Card -->
+      <div class="col-lg-6 col-12">
+        <div class="ticket-card history-card">
+          <div class="card-header">
+            <div class="header-icon">
+              <i class="ri-history-line"></i>
+            </div>
+            <div class="header-content">
+              <h3>
+                Support History
+                {% if ticketsUnreadCount is defined and ticketsUnreadCount|default(0) > 0 %}
+                  <span class="new-badge">{{ ticketsUnreadCount }}</span>
+                {% endif %}
+              </h3>
+              <span>Track all your support tickets</span>
+            </div>
+          </div>
+          
+          <div class="card-body history-body">
+            {% if ticketList is defined and ticketList %}
+              <div class="tickets-list">
+                {% for ticket in ticketList %}
+                  <a href="tickets/{{ ticket.ticket_id }}" class="ticket-item">
+                    <div class="ticket-info">
+                      <div class="ticket-subject">
+                        {% if ticket.support_new|default(0) == 2 %}
+                          <span class="subject-text new-ticket">{{ ticket.subject|default('—') }}</span>
+                          <span class="new-badge">New</span>
+                        {% else %}
+                          <span class="subject-text">{{ ticket.subject|default('—') }}</span>
+                        {% endif %}
+                      </div>
+                      
+                      <div class="ticket-meta">
+                        <div class="ticket-date">
+                          <i class="ri-time-line"></i>
+                          {% set ts = ticket.lastupdate_time|default('') %}
+                          <span>
+                            {% if ts and ts != '0000-00-00 00:00:00' %}
+                              {{ ts|date('Y-m-d H:i:s') }}
+                            {% else %}-{% endif %}
+                          </span>
+                        </div>
+                        
+                        <div class="ticket-status">
+                          {% set st = ticket.status|default('')|lower %}
+                          {% if 'answered' in st %}
+                            <span class="status-badge status-answered"><i class="ri-reply-line"></i>{{ ticket.status }}</span>
+                          {% elseif 'pending' in st %}
+                            <span class="status-badge status-pending"><i class="ri-time-line"></i>{{ ticket.status }}</span>
+                          {% elseif 'closed' in st %}
+                            <span class="status-badge status-closed"><i class="ri-check-line"></i>{{ ticket.status }}</span>
+                          {% else %}
+                            <span class="status-badge"><i class="ri-information-line"></i>{{ ticket.status|default('—') }}</span>
+                          {% endif %}
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div class="ticket-arrow"><i class="ri-arrow-right-s-line"></i></div>
+                  </a>
+                {% endfor %}
+              </div>
+            {% else %}
+              <div class="empty-state">
+                <div class="empty-icon"><i class="ri-mail-send-line"></i></div>
+                <div class="empty-content">
+                  <h4>No Tickets Yet</h4>
+                  <p>You don't have any support tickets. Create one to get help.</p>
+                </div>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% include 'footer.twig' %}

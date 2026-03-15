@@ -1,0 +1,480 @@
+/* Card Designs */
+.app-child-panels .d-card {
+  background-color: var(--card-bg);
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  height: auto;
+  transition: var(--transition);
+  border: 1px solid var(--border-color);
+}
+
+.app-child-panels .d-card:hover { box-shadow: var(--shadow); }
+
+.app-child-panels .d-card-head {
+  display: flex;
+  align-items: center;
+  padding: 1.25rem 1.5rem;
+  background-color: rgba(0, 0, 0, 0.1);
+  border-bottom: 1px solid var(--border-color);
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+
+.app-child-panels .dch-icon {
+  margin-right: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: var(--highlight);
+  color: var(--text-primary);
+}
+
+.app-child-panels .dch-icon i {
+  font-size: 1.25rem;
+}
+
+.app-child-panels .d-card-body {
+  padding: 1.5rem;
+}
+
+/* Form Styles */
+.app-child-panels .form-group {
+  margin-bottom: 1.5rem;
+}
+
+.app-child-panels .form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.app-child-panels .input-group {
+  position: relative;
+}
+
+.app-child-panels .form-control {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-sm);
+  background-color: rgba(0, 0, 0, 0.1);
+  color: var(--text-primary);
+  font-size: 1rem;
+  transition: var(--transition);
+}
+
+.app-child-panels .form-control:focus {
+  outline: none;
+  border-color: var(--highlight);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.3);
+}
+
+.app-child-panels .form-control:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+.app-child-panels select.form-control {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394A3B8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  background-size: 1.25rem;
+  padding-right: 2.5rem;
+}
+
+/* Button Styles */
+.app-child-panels button[class="btn btn-primary btn-block mb-4 mt-4"] {
+  display: inline-block;
+  padding: 0.75rem 1.5rem;
+  border-radius: var(--border-radius-sm);
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  transition: var(--transition);
+  border: none;
+  font-size: 1rem;
+}
+
+.app-child-panels .btn-primary {
+  background-color: var(--highlight);
+  color: white;
+}
+
+.app-child-panels .btn-primary:hover { background-color: var(--highlight); }
+
+.app-child-panels .btn-block {
+  display: block;
+  width: 100%;
+}
+
+/* Alert Styles */
+.app-child-panels .alert {
+  padding: 1rem;
+  border-radius: var(--border-radius-sm);
+  margin-bottom: 1.5rem;
+  position: relative;
+}
+
+.app-child-panels .alert-danger {
+  background-color: rgba(239, 68, 68, 0.2);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+}
+
+.app-child-panels .alert-success {
+  background-color: rgba(16, 185, 129, 0.2);
+  border: 1px solid var(--success);
+  color: var(--success);
+}
+
+.app-child-panels .alert .close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.75rem;
+  background: none;
+  border: none;
+  color: currentColor;
+  font-size: 1.25rem;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.app-child-panels .alert .close:hover {
+  opacity: 1;
+}
+
+/* Information Section */
+.app-child-panels .d-card h3 {
+  margin-bottom: 1.5rem;
+  font-size: 1.25rem;
+  color: var(--highlight);
+}
+
+.app-child-panels .d-card img {
+  max-width: 100%;
+  transition: var(--transition);
+}
+
+.d-card img:hover {
+  transform: scale(1.05);
+}
+
+/* Table Styles */
+.app-child-panels .table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+}
+
+.app-child-panels .table th,
+.app-child-panels .table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+}
+
+.app-child-panels .table th {
+  font-weight: 600;
+  color: var(--highlight);
+  background-color: rgba(0, 0, 0, 0.1);
+}
+
+.app-child-panels .table tr:last-child td {
+  border-bottom: none;
+}
+
+.app-child-panels .nowrap {
+  white-space: nowrap;
+}
+
+/* Responsive Design */
+@media (max-width: 992px) {
+  .app-child-panels .container-fluid {
+    padding-right: 1rem;
+    padding-left: 1rem;
+  }
+  
+  .app-child-panels .row {
+    display: flex;
+    flex-wrap: wrap;
+    margin-right: -0.5rem;
+    margin-left: -0.5rem;
+  }
+  
+  .app-child-panels .col-lg-6 {
+    width: 100%;
+    padding-right: 0.5rem;
+    padding-left: 0.5rem;
+  }
+  
+  .app-child-panels .mb-lg-0 {
+    margin-bottom: 0 !important;
+  }
+  
+  .app-child-panels .d-card {
+    margin-bottom: 1.5rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .app-child-panels .app-content {
+    padding: 1rem 0;
+  }
+  
+  .app-child-panels .d-card-head {
+    padding: 1rem;
+  }
+  
+  .app-child-panels .d-card-body {
+    padding: 1.25rem;
+  }
+  
+  .app-child-panels .form-control, .app-child-panels .btn {
+    padding: 0.625rem 0.875rem;
+  }
+  
+  .app-child-panels .table th, .app-child-panels .table td {
+    padding: 0.625rem 0.75rem;
+  }
+  
+  .app-child-panels .table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 576px) {
+  .app-child-panels .col-auto, .app-child-panels .panel-body {
+    width: 100%;
+    text-align: center;
+  }
+  
+  .app-child-panels .col-auto {
+    margin-bottom: 1rem;
+  }
+  
+  .app-child-panels .d-card img {
+    max-width: 60px;
+  }
+}
+
+/* Dark mode enhancements */
+@media (prefers-color-scheme: dark) {
+  .form-control {
+    background-color: rgba(0, 0, 0, 0.2);
+  }
+  
+  .d-card {
+    background-color: var(--secondary-bg);
+  }
+}
+
+/* Additional Utility Classes */
+.mb-0 {
+  margin-bottom: 0 !important;
+}
+
+.mb-3 {
+  margin-bottom: 1rem !important;
+}
+
+.mb-4 {
+  margin-bottom: 1.5rem !important;
+}
+
+.mt-2 {
+  margin-top: 0.5rem !important;
+}
+
+.mt-4 {
+  margin-top: 1.5rem !important;
+}
+
+.my-4 {
+  margin-top: 1.5rem !important;
+  margin-bottom: 1.5rem !important;
+}
+
+.py-3 {
+  padding-top: 1rem !important;
+  padding-bottom: 1rem !important;
+}
+
+/* Enhanced Grid System */
+.app-child-panels .row {
+  display: flex;
+  flex-wrap: wrap;
+  margin-right: -0.75rem;
+  margin-left: -0.75rem;
+}
+
+.app-child-panels .col-12 {
+  flex: 0 0 100%;
+  max-width: 100%;
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+}
+
+.app-child-panels .col-lg-6 {
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+  position: relative;
+  width: 100%;
+}
+
+@media (min-width: 992px) {
+  .app-child-panels .col-lg-6 {
+    flex: 0 0 50%;
+    max-width: 50%;
+  }
+}
+
+.app-child-panels .col-auto {
+  flex: 0 0 auto;
+  width: auto;
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+}
+
+.app-child-panels .col {
+  flex-basis: 0;
+  flex-grow: 1;
+  max-width: 100%;
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+}
+
+.app-child-panels .align-self-center {
+  align-self: center !important;
+}
+
+/* Remove animations on this page */
+@keyframes fadeIn {}
+.app-child-panels .d-card { animation: none; }
+
+/* Focus states for accessibility */
+.app-child-panels button:focus, .app-child-panels a:focus, .app-child-panels input:focus, .app-child-panels select:focus { outline: 2px solid var(--highlight); outline-offset: 2px; }
+
+.app-child-panels select[name="panel_currency"]{ height:100%; }
+
+/* Custom Dropdown Styles */
+.app-child-panels .dropdown-toggle.form-control {
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.app-child-panels .dropdown-menu {
+  width: 100%;
+  background: var(--secondary-bg);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-lg);
+  animation: none;
+  transition: none;
+  transform: none !important; 
+}
+
+.app-child-panels .dropdown-item {
+  color: var(--text-primary);
+  transition: none;
+  transform: none;
+}
+
+.app-child-panels .dropdown-item:hover {
+  background-color: var(--primary-bg);
+  color: var(--highlight);
+  transform: none;
+}
+        <div class="app-content">
+			<div class="container-fluid">
+
+
+				<section class="app-affiliates">
+				
+						<div class="row">
+							<div class="col-lg-6 col-12 mb-3 mb-lg-0">
+								<div class="d-card mb-3">
+                  <div class="d-card-head">
+                     <div class="dch-icon">
+                        <i class="fal fa-store"></i>
+                     </div>
+                     {% if user['lang'] == "ar" %}لوحة الطفل{% else %}Child Panel{% endif %}
+                  </div>
+									<div class="d-card-body">
+									<form action="/child-panels" method="post">
+									  {% if errorText %}
+										<div class="alert alert-dismissible alert-danger">
+										  <button type="button" class="close" data-dismiss="alert">×</button>
+										  {{ errorText }}
+										</div>
+									  {% endif %}
+									  {% if successText %}
+										<div class="alert alert-dismissible alert-success">
+										  <button type="button" class="close" data-dismiss="alert">×</button>
+										  {{ successText }}
+										</div>
+									  {% endif %}
+                                       <div class="form-group mb-4">
+                                          <label>{{ lang["childpanels.panel.domain"] }}</label>
+                                          <div class="input-group">
+                                            <input type="text" class="form-control" id="domain" name="domain" value="">
+                                          </div>
+                                       </div>
+                                       <!-- form-group end -->
+                                       <div class="form-group mb-4">
+                                          <label>{{ lang["childpanels.panel.currency"] }}</label>
+                                          <div class="input-group">
+											<select class="form-control" name="panel_currency" aria-required="true">
+                                                {% for curr in site['currencies'] %}
+                                                <option value="{{ curr['name'] }}">{{curr['name']}}</option>
+                                                {% endfor %}
+                                            </select>
+                                          </div>
+                                       </div>
+                                       <!-- form-group end -->
+                                       <div class="form-group mb-4">
+                                          <label>{{ lang["childpanels.admin.username"] }}</label>
+                                          <div class="input-group">
+                                             <input type="text" class="form-control" value="admin" disabled>
+                                          </div>
+                                       </div>
+                                       <!-- form-group end -->
+                                       <div class="form-group mb-4">
+                                          <label>{{ lang["childpanels.admin.password"] }}</label>
+                                          <div class="input-group">
+                                             <input class="form-control" value="admin@123" disabled>
+                                          </div>
+                                       </div>
+                                       <!-- form-group end -->
+                                       <div class="form-group mb-4">
+                                          <label>{{ lang["childpanels.panel.amount"] }}</label>
+                                          <div class="input-group">
+                                             <input type="text" class="form-control" value="{{ settings['panel_price'] * currency['value']}}{{ currency['symbol'] }}" disabled>
+                                          </div>
+                                       </div>
+									   <!-- form-group end -->
+                                       <button type="submit" class="btn btn-primary btn-block mb-4 mt-4">{{ lang["neworder.button"] }}</button>
+                                    </form>
+									</div>
+								</div>
+								</div>
+			
+								<div class="col-lg-6 col-12 mb-3 mb-lg-0">
+								<div class="d-card">
+                                  
+                  <div class="d-card-head">
+                     <div class="dch-icon">
+                        <i class="fal fa-info-square"></i>
+                     </div>
+                     {% if user['lang'] == "ar" %}معلومة{% else %}Information{% endif %}
+                  </div>
+

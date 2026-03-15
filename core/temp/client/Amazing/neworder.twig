@@ -1,0 +1,360 @@
+{% include 'header.twig' %}
+{# Neworder.twig  #}
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Amazing/css/neworder.css">
+<!-- Then Popper.js (required for Bootstrap dropdowns) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js"></script>
+
+
+
+
+
+<section class="neworder container-fluid">
+  <div class="row">
+    <!-- Categories Navigation -->
+    <div class="col-12 mb-4">
+      <div class="category-nav">
+        <div class="category-buttons" id="categories-container">
+          <button class="category-btn services-list-filter" data-category="">
+            <i class="fas fa-th"></i>
+            <span>All Categories</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Instagram">
+            <i class="fab fa-instagram"></i>
+            <span>Instagram</span>
+          </button>
+
+          <button class="category-btn services-list-filter" data-category="Twitter">
+            <i class="fab fa-twitter"></i>
+            <span>Twitter</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="TikTok">
+            <i class="fab fa-tiktok"></i>
+            <span>TikTok</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Youtube">
+            <i class="fab fa-youtube"></i>
+            <span>Youtube</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Facebook">
+            <i class="fab fa-facebook-f"></i>
+            <span>Facebook</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Telegram">
+            <i class="fab fa-telegram-plane"></i>
+            <span>Telegram</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Twitch">
+            <i class="fab fa-twitch"></i>
+            <span>Twitch</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Snapchat">
+            <i class="fab fa-snapchat-ghost"></i>
+            <span>Snapchat</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Spotify">
+            <i class="fab fa-spotify"></i>
+            <span>Spotify</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Linkedin">
+            <i class="fab fa-linkedin"></i>
+            <span>Linkedin</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Pinterest">
+            <i class="fab fa-pinterest-p"></i>
+            <span>Pinterest</span>
+          </button>
+        </div>
+        <div class="nav-controls">
+          <button class="nav-btn nav-prev">
+            <i class="fas fa-chevron-left"></i>
+          </button>
+          <button class="nav-btn nav-next">
+            <i class="fas fa-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+    
+    
+
+    <div class="neworder-content-grid">
+      <!-- Order Form Column -->
+      <div class="neworder-main-col">
+        <div class="card order-card">
+          <div class="card-header">
+            <div class="card-header-icon">
+              <i class="fas fa-shopping-cart"></i>
+            </div>
+            <h3 class="card-title">Make Order Now</h3>
+          </div>
+          <div class="card-body">
+            <form id="orderForm" method="post" action="neworder">
+              {% if error %}
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                  <i class="fas fa-exclamation-circle alert-icon"></i>
+                  {{ errorText }}
+                  <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                  </button>
+                </div>
+              {% endif %}
+              {% if data["order"]["success"] == 1 %}
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                  <div class="order-success-details">
+                    <strong>Your order received</strong><br>
+                    ID: {{ data['order']['id'] }}<br>
+                    Service: {{ data['order']['service'] }}<br>
+                    Link: {{ data['order']['link'] }}<br>
+                    Quantity: {{ data['order']['quantity'] }}<br>
+                    {% if data['order']['price']|trim %}
+                      Charge: {{ currency["symbol"] }}{{ data['order']['price'] }}<br>
+                    {% endif %}
+                    Balance: {{ currency["symbol"] }}{{ (user["balance"] * currency["value"]) | round(4, 'floor') }}
+                  </div>
+                  <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                  </button>
+                </div>
+              {% endif %}
+
+              {% if categories %}
+                <div class="form-group">
+                  <!-- Service Search: positioned above Select Category label -->
+                  <div class="service-search-group">
+                    <div class="input-group">
+                      <div class="input-group-text"><i class="fas fa-search"></i></div>
+                      <input id="serviceSearchInput" type="text" class="form-control" placeholder="Search services by ID or name..." autocomplete="off" aria-label="Search services by ID or name">
+                    </div>
+                    <div id="serviceSearchResults" role="listbox" aria-label="Service search results"></div>
+                  </div>
+                  <label class="form-label" for="neworder_category">Select Category</label>
+                  <select class="form-control" id="neworder_category" name="categories" style="display: none">
+                    {% for category in categories %}
+                      <option {% if category['category_id'] == data["categories"] %} selected {% endif %} value="{{ category['category_id'] }}" data-icon="{{ category['category_icon']|e }}">
+                        {{ category["category_name"] }}
+                      </option>
+                    {% endfor %}
+                  </select>
+                  <div class="dropdown">
+                    <button type="button" class="dropdown-toggle" id="categoryDropdown" aria-haspopup="true" aria-expanded="false" aria-controls="category-drop">
+                      <span id="categoryTitle"><i class="fas fa-tags icon"></i>Select a category</span>
+                    </button>
+                    <div class="dropdown-menu" id="category-drop" aria-labelledby="categoryDropdown"></div>
+                  </div>
+                </div>
+              {% endif %}
+
+              <div class="form-group">
+                <label class="form-label" for="neworder_services">Select Service</label>
+                <select class="form-control" id="neworder_services" name="services" style="display: none"></select>
+                <div class="dropdown">
+                  <button type="button" class="dropdown-toggle" id="serviceDropdown" aria-haspopup="true" aria-expanded="false" aria-controls="orders-drop">
+                    <span id="serviceTitle"><i class="fas fa-cogs icon"></i>Select a service</span>
+                  </button>
+                  <div class="dropdown-menu" id="orders-drop" aria-labelledby="serviceDropdown"></div>
+                </div>
+              </div>
+
+              <div class="service-features-box" id="service-features" style="display: none;">
+                  <div class="feature-item" id="feature-dripfeed">
+                      <i class="fas fa-history"></i> Drip-feed: <span class="status"></span>
+                  </div>
+                  <div class="feature-item" id="feature-refill">
+                      <i class="fas fa-sync-alt"></i> Refill: <span class="status"></span>
+                  </div>
+                  <div class="feature-item" id="feature-cancel">
+                      <i class="fas fa-ban"></i> Cancel: <span class="status"></span>
+                  </div>
+              </div>
+
+              <div id="neworder_fields"></div>
+
+              <div class="service-details-box" id="service-details" style="display: none;">
+                  <div class="detail-item">
+                      <strong><i class="fas fa-info-circle"></i> Description:</strong>
+                      <p id="service-description"></p>
+                  </div>
+                  <div class="detail-item">
+                      <strong><i class="fas fa-clock"></i> Average Time:</strong>
+                      <span id="service-avgtime"></span>
+                  </div>
+                  <div class="detail-row">
+                      <div class="detail-item">
+                          <strong><i class="fas fa-arrow-down"></i> Min:</strong>
+                          <span id="service-min"></span>
+                      </div>
+                      <div class="detail-item">
+                          <strong><i class="fas fa-arrow-up"></i> Max:</strong>
+                          <span id="service-max"></span>
+                      </div>
+                  </div>
+              </div>
+
+
+              <div class="form-group charge-group">
+                <label class="form-label">Total Charge</label>
+                <div class="input-group">
+                  <div class="input-group-text">
+                    <i class="fas fa-coins"></i>
+                  </div>
+                  <input type="text" class="form-control" id="chargeField" value="0.00" readonly>
+                </div>
+              </div>
+
+              {% if neworderTerms %}
+                <div class="checkbox-container">
+                  <input class="form-check-input" type="checkbox" id="terms_check" name="neworder_check">
+                  <label class="form-check-label" for="terms_check">
+                    I agree to the <a href="#" data-toggle="modal" data-target="#termsModal">Terms of Service</a>
+                  </label>
+                </div>
+              {% endif %}
+
+              <button type="submit" class="btn btn-primary btn-block place-order-btn">
+                <i class="fas fa-rocket"></i> Place Order
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Announcements Column -->
+      <div class="neworder-announcements-col">
+        <div class="card announcement-card-container">
+          <div class="card-header">
+            <div class="card-header-icon">
+              <i class="fas fa-bullhorn"></i>
+            </div>
+            <h3 class="card-title">Announcements</h3>
+          </div>
+          <div class="card-body" style="max-height: 600px; overflow-y: auto;">
+            <ul class="nav-tabs">
+              <button class="nav-tab-btn active" data-toggle="tab" data-target="#announcements">
+                <i class="fas fa-bell"></i>
+                <span>Announcements</span>
+              </button>
+              <button class="nav-tab-btn" data-toggle="tab" data-target="#updates">
+                <i class="fas fa-sync"></i>
+                <span>Updates</span>
+              </button>
+            </ul>
+            <div class="tab-content">
+              <div class="tab-pane fade show active" id="announcements">
+                {% for new in newsList %}
+                  <div class="announcement-card">
+                    <div class="announcement-title">
+                      <img width="24" src="/img/icons/{{ new['news_icon'] }}.png" alt="Icon">
+                      {{ new['news_title'] }}
+                    </div>
+                    <div class="announcement-content">
+                      {{ new['news_content'] }}
+                      <small class="announcement-date">{{ new['news_date'] }}</small>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+              <div class="tab-pane fade" id="updates">
+                <p>Stay tuned for our latest updates and improvements!</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Terms & Conditions Modal -->
+<div class="modal fade" id="termsModal" tabindex="-1" role="dialog" aria-labelledby="termsModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="termsModalTitle"><i class="fas fa-file-contract"></i> Terms & Conditions</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        {{ neworderTerms }}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary" id="agree-btn">I Agree</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script>
+  var allServicesInfo = {};
+  {% if data is defined and data.service_features is defined %}
+    allServicesInfo = {{ data.service_features|json_encode|raw }};
+  {% endif %}
+</script>
+
+{% include 'footer.twig' %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  function setupDropdownObserver(dropdownButtonId, dropdownMenuId, isServiceDropdown) {
+    const dropdownButton = document.getElementById(dropdownButtonId);
+    const dropdownMenu = document.getElementById(dropdownMenuId);
+
+    if (!dropdownButton || !dropdownMenu) return;
+
+    const observer = new MutationObserver(function(mutations) {
+      mutations.forEach(function(mutation) {
+        if (mutation.type === 'childList' && mutation.addedNodes.length > 0) {
+          updateActiveState();
+        }
+      });
+    });
+
+    function updateActiveState() {
+      if (isServiceDropdown) {
+        // For service dropdown, use the selected value from the hidden select
+        const selectedServiceId = $('#neworder_services').val();
+        const items = dropdownMenu.querySelectorAll('.dropdown-item');
+        
+        items.forEach(item => {
+          if (item.getAttribute('data-service-id') === selectedServiceId) {
+            item.classList.add('active');
+          } else {
+            item.classList.remove('active');
+          }
+        });
+      } else {
+        // For category dropdown, use text matching
+        const selectedText = dropdownButton.querySelector('span').textContent.trim();
+        const items = dropdownMenu.querySelectorAll('.dropdown-item');
+        
+        items.forEach(item => {
+          if (item.textContent.trim() === selectedText) {
+            item.classList.add('active');
+          } else {
+            item.classList.remove('active');
+          }
+        });
+      }
+    }
+
+    observer.observe(dropdownMenu, { childList: true });
+
+    dropdownButton.addEventListener('click', function() {
+      setTimeout(updateActiveState, 50);
+    });
+    
+    updateActiveState();
+  }
+
+  setupDropdownObserver('categoryDropdown', 'category-drop', false);
+  setupDropdownObserver('serviceDropdown', 'orders-drop', true);
+  
+  // Agree button in modal checks the checkbox
+  $('#agree-btn').on('click', function() {
+    $('#terms_check').prop('checked', true);
+    $('#termsModal').modal('hide');
+  });
+});
+</script>

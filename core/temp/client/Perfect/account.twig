@@ -1,0 +1,214 @@
+{% include 'header.twig' %}
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/account.css">
+
+<div class="container-fluid">
+    <div class="account-container">
+        <div class="account-nav">
+            <a href="javascript:void(0);" data-tab="#profile" class="active"><i class="fas fa-user"></i> <span>Profile</span></a>
+            <a href="javascript:void(0);" data-tab="#security"><i class="fas fa-lock"></i> <span>Security</span></a>
+            <a href="javascript:void(0);" data-tab="#api"><i class="fas fa-code"></i> <span>API</span></a>
+            <a href="javascript:void(0);" data-tab="#settings"><i class="fas fa-cog"></i> <span>Settings</span></a>
+        </div>
+        <div class="account-content">
+            {% if error %}
+            <div class="alert alert-dismissible alert-danger">
+                <button type="button" class="close" data-dismiss="alert">×</button>
+                {{ errorText }}
+            </div>
+            {% endif %}
+            {% if success %}
+            <div class="alert alert-dismissible alert-success">
+                <button type="button" class="close" data-dismiss="alert">×</button>
+                {{ successText }}
+            </div>
+            {% endif %}
+
+            <div id="profile" class="account-pane active">
+                <h2>Profile Information</h2>
+                <div class="d-card">
+                    <div class="d-card-body">
+                        <div class="form-group">
+                            <label>{{ lang['account.username'] }}</label>
+                            <input class="form-control" type="text" value="{{ user['username'] }}" readonly>
+                        </div>
+                        <div class="form-group">
+                            <label>{{ lang['account.spent'] }}</label>
+                            <input class="form-control" type="text" value="{{ user['spent'] }}{{ site['currency'] }}" readonly>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="security" class="account-pane">
+                <h2>Change Password</h2>
+                <div class="d-card">
+                    <div class="d-card-body">
+                        <form method="post" action="account">
+                            <div class="form-group">
+                                <label>{{ lang['account.password.current'] }}</label>
+                                <input type="password" class="form-control" name="current_password">
+                            </div>
+                            <div class="form-group">
+                                <label>{{ lang['account.password.new'] }}</label>
+                                <input type="password" class="form-control" name="password">
+                            </div>
+                            <div class="form-group">
+                                <label>{{ lang['account.password.confirm'] }}</label>
+                                <input type="password" class="form-control" name="confirm_password">
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-block">{{ lang['account.password.button'] }}</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div id="api" class="account-pane">
+                <h2>API Access</h2>
+                <div class="d-card">
+                    <div class="d-card-body">
+                        <form method="post" action="account/newapikey">
+                            <div class="form-group">
+                                <label>API Link</label>
+                                <input type="text" class="form-control" value="{{ site['url'] }}/api/v2" readonly>
+                            </div>
+                            <div class="form-group">
+                                <label>API Key</label>
+                                <input type="text" class="form-control" value="{{ user['apikey'] }}" readonly>
+                            </div>
+                            <button type="submit" class="btn btn-primary">{{ lang['account.generate.key'] }}</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div id="settings" class="account-pane">
+                <h2>Settings</h2>
+                {% if site['languages'] is defined and site['languages'] is iterable and site['languages']|length > 1 %}
+                <div class="d-card">
+                    <div class="d-card-body">
+                        <form method="post" action="account/change_lang">
+                            <div class="form-group">
+                                <label>{{ lang['account.changelang.title'] }}</label>
+                                <select class="form-control" name="lang">
+                                    {% for language in site['languages'] %}
+                                    <option {% if language["code"] == user["lang"] %} selected {% endif %} value="{{ language["code"] }}">{{ language["name"] }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary">{{ lang['account.changelang.button'] }}</button>
+                        </form>
+                    </div>
+                </div>
+                {% endif %}
+                <div class="d-card mt-3">
+                    <div class="d-card-body">
+                        <form method="post" action="account/timezone">
+                            <div class="form-group">
+                                <label>{{ lang['account.timezone.title'] }}</label>
+                                <select class="form-control" name="timezone">
+                                    {% for timezone in timezones %}
+                                    <option {% if timezone["timezone"] == user['timezone'] %} selected {% endif %} value="{{ timezone["timezone"] }}">{{ timezone["label"] }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary">{{ lang['account.timezone.button'] }}</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const navLinks = document.querySelectorAll('.account-nav a');
+    const panes = document.querySelectorAll('.account-pane');
+
+    // Function to activate tab based on hash or data-tab
+    function activateTab(targetSelector) {
+        if (!targetSelector) return;
+        
+        if (!targetSelector.startsWith('#')) {
+            return;
+        }
+
+        let targetId = targetSelector;
+        
+        const targetLink = document.querySelector(`.account-nav a[data-tab="${targetId}"]`);
+        if (targetLink) {
+            // Deactivate current
+            navLinks.forEach(l => l.classList.remove('active'));
+            panes.forEach(p => p.classList.remove('active'));
+            
+            // Activate target
+            targetLink.classList.add('active');
+            const targetPane = document.querySelector(targetId);
+            if (targetPane) {
+                targetPane.classList.add('active');
+            }
+        }
+    }
+
+    // Activate tab from URL hash on load
+    const hash = window.location.hash;
+    
+    if (hash && hash.length > 1) {
+        activateTab(hash);
+    } else {
+        {% if active_tab is defined %}
+        const phpActiveTab = "#{{ active_tab }}";
+        if (phpActiveTab && phpActiveTab !== "#") {
+            activateTab(phpActiveTab);
+            if(history.replaceState) {
+                history.replaceState(null, null, phpActiveTab);
+            }
+        }
+        {% endif %}
+    }
+
+    navLinks.forEach(link => {
+        link.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation(); // Stop bubbling just in case
+            
+            const targetId = this.getAttribute('data-tab');
+
+            if (!targetId) {
+                return;
+            }
+
+            navLinks.forEach(l => l.classList.remove('active'));
+            this.classList.add('active');
+
+            const target = document.querySelector(targetId);
+            panes.forEach(p => p.classList.remove('active'));
+            
+            if(target){
+                target.classList.add('active');
+                
+                if(history.pushState) {
+                    history.pushState(null, null, targetId);
+                } else {
+                    window.location.hash = targetId;
+                }
+            }
+        });
+    });
+    
+    // Handle forms to preserve active tab
+    const forms = document.querySelectorAll('form');
+    forms.forEach(form => {
+        const activePane = form.closest('.account-pane');
+        if (activePane && activePane.id) {
+            const hiddenInput = document.createElement('input');
+            hiddenInput.type = 'hidden';
+            hiddenInput.name = 'active_tab';
+            hiddenInput.value = activePane.id;
+            form.appendChild(hiddenInput);
+        }
+    });
+});
+</script>
+
+{% include 'footer.twig' %}

@@ -1,0 +1,207 @@
+{% include 'header.twig' %}
+
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Amazing/css/refill.css">
+
+<div class="container-fluid">
+  <div class="row">
+    <div class="col-md-12">
+      <div class="refill-container">
+        <div class="refill-header">
+          <h1>Refill History</h1>
+          <p>You can see all your refill orders on our site here.</p>
+        </div>
+
+        <div class="search-filter-bar">
+          <div class="filter-tabs">
+            {% set status_lc = (status|lower)|default('all') %}
+            <a class="filter-tab {% if status_lc == 'all' %}active{% endif %}" href="refill">All</a>
+            <a class="filter-tab {% if status_lc == 'pending' %}active{% endif %}" href="refill/Pending">{{ lang['orders.status.pending'] }}</a>
+            <a class="filter-tab {% if status_lc == 'refilling' %}active{% endif %}" href="refill/Refilling">Refilling</a>
+            <a class="filter-tab {% if status_lc == 'completed' %}active{% endif %}" href="refill/Completed">{{ lang['orders.status.completed'] }}</a>
+            <a class="filter-tab {% if status_lc == 'rejected' %}active{% endif %}" href="refill/Rejected">Rejected</a>
+            <a class="filter-tab {% if status_lc == 'error' %}active{% endif %}" href="refill/Error">Error</a>
+          </div>
+
+          <form action="/refill{% if status_lc != 'all' %}/{{ status }}{% endif %}" method="get" id="history-search" class="search-form">
+            <div class="search-wrapper">
+              <select name="filter" class="search-filter">
+                <option value="auto" {% if filter == 'auto' %}selected{% endif %}>All</option>
+                <option value="refill_id" {% if filter == 'refill_id' %}selected{% endif %}>Refill ID</option>
+                <option value="order_id" {% if filter == 'order_id' %}selected{% endif %}>Order ID</option>
+                <option value="service_id" {% if filter == 'service_id' %}selected{% endif %}>Service ID</option>
+                <option value="service_name" {% if filter == 'service_name' %}selected{% endif %}>Service Name</option>
+                <option value="link" {% if filter == 'link' %}selected{% endif %}>Link</option>
+              </select>
+              <input type="text" name="search" class="search-input" value="{{ search }}" placeholder="Search orders...">
+              <button type="submit" class="search-submit">
+                <i class="fas fa-search"></i>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div class="table-container">
+          <div class="table-wrapper">
+            <table class="refill-table">
+              <thead>
+                <tr>
+                  <th scope="col">Refill ID</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Order ID</th>
+                  <th scope="col">Link</th>
+                  <th scope="col">Service</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for order in orders %}
+                <tr>
+                  <td data-label="Refill ID">
+                    <span class="refill-id">{{ order['refill_id'] }}</span>
+                  </td>
+                  <td data-label="Date">
+                    <div class="date-cell">
+                      <span>{{ order['date'] }}</span>
+                    </div>
+                  </td>
+                  <td data-label="Order ID">
+                    <a href="orders/?search={{order['id']}}" class="order-link">{{ order['id'] }}</a>
+                  </td>
+                  <td data-label="Link">
+                    <a href="{{ order['link']|e('url') }}" target="_blank" rel="noopener noreferrer nofollow ugc" class="link-cell" title="{{ order['link']|e }}">
+                      <span class="link-text">{{ order['link']|e }}</span>
+                    </a>
+                  </td>
+                  <td data-label="Service">
+                    <div class="service-cell">
+                      {% if order.service %}
+                        {% if order.service_id %}<span class="service-id">{{ order.service_id }}</span> — {% endif %}
+                        <span class="service-name">{{ order.service }}</span>
+                      {% else %}
+                        <span class="no-service">—</span>
+                      {% endif %}
+                    </div>
+                  </td>
+                  <td data-label="Status">
+                    {% set s = order['refill_status']|default('Unknown') %}
+                    {% set status_key = s|lower %}
+                    {% set status_class = {
+                      'completed':'completed',
+                      'refilling':'refilling',
+                      'pending':'pending',
+                      'error':'error',
+                      'rejected':'rejected'
+                    }[status_key]|default('other') %}
+                    <span class="status-badge status-{{ status_class }}">{{ s }}</span>
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+          {% if orders is empty %}
+          <div class="no-orders">
+            <i class="fas fa-inbox"></i>
+            <p>No refill orders found matching your criteria.</p>
+          </div>
+          {% endif %}
+        </div>
+
+        {% if pagination["count"] > 1 %}
+        <div class="pagination-wrapper">
+          <ul class="pagination">
+            {% if pagination["current"] != 1 %}
+              <li>
+                <a class="btn btn-actions" href="refill/{{ status }}/{{ pagination["previous"] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Previous">
+                  <span aria-hidden="true">«</span>
+                </a>
+              </li>
+            {% endif %}
+
+            {% set r, l = 3, 3 %}
+            {% if pagination['current'] == 1 %}{% set r = 7 %}{% endif %}
+            {% if pagination['current'] == 2 %}{% set r = 5 %}{% endif %}
+            {% if pagination['current'] >= pagination['count'] %}{% set l = 5 %}{% endif %}
+
+            {% for page in 1..pagination["count"] %}
+              {% if page >= (pagination['current']-l) and page <= (pagination['current']+r) %}
+                <li{% if page == pagination['current'] %} class="active" {%endif%}>
+                  <a class="btn btn-actions" href="refill/{{ status }}/{{ page }}{% if search %}?search={{ search }}{% endif %}"
+                     aria-label="Page {{ page }}"
+                     {% if page == pagination['current'] %}aria-current="page"{% endif %}>{{ page }}</a>
+                </li>
+              {%endif%}
+            {% endfor %}
+
+            {% if pagination['current'] < pagination['count'] %}
+              <li>
+                <a class="btn btn-actions" href="refill/{{ status }}/{{ pagination['next'] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Next">
+                  <span aria-hidden="true">»</span>
+                </a>
+              </li>
+            {% endif %}
+          </ul>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  // Smooth scroll to top after pagination navigation
+  document.addEventListener('click', function (e) {
+    const a = e.target.closest('.pagination a');
+    if (!a) return;
+    setTimeout(() => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 100);
+  });
+
+  // Ensure search button submits the form
+  const searchForm = document.getElementById('history-search');
+  if (searchForm) {
+    const searchBtn = searchForm.querySelector('.search-submit');
+    if (searchBtn) {
+      searchBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        searchForm.submit();
+      });
+    }
+  }
+
+  // Handle filter tab clicks for better UX
+  const filterTabs = document.querySelectorAll('.filter-tab');
+  filterTabs.forEach(tab => {
+    tab.addEventListener('click', function(e) {
+      // Let the browser handle the navigation, but provide visual feedback
+      filterTabs.forEach(t => t.classList.remove('active'));
+      this.classList.add('active');
+    });
+  });
+
+  // Handle mobile table expansion for better readability
+  function handleMobileTable() {
+    const isMobile = window.innerWidth <= 768;
+    const tableRows = document.querySelectorAll('.refill-table tbody tr');
+
+    if (isMobile) {
+      tableRows.forEach(row => {
+        row.addEventListener('click', function() {
+          // Optional: Add click to expand/collapse functionality if needed
+        });
+      });
+    }
+  }
+
+  // Initialize mobile table handling
+  handleMobileTable();
+
+  // Re-handle on window resize
+  window.addEventListener('resize', handleMobileTable);
+});
+</script>
+
+{% include 'footer.twig' %}

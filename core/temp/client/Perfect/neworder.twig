@@ -1,0 +1,625 @@
+{% include 'header.twig' %}
+{# Neworder.twig  #}
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/neworder.css">
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/neworder_announcement.css">
+<style>
+  .flatpickr-calendar .flatpickr-day.past-disabled-day {
+    color: #9aa0a6 !important;
+    background-color: transparent !important;
+    border-color: transparent !important;
+    cursor: not-allowed !important;
+  }
+  
+  /* Fix for inconsistent input styling */
+  .neworder .form-control {
+      background: #000 !important; /* Solid black to fix "gray" look */
+      color: #b0b0b0 !important;
+      border: 1px solid rgba(252, 238, 10, 0.5) !important;
+  }
+  
+  .neworder .form-control:focus {
+      background: #000 !important; /* Keep solid black on focus */
+      border-color: #fcee0a !important;
+      color: #fff !important;
+  }
+  
+  /* Fix alignment issue for New Posts / Old Posts row */
+  #neworder_fields .row {
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+  }
+  
+  #neworder_fields .col-md-6 {
+      padding-left: 5px !important; /* Reduce gap slightly if needed, or keep standard */
+      padding-right: 5px !important;
+  }
+
+  /* Fix browser autofill white background */
+  .neworder input:-webkit-autofill,
+  .neworder input:-webkit-autofill:hover, 
+  .neworder input:-webkit-autofill:focus, 
+  .neworder input:-webkit-autofill:active {
+      -webkit-box-shadow: 0 0 0 30px #000 inset !important; /* Solid black match */
+      -webkit-text-fill-color: #b0b0b0 !important;
+      transition: background-color 5000s ease-in-out 0s;
+  }
+  
+  /* Ensure number inputs match text inputs */
+  .neworder input[type="number"] {
+      appearance: none;
+      -moz-appearance: textfield;
+  }
+</style>
+<!-- Then Popper.js (required for Bootstrap dropdowns) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js"></script>
+
+
+
+
+<section class="neworder container-fluid">
+  <div class="row">
+    <!-- Categories Navigation -->
+    <div class="col-12 mb-4">
+      <div class="category-nav">
+        <div class="category-buttons" id="categories-container">
+          <button class="category-btn services-list-filter" data-category="">
+            <i class="fas fa-th"></i>
+            <span>All Categories</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Instagram">
+            <i class="fab fa-instagram"></i>
+            <span>Instagram</span>
+          </button>
+
+          <button class="category-btn services-list-filter" data-category="Twitter">
+            <i class="fab fa-twitter"></i>
+            <span>Twitter</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="TikTok">
+            <i class="fab fa-tiktok"></i>
+            <span>TikTok</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Youtube">
+            <i class="fab fa-youtube"></i>
+            <span>Youtube</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Facebook">
+            <i class="fab fa-facebook-f"></i>
+            <span>Facebook</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Telegram">
+            <i class="fab fa-telegram-plane"></i>
+            <span>Telegram</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Twitch">
+            <i class="fab fa-twitch"></i>
+            <span>Twitch</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Snapchat">
+            <i class="fab fa-snapchat-ghost"></i>
+            <span>Snapchat</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Spotify">
+            <i class="fab fa-spotify"></i>
+            <span>Spotify</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Linkedin">
+            <i class="fab fa-linkedin"></i>
+            <span>Linkedin</span>
+          </button>
+          <button class="category-btn services-list-filter" data-category="Pinterest">
+            <i class="fab fa-pinterest-p"></i>
+            <span>Pinterest</span>
+          </button>
+        </div>
+        <div class="nav-controls">
+          <button class="nav-btn nav-prev">
+            <i class="fas fa-chevron-left"></i>
+          </button>
+          <button class="nav-btn nav-next">
+            <i class="fas fa-chevron-right"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+    
+    
+
+    <div class="neworder-content-grid">
+      <!-- Order Form Column -->
+      <div class="neworder-main-col">
+        <div class="card order-card">
+          <div class="card-header">
+            <div class="card-header-icon">
+              <i class="fas fa-shopping-cart"></i>
+            </div>
+            <h3 class="card-title">Make Order Now</h3>
+          </div>
+          <div class="card-body">
+            <form id="orderForm" method="post" action="neworder">
+              {% if error %}
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                  <i class="fas fa-exclamation-circle alert-icon"></i>
+                  {{ errorText }}
+                  <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                  </button>
+                </div>
+              {% endif %}
+              {% if data["order"]["success"] == 1 %}
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                  <div class="order-success-details">
+                    <strong>Your order received</strong><br><br>
+                    
+                    {% if data['order']['username'] %}
+                        Subscription ID: {{ data['order']['id'] }}<br>
+                        Service: {{ data['order']['service'] }}<br>
+                        Username: {{ data['order']['username'] }}<br>
+                        Quantity: {{ data['order']['quantity'] }}<br>
+                        New posts: {{ data['order']['posts'] }}<br>
+                        Old posts: {{ data['order']['old_posts']|default(0) }}<br>
+                        Delay: {% if data['order']['delay'] == 0 %}No delay{% else %}{{ data['order']['delay'] / 60 }} minutes{% endif %}<br>
+                    {% else %}
+                        ID: {{ data['order']['id'] }}<br>
+                        Service: {{ data['order']['service'] }}<br>
+                        Link: {{ data['order']['link'] }}<br>
+                        Quantity: {{ data['order']['quantity'] }}<br>
+                        {% if data['order']['price']|trim %}
+                          Charge: {{ currency["symbol"] }}{{ data['order']['price'] }}<br>
+                        {% endif %}
+                        Balance: {{ currency["symbol"] }}{{ (user["balance"] * currency["value"]) | round(4, 'floor') }}
+                    {% endif %}
+                  </div>
+                  <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                  </button>
+                </div>
+              {% endif %}
+
+              {% if categories %}
+                <div class="form-group">
+                  <!-- Service Search: positioned above Select Category label -->
+                  <div class="service-search-group">
+                    <div class="input-group">
+                      <div class="input-group-text"><i class="fas fa-search"></i></div>
+                      <input id="serviceSearchInput" type="text" class="form-control" placeholder="Search services by ID or name..." autocomplete="off" aria-label="Search services by ID or name">
+                    </div>
+                    <div id="serviceSearchResults" role="listbox" aria-label="Service search results"></div>
+                  </div>
+                  <label class="form-label" for="neworder_category">Select Category</label>
+                  <select class="form-control" id="neworder_category" name="categories" style="display: none">
+                    {% for category in categories %}
+                      <option {% if category['category_id'] == data["categories"] %} selected {% endif %} value="{{ category['category_id'] }}" data-icon="{{ category['category_icon']|e }}">
+                        {{ category["category_name"] }}
+                      </option>
+                    {% endfor %}
+                  </select>
+                  <div class="dropdown">
+                    <button type="button" class="dropdown-toggle" id="categoryDropdown" aria-haspopup="true" aria-expanded="false" aria-controls="category-drop">
+                      <span id="categoryTitle"><i class="fas fa-tags icon"></i>Select a category</span>
+                    </button>
+                    <div class="dropdown-menu" id="category-drop" aria-labelledby="categoryDropdown"></div>
+                  </div>
+                </div>
+              {% endif %}
+
+              <div class="form-group">
+                <label class="form-label" for="neworder_services">Select Service</label>
+                <select class="form-control" id="neworder_services" name="services" style="display: none"></select>
+                <div class="dropdown">
+                  <button type="button" class="dropdown-toggle" id="serviceDropdown" aria-haspopup="true" aria-expanded="false" aria-controls="orders-drop">
+                    <span id="serviceTitle"><i class="fas fa-cogs icon"></i>Select a service</span>
+                  </button>
+                  <div class="dropdown-menu" id="orders-drop" aria-labelledby="serviceDropdown"></div>
+                </div>
+              </div>
+
+              <div class="service-features-box" id="service-features" style="display: none;">
+                  <div class="feature-item" id="feature-dripfeed">
+                      <i class="fas fa-history"></i> Drip-feed: <span class="status"></span>
+                  </div>
+                  <div class="feature-item" id="feature-refill">
+                      <i class="fas fa-sync-alt"></i> Refill: <span class="status"></span>
+                  </div>
+                  <div class="feature-item" id="feature-cancel">
+                      <i class="fas fa-ban"></i> Cancel: <span class="status"></span>
+                  </div>
+              </div>
+
+              <div id="neworder_fields"></div>
+
+              <div class="service-details-box" id="service-details" style="display: none;">
+                  <div class="detail-item">
+                      <strong><i class="fas fa-info-circle"></i> Description:</strong>
+                      <p id="service-description"></p>
+                  </div>
+                  <div class="detail-item">
+                      <strong><i class="fas fa-clock"></i> Average Time:</strong>
+                      <span id="service-avgtime"></span>
+                  </div>
+                  <div class="detail-row">
+                      <div class="detail-item">
+                          <strong><i class="fas fa-arrow-down"></i> Min:</strong>
+                          <span id="service-min"></span>
+                      </div>
+                      <div class="detail-item">
+                          <strong><i class="fas fa-arrow-up"></i> Max:</strong>
+                          <span id="service-max"></span>
+                      </div>
+                  </div>
+              </div>
+
+
+              <div class="form-group charge-group" id="charge_div">
+                <label class="form-label">Total Charge</label>
+                <div class="input-group">
+                  <div class="input-group-text">
+                    <i class="fas fa-coins"></i>
+                  </div>
+                  <input type="text" class="form-control" id="chargeField" value="0.00" readonly>
+                </div>
+              </div>
+
+              {% if neworderTerms %}
+                <div class="checkbox-container">
+                  <input class="form-check-input" type="checkbox" id="terms_check" name="neworder_check">
+                  <label class="form-check-label" for="terms_check">
+                    I agree to the <a href="#" data-toggle="modal" data-target="#termsModal">Terms of Service</a>
+                  </label>
+                </div>
+              {% endif %}
+
+              <button type="submit" class="btn btn-primary btn-block place-order-btn">
+                <i class="fas fa-rocket"></i> Place Order
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Announcements Column -->
+      <div class="neworder-announcements-col">
+        <div class="card announcement-card-container">
+          <div class="card-header">
+            <div class="card-header-icon">
+              <i class="fas fa-bullhorn"></i>
+            </div>
+            <h3 class="card-title">Announcements</h3>
+          </div>
+          <div class="card-body" style="max-height: 600px; overflow-y: auto;">
+            <ul class="nav-tabs">
+              <button class="nav-tab-btn active" data-toggle="tab" data-target="#announcements">
+                <i class="fas fa-bell"></i>
+                <span>Announcements</span>
+              </button>
+              <button class="nav-tab-btn" data-toggle="tab" data-target="#updates">
+                <i class="fas fa-sync"></i>
+                <span>Updates</span>
+              </button>
+            </ul>
+            <div class="tab-content">
+              <div class="tab-pane fade show active" id="announcements">
+                {% for new in newsList %}
+                  {% set iconValue = new['news_icon'] %}
+                  <div class="announcement-card">
+                    {% if iconValue is not empty and ('.' in iconValue or '/' in iconValue) %}
+                      <div class="announcement-title">
+                        <img src="{{ iconValue }}" alt="Announcement Image" class="announcement-banner-img">
+                        <span class="announcement-text">{{ new['news_title'] }}</span>
+                      </div>
+                    {% elseif iconValue matches '/^fa-/' %}
+                      <div class="announcement-title has-icon">
+                        <i class="{{ iconValue }} announcement-icon" style="font-size:24px; color: var(--highlight);"></i>
+                        <span class="announcement-text" style="margin-top: 0;">{{ new['news_title'] }}</span>
+                      </div>
+                    {% elseif iconValue matches '/^[a-z0-9]+$/i' and iconValue|length > 4 %}
+                      <div class="announcement-title has-icon">
+                        <img width="24" src="/img/icons/{{ iconValue }}.png" alt="Icon" class="announcement-icon">
+                        <span class="announcement-text" style="margin-top: 0;">{{ new['news_title'] }}</span>
+                      </div>
+                    {% else %}
+                      <div class="announcement-title has-icon">
+                        <span class="announcement-icon" style="font-size:24px;">{{ iconValue }}</span>
+                        <span class="announcement-text" style="margin-top: 0;">{{ new['news_title'] }}</span>
+                      </div>
+                    {% endif %}
+                    <div class="announcement-content">
+                      {{ new['news_content'] }}
+                      {% if new['action_text'] and new['action_link'] %}
+                        <br>
+                        <a href="{{ new['action_link'] }}" class="btn btn-sm btn-{{ new['action_style']|default('primary') }}" style="margin-top: 10px;">
+                          {{ new['action_text'] }}
+                        </a>
+                      {% endif %}
+                      <small class="announcement-date">{{ new['news_date'] }}</small>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+              <div class="tab-pane fade" id="updates">
+                <p>Stay tuned for our latest updates and improvements!</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Terms & Conditions Modal -->
+<div class="modal fade" id="termsModal" tabindex="-1" role="dialog" aria-labelledby="termsModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="termsModalTitle"><i class="fas fa-file-contract"></i> Terms & Conditions</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        {{ neworderTerms }}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary" id="agree-btn">I Agree</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<script>
+  var allServicesInfo = {};
+  {% if data is defined and data.service_features is defined %}
+    allServicesInfo = {{ data.service_features|json_encode|raw }};
+  {% endif %}
+</script>
+
+{% include 'footer.twig' %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  function setupDropdownObserver(dropdownButtonId, dropdownMenuId, isServiceDropdown) {
+    const dropdownButton = document.getElementById(dropdownButtonId);
+    const dropdownMenu = document.getElementById(dropdownMenuId);
+
+    if (!dropdownButton || !dropdownMenu) return;
+
+    const observer = new MutationObserver(function(mutations) {
+      mutations.forEach(function(mutation) {
+        if (mutation.type === 'childList' && mutation.addedNodes.length > 0) {
+          updateActiveState();
+        }
+      });
+    });
+
+    function updateActiveState() {
+      if (isServiceDropdown) {
+        // For service dropdown, use the selected value from the hidden select
+        const selectedServiceId = $('#neworder_services').val();
+        const items = dropdownMenu.querySelectorAll('.dropdown-item');
+        
+        items.forEach(item => {
+          if (item.getAttribute('data-service-id') === selectedServiceId) {
+            item.classList.add('active');
+          } else {
+            item.classList.remove('active');
+          }
+        });
+      } else {
+        // For category dropdown, use text matching
+        const selectedText = dropdownButton.querySelector('span').textContent.trim();
+        const items = dropdownMenu.querySelectorAll('.dropdown-item');
+        
+        items.forEach(item => {
+          if (item.textContent.trim() === selectedText) {
+            item.classList.add('active');
+          } else {
+            item.classList.remove('active');
+          }
+        });
+      }
+    }
+
+    observer.observe(dropdownMenu, { childList: true });
+
+    dropdownButton.addEventListener('click', function() {
+      setTimeout(updateActiveState, 50);
+    });
+    
+    updateActiveState();
+  }
+
+  setupDropdownObserver('categoryDropdown', 'category-drop', false);
+  setupDropdownObserver('serviceDropdown', 'orders-drop', true);
+  
+  // Agree button in modal checks the checkbox
+  $('#agree-btn').on('click', function() {
+    $('#terms_check').prop('checked', true);
+    $('#termsModal').modal('hide');
+  });
+
+  // Initialize Datepicker and Clear Button
+  // Using a simple delegation because #expiryDate is dynamic
+  // Get user's timezone offset in seconds (from account settings)
+  var userTimezoneOffset = parseInt({{ user['timezone']|default(0) }}, 10) || 0; // in seconds
+
+  // Calculate today's date in user's timezone
+  function getTodayInUserTimezone() {
+      var now = new Date();
+      // Get UTC time in milliseconds
+      var utcTime = now.getTime();
+      // Apply user's timezone offset (convert seconds to milliseconds)
+      var userTime = new Date(utcTime + (userTimezoneOffset * 1000));
+      // Return date string in YYYY-MM-DD format for flatpickr minDate
+      return userTime.toISOString().split('T')[0];
+  }
+
+  function padNumber(num) {
+      return num < 10 ? '0' + num : '' + num;
+  }
+
+  function formatIsoForDisplay(isoDate) {
+      var parts = (isoDate || '').split('-');
+      if (parts.length !== 3) {
+          return isoDate;
+      }
+      return parts[2] + '/' + parts[1] + '/' + parts[0].slice(-2);
+  }
+
+  function parseDisplayDateToIso(displayDate) {
+      if (!displayDate) {
+          return null;
+      }
+      var parts = displayDate.split('/');
+      if (parts.length !== 3) {
+          return null;
+      }
+      var day = parseInt(parts[0], 10);
+      var month = parseInt(parts[1], 10);
+      var year = parseInt(parts[2], 10);
+      if (isNaN(day) || isNaN(month) || isNaN(year)) {
+          return null;
+      }
+      if (year < 100) {
+          year += 2000;
+      }
+      if (month < 1 || month > 12 || day < 1 || day > 31) {
+          return null;
+      }
+      var testDate = new Date(Date.UTC(year, month - 1, day));
+      if (testDate.getUTCFullYear() !== year || (testDate.getUTCMonth() + 1) !== month || testDate.getUTCDate() !== day) {
+          return null;
+      }
+      return year + '-' + padNumber(month) + '-' + padNumber(day);
+  }
+
+  function getMinExpiryMeta() {
+      var iso = getTodayInUserTimezone();
+      return {
+          iso: iso,
+          numeric: parseInt(iso.replace(/-/g, ''), 10),
+          display: formatIsoForDisplay(iso)
+      };
+  }
+
+  function decorateIfPastDay(instance, dayElem, dateObj) {
+      if (!instance || !dayElem || !dateObj) {
+          return;
+      }
+      var meta = $(instance.input).data('minDateMeta') || getMinExpiryMeta();
+      var isoValue = instance.formatDate(dateObj, "Y-m-d");
+      if (!isoValue) {
+          return;
+      }
+      var numericValue = parseInt(isoValue.replace(/-/g, ''), 10);
+      if (numericValue < meta.numeric) {
+          dayElem.classList.add('past-disabled-day');
+      } else {
+          dayElem.classList.remove('past-disabled-day');
+      }
+  }
+
+  function enforceExpiryMin($input) {
+      var value = ($input.val() || '').trim();
+      if (!value) {
+          return;
+      }
+      var meta = $input.data('minDateMeta') || getMinExpiryMeta();
+      var isoValue = parseDisplayDateToIso(value);
+      if (!isoValue) {
+          $input.val('');
+          return;
+      }
+      var numericValue = parseInt(isoValue.replace(/-/g, ''), 10);
+      if (numericValue < meta.numeric) {
+          if ($input[0]._flatpickr) {
+              $input[0]._flatpickr.setDate(meta.iso, true, "Y-m-d");
+          } else {
+              $input.val(meta.display);
+          }
+      } else if ($input[0]._flatpickr) {
+          var fpInstance = $input[0]._flatpickr;
+          var selectedDate = fpInstance.selectedDates[0] ? fpInstance.formatDate(fpInstance.selectedDates[0], "Y-m-d") : null;
+          if (selectedDate !== isoValue) {
+              fpInstance.setDate(isoValue, true, "Y-m-d");
+          }
+      }
+  }
+
+  function initExpiryDatepicker($input) {
+      var configurePicker = function() {
+          var meta = getMinExpiryMeta();
+          $input.data('minDateMeta', meta);
+          $input.data('datepicker-init', true);
+          $input.data('datepicker-loading', false);
+
+          var picker = flatpickr($input[0], {
+              dateFormat: "d/m/y",
+              disableMobile: true,
+              allowInput: true,
+              minDate: meta.iso,
+              onOpen: function(selectedDates, dateStr, instance) {
+                  var refreshedMeta = getMinExpiryMeta();
+                  instance.set('minDate', refreshedMeta.iso);
+                  $(instance.input).data('minDateMeta', refreshedMeta);
+                  if (typeof instance.redraw === 'function') {
+                      instance.redraw();
+                  }
+              },
+              onClose: function(selectedDates, dateStr, instance) {
+                  enforceExpiryMin($(instance.input));
+              },
+              onDayCreate: function(selectedDates, dateStr, instance, dayElem) {
+                  decorateIfPastDay(instance, dayElem, dayElem.dateObj);
+              }
+          });
+
+          enforceExpiryMin($input);
+          if (picker && typeof picker.redraw === 'function') {
+              picker.redraw();
+          }
+      };
+
+      if (typeof flatpickr !== 'undefined') {
+          configurePicker();
+      } else {
+          if (!$('#flatpickr-css').length) {
+              $('head').append('<link id="flatpickr-css" rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">');
+          }
+          $input.data('datepicker-loading', true);
+          $.getScript("https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.js")
+              .done(function() {
+                  configurePicker();
+              })
+              .fail(function() {
+                  $input.data('datepicker-loading', false);
+              });
+      }
+  }
+
+  $('body').on('focus', '#expiryDate', function() {
+      var $input = $(this);
+      if ($input.data('datepicker-init') || $input.data('datepicker-loading')) {
+          return;
+      }
+      initExpiryDatepicker($input);
+  });
+
+  $('body').on('change blur', '#expiryDate', function() {
+      enforceExpiryMin($(this));
+  });
+
+  $('body').on('click', '#clearExpiry', function() {
+      var input = document.getElementById('expiryDate');
+      if (!input) {
+          return;
+      }
+      $('#expiryDate').val('').trigger('change');
+      if (input._flatpickr) {
+          input._flatpickr.clear();
+      }
+  });
+});
+</script>

@@ -1,0 +1,187 @@
+{% include 'header.twig' %}
+
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/signup.css">
+
+<div class="signup-wrapper cp-container">
+  <div class="signup-container">
+    <div class="signup-content">
+      
+      <div class="signup-hero">
+        <div class="hero-content">
+          <div class="hero-badge">
+            <i class="fas fa-rocket"></i>
+            <span>Start your journey today</span>
+          </div>
+          <h1 class="hero-title">
+            <span class="highlight-text cp-glitch" data-text="Join the future">Join the future</span>
+            <br>
+            <span class="hero-subtitle">of digital growth.</span>
+          </h1>
+          <p class="hero-description">
+            Access premium tools and services designed to scale your online presence. Secure, fast, and reliable.
+          </p>
+          
+          <div class="hero-features">
+            <div class="feature-item cp-card" style="padding: 15px;">
+              <i class="fas fa-bolt"></i>
+              <span>Instant Setup</span>
+            </div>
+            <div class="feature-item cp-card" style="padding: 15px;">
+              <i class="fas fa-shield-alt"></i>
+              <span>Secure Data</span>
+            </div>
+            <div class="feature-item cp-card" style="padding: 15px;">
+              <i class="fas fa-headset"></i>
+              <span>24/7 Support</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="signup-form-section">
+        <div class="form-container cp-card">
+          <div class="form-header">
+            <div class="form-header-icon" style="background: transparent; border: 1px solid var(--highlight); color: var(--highlight);">
+              <i class="fas fa-user-plus"></i>
+            </div>
+            <h2 class="cp-title" style="margin-bottom: 0; border-left: none; padding-left: 0; text-align: center;">Create Account</h2>
+            <p style="font-family: 'Courier New'; font-size: 0.9rem;">Fill in your details to get started</p>
+          </div>
+
+          <form method="post" action="signup" class="signup-form">
+            
+            {% if errorText %}
+              <div class="alert alert-error" style="border: 1px solid var(--danger); background: rgba(255,0,85,0.1); color: var(--danger);">
+                <div class="alert-icon"><i class="fas fa-exclamation-circle"></i></div>
+                <div class="alert-content">
+                  <span class="alert-title">Error</span>
+                  <p class="alert-message">{{ errorText }}</p>
+                </div>
+                <button type="button" class="alert-close" data-dismiss="alert"><i class="fas fa-times"></i></button>
+              </div>
+            {% endif %}
+
+            {% if successText %}
+              <div class="alert alert-success" style="border: 1px solid var(--success); background: rgba(0,255,159,0.1); color: var(--success);">
+                <div class="alert-icon"><i class="fas fa-check-circle"></i></div>
+                <div class="alert-content">
+                  <span class="alert-title">Success</span>
+                  <p class="alert-message">{{ successText }}</p>
+                </div>
+                <button type="button" class="alert-close" data-dismiss="alert"><i class="fas fa-times"></i></button>
+              </div>
+            {% endif %}
+
+            <div class="form-row">
+              <div class="form-group form-group-half">
+                <label class="form-label" style="color: var(--highlight);">First Name</label>
+                <div class="input-wrapper">
+                  <div class="input-field-container">
+                    <i class="fas fa-user input-icon" style="color: var(--text-secondary);"></i>
+                    <input type="text" class="form-input cp-input" name="firstname" placeholder="John" required value="{{ data['firstname'] }}">
+                  </div>
+                </div>
+              </div>
+              
+              <div class="form-group form-group-half">
+                <label class="form-label" style="color: var(--highlight);">Last Name</label>
+                <div class="input-wrapper">
+                  <div class="input-field-container">
+                    <i class="fas fa-user input-icon" style="color: var(--text-secondary);"></i>
+                    <input type="text" class="form-input cp-input" name="lastname" placeholder="Doe" required value="{{ data['lastname'] }}">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" style="color: var(--highlight);">Email Address</label>
+              <div class="input-wrapper">
+                <div class="input-field-container">
+                  <i class="fas fa-envelope input-icon" style="color: var(--text-secondary);"></i>
+                  <input type="email" class="form-input cp-input" name="email" placeholder="john@example.com" required value="{{ data['email'] }}">
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" style="color: var(--highlight);">Username</label>
+              <div class="input-wrapper">
+                <div class="input-field-container">
+                  <i class="fas fa-at input-icon" style="color: var(--text-secondary);"></i>
+                  <input type="text" class="form-input cp-input" name="username" placeholder="johndoe" required value="{{ data['username'] }}">
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" style="color: var(--highlight);">Password</label>
+              <div class="input-wrapper">
+                <div class="input-field-container">
+                  <i class="fas fa-lock input-icon" style="color: var(--text-secondary);"></i>
+                  <input type="password" class="form-input cp-input" name="password" placeholder="••••••••" required>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" style="color: var(--highlight);">Confirm Password</label>
+              <div class="input-wrapper">
+                <div class="input-field-container">
+                  <i class="fas fa-lock input-icon" style="color: var(--text-secondary);"></i>
+                  <input type="password" class="form-input cp-input" name="password_again" placeholder="••••••••" required>
+                </div>
+              </div>
+            </div>
+
+            {% if captcha %}
+              <div class="captcha-wrapper">
+                <div class="g-recaptcha" data-sitekey="{{ captchaKey }}"></div>
+              </div>
+            {% endif %}
+
+            <div class="form-group">
+              <label class="checkbox-wrapper">
+                <input type="checkbox" class="checkbox-input" name="terms" required>
+                <span class="checkbox-mark"></span>
+                <span class="checkbox-text">I agree to the <a href="/terms" class="link-primary" target="_blank" style="color: var(--info);">Terms of Service</a> and <a href="/terms" class="link-primary" target="_blank" style="color: var(--info);">Privacy Policy</a></span>
+              </label>
+            </div>
+
+            <button type="submit" class="cp-btn btn-block btn-submit" style="width: 100%; text-align: center;">
+              <span class="btn-text">CREATE ACCOUNT</span>
+              <i class="fas fa-arrow-right btn-icon"></i>
+            </button>
+
+          </form>
+
+          <div class="divider">
+            <span style="background: var(--card-bg); color: var(--text-secondary);">OR</span>
+          </div>
+
+          <div class="form-footer">
+            <p>Already have an account?</p>
+            <a href="/" class="cp-btn btn-block" style="width: 100%; text-align: center; border-color: var(--text-secondary); color: var(--text-secondary);">SIGN IN</a>
+          </div>
+          
+          <div class="security-badges">
+            <div class="security-badge" style="background: transparent; border-color: var(--success); color: var(--success);">
+              <i class="fas fa-lock"></i>
+              <span>SSL Secured</span>
+            </div>
+            <div class="security-badge" style="background: transparent; border-color: var(--info); color: var(--info);">
+              <i class="fas fa-shield-alt"></i>
+              <span>Privacy Protected</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://www.google.com/recaptcha/api.js"></script>
+
+{% include 'footer.twig' %}
+

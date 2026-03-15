@@ -1,0 +1,165 @@
+{% include 'header.twig' %}
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/child-panels.css">
+
+<div class="container-fluid cp-container" style="padding-top: 2rem;">
+        <div class="container-fluid">
+
+				<section class="app-child-panels">
+				
+						<div class="row">
+							<div class="col-lg-6 col-12 mb-3 mb-lg-0">
+          <div class="cp-card mb-3">
+            <div class="d-card-head" style="border-bottom: 1px dashed var(--highlight); padding-bottom: 10px; margin-bottom: 20px;">
+               <div class="dch-icon" style="display: inline-block; color: var(--highlight); margin-right: 10px;">
+                        <i class="fa-solid fa-store"></i>
+                     </div>
+               <h3 class="cp-title" style="display: inline-block; border: none; padding: 0; margin: 0; font-size: 1.2rem;">
+                 {% if user['lang'] == "ar" %}لوحة الطفل{% else %}CHILD_PANEL_DEPLOY{% endif %}
+               </h3>
+                  </div>
+									<div class="d-card-body">
+									<form action="/child-panels" method="post">
+									  {% if errorText %}
+              <div class="alert alert-dismissible alert-danger" style="border-color: var(--danger); background: rgba(255,0,85,0.1); color: var(--danger);">
+                <button type="button" class="close" data-dismiss="alert" style="color: var(--danger);">×</button>
+                > ERROR: {{ errorText }}
+										</div>
+									  {% endif %}
+									  {% if successText %}
+              <div class="alert alert-dismissible alert-success" style="border-color: var(--success); background: rgba(0,255,159,0.1); color: var(--success);">
+                <button type="button" class="close" data-dismiss="alert" style="color: var(--success);">×</button>
+                > SUCCESS: {{ successText }}
+										</div>
+									  {% endif %}
+                                       <div class="form-group mb-4">
+                    <label style="color: var(--text-secondary); font-family: 'Courier New';">> {{ lang["childpanels.panel.domain"] }}</label>
+                                          <div class="input-group">
+                      <input type="text" class="cp-input" id="domain" name="domain" value="" placeholder="example.com">
+                                          </div>
+                                       </div>
+                                       <!-- form-group end -->
+                                       <div class="form-group mb-4">
+                    <label style="color: var(--text-secondary); font-family: 'Courier New';">> {{ lang["childpanels.panel.currency"] }}</label>
+                                           <input type="hidden" name="panel_currency" id="panel_currency_input" value="{{ site['currencies'][0]['name'] }}">
+                                          <div class="dropdown">
+                      <button class="btn btn-secondary dropdown-toggle cp-input" type="button" id="currencyDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="text-align: left; display: flex; justify-content: space-between; align-items: center;">
+                                              <span class="current-text">{{ site['currencies'][0]['name'] }}</span>
+                                            </button>
+                      <div class="dropdown-menu" aria-labelledby="currencyDropdown" style="background: var(--card-bg); border: 1px solid var(--highlight);">
+                                              {% for curr in site['currencies'] %}
+                          <a class="dropdown-item currency-item" href="#" data-value="{{ curr['name'] }}" style="color: var(--text-primary);">{{ curr['name'] }}</a>
+                                              {% endfor %}
+                                            </div>
+                                          </div>
+                                       </div>
+                                       <!-- form-group end -->
+                                       <div class="form-group mb-4">
+                    <label style="color: var(--text-secondary); font-family: 'Courier New';">> {{ lang["childpanels.admin.username"] }}</label>
+                                          <div class="input-group">
+                       <input type="text" class="cp-input" value="admin" disabled style="opacity: 0.7;">
+                                          </div>
+                                       </div>
+                                       <!-- form-group end -->
+                                       <div class="form-group mb-4">
+                    <label style="color: var(--text-secondary); font-family: 'Courier New';">> {{ lang["childpanels.admin.password"] }}</label>
+                                          <div class="input-group">
+                       <input class="cp-input" value="admin@123" disabled style="opacity: 0.7;">
+                                          </div>
+                                       </div>
+                                       <!-- form-group end -->
+                                       <div class="form-group mb-4">
+                    <label style="color: var(--text-secondary); font-family: 'Courier New';">> {{ lang["childpanels.panel.amount"] }}</label>
+                                          <div class="input-group">
+                       <input type="text" class="cp-input" value="{{ settings['panel_price'] * currency['value']}}{{ currency['symbol'] }}" disabled style="color: var(--highlight);">
+                                          </div>
+                                       </div>
+									   <!-- form-group end -->
+                 <button type="submit" class="cp-btn btn-block mb-4 mt-4" style="width: 100%;">INITIATE_DEPLOYMENT</button>
+                                    </form>
+									</div>
+								</div>
+								</div>
+			
+								<div class="col-lg-6 col-12 mb-3 mb-lg-0">
+          <div class="cp-card">
+                                  
+            <div class="d-card-head" style="border-bottom: 1px dashed var(--info); padding-bottom: 10px; margin-bottom: 20px;">
+               <div class="dch-icon" style="display: inline-block; color: var(--info); margin-right: 10px;">
+                      <i class="fa-solid fa-circle-info"></i>
+                     </div>
+               <h3 class="cp-title" style="display: inline-block; border: none; padding: 0; margin: 0; font-size: 1.2rem; color: var(--info); text-shadow: none;">
+                 {% if user['lang'] == "ar" %}معلومة{% else %}SYSTEM_INFO{% endif %}
+               </h3>
+                  </div>
+									<div class="d-card-body">
+               <h3 style="color: var(--text-primary); font-size: 1.1rem; margin-bottom: 1rem;">{{lang["smmspot.child.text"]}}</h3>
+               <div class="row my-4 py-3" style="background: rgba(0,0,0,0.3); padding: 15px; border: 1px solid var(--border-color);">
+                                          <div class="col-auto mt-4 mt-md-0 align-self-center">
+                     <img src="https://rexmedya.com/images/dns.png" style="max-width:75px; filter: invert(1);" alt="">
+                                          </div>
+                                          <div class="col panel-body align-self-center">
+                     <div style="font-size:15px; color: var(--text-secondary); font-family: 'Courier New';">{{lang["smmspot.child.ns.title"]}}:</div>
+                     <div style="font-size: 19px; font-family: 'Courier New'; color: var(--highlight);" class="mt-2">
+                        <p class="mb-0"><strong>> ns1.dnsco.in</strong></p>
+                        <p class="mb-0"><strong>> ns2.dnsco.in</strong></p>
+                                             </div>
+                                          </div>
+                                       </div>
+									</div>
+								</div>
+								</div>
+							</div>				
+{% if ticketList %}							
+						<div class="row">
+          <div class="col-lg-12 col-12 mb-3 mb-lg-0">
+          <div class="cp-card">
+									<div class="d-card-body">
+              <div style="overflow-x: auto;">
+                        <table class="table" style="color: var(--text-primary); font-family: 'Courier New';">
+																<thead>
+                          <tr style="border-bottom: 2px solid var(--highlight);">
+																	<th>{{ lang["childpanels.domain"] }}</th>
+																	<th>{{ lang["childpanels.currency"] }}</th>
+																	<th>{{ lang["childpanels.price"] }}</th>
+																	<th>{{ lang["childpanels.created"] }}</th>
+																</tr>
+																</thead>
+																<tbody>
+													  {% for panel in ticketList %}
+                        <tr style="border-bottom: 1px solid var(--border-color);">
+														  <td>{{ panel['panel_domain'] }}</td>
+														  <td>{{ panel['panel_currency'] }}</td>
+														  <td>{{ panel['panel_price'] }}</td>
+														  <td><span class="nowrap">{{ panel['panel_created'] }}</span></td>
+														</tr>
+													  {% endfor %}
+																</tbody>
+															</table>
+              </div>
+									</div>
+								</div>
+								</div>
+						</div>
+			{% endif %}
+				</section>
+
+			</div>
+		</div>
+    </div>
+    </div>
+
+
+<script>
+  $(document).ready(function() {
+    // Handle currency dropdown selection
+    $('.currency-item').on('click', function(e) {
+      e.preventDefault();
+      var value = $(this).data('value');
+      // Update hidden input
+      $('#panel_currency_input').val(value);
+      // Update dropdown button text
+      $('#currencyDropdown .current-text').text(value);
+    });
+  });
+</script>
+{% include 'footer.twig' %}

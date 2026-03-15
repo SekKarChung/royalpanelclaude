@@ -1,0 +1,11 @@
+2025-12-15 03:08:01 - PAUSE Request: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"subscription_pause","order":1249046,"status":"pause"} | Response: {"error":"Incorrect request"}
+2025-12-15 03:09:15 - PAUSE Request: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"subscriptions","type":"pause","order":1249046} | Response: {"error":"Incorrect request"}
+2025-12-15 03:11:27 - PAUSE Request: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"pause","orders":1249046} | Response: {"error":"Incorrect request"}
+2025-12-15 03:11:55 - PAUSE Request: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"pause","orders":1249046} | Response: {"error":"Incorrect request"}
+2025-12-15 03:16:20 - PAUSE Request: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"subscriptions","type":"pause","order":1249046} | Response: {"error":"Incorrect request"}
+2025-12-15 03:26:04 - RESUME Request: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"subscriptions","type":"resume","order":1249046} | Response: {"error":"Incorrect request"}
+2025-12-15 03:26:07 - PAUSE Request (format 1): {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"status","status":"Paused","order":"1249046"} | Response: {"status":"Active","expiry":"Z11Z:2025-12-15","posts":"0","orders":[]}
+2025-12-15 03:26:14 - PAUSE Request (format 1): {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"status","status":"Paused","order":"1249046"} | Response: {"status":"Active","expiry":"Z11Z:2025-12-15","posts":"0","orders":[]}
+2025-12-15 03:26:28 - PAUSE Request (format 1): {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"status","status":"Paused","order":"1249046"} | Response: {"status":"Active","expiry":"Z11Z:2025-12-15","posts":"0","orders":[]}
+2025-12-15 03:31:29 - PAUSE Request (format 1): {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"status","status":"Paused","order":"1249046"} | Response: {"status":"Active","expiry":"Z11Z:2025-12-15","posts":"0","orders":[]}
+2025-12-15 03:38:14 - PAUSE Request (set_status): {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"set_status","status":"paused","order":"1249046"} | Response: {"error":"Incorrect request"}

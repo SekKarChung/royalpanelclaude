@@ -1,0 +1,191 @@
+/* Affiliates Page - Cyberpunk Theme */
+
+/* Layout headers */
+.page-head {
+  margin-bottom: 1rem;
+}
+.page-head h1 {
+  margin: 0 0 .25rem 0;
+  color: var(--highlight);
+  font-weight: 700;
+  font-family: 'Courier New', monospace;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+.page-head p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-family: 'Courier New', monospace;
+}
+
+/* Cards */
+.d-card {
+  background-color: var(--card-bg);
+  border: 1px solid var(--highlight);
+  border-radius: 0;
+  box-shadow: 0 0 10px var(--highlight-light);
+  clip-path: polygon(
+    0 0, 
+    100% 0, 
+    100% calc(100% - 20px), 
+    calc(100% - 20px) 100%, 
+    0 100%
+  );
+  margin-bottom: 1.5rem;
+}
+.d-card-body {
+  padding: 1.5rem;
+}
+.card-title {
+  margin: 0 0 1rem 0;
+  color: var(--highlight);
+  font-size: 1.1rem;
+  font-weight: 600;
+  font-family: 'Courier New', monospace;
+  text-transform: uppercase;
+}
+
+/* Referral link row */
+.ref-url {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+.ref-url input {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--border-color);
+  border-radius: 0;
+  padding: .625rem .75rem;
+  font-family: 'Courier New', monospace;
+}
+.ref-url .btn {
+  border-radius: 0;
+  padding: .625rem .875rem;
+  background: transparent;
+  border: 1px solid var(--highlight);
+  color: var(--highlight);
+  font-family: 'Courier New', monospace;
+  text-transform: uppercase;
+  font-weight: bold;
+}
+.ref-url .btn:hover {
+  background: var(--highlight);
+  color: #000;
+  box-shadow: 0 0 10px var(--highlight);
+}
+
+/* Key settings tiles */
+.ref-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: .75rem;
+}
+.ref-tile {
+  background: rgba(252, 238, 10, 0.05);
+  border: 1px solid var(--border-color);
+  border-radius: 0;
+  padding: .875rem;
+}
+.ref-tile .label {
+  color: var(--text-secondary);
+  font-weight: 500;
+  margin-bottom: .25rem;
+  font-family: 'Courier New', monospace;
+  font-size: 0.8rem;
+}
+.ref-tile .value {
+  color: var(--highlight);
+  font-weight: 700;
+  font-family: 'Courier New', monospace;
+}
+
+/* Stats */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: .75rem;
+}
+.stat-tile {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--highlight);
+  border-radius: 0;
+  padding: 1rem;
+  text-align: center;
+}
+.stat-tile .kpi {
+  color: var(--highlight);
+  font-weight: 800;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-family: 'Courier New', monospace;
+  text-shadow: 0 0 5px var(--highlight-light);
+}
+.stat-tile .caption {
+  color: var(--text-secondary);
+  margin-top: .25rem;
+  font-family: 'Courier New', monospace;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+}
+
+/* Info list */
+.info-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: .75rem;
+}
+.info-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0;
+  box-shadow: 0 0 5px rgba(0,0,0,0.5);
+  padding: 1rem 1.25rem;
+  position: relative;
+}
+.info-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 4px;
+  height: 100%;
+  background: var(--highlight);
+}
+.info-card h4 {
+  margin: 0 0 .5rem 0;
+  color: var(--highlight);
+  font-family: 'Courier New', monospace;
+  text-transform: uppercase;
+  font-size: 1rem;
+}
+.info-card p, .info-card li {
+  color: var(--text-secondary);
+  font-family: 'Courier New', monospace;
+}
+.info-card ul {
+  margin: 0;
+  padding-left: 1rem;
+}
+
+/* Responsive adjustments */
+@media (max-width: 1199.98px) {
+  .ref-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (max-width: 991.98px) {
+  .ref-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 767.98px) {
+  .ref-url { grid-template-columns: 1fr; }
+  .stats-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .info-list { grid-template-columns: 1fr; }
+}
+@media (max-width: 575.98px) {
+  .ref-grid { grid-template-columns: 1fr; }
+  .stat-tile .kpi { font-size: 1.25rem; }
+}

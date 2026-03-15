@@ -1,0 +1,579 @@
+{% include 'header.twig' %}
+
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Amazing/css/login.css?v=7">
+
+<div class="home-head">
+  <div class="home-head-content">
+    <div class="container">
+      <div class="row align-items-center">
+        <div class="col-lg-6 col-12 order-1 order-lg-1">
+          <div class="hero-highlight">
+            <span class="hero-tag"><i class="fa-solid fa-sparkles"></i> Leading SMM dashboard</span>
+            <div class="hh-title">
+              <h1>No.1 Social Media Service Provider in Malaysia</h1>
+            </div>
+            <div class="hero-divider"></div>
+            <p class="hh-text">
+              Buy Instagram, TikTok, Facebook followers, likes, views, shares, saves and many more.
+            </p>
+            <div class="hero-metrics">
+              <div class="hero-metric">
+                <span class="metric-icon"><i class="fa-solid fa-chart-line"></i></span>
+                <div class="metric-copy">
+                  <span class="hero-metric-value">{{ ordersCount }}+</span>
+                  <span class="hero-metric-label">Orders fulfilled</span>
+                </div>
+              </div>
+              <div class="hero-metric">
+                <span class="metric-icon"><i class="fa-solid fa-bolt"></i></span>
+                <div class="metric-copy">
+                  <span class="hero-metric-value">5000+</span>
+                  <span class="hero-metric-label">Live services</span>
+                </div>
+              </div>
+              <div class="hero-metric">
+                <span class="metric-icon"><i class="fa-solid fa-face-smile"></i></span>
+                <div class="metric-copy">
+                  <span class="hero-metric-value">4.9/5</span>
+                  <span class="hero-metric-label">Client rating</span>
+                </div>
+              </div>
+            </div>
+            <ul class="hero-list">
+              <li>
+                <i class="fa-solid fa-layer-group"></i>
+                <span>Agency-grade ordering flexibility</span>
+              </li>
+              <li>
+                <i class="fas fa-shield-alt"></i>
+                <span>Protected orders & transactions</span>
+              </li>
+              <li>
+                <i class="fas fa-headset"></i>
+                <span>Specialised success team on-call</span>
+              </li>
+              <li>
+                <i class="fa-solid fa-gauge-high"></i>
+                <span>Realtime dashboards & smart alerts</span>
+              </li>
+            </ul>
+            <div class="hh-buttons">
+              <a href="/services" class="btn">Explore services</a>
+              <a href="/signup" class="btn btn-secondary">Create account</a>
+            </div>
+            <div class="hero-footnote">
+              Need a tailored experience? Connect with our success specialists any time.
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-5 offset-lg-1 col-12 order-2 order-lg-2">
+          <div class="login-box">
+            <div class="login-card-head">
+              <h3>Welcome back</h3>
+            </div>
+            <div class="login-form">
+              <form method="post" action="">
+                {% if errorText %}
+                  <div class="alert alert-danger">
+                    <button type="button" class="close" data-dismiss="alert">×</button>
+                    {{ errorText }}
+                  </div>
+                {% endif %}
+
+                {% if successText %}
+                  <div class="alert alert-success">
+                    <button type="button" class="close" data-dismiss="alert">×</button>
+                    {{ successText }}
+                  </div>
+                {% endif %}
+
+                <div class="form-group">
+                  <label class="fla">Username</label>
+                  <div class="fg">
+                    <input type="text" class="form-control input-style" name="username" placeholder="Enter your username" required>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="fla">Password</label>
+                  <div class="fg">
+                    <input type="password" class="form-control input-style" name="password" placeholder="Enter your password" required>
+                  </div>
+                </div>
+
+                <div class="form-utils d-flex justify-content-between align-items-center mb-3">
+                  <label class="form-check align-items-center">
+                    <input type="checkbox" class="form-check-input" name="remember" id="remember">
+                    <span>Remember me</span>
+                  </label>
+                  <a href="/resetpassword" class="frgpass">Forgot password?</a>
+                </div>
+
+                {% if captcha %}
+                  <div class="form-group">
+                    <div class="g-recaptcha" data-sitekey="{{ captchaKey }}"></div>
+                  </div>
+                {% endif %}
+
+                <button type="submit" class="btn btn-primary mt-3 w-100">Sign in</button>
+              </form>
+
+              <div class="form-footer">
+                <span>Don't have an account?</span>
+                <a href="/signup" class="btn btn-secondary mt-2 w-100">Create a free account</a>
+              </div>
+
+              {% if google == 2 %}
+                <div class="form-divider"><span>Or continue with</span></div>
+                <a href="/google" class="btn btn-primary mt-2 w-100">
+                  <i class="fa-brands fa-google"></i>
+                  Sign in with Google
+                </a>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="home-section">
+  <div class="container">
+    <div class="hfs-content">
+      <div class="row">
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="hfs-item">
+            <div class="hfs-count">{{ ordersCount }}<span class="plus">+</span></div>
+            <div class="hfs-title">Total orders</div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="hfs-item">
+            <div class="hfs-count">RM 0.0001<span class="plus">/1K</span></div>
+            <div class="hfs-title">Starting price</div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="hfs-item">
+            <div class="hfs-count">5000<span class="plus">+</span></div>
+            <div class="hfs-title">Fast services</div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="hfs-item callout">
+            <a href="/signup" class="neon-btn">Sign Up!</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="container">
+    <div class="home-title">
+      <h2>How does our panel work?</h2>
+      <div class="divider"></div>
+    </div>
+    <div class="stepbox">
+      <div class="row">
+        <div class="col-lg-3 col-md-6 col-12">
+          <div class="sboxes">
+            <div class="barea">
+              <div class="sbicon"><i class="fa-solid fa-user-plus"></i></div>
+              <div class="sbtitle">Create a free account</div>
+              <p class="sbtext">Join the platform in seconds and start managing orders effortlessly.</p>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-12">
+          <div class="sboxes">
+            <div class="barea">
+              <div class="sbicon"><i class="fa-solid fa-wallet"></i></div>
+              <div class="sbtitle">Top up your balance</div>
+              <p class="sbtext">Choose a payment option that fits and enjoy quick, secure deposits.</p>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-12">
+          <div class="sboxes">
+            <div class="barea">
+              <div class="sbicon"><i class="fas fa-shopping-bag"></i></div>
+              <div class="sbtitle">Place targeted orders</div>
+              <p class="sbtext">Pick the service that fits, add precise inputs, and submit with confidence.</p>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-12">
+          <div class="sboxes">
+            <div class="barea">
+              <div class="sbicon"><i class="fa-solid fa-check"></i></div>
+              <div class="sbtitle">Track & scale</div>
+              <p class="sbtext">Monitor order progress and scale your growth with transparent reporting.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="container">
+    <div class="home-title">
+      <h2>Why choose us?</h2>
+      <div class="divider"></div>
+    </div>
+    <div class="row">
+      <div class="col-lg-3 col-md-6 mb-4">
+        <div class="feature-box">
+          <div class="feature-icon"><i class="fa-solid fa-bolt"></i></div>
+          <div class="feature-title">Rapid launch</div>
+          <p class="feature-text">Services start delivering as soon as your order is confirmed for minimal wait times.</p>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-6 mb-4">
+        <div class="feature-box">
+          <div class="feature-icon"><i class="fa-solid fa-shield-halved"></i></div>
+          <div class="feature-title">Quality assured</div>
+          <p class="feature-text">A vetted provider network keeps service quality consistent and trustworthy.</p>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-6 mb-4">
+        <div class="feature-box">
+          <div class="feature-icon"><i class="fa-solid fa-headset"></i></div>
+          <div class="feature-title">Human support</div>
+          <p class="feature-text">Our team stays available around the clock to guide every campaign with care.</p>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-6 mb-4">
+        <div class="feature-box">
+          <div class="feature-icon"><i class="fa-solid fa-credit-card"></i></div>
+          <div class="feature-title">Flexible payments</div>
+          <p class="feature-text">Multiple payment choices with transactions secured by layered encryption.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="container">
+    <div class="home-title">
+      <h2>Our top services</h2>
+      <div class="divider"></div>
+    </div>
+    <div class="row">
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="service-card">
+          <div class="service-icon"><i class="fab fa-instagram"></i></div>
+          <div class="service-title">Instagram followers</div>
+          <p class="service-text">Unlock steady growth with authentic audiences that elevate your brand voice.</p>
+          <div class="service-price">Starts at RM 0.50 / 1K</div>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="service-card">
+          <div class="service-icon"><i class="fab fa-youtube"></i></div>
+          <div class="service-title">YouTube views</div>
+          <p class="service-text">Earn algorithm trust and push your videos into curated recommendation feeds.</p>
+          <div class="service-price">Starts at RM 1.20 / 1K</div>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="service-card">
+          <div class="service-icon"><i class="fab fa-tiktok"></i></div>
+          <div class="service-title">TikTok likes</div>
+          <p class="service-text">Send your content to discovery feeds with reliable, fast-moving engagement.</p>
+          <div class="service-price">Starts at RM 0.25 / 1K</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="container">
+    <div class="row align-items-center">
+      <div class="col-lg-6 mb-4 mb-lg-0">
+        <div class="ds-title">
+          <h2>Fast and intuitive panel</h2>
+          <p>Built for marketers and agencies, our workspace delivers clarity with instant insights across every service line.</p>
+          <a href="/signup" class="btn">Get started</a>
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <img src="https://cdn.mypanel.link/307z8m/t6z4ziulznbqbj5s.png" alt="Panel interface" class="img-fluid">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="container">
+    <div class="home-title">
+      <h2>Client sentiment</h2>
+      <div class="divider"></div>
+    </div>
+    <div class="row">
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="testimonial-card">
+          <div class="star-rating">★★★★★</div>
+          <p class="testimonial-text">Fastest execution we've used. Results stay consistent and the panel is effortless to navigate.</p>
+          <div class="testimonial-author">Ahmed Al-Maliki</div>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="testimonial-card">
+          <div class="star-rating">★★★★★</div>
+          <p class="testimonial-text">Support feels personal. Every question gets a quick, thoughtful response with actionable fixes.</p>
+          <div class="testimonial-author">Sarah Abdullah</div>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="testimonial-card">
+          <div class="star-rating">★★★★★</div>
+          <p class="testimonial-text">Ever since onboarding we see steady, authentic growth across every campaign we run.</p>
+          <div class="testimonial-author">Mohammed Hassan</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section platforms-showcase-section">
+  <div class="container">
+    <div class="home-title">
+      <h2>Platforms we support</h2>
+      <div class="divider"></div>
+    </div>
+    <div class="row text-center">
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-instagram"></i><p>Instagram</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-facebook-f"></i><p>Facebook</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-youtube"></i><p>YouTube</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-tiktok"></i><p>TikTok</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-twitter"></i><p>Twitter</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-telegram-plane"></i><p>Telegram</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-twitch"></i><p>Twitch</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-spotify"></i><p>Spotify</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-linkedin-in"></i><p>LinkedIn</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-pinterest-p"></i><p>Pinterest</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-reddit-alien"></i><p>Reddit</p></div></div>
+      <div class="col-lg-2 col-md-3 col-4 mb-4"><div class="platform-item"><i class="fab fa-snapchat-ghost"></i><p>Snapchat</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="container">
+    <div class="stats-section">
+      <div class="row">
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="stats-item">
+            <span class="stats-number">50M+</span>
+            <div class="stats-label">Social Media Interactions</div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="stats-item">
+            <span class="stats-number">250K+</span>
+            <div class="stats-label">Active Users</div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="stats-item">
+            <span class="stats-number">15+</span>
+            <div class="stats-label">Platforms Supported</div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="stats-item">
+            <span class="stats-number">99.9%</span>
+            <div class="stats-label">Uptime Guarantee</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="container">
+    <div class="home-title">
+      <h2>Real Results from Real Clients</h2>
+      <div class="divider"></div>
+    </div>
+    <div class="showcase-section">
+      <div class="row">
+        <div class="col-lg-4 col-md-6 mb-4">
+          <div class="showcase-item">
+            <div class="showcase-platform">Instagram Business</div>
+            <p style="color: var(--tx-2); font-size: 14px; margin-bottom: 16px;">Fashion Brand Growth in 30 Days</p>
+            <div class="showcase-stats">
+              <div class="showcase-before">
+                <span>2.5K</span>
+                <div class="showcase-label">BEFORE</div>
+              </div>
+              <div class="showcase-after">
+                <span>45K</span>
+                <div class="showcase-label">AFTER</div>
+              </div>
+            </div>
+            <p style="color: var(--tx-3); font-size: 12px; margin: 0;">+1,700% follower growth</p>
+          </div>
+        </div>
+        <div class="col-lg-4 col-md-6 mb-4">
+          <div class="showcase-item">
+            <div class="showcase-platform">YouTube Channel</div>
+            <p style="color: var(--tx-2); font-size: 14px; margin-bottom: 16px;">Tech Review Channel Boost</p>
+            <div class="showcase-stats">
+              <div class="showcase-before">
+                <span>850</span>
+                <div class="showcase-label">BEFORE</div>
+              </div>
+              <div class="showcase-after">
+                <span>28K</span>
+                <div class="showcase-label">AFTER</div>
+              </div>
+            </div>
+            <p style="color: var(--tx-3); font-size: 12px; margin: 0;">+3,200% subscriber increase</p>
+          </div>
+        </div>
+        <div class="col-lg-4 col-md-6 mb-4">
+          <div class="showcase-item">
+            <div class="showcase-platform">TikTok Creator</div>
+            <p style="color: var(--tx-2); font-size: 14px; margin-bottom: 16px;">Dance Content Viral Success</p>
+            <div class="showcase-stats">
+              <div class="showcase-before">
+                <span>12K</span>
+                <div class="showcase-label">BEFORE</div>
+              </div>
+              <div class="showcase-after">
+                <span>1.2M</span>
+                <div class="showcase-label">AFTER</div>
+              </div>
+            </div>
+            <p style="color: var(--tx-3); font-size: 12px; margin: 0;">+10,000% engagement boost</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="container">
+    <div class="security-section">
+      <div class="home-title">
+        <h2>Security & Trust</h2>
+        <div class="divider"></div>
+      </div>
+      <p style="text-align: center; color: var(--tx-2); max-width: 600px; margin: 0 auto 30px;">Your security and privacy are our top priorities. We use industry-leading security measures to protect your data and ensure safe transactions.</p>
+      <div class="security-badges">
+        <div class="security-badge">
+          <i class="fas fa-shield-alt"></i>
+          <span>SSL Encrypted</span>
+        </div>
+        <div class="security-badge">
+          <i class="fas fa-lock"></i>
+          <span>Secure Payments</span>
+        </div>
+        <div class="security-badge">
+          <i class="fas fa-user-shield"></i>
+          <span>Privacy Protected</span>
+        </div>
+        <div class="security-badge">
+          <i class="fas fa-certificate"></i>
+          <span>Verified Platform</span>
+        </div>
+        <div class="security-badge">
+          <i class="fas fa-cloud-upload-alt"></i>
+          <span>Secure Backup</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="container">
+    <div class="home-title">
+      <h2>Frequently asked questions</h2>
+      <div class="divider"></div>
+    </div>
+    <div class="faq-container">
+      <details class="faq-item">
+        <summary class="faq-question">Are your services safe?</summary>
+        <div class="faq-answer">
+          <p>We follow industry best practices—no passwords or sensitive account data required, ever.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-question">How long is delivery?</summary>
+        <div class="faq-answer">
+          <p>Most services activate instantly, with updated estimates listed inside every product card.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-question">What payment methods are available?</summary>
+        <div class="faq-answer">
+          <p>Cards, bank transfers, digital wallets, crypto, plus regional methods depending on your market.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-question">What is an SMM panel?</summary>
+        <div class="faq-answer">
+          <p>It's a central hub to source engagement services—followers, views, reach—to grow your online presence.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-question">Are followers/likes real?</summary>
+        <div class="faq-answer">
+          <p>We provide tiers ranging from real audiences to premium-quality accounts. Check each description for specifics.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-question">What does drip-feed mean?</summary>
+        <div class="faq-answer">
+          <p>A scheduling option that delivers engagement in set batches to keep growth organic-looking.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-question">Do you cover all platforms?</summary>
+        <div class="faq-answer">
+          <p>We support the most in-demand platforms—Instagram, Facebook, YouTube, TikTok, Twitter, and more.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-question">Are there risks to my account?</summary>
+        <div class="faq-answer">
+          <p>We source from reliable channels, but recommend starting small and monitoring performance closely.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-question">What if my order fails?</summary>
+        <div class="faq-answer">
+          <p>Support will review and trigger either a refill or a refund in line with service policies.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-question">Can I order multiple services?</summary>
+        <div class="faq-answer">
+          <p>Absolutely. Run several campaigns in parallel while keeping visibility from a single dashboard.</p>
+        </div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-question">How do I track my order?</summary>
+        <div class="faq-answer">
+          <p>Head to the orders section inside your account for live statuses and ongoing updates.</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<script src="https://www.google.com/recaptcha/api.js"></script>
+
+{% include 'footer.twig' %}

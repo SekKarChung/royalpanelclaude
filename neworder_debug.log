@@ -1,0 +1,92 @@
+[2025-12-14 04:51:15] Page accessed. Method: GET
+[2025-12-14 05:08:58] Page accessed. Method: GET
+[2025-12-14 05:09:19] Page accessed. Method: POST
+[2025-12-14 05:09:21] POST request received. Data: {"categories":"394","services":"14283","username":"haokai60","posts":"1","old_posts":"2","min":"10","max":"11","delay":"0","expiry":"14\/12\/25"}
+[2025-12-14 05:09:21] Service found: Auto Like from service ID 4696 Working 2/10/2025 (ID: 14283, Type: 2, Package: 11)
+[2025-12-14 05:09:21] Username from POST: 'haokai60'
+[2025-12-14 05:09:21] Link from POST: ''
+[2025-12-14 05:09:21] *** SUBSCRIPTION BLOCK ENTERED *** Package: 11
+[2025-12-14 05:09:21] [NEWORDER-DEBUG] Subscription reselling detected - submitting immediately to API
+[2025-12-14 05:09:21] [NEWORDER-DEBUG] API Data: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"add","service":4698,"username":"haokai60","min":"10","max":"11","delay":"0","posts":1,"old_posts":2,"expiry":"14\/12\/2025"}
+[2025-12-14 05:09:22] [NEWORDER-DEBUG] API Response: {"order":1247850}
+[2025-12-14 05:09:22] [NEWORDER-SUCCESS] API Order ID: 1247850
+[2025-12-14 05:09:22] === API ORDER SUCCESS ===
+[2025-12-14 05:09:22] Service Package: 11
+[2025-12-14 05:09:22] Username variable: 'haokai60'
+[2025-12-14 05:09:22] Order Data: {"success":1,"id":"42456","service_id":14283,"service":"Auto Like from service ID 4696 Working 2\/10\/2025","link":"haokai60","quantity":"10-11","price":0,"balance":null,"username":"haokai60","posts":1,"old_posts":2,"delay":"0","min":"10","max":"11","expiry":"2025-12-14"}
+[2025-12-14 06:53:52] Page accessed. Method: GET
+[2025-12-14 21:33:43] Page accessed. Method: GET
+[2025-12-14 21:53:43] Page accessed. Method: GET
+[2025-12-14 21:53:50] Page accessed. Method: GET
+[2025-12-14 22:02:01] Page accessed. Method: POST
+[2025-12-14 22:02:03] POST request received. Data: {"categories":"394","services":"14283","username":"haokai60","posts":"11","old_posts":"12","min":"10","max":"11","delay":"0","expiry":"14\/12\/25"}
+[2025-12-14 22:02:03] Service found: Auto Like from service ID 4696 Working 2/10/2025 (ID: 14283, Type: 2, Package: 11)
+[2025-12-14 22:02:03] Username from POST: 'haokai60'
+[2025-12-14 22:02:03] Link from POST: ''
+[2025-12-14 22:02:03] *** SUBSCRIPTION BLOCK ENTERED *** Package: 11
+[2025-12-14 22:02:03] [NEWORDER-DEBUG] Subscription reselling detected - submitting immediately to API
+[2025-12-14 22:02:03] [NEWORDER-DEBUG] API Data: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"add","service":4698,"username":"haokai60","min":"10","max":"11","delay":"0","posts":11,"old_posts":12,"expiry":"14\/12\/2025"}
+[2025-12-14 22:02:04] [NEWORDER-DEBUG] API Response: {"order":1248894}
+[2025-12-14 22:02:04] [NEWORDER-SUCCESS] API Order ID: 1248894
+[2025-12-14 22:02:04] === API ORDER SUCCESS ===
+[2025-12-14 22:02:04] Service Package: 11
+[2025-12-14 22:02:04] Username variable: 'haokai60'
+[2025-12-14 22:02:04] Order Data: {"success":1,"id":"42513","service_id":14283,"service":"Auto Like from service ID 4696 Working 2\/10\/2025","link":"haokai60","quantity":"10-11","price":0,"balance":null,"username":"haokai60","posts":11,"old_posts":12,"delay":"0","min":"10","max":"11","expiry":"2025-12-14"}
+[2025-12-14 22:02:45] Page accessed. Method: POST
+[2025-12-14 22:02:46] POST request received. Data: {"categories":"394","services":"14298","username":"haokai60","posts":"0","old_posts":"2","min":"51","max":"51","delay":"0","expiry":"14\/12\/25"}
+[2025-12-14 22:02:46] Service found: ID : 4744 (ID: 14298, Type: 2, Package: 11)
+[2025-12-14 22:02:46] Username from POST: 'haokai60'
+[2025-12-14 22:02:46] Link from POST: ''
+[2025-12-14 22:02:46] *** SUBSCRIPTION BLOCK ENTERED *** Package: 11
+[2025-12-14 22:02:46] [NEWORDER-DEBUG] Subscription reselling detected - submitting immediately to API
+[2025-12-14 22:02:46] [NEWORDER-DEBUG] API Data: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"add","service":4881,"username":"haokai60","min":"51","max":"51","delay":"0","posts":0,"old_posts":2,"expiry":"14\/12\/2025"}
+[2025-12-14 22:02:48] [NEWORDER-DEBUG] API Response: {"order":1248907}
+[2025-12-14 22:02:48] [NEWORDER-SUCCESS] API Order ID: 1248907
+[2025-12-14 22:02:48] === API ORDER SUCCESS ===
+[2025-12-14 22:02:48] Service Package: 11
+[2025-12-14 22:02:48] Username variable: 'haokai60'
+[2025-12-14 22:02:48] Order Data: {"success":1,"id":"42614","service_id":14298,"service":"ID : 4744","link":"haokai60","quantity":"51-51","price":0,"balance":null,"username":"haokai60","posts":0,"old_posts":2,"delay":"0","min":"51","max":"51","expiry":"2025-12-14"}
+[2025-12-14 22:12:23] Page accessed. Method: GET
+[2025-12-14 22:13:40] Page accessed. Method: POST
+[2025-12-14 22:13:42] POST request received. Data: {"categories":"394","services":"14298","username":"haokai60","posts":"1","old_posts":"1","min":"51","max":"52","delay":"0","expiry":"14\/12\/25"}
+[2025-12-14 22:13:42] Service found: ID : 4744 (ID: 14298, Type: 2, Package: 11)
+[2025-12-14 22:13:42] Username from POST: 'haokai60'
+[2025-12-14 22:13:42] Link from POST: ''
+[2025-12-14 22:13:42] *** SUBSCRIPTION BLOCK ENTERED *** Package: 11
+[2025-12-14 22:13:42] [NEWORDER-DEBUG] Subscription reselling detected - submitting immediately to API
+[2025-12-14 22:13:42] [NEWORDER-DEBUG] API Data: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"add","service":4881,"username":"haokai60","min":"51","max":"52","delay":"0","posts":1,"old_posts":1,"expiry":"14\/12\/2025"}
+[2025-12-14 22:13:43] [NEWORDER-DEBUG] API Response: {"order":1248932}
+[2025-12-14 22:13:43] [NEWORDER-SUCCESS] API Order ID: 1248932
+[2025-12-14 22:13:43] === API ORDER SUCCESS ===
+[2025-12-14 22:13:43] Service Package: 11
+[2025-12-14 22:13:43] Username variable: 'haokai60'
+[2025-12-14 22:13:43] Order Data: {"success":1,"id":"42705","service_id":14298,"service":"ID : 4744","link":"haokai60","quantity":"51-52","price":0,"balance":null,"username":"haokai60","posts":1,"old_posts":1,"delay":"0","min":"51","max":"52","expiry":"2025-12-14"}
+[2025-12-14 22:30:22] Page accessed. Method: POST
+[2025-12-14 22:30:23] POST request received. Data: {"categories":"394","services":"14298","username":"haokai60","posts":"3","old_posts":"1","min":"51","max":"52","delay":"0","expiry":"14\/12\/25"}
+[2025-12-14 22:30:23] Service found: ID : 4744 (ID: 14298, Type: 2, Package: 11)
+[2025-12-14 22:30:23] Username from POST: 'haokai60'
+[2025-12-14 22:30:23] Link from POST: ''
+[2025-12-14 22:30:23] *** SUBSCRIPTION BLOCK ENTERED *** Package: 11
+[2025-12-14 22:30:23] [NEWORDER-DEBUG] Subscription reselling detected - submitting immediately to API
+[2025-12-14 22:30:23] [NEWORDER-DEBUG] API Data: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"add","service":4881,"username":"haokai60","min":"51","max":"52","delay":"0","posts":3,"old_posts":1,"expiry":"14\/12\/2025"}
+[2025-12-14 22:30:25] [NEWORDER-DEBUG] API Response: {"order":1248941}
+[2025-12-14 22:30:25] [NEWORDER-SUCCESS] API Order ID: 1248941
+[2025-12-14 22:30:25] === API ORDER SUCCESS ===
+[2025-12-14 22:30:25] Service Package: 11
+[2025-12-14 22:30:25] Username variable: 'haokai60'
+[2025-12-14 22:30:25] Order Data: {"success":1,"id":"42772","service_id":14298,"service":"ID : 4744","link":"haokai60","quantity":"51-52","price":0,"balance":null,"username":"haokai60","posts":3,"old_posts":1,"delay":"0","min":"51","max":"52","expiry":"2025-12-14"}
+[2025-12-15 00:14:36] Page accessed. Method: GET
+[2025-12-15 00:14:57] Page accessed. Method: POST
+[2025-12-15 00:14:59] POST request received. Data: {"categories":"394","services":"14298","username":"haokai60","posts":"1","old_posts":"2","min":"51","max":"52","delay":"0","expiry":"15\/12\/25"}
+[2025-12-15 00:14:59] Service found: ID : 4744 (ID: 14298, Type: 2, Package: 11)
+[2025-12-15 00:14:59] Username from POST: 'haokai60'
+[2025-12-15 00:14:59] Link from POST: ''
+[2025-12-15 00:14:59] *** SUBSCRIPTION BLOCK ENTERED *** Package: 11
+[2025-12-15 00:14:59] [NEWORDER-DEBUG] Subscription reselling detected - submitting immediately to API
+[2025-12-15 00:14:59] [NEWORDER-DEBUG] API Data: {"key":"9c3e2480357e1a68b7490a9a8050910f","action":"add","service":4881,"username":"haokai60","min":"51","max":"52","delay":"0","posts":1,"old_posts":2,"expiry":"15\/12\/2025"}
+[2025-12-15 00:15:00] [NEWORDER-DEBUG] API Response: {"order":1249046}
+[2025-12-15 00:15:00] [NEWORDER-SUCCESS] API Order ID: 1249046
+[2025-12-15 00:15:00] === API ORDER SUCCESS ===
+[2025-12-15 00:15:00] Service Package: 11
+[2025-12-15 00:15:00] Username variable: 'haokai60'
+[2025-12-15 00:15:00] Order Data: {"success":1,"id":"42836","service_id":14298,"service":"ID : 4744","link":"haokai60","quantity":"51-52","price":0,"balance":null,"username":"haokai60","posts":1,"old_posts":2,"delay":"0","min":"51","max":"52","expiry":"2025-12-15"}

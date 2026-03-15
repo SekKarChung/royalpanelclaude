@@ -1,0 +1,123 @@
+RewriteEngine On
+# mark cron requests
+SetEnvIfNoCase Request_URI "^/core/module/client/cron/" IS_CRON=1
+# short-circuit rewrites for cron path
+RewriteRule ^core/module/client/cron/ - [E=IS_CRON:1,END]
+
+# ------------------------------------------------------------------
+# 2. SECURITY FILTERS / BLOCK POTENTIAL MALICIOUS REQUESTS
+#    These rules deny requests if they match certain patterns.
+#    Adjust or remove if they cause false positives.
+# ------------------------------------------------------------------
+
+# BLOCK suspicious query strings or request URIs
+RewriteCond %{ENV:IS_CRON} !1
+RewriteCond %{QUERY_STRING} (\|%3E) [NC,OR]
+RewriteCond %{QUERY_STRING} base64_encode.*\(.*\) [OR]
+RewriteCond %{QUERY_STRING} (\<|%3C).*script.*(\>|%3E) [NC,OR]
+RewriteCond %{QUERY_STRING} (\<|%3C).*iframe.*(\>|%3E) [NC,OR]
+RewriteCond %{QUERY_STRING} GLOBALS(=|\[|\%[0-9A-Z]{0,2}) [NC,OR]
+RewriteCond %{QUERY_STRING} _REQUEST(=|\[|\%[0-9A-Z]{0,2}) [NC,OR]
+RewriteCond %{QUERY_STRING} ^.*(;|<|>|'|"|\)|%0A|%0D|%22|%27|%3C|%3E|%00).*(/\*|union|select|insert|cast|set|declare|drop|update|md5|benchmark).* [NC,OR]
+RewriteCond %{QUERY_STRING} (<|%3C)([^s]*s)+cript.*(>|%3E) [NC,OR]
+RewriteCond %{QUERY_STRING} (<|%3C)([^i]*i)+frame.*(>|%3E) [NC,OR]
+RewriteCond %{QUERY_STRING} \.\./\.\. [OR]
+RewriteCond %{QUERY_STRING} (sp_executesql) [NC,OR]
+RewriteCond %{QUERY_STRING} ^.*(<|>|'|%0A|%0D|%27|%3C|%3E|%00).* [NC,OR]
+RewriteCond %{REQUEST_URI} (\<|%3C).*script.*(\>|%3E) [NC,OR]
+RewriteCond %{REQUEST_URI} onmouseover [NC]
+RewriteCond %{REQUEST_URI} style [NC]
+RewriteRule ^ - [F]
+
+# A second set of suspicious query checks
+RewriteCond %{ENV:IS_CRON} !1
+RewriteCond %{QUERY_STRING} base64_encode.*\(.*\) [OR]
+RewriteCond %{QUERY_STRING} (\<|%3C).*script.*(\>|%3E) [NC,OR]
+RewriteCond %{QUERY_STRING} GLOBALS(=|\[|\%[0-9A-Z]{0,2}) [OR]
+RewriteCond %{QUERY_STRING} _REQUEST(=|\[|\%[0-9A-Z]{0,2})
+RewriteRule ^(.*)$ index.php [F,L]
+
+# BLOCK malicious user agents or suspicious characters
+RewriteCond %{ENV:IS_CRON} !1
+RewriteCond %{HTTP_USER_AGENT} ^$ [OR]
+RewriteCond %{HTTP_USER_AGENT} ^(-|\.|') [OR]
+RewriteCond %{HTTP_USER_AGENT} ^(.*)(<|>|%3C|%3E)(.*) [NC,OR]
+RewriteCond %{HTTP_USER_AGENT} ^(java|curl|wget)(.*) [NC,OR]
+RewriteCond %{HTTP_USER_AGENT} ^(.*)(libwww-perl|libwwwperl|snoopy|curl|wget|winhttp|python|nikto|scan|clshttp|archiver|loader|email|harvest|fetch|extract|grab|miner|suck|reaper|leach)(.*) [NC,OR]
+RewriteCond %{REQUEST_URI} ^(/,|/;|/<|/>|/'|/`|/%2C|/%3C|/%3E|/%27|/////) [NC,OR]
+RewriteCond %{QUERY_STRING} ^(.*)(%00|%08|%09|%0A|%0B|%0C|%0D|%0E|%0F|%2C|%3C|%3E|%27|%26%23|%60)(.*) [NC,OR]
+RewriteCond %{HTTP_REFERER} ^(.*)(%00|%08|%09|%0A|%0B|%0C|%0D|%0E|%0F|%2C|<|>|'|%3C|%3E|%26%23|%27|%60)(.*) [NC,OR]
+RewriteCond %{QUERY_STRING} ^(.*)('|-|<|>|,|/|\\|\.a|\.c|\.t|\.d|\.p|\.i|\.e|\.j)(.*) [NC,OR]
+RewriteCond %{HTTP_COOKIE} ^(.*)(<|>|'|%3C|%3E|%27)(.*) [NC]
+#RewriteRule ^(.*)$ index.php [NC]
+
+# FORBID TRACE or TRACK
+RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK)
+RewriteRule .* - [F]
+
+# ------------------------------------------------------------------
+# 3. FORCE HTTPS (301 Redirect if not using HTTPS)
+# ------------------------------------------------------------------
+RewriteCond %{ENV:IS_CRON} !1
+RewriteCond %{HTTPS} off
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# ------------------------------------------------------------------
+# 4. ALLOW DIRECT ACCESS TO EXISTING FILES
+#    If a file or directory actually exists, do NOT rewrite it.
+#    This is critical for letting massorder.php be accessed directly.
+# ------------------------------------------------------------------
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^.*$ - [L]
+
+# ------------------------------------------------------------------
+# 5. SEND OTHER REQUESTS TO index.php
+#    This matches "pretty URLs" like /about, /contact, etc.
+# ------------------------------------------------------------------
+RewriteRule ^([a-zA-Z0-9\-_\/]+)$ index.php [QSA]
+
+# ------------------------------------------------------------------
+# 6. ERROR DOCUMENT (404)
+# ------------------------------------------------------------------
+ErrorDocument 404 /themes/404.php
+
+# ------------------------------------------------------------------
+# 7. GZIP COMPRESSION
+# ------------------------------------------------------------------
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/text text/html text/plain text/xml text/css application/x-javascript application/javascript
+</IfModule>
+
+# ------------------------------------------------------------------
+# 8. EXPIRES CACHING (currently commented out)
+# ------------------------------------------------------------------
+<IfModule mod_expires.c>
+  #ExpiresActive On
+  #ExpiresByType image/gif "access plus 1 weeks"
+  #ExpiresByType image/svg "access plus 1 weeks"
+  #ExpiresByType image/jpg "access plus 1 weeks"
+  #ExpiresByType image/jpeg "access plus 1 weeks"
+  #ExpiresByType image/png "access plus 1 weeks"
+  #ExpiresByType text/css "access plus 1 weeks"
+  #ExpiresByType application/javascript "access plus 1 weeks"
+  #ExpiresByType application/x-javascript "access plus 1 weeks"
+  #ExpiresByType text/javascript "access plus 1 weeks"
+</IfModule>
+
+<IfModule mod_headers.c>
+Header set Connection keep-alive
+</IfModule>
+
+# ------------------------------------------------------------------
+# 9. IP DENY RULES
+# ------------------------------------------------------------------
+# instead of: deny from 206.81.18.165 etc.
+RewriteCond %{ENV:IS_CRON} !1
+RewriteCond %{REMOTE_ADDR} ^(206\.81\.18\.165|138\.201\.139\.18|94\.130\.89\.159)$
+RewriteRule ^ - [F]
+
+<Files 403.shtml>
+  order allow,deny
+  allow from all
+</Files>

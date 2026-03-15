@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+{% for lang in site['languages'] %}
+{% if lang['active'] %}
+<html lang="{{ lang['code'] }}">
+{% endif %}
+{% endfor %}
+<head>
+  <base href="{{ site['url'] }}/">
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title|default(site.site_name ~ ' | ' ~ site.url) }}</title>
+  {% if keywords is defined and keywords %}
+  <meta name="keywords" content="{{ keywords }}">
+  {% endif %}
+  <meta name="description" content="{{ description|default(site.description|default('Latest updates from ' ~ site.site_name)) }}">
+  {% if canonical is defined and canonical %}
+  <link rel="canonical" href="{{ canonical }}">
+  {% endif %}
+
+  {% set ogTitle = og_title|default(title|default(site.site_name)) %}
+  {% set ogDesc = og_description|default(description|default(site.description|default('Latest updates from ' ~ site.site_name))) %}
+  {% set ogUrl = og_url|default(canonical|default(site.url)) %}
+  {% set ogType = og_type|default('website') %}
+  <meta property="og:title" content="{{ ogTitle }}">
+  <meta property="og:description" content="{{ ogDesc }}">
+  <meta property="og:type" content="{{ ogType }}">
+  <meta property="og:url" content="{{ ogUrl }}">
+  {% if og_site_name is defined and og_site_name %}
+  <meta property="og:site_name" content="{{ og_site_name }}">
+  {% endif %}
+  {% if og_image is defined and og_image %}
+  <meta property="og:image" content="{{ og_image }}">
+  {% endif %}
+
+  {% set twitterCard = twitter_card|default(og_image is defined and og_image ? 'summary_large_image' : 'summary') %}
+  <meta name="twitter:card" content="{{ twitterCard }}">
+  <meta name="twitter:title" content="{{ twitter_title|default(ogTitle) }}">
+  <meta name="twitter:description" content="{{ twitter_description|default(ogDesc) }}">
+  {% if twitter_image is defined and twitter_image %}
+  <meta name="twitter:image" content="{{ twitter_image }}">
+  {% elseif og_image is defined and og_image %}
+  <meta name="twitter:image" content="{{ og_image }}">
+  {% endif %}
+
+  {% if structured_data is defined and structured_data %}
+  <script type="application/ld+json">{{ structured_data|raw }}</script>
+  {% endif %}
+  
+  <script>
+    // Global client-side error logger → writes to php_errors.log via client_error_logger.php
+    (function() {
+      var endpoint = 'client_error_logger.php';
+      function post(payload) {
+        try {
+          var body = JSON.stringify(payload);
+          if (navigator.sendBeacon) {
+            var blob = new Blob([body], { type: 'application/json' });
+            navigator.sendBeacon(endpoint, blob);
+          } else if (window.fetch) {
+            fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body });
+          }
+        } catch (e) { /* no-op */ }
+      }
+      window.__logClientError = function(payload) { try { post(payload); } catch (e) {} };
+      window.addEventListener('error', function(e) {
+        try {
+          post({ type: 'error', message: e.message, file: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack, url: location.href });
+        } catch (_) {}
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        try {
+          var r = e.reason || {};
+          post({ type: 'unhandledrejection', message: (r && r.message) || String(r), stack: r && r.stack, url: location.href });
+        } catch (_) {}
+      });
+    })();
+  </script>
+  
+  <style id="critical-css">
+    html, body {
+      visibility: hidden;
+    }
+
+    .initial-loader {
+      visibility: visible;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #0F172A;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+    }
+    
+    .initial-loader::after {
+      content: "";
+      width: 40px;
+      height: 40px;
+      border: 3px solid #334155;
+      border-top-color: #3B82F6;
+      border-radius: 50%;
+      animation: loader-spin 1s linear infinite;
+    }
+    
+    @keyframes loader-spin {
+      to { transform: rotate(360deg); }
+    }
+    
+    /* This critical CSS is now handled by the main stylesheet with .app-container.sidebar-collapsed */
+    
+    @media (max-width: 991px) {
+      html.mobile-sidebar-hidden .app-sidebar {
+        transform: translateX(-100%) !important;
+      }
+      .sidebar-safe-wrapper {
+        margin-left: 0 !important;
+        width: 100% !important;
+      }
+      .header .header-menu {
+        display: none;
+        position: fixed;
+        top: 72px;
+        left: 0;
+        right: 0;
+        background-color: rgba(15, 23, 42, 0.95);
+        backdrop-filter: blur(20px);
+        z-index: 1050;
+        padding: 1.5rem;
+      }
+      .header .header-menu.show-menu {
+        display: block !important;
+      }
+    }
+    
+    .sidebar-safe-wrapper {
+      width: 100%;
+      position: relative;
+      margin-left: 0;
+      transition: margin-left 250ms ease;
+    }
+  </style>
+  <script>
+    (function() {
+      var isMobile = window.innerWidth < 992;
+      // Desktop collapsed state is now handled after DOM load to target the correct container
+      if (isMobile) {
+        document.documentElement.classList.add('mobile-sidebar-hidden');
+      }
+      
+      if (localStorage.lightMode === "dark") {
+        document.documentElement.classList.add('dark-theme');
+      }
+      
+      window.addEventListener('load', function() {
+        setTimeout(function() {
+          var initialLoader = document.getElementById('initialLoader');
+          if (initialLoader) {
+            initialLoader.style.display = 'none';
+          }
+          document.documentElement.style.visibility = 'visible';
+          document.body.style.visibility = 'visible';
+          
+          setTimeout(function() {
+            var criticalCSS = document.getElementById('critical-css');
+            if (criticalCSS) criticalCSS.remove();
+          }, 100);
+        }, 100);
+      });
+    })();
+  </script>
+  
+  <link rel="stylesheet" type="text/css" href="bootstrap.css">
+  <link rel="stylesheet" type="text/css" href="js/datepicker/css/bootstrap-datepicker3.min.css">
+  
+  <!-- Preload Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+  
+  <link rel="preload" href="https://cdn.jsdelivr.net/npm/remixicon@2.5.0/fonts/remixicon.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@2.5.0/fonts/remixicon.css"></noscript>
+  
+  <!-- Font Awesome 6.5.2 (Latest) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+  
+  <!-- SweetAlert2 for notifications -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@10.16.5/dist/sweetalert2.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@10.16.5/dist/sweetalert2.min.js"></script>
+  
+  <!-- CRITICAL: Load header CSS AFTER all other stylesheets to ensure priority -->
+  <link rel="stylesheet" type="text/css" href="core/temp/client/Perfect/css/header.css">
+  {% if user['auth'] %}
+  <link rel="stylesheet" type="text/css" href="core/temp/client/Perfect/css/header_auth.css">
+  {% else %}
+  <link rel="stylesheet" type="text/css" href="core/temp/client/Perfect/css/header_non_auth_rewrite.css">
+  {% endif %}
+  {% if active_menu == 'blog' %}
+  <link rel="stylesheet" type="text/css" href="core/temp/client/Perfect/css/blog-post.css">
+  {% endif %}
+  
+  {% if user['auth'] %}
+  <style>
+    /* Critical sidebar collapse styles - inline for maximum priority */
+    .app-container.sidebar-collapsed .app-sidebar {
+      width: 72px !important;
+      min-width: 72px !important;
+      max-width: 72px !important;
+    }
+    
+    .app-container.sidebar-collapsed .app-header {
+      left: 72px !important;
+      width: calc(100% - 72px) !important;
+    }
+    
+    .app-container.sidebar-collapsed .sidebar-safe-wrapper {
+      margin-left: 72px !important;
+      width: calc(100% - 72px) !important;
+    }
+  </style>
+  {% endif %}
+
+  {% if site['favicon'] %}
+  <link rel="shortcut icon" type="image/ico" href="{{ site['favicon'] }}" />
+  {% endif %}
+
+  {{ headerCode }}
+
+  {% if user['lang'] == "ar" %}
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-v4-rtl/4.6.0-1/css/bootstrap-rtl.min.css" crossorigin="anonymous" />
+  {% endif %}
+
+  <!-- Synchronous Scripts for Core Functionality -->
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+    window.serverTimezone = "{{ site.server_timezone }}";
+    window.serverTime = "{{ site.server_time }}";
+</script>
+
+{% if decoration is defined and decoration.is_active %}
+<script>
+  window.RoyalDecorations = {{ decoration|json_encode|raw }};
+</script>
+<script src="assets/js/decorations.js" defer></script>
+{% endif %}
+
+</head>
+
+{% if user['auth'] %}
+<body class="dashboard-body {% if user['lang'] == 'ar' %} rtl-enable rtl{% endif %}" style="background: #000;">
+  <div class="cp-scanline"></div>
+  <!-- Initial loader must be inside body -->
+  <div class="initial-loader" id="initialLoader"></div>
+
+  <div class="app-container" id="appContainer">
+    <!-- Sidebar -->
+    <div class="app-sidebar" id="appSidebar" style="background: #050505; border-right: 1px solid var(--border-color);">
+      <div class="close-sidebar-btn" id="closeSidebarBtn" aria-label="Close sidebar">
+        <i class="fas fa-times"></i>
+      </div>
+      
+      <!-- Sidebar Header with Logo -->
+      <div class="sidebar-header" style="border-bottom: 1px dashed var(--border-color);">
+        <div class="app-sb-content">
+          <a href="/">
+            {% if site["logo"] %}
+              <img src="{{ site['logo'] }}" class="logo-lg" alt="{{ site["site_name"] }}" title="{{ site["site_name"] }}" style="filter: grayscale(100%) brightness(2);">
+            {% else %}
+              <span style="font-family: 'Courier New'; letter-spacing: 2px; color: var(--highlight); text-shadow: 0 0 5px var(--highlight);">{{ site["site_name"] }}</span>
+            {% endif %}
+          </a>
+        </div>
+      </div>
+      
+      <!-- User Info & Balance - Cyberpunk HUD -->
+      <div class="sidebar-user pt-4" style="overflow: visible;">
+        <a href="/addfunds" class="btn btn-block sidebar-balance mb-3" style="background: transparent; border: 1px solid var(--highlight); border-radius: 0; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);">
+          <div class="sb-content">
+            <div class="sb-icon" style="color: var(--highlight);">
+              <i class="fas fa-user-astronaut"></i>
+            </div>
+            <div class="sb-right" style="text-align: left;">
+              <h3 style="font-family: 'Courier New'; color: var(--text-primary); font-size: 0.9rem;">{{user['username']}}</h3>
+              <h4 style="color: var(--success); font-family: 'Courier New'; font-weight: bold;">{{ currency["symbol"] }} {{ (user["balance"]*currency["value"]) |round(3, 'floor') }}</h4>
+            </div>
+          </div>
+        </a>
+      </div>
+      
+      <!-- Language Selector -->
+      <div class="sidebar-language-selector">
+        <div id="google_translate_element"></div>
+      </div>
+      
+      <!-- Mobile-only language selector container -->
+      <div id="sidebar_lang_container" class="showOnMob"></div>
+      
+      <!-- Sidebar Menu -->
+      <div class="sidebar-content">
+        <ul class="sidebar-menu" >
+          <!-- Currency dropdown for mobile -->
+          <li class="showOnMob"></li>
+          
+          <!-- Main Menu Items -->
+          {% if ( settings['sms_verify'] == 2 and user['sms_verify'] == 1 ) or (settings['mail_verify'] == 2 and user['mail_verify'] == 1 ) %}
+            <li{% if active_menu == "verify" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/" style="color: var(--text-primary);">
+                <i class="fas fa-shield-alt" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">VERIFY_ID</span>
+              </a>
+            </li>
+          {% else %}
+            <li {% if active_menu == "neworder" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/" style="color: var(--text-primary);">
+                <i class="fas fa-plus" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">NEW_ORDER</span>
+              </a>
+            </li>
+            
+            <li {% if active_menu == "massorder" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/massorder" style="color: var(--text-primary);">
+                <i class="fa-solid fa-basket-shopping" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">MASS_ORDER</span>
+              </a>
+            </li>
+            
+            <li {% if active_menu == "services" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/services" style="color: var(--text-primary);">
+                <i class="fas fa-list" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">SERVICES_DB</span>
+              </a>
+            </li>
+            
+            <li {% if active_menu == "orders" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/orders" style="color: var(--text-primary);">
+                <i class="fas fa-box-archive" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">ORDER_LOGS</span>
+              </a>
+            </li>
+            
+            <li {% if active_menu == "refill" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/refill" style="color: var(--text-primary);">
+                <i class="fas fa-recycle" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">REFILL_OPS</span>
+              </a>
+            </li>
+            
+            {% if site["dripfeedcount"] %}
+            <li {% if active_menu == "dripfeeds" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/dripfeeds" style="color: var(--text-primary);">
+                <i class="fas fa-fill-drip" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">DRIP_FEED</span>
+              </a>
+            </li>
+            {% endif %}
+            
+            {% if site["subscriptionscount"] %}
+            <li {% if active_menu == "subscriptions" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/subscriptions" style="color: var(--text-primary);">
+                <i class="fas fa-check-double" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">SUBS_MODULE</span>
+              </a>
+            </li>
+            {% endif %}
+            
+            <li {% if active_menu == "addfunds" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/addfunds" style="color: var(--text-primary);">
+                <i class="fas fa-money-bill" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">ADD_CREDITS</span>
+              </a>
+            </li>
+            
+            <li>
+              <a href="/kupon" style="color: var(--text-primary);">
+                <i class="fas fa-percent" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">COUPONS</span>
+              </a>
+            </li>
+            
+            {%  if settings['enable_transfer_funds'] == 1 %}
+            <li {% if active_menu == "transferfunds" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/transferfunds" style="color: var(--text-primary);">
+                <i class="fas fa-money-bill-transfer" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">TRANSFER</span>
+              </a>
+            </li>
+            {% endif %}
+            
+            {% if affiliates %}
+            <li {% if active_menu == "affiliates" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/affiliates" style="color: var(--text-primary);">
+                <i class="fas fa-share-from-square" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">AFFILIATES</span>
+              </a>
+            </li>
+            {% endif %}
+            
+            {% if panelSelling %}
+            <li {% if active_menu == "child-panels" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/child-panels" style="color: var(--text-primary);">
+                <i class="fas fa-link" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">CHILD_PANELS</span>
+              </a>
+            </li>
+            {% endif %}
+            
+            {% if apiPage %}
+            <li {% if active_menu == "api" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/api" style="color: var(--text-primary);">
+                <i class="fas fa-code" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">API_DOCS</span>
+              </a>
+            </li>
+            {% endif %}
+            
+            {% if ticketPage %}
+            <li {% if active_menu == "tickets" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/tickets" style="color: var(--text-primary);">
+                <i class="fas fa-tag" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">TICKETS {% if ticketCount %}<span class="badge" style="background: var(--danger);">{{ ticketCount }}</span>{% endif %}</span>
+              </a>
+            </li>
+            {% endif %}
+            
+            {% if blogPage %}
+            <li {% if active_menu == "blog" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/blog" style="color: var(--text-primary);">
+                <i class="fas fa-blog" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">BLOG</span>
+              </a>
+            </li>
+            {% endif %}
+            
+            {% if faqPage %}
+            <li {% if active_menu == "faq" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/faq" style="color: var(--text-primary);">
+                <i class="fas fa-question" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">FAQ</span>
+              </a>
+            </li>
+            {% endif %}
+            
+            {% if termsPage %}
+            <li {% if active_menu == "terms" %} class="active" style="border-left: 3px solid var(--highlight); background: rgba(252, 238, 10, 0.1);" {% endif %}>
+              <a href="/terms" style="color: var(--text-primary);">
+                <i class="fas fa-exclamation" style="color: var(--highlight);"></i>
+                <span class="menu-text" style="font-family: 'Courier New';">TERMS</span>
+              </a>
+            </li>
+            {% endif %}
+          {% endif %}
+        </ul>
+      </div>
+    </div>
+    
+    <!-- Header -->
+    <div class="app-header" style="background: rgba(0,0,0,0.8); border-bottom: 1px solid var(--highlight);">
+      <div class="header-left">
+        <div class="sidebar-toggle-btn" id="sidebarToggleBtn" aria-label="Toggle sidebar" style="color: var(--highlight);">
+          <i class="fas fa-bars"></i>
+        </div>
+        <div class="dash-menu-btn" id="dashMenuBtn" aria-label="Toggle sidebar width" style="color: var(--highlight);">
+          <i class="fas fa-bars"></i>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="dropdown currency-dropdown">
+          <a href="#" class="dropdown-toggle" role="button" aria-haspopup="true" aria-expanded="false" style="border: 1px solid var(--border-color); background: transparent;">
+            <i class="fas fa-dollar-sign" style="color: var(--highlight);"></i>
+            <span class="header-dd-text" style="font-family: 'Courier New';">{% if user['lang'] == "ar" %}عملة{% else %}CURRENCY{% endif %}</span>
+          </a>
+          <ul class="dropdown-menu dropdown-max-height beforeauthdrop currency-btn" style="background: var(--card-bg); border: 1px solid var(--highlight);">
+            {% for curr in site['currencies'] %}
+              <li>
+                <a href="/cur?cur={{curr['id']}}" class="dropdown-item" style="color: var(--text-primary);">{{curr['name']}}</a>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <!-- Language selector for desktop -->
+        <div id="header_lang_container" class="header-lang"></div>
+
+        <div class="dropdown">
+          <button type="button" class="dropdown-toggle" aria-label="User menu" aria-expanded="false" style="border: 1px solid var(--border-color); background: transparent;">
+            <span class="header-dd-text" style="font-family: 'Courier New'; color: var(--highlight);">SYSTEM_OPS</span>
+          </button>
+          <div class="dropdown-menu menu-dd dropdown-menu-right" style="background: var(--card-bg); border: 1px solid var(--highlight);">
+            <a href="/blog" class="dropdown-item" style="color: var(--text-primary);">
+              <i class="fas fa-blog mr-2" style="color: var(--info);"></i>{% if user['lang'] == "ar" %}المدونة{% else %}BLOG_FEED{% endif %}
+            </a>
+            <a href="/terms" class="dropdown-item" style="color: var(--text-primary);">
+              <i class="fas fa-file-alt mr-2" style="color: var(--warning);"></i>{% if user['lang'] == "ar" %}شروط الاستخدام{% else %}PROTOCOLS{% endif %}
+            </a>
+            <a href="/account" class="dropdown-item" style="color: var(--text-primary);">
+              <i class="fas fa-user mr-2" style="color: var(--success);"></i>{% if user['lang'] == "ar" %}حساب{% else %}USER_PROFILE{% endif %}
+            </a>
+            <a href="/logout" class="dropdown-item" style="color: var(--danger);">
+              <i class="fas fa-power-off mr-2"></i>{% if user['lang'] == "ar" %}تسجيل خروج{% else %}TERMINATE_SESSION{% endif %}
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Main Content Area -->
+  <!-- Google Translate Scripts -->
+  <script type="text/javascript">
+    function googleTranslateElementInit() {
+      new google.translate.TranslateElement({pageLanguage: 'en'}, 'google_translate_element');
+    }
+  </script>
+  <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" defer></script>
+  
+  <!-- Keep wrappers OPEN; page templates render inside .app-content and footer closes them -->
+    <div class="sidebar-safe-wrapper">
+      <div class="app-content" style="background-image: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06)); background-size: 100% 2px, 3px 100%;">
+  
+  
+  
+{% else %}
+<body class="{% if user['lang'] == 'ar' %} rtl-enable rtl{% endif %}" style="background: #000;">  
+  <div class="cp-scanline"></div>
+  <div class="initial-loader" id="initialLoader"></div>
+
+  <!-- HEADER (NON-AUTH) -->
+  <div class="nonauth-header-wrapper cp-container">
+    <header class="nonauth-header" style="background: rgba(0,0,0,0.9); border-bottom: 1px solid var(--highlight);">
+      <div class="nonauth-header__inner">
+
+        <!-- Logo -->
+        <a href="/" class="nonauth-header__logo">
+          {% if site["logo"] %}
+            <img src="{{ site['logo'] }}" alt="{{ site["site_name"] }}" class="nonauth-header__logo-img" style="filter: grayscale(100%) brightness(2);">
+          {% else %}
+            <span style="font-family: 'Courier New'; color: var(--highlight); letter-spacing: 2px; font-weight: bold; text-shadow: 0 0 5px var(--highlight);">{{ site["site_name"] }}</span>
+          {% endif %}
+        </a>
+
+        <!-- Desktop Navigation -->
+        <nav class="nonauth-header__nav" aria-label="Primary">
+          <ul class="nonauth-header__nav-list">
+            <li class="nonauth-header__nav-item {% if active_menu == 'services' %} active {% endif %}">
+              <a href="/services" class="nonauth-header__nav-link" style="font-family: 'Courier New'; color: var(--text-primary);">{% if lang['services.title'] is defined %}{{ lang['services.title'] }}{% else %}SERVICES{% endif %}</a>
+            </li>
+            <li class="nonauth-header__nav-item {% if active_menu == 'blog' %} active {% endif %}">
+              <a href="/blog" class="nonauth-header__nav-link" style="font-family: 'Courier New'; color: var(--text-primary);">{% if lang['blog.title'] is defined %}{{ lang['blog.title'] }}{% else %}BLOG{% endif %}</a>
+            </li>
+            <li class="nonauth-header__nav-item {% if active_menu == 'terms' %} active {% endif %}">
+              <a href="/terms" class="nonauth-header__nav-link" style="font-family: 'Courier New'; color: var(--text-primary);">{% if lang['terms.title'] is defined %}{{ lang['terms.title'] }}{% else %}PROTOCOLS{% endif %}</a>
+            </li>
+            <li class="nonauth-header__nav-item {% if active_menu == 'api' %} active {% endif %}">
+              <a href="/api" class="nonauth-header__nav-link" style="font-family: 'Courier New'; color: var(--text-primary);">{% if lang['api.title'] is defined %}{{ lang['api.title'] }}{% else %}API{% endif %}</a>
+            </li>
+          </ul>
+        </nav>
+
+        <!-- Desktop Actions -->
+        <div class="nonauth-header__actions">
+          <a href="/" class="nonauth-header__btn nonauth-header__btn--secondary" style="border: 1px solid var(--text-secondary); color: var(--text-secondary); border-radius: 0; font-family: 'Courier New';">{% if user['lang'] == 'ar' %}تسجيل الدخول{% else %}LOGIN{% endif %}</a>
+          <a href="/signup" class="nonauth-header__btn nonauth-header__btn--primary" style="background: var(--highlight); color: #000; border-radius: 0; font-family: 'Courier New'; font-weight: bold; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);">{% if user['lang'] == 'ar' %}تسجيل{% else %}INITIALIZE{% endif %}</a>
+        </div>
+        
+        <!-- Language selector for desktop non-auth -->
+        <div id="header_lang_container" class="nonauth-header__lang"></div>
+        
+        <!-- Mobile Toggle -->
+        <button class="nonauth-header__mobile-toggle" id="mobileMenuToggle" aria-label="Toggle mobile menu" aria-expanded="false" style="color: var(--highlight);">
+          <i class="fas fa-bars"></i>
+        </button>
+
+      </div>
+    </header>
+  </div>
+{% endif %}
+
+<!-- MOBILE SIDEBAR (NON-AUTH) -->
+{% if not user['auth'] %}
+<div class="nonauth-sidebar-overlay" id="mobileSidebarOverlay"></div>
+
+<aside class="nonauth-sidebar" id="mobileSidebarNonauth" style="background: #000; border-right: 1px solid var(--highlight);">
+  <!-- Sidebar Header -->
+  <div class="nonauth-sidebar__header" style="border-bottom: 1px solid var(--border-color);">
+    <a href="/" class="nonauth-sidebar__logo">
+      {% if site["site_name"] %}{{ site["site_name"] }}{% else %}RoyalPanel{% endif %}
+    </a>
+    <button class="nonauth-sidebar__close" id="mobileSidebarClose" aria-label="Close sidebar" style="color: var(--danger);">
+      <i class="fas fa-times"></i>
+    </button>
+  </div>
+  
+  <!-- Sidebar Navigation -->
+  <ul class="nonauth-sidebar__nav">
+    <li class="nonauth-sidebar__nav-item {% if active_menu == 'services' %} active {% endif %}">
+      <a href="/services" class="nonauth-sidebar__nav-link" style="color: var(--text-primary); font-family: 'Courier New';">
+        <i class="fas fa-cog nonauth-sidebar__nav-icon" style="color: var(--highlight);"></i>
+        <span>{% if lang['services.title'] is defined %}{{ lang['services.title'] }}{% else %}SERVICES{% endif %}</span>
+      </a>
+    </li>
+    <li class="nonauth-sidebar__nav-item {% if active_menu == 'blog' %} active {% endif %}">
+      <a href="/blog" class="nonauth-sidebar__nav-link" style="color: var(--text-primary); font-family: 'Courier New';">
+        <i class="fas fa-blog nonauth-sidebar__nav-icon" style="color: var(--info);"></i>
+        <span>{% if lang['blog.title'] is defined %}{{ lang['blog.title'] }}{% else %}BLOG{% endif %}</span>
+      </a>
+    </li>
+    <li class="nonauth-sidebar__nav-item {% if active_menu == 'terms' %} active {% endif %}">
+      <a href="/terms" class="nonauth-sidebar__nav-link" style="color: var(--text-primary); font-family: 'Courier New';">
+        <i class="fas fa-file-contract nonauth-sidebar__nav-icon" style="color: var(--warning);"></i>
+        <span>{% if lang['terms.title'] is defined %}{{ lang['terms.title'] }}{% else %}PROTOCOLS{% endif %}</span>
+      </a>
+    </li>
+    <li class="nonauth-sidebar__nav-item {% if active_menu == 'api' %} active {% endif %}">
+      <a href="/api" class="nonauth-sidebar__nav-link" style="color: var(--text-primary); font-family: 'Courier New';">
+        <i class="fas fa-code nonauth-sidebar__nav-icon" style="color: var(--success);"></i>
+        <span>{% if lang['api.title'] is defined %}{{ lang['api.title'] }}{% else %}API{% endif %}</span>
+      </a>
+    </li>
+  </ul>
+  
+  <!-- Sidebar Actions -->
+  <div class="nonauth-sidebar__actions">
+    <a href="/" class="nonauth-header__btn nonauth-header__btn--secondary" style="font-family: 'Courier New';">{% if user['lang'] == 'ar' %}تسجيل الدخول{% else %}LOGIN{% endif %}</a>
+    <a href="/signup" class="nonauth-header__btn nonauth-header__btn--primary" style="background: var(--highlight); color: #000; font-family: 'Courier New'; font-weight: bold;">{% if user['lang'] == 'ar' %}تسجيل{% else %}INITIALIZE{% endif %}</a>
+  </div>
+</aside>
+{% endif %}
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    // Debug navigation visibility
+    console.log('Header script loaded');
+    
+    // Check if navigation elements exist
+    const navElements = document.querySelectorAll('.header-main-nav');
+    const navLinks = document.querySelectorAll('.nav-link-direct');
+    
+    console.log('Navigation containers found:', navElements.length);
+    console.log('Navigation links found:', navLinks.length);
+    
+    navLinks.forEach((link, index) => {
+      console.log(`Nav link ${index}:`, link.textContent.trim(), 'visible:', getComputedStyle(link).display !== 'none');
+    });
+    
+    // Initialize mobile sidebar functionality
+    initializeMobileSidebar();
+    
+    // Initialize all functionality after DOM is loaded
+    initializeSidebarFunctionality();
+    initializeDropdowns();
+    initializeMobileMenuFunctionality();
+    initializeResponsiveBehavior();
+    initializeBrandNameCollapse();
+    
+    // Mobile Sidebar for Non-Auth Users
+    function initializeMobileSidebar() {
+      const mobileToggle = document.getElementById('mobileMenuToggle');
+      const mobileSidebar = document.getElementById('mobileSidebarNonauth');
+      const sidebarOverlay = document.getElementById('mobileSidebarOverlay');
+      const closeButton = document.getElementById('mobileSidebarClose');
+      
+      if (!mobileToggle || !mobileSidebar || !sidebarOverlay || !closeButton) {
+        console.log('Mobile sidebar elements not found for rewrite.');
+        return;
+      }
+      
+      const openClasses = ['active'];
+      
+      function openMobileSidebar() {
+        mobileSidebar.classList.add(...openClasses);
+        sidebarOverlay.classList.add(...openClasses);
+        mobileToggle.setAttribute('aria-expanded', 'true');
+        document.body.style.overflow = 'hidden';
+      }
+      
+      function closeMobileSidebar() {
+        mobileSidebar.classList.remove(...openClasses);
+        sidebarOverlay.classList.remove(...openClasses);
+        mobileToggle.setAttribute('aria-expanded', 'false');
+        document.body.style.overflow = '';
+      }
+
+      mobileToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (mobileSidebar.classList.contains('active')) {
+          closeMobileSidebar();
+        } else {
+          openMobileSidebar();
+        }
+      });
+      
+      closeButton.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeMobileSidebar();
+      });
+
+      sidebarOverlay.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeMobileSidebar();
+      });
+
+      // Close on ESC key
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && mobileSidebar.classList.contains('active')) {
+          closeMobileSidebar();
+        }
+      });
+      
+      // Close sidebar when clicking on navigation links
+      const mobileNavLinks = document.querySelectorAll('.nonauth-sidebar__nav-link');
+      mobileNavLinks.forEach(link => {
+        link.addEventListener('click', () => {
+          closeMobileSidebar();
+        });
+      });
+    }
+    
+    // Initialize brand name collapse functionality
+    function initializeBrandNameCollapse() {
+      const brandLink = document.querySelector('.app-sidebar .sidebar-header .app-sb-content a:not(:has(img))');
+      if (brandLink) {
+        const brandText = brandLink.textContent.trim();
+        const firstChar = brandText.charAt(0).toUpperCase();
+        brandLink.setAttribute('data-first-char', firstChar);
+        
+        // Add title attribute for tooltip on hover
+        brandLink.setAttribute('title', brandText);
+        
+        // Add aria-label for accessibility
+        brandLink.setAttribute('aria-label', brandText);
+        
+        // Add a special class to indicate it's ready
+        brandLink.classList.add('brand-initial-ready');
+      }
+    }
+    
+    // Sidebar functionality for authenticated users
+    function initializeSidebarFunctionality() {
+      if (!document.querySelector('.app-container')) return;
+      
+      const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
+      const appContainer = document.getElementById('appContainer');
+      const closeSidebarBtn = document.getElementById('closeSidebarBtn');
+      const dashBtn = document.getElementById('dashMenuBtn') || document.querySelector('.dash-menu-btn');
+      
+      // Mobile sidebar toggle
+      if (sidebarToggleBtn && !sidebarToggleBtn.dataset.bound) {
+        sidebarToggleBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleSidebar();
+        });
+        sidebarToggleBtn.dataset.bound = '1';
+      }
+      
+      // Close sidebar button
+      if (closeSidebarBtn) {
+        closeSidebarBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (appContainer) {
+            appContainer.classList.remove('sidebar-open');
+          }
+        });
+      }
+      
+      // Desktop sidebar collapse/expand (guard to avoid duplicate listeners)
+      if (dashBtn && !dashBtn.dataset.bound) {
+        dashBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          collapseSidebar();
+        });
+        dashBtn.dataset.bound = '1';
+      }
+      
+      // Make collapseSidebar globally available
+      window.collapseSidebar = collapseSidebar;
+      
+      
+      // Close sidebar when clicking outside on mobile
+      document.addEventListener('click', function(event) {
+        if (window.innerWidth < 992 && appContainer && appContainer.classList.contains('sidebar-open')) {
+          const sidebar = appContainer.querySelector('.app-sidebar');
+          if (sidebar && !sidebar.contains(event.target) && 
+              sidebarToggleBtn && !sidebarToggleBtn.contains(event.target)) {
+            appContainer.classList.remove('sidebar-open');
+          }
+        }
+      });
+    }
+    
+    // Initialize dropdown functionality
+    function initializeDropdowns() {
+      if (window.__dropdownsInitialized) return;
+      console.log('Initializing dropdowns...');
+      
+      // Remove any existing event handlers to prevent duplicates
+      document.removeEventListener('click', handleDropdownClick);
+      document.removeEventListener('click', handleOutsideClick);
+      
+      // Add event handlers
+      document.addEventListener('click', handleDropdownClick);
+      document.addEventListener('click', handleOutsideClick);
+      window.__dropdownsInitialized = true;
+    }
+    
+    // Handle dropdown toggle clicks
+    function handleDropdownClick(e) {
+      const toggle = e.target.closest('.dropdown-toggle');
+      if (!toggle) return;
+      
+      e.preventDefault();
+      e.stopPropagation();
+      
+      const dropdown = toggle.closest('.dropdown');
+      const menu = dropdown.querySelector('.dropdown-menu');
+      
+      if (!menu) return;
+      
+      const isOpen = menu.classList.contains('show');
+      
+      // Close all other dropdowns
+      document.querySelectorAll('.dropdown-menu.show').forEach(openMenu => {
+        if (openMenu !== menu) {
+          openMenu.classList.remove('show');
+          const openToggle = openMenu.closest('.dropdown').querySelector('.dropdown-toggle');
+          if (openToggle) openToggle.setAttribute('aria-expanded', 'false');
+        }
+      });
+      
+      // Toggle current dropdown
+      if (isOpen) {
+        menu.classList.remove('show');
+        toggle.setAttribute('aria-expanded', 'false');
+      } else {
+        menu.classList.add('show');
+        toggle.setAttribute('aria-expanded', 'true');
+        
+        // Position dropdown to prevent overflow
+        positionDropdown(dropdown, menu);
+      }
+    }
+    
+    // Lightweight self-test to catch header issues without disrupting UX
+    function runHeaderSelfTest() {
+      try {
+        var header = document.querySelector('.app-header, .header');
+        if (!header) {
+          if (window.__logClientError) window.__logClientError({ type: 'self_test', message: 'Header element not found', url: location.href });
+          return;
+        }
+
+        // Test: at least one dropdown opens and closes
+        var anyDropdown = document.querySelector('.app-header .dropdown, .header .dropdown');
+        if (anyDropdown) {
+          var t = anyDropdown.querySelector('.dropdown-toggle');
+          var m = anyDropdown.querySelector('.dropdown-menu');
+          if (t && m) {
+            var initiallyOpen = m.classList.contains('show');
+            try { t.click(); } catch(_) {}
+            setTimeout(function() {
+              var opened = m.classList.contains('show');
+              // Close back
+              try { t.click(); } catch(_) {}
+              if (!initiallyOpen && !opened) {
+                if (window.__logClientError) window.__logClientError({ type: 'self_test', message: 'Dropdown did not toggle', url: location.href });
+              }
+            }, 0);
+          } else if (window.__logClientError) {
+            window.__logClientError({ type: 'self_test', message: 'Dropdown structure missing', url: location.href });
+          }
+        }
+
+        // Test: sidebar toggle button exists for auth layout and does not throw
+        var sidebarBtn = document.getElementById('sidebarToggleBtn') || document.getElementById('sidebarToggle');
+        if (document.querySelector('.app-container') && !sidebarBtn) {
+          if (window.__logClientError) window.__logClientError({ type: 'self_test', message: 'Sidebar toggle button not found', url: location.href });
+        }
+      } catch (err) {
+        if (window.__logClientError) window.__logClientError({ type: 'self_test', message: 'Self-test error: ' + err.message, stack: err.stack, url: location.href });
+      }
+    }
+
+    // Handle clicks outside dropdowns
+    function handleOutsideClick(e) {
+      if (!e.target.closest('.dropdown')) {
+        document.querySelectorAll('.dropdown-menu.show').forEach(menu => {
+          menu.classList.remove('show');
+          const toggle = menu.closest('.dropdown').querySelector('.dropdown-toggle');
+          if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        });
+      }
+    }
+    
+    // Position dropdown to prevent viewport overflow
+    function positionDropdown(dropdown, menu) {
+      const rect = dropdown.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+      
+      // Reset positioning
+      menu.style.left = '';
+      menu.style.right = '';
+      menu.style.top = '';
+      menu.style.bottom = '';
+      
+      // Check horizontal overflow
+      if (rect.left + menuRect.width > viewportWidth) {
+        menu.classList.add('dropdown-menu-right');
+      } else {
+        menu.classList.remove('dropdown-menu-right');
+      }
+      
+      // Check vertical overflow
+      if (rect.bottom + menuRect.height > viewportHeight) {
+        menu.style.bottom = '100%';
+        menu.style.top = 'auto';
+      }
+    }
+    
+    // Helper functions for sidebar toggle
+    function toggleSidebar() {
+      console.log('toggleSidebar called');
+      const appContainer = document.getElementById('appContainer');
+      if (!appContainer) {
+        console.warn('App container not found');
+        return;
+      }
+      
+      const isMobile = window.innerWidth < 992;
+      console.log('isMobile:', isMobile, 'window width:', window.innerWidth);
+      
+      if (isMobile) {
+        // Mobile: toggle sidebar visibility
+        const wasOpen = appContainer.classList.contains('sidebar-open');
+        appContainer.classList.toggle('sidebar-open');
+        const isNowOpen = appContainer.classList.contains('sidebar-open');
+        console.log('Mobile sidebar toggled. Was open:', wasOpen, 'Now open:', isNowOpen);
+        console.log('App container classes:', appContainer.className);
+        
+        // Save mobile state
+        localStorage.setItem('mobileSidebarState', isNowOpen ? 'open' : 'closed');
+      } else {
+        // Desktop: toggle sidebar collapse
+        const wasCollapsed = document.documentElement.classList.contains('sidebar-collapsed-html');
+        document.documentElement.classList.toggle('sidebar-collapsed-html');
+        const isNowCollapsed = document.documentElement.classList.contains('sidebar-collapsed-html');
+        console.log('Desktop sidebar toggled. Was collapsed:', wasCollapsed, 'Now collapsed:', isNowCollapsed);
+        console.log('HTML element classes:', document.documentElement.className);
+        
+        // Save desktop state
+        localStorage.setItem('sidebarState', isNowCollapsed ? 'collapsed' : 'expanded');
+      }
+    }
+    
+    // Force collapsed layout via inline styles (overrides any CSS)
+    function setCollapsedInline(on) {
+      const sidebar = document.querySelector('.app-sidebar');
+      const wrapper = document.querySelector('.sidebar-safe-wrapper');
+      const header = document.querySelector('.app-header');
+      if (!sidebar || !wrapper || !header) return;
+      if (on) {
+        sidebar.style.setProperty('width', '72px', 'important');
+        sidebar.style.setProperty('min-width', '72px', 'important');
+        sidebar.style.setProperty('max-width', '72px', 'important');
+        wrapper.style.setProperty('margin-left', '72px', 'important');
+        wrapper.style.setProperty('width', 'calc(100% - 72px)', 'important');
+        header.style.setProperty('left', '72px', 'important');
+        header.style.setProperty('width', 'calc(100% - 72px)', 'important');
+      } else {
+        sidebar.style.removeProperty('width');
+        sidebar.style.removeProperty('min-width');
+        sidebar.style.removeProperty('max-width');
+        wrapper.style.removeProperty('margin-left');
+        wrapper.style.removeProperty('width');
+        header.style.removeProperty('left');
+        header.style.removeProperty('width');
+      }
+    }
+
+    function collapseSidebar() {
+      console.log('collapseSidebar called, window width:', window.innerWidth);
+      
+      if (window.innerWidth < 992) {
+        console.log('Mobile detected, calling toggleSidebar instead');
+        toggleSidebar();
+        return;
+      }
+    
+      const appContainer = document.getElementById('appContainer');
+      if (!appContainer) {
+        console.error('App container not found!');
+        return;
+      }
+    
+      const isCollapsed = appContainer.classList.contains('sidebar-collapsed');
+      console.log('Current collapsed state:', isCollapsed);
+      
+      if (isCollapsed) {
+        appContainer.classList.remove('sidebar-collapsed');
+        localStorage.setItem('sidebarState', 'expanded');
+        setCollapsedInline(false);
+        console.log('Sidebar expanded');
+      } else {
+        appContainer.classList.add('sidebar-collapsed');
+        localStorage.setItem('sidebarState', 'collapsed');
+        setCollapsedInline(true);
+        console.log('Sidebar collapsed');
+      }
+      
+      // Log computed styles for debugging
+      setTimeout(() => {
+        const sidebar = document.querySelector('.app-sidebar');
+        const wrapper = document.querySelector('.sidebar-safe-wrapper');
+        const header = document.querySelector('.app-header');
+        
+        if (sidebar) {
+          console.log('Sidebar computed width:', getComputedStyle(sidebar).width);
+        }
+        if (wrapper) {
+          console.log('Wrapper computed margin-left:', getComputedStyle(wrapper).marginLeft);
+        }
+        if (header) {
+          console.log('Header computed left:', getComputedStyle(header).left);
+        }
+      }, 100);
+    }
+    
+    // Custom dropdown functionality
+    function initializeDropdownFunctionality() {
+      // This function is kept for compatibility but functionality moved to initializeDropdowns
+      console.log('Legacy dropdown function called - using new implementation');
+    }
+    
+    // Mobile menu functionality for non-authenticated users
+    function initializeMobileMenuFunctionality() {
+      const homeMenuBtn = document.getElementById('homeMenuBtn');
+      const headerMenu = document.querySelector('.header-nav-container');
+      
+      if (homeMenuBtn && headerMenu) {
+        homeMenuBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          
+          const isOpen = headerMenu.classList.contains('show-menu');
+          headerMenu.classList.toggle('show-menu');
+          homeMenuBtn.classList.toggle('menu-open');
+          
+          // Update ARIA attributes
+          homeMenuBtn.setAttribute('aria-expanded', !isOpen);
+          
+          // Focus management
+          if (!isOpen) {
+            // Menu opened - focus first menu item
+            setTimeout(() => {
+              const firstMenuItem = headerMenu.querySelector('.header-nav-link');
+              if (firstMenuItem) firstMenuItem.focus();
+            }, 100);
+          }
+        });
+        
+        // Close menu when clicking outside
+        document.addEventListener('click', function(event) {
+          if (!homeMenuBtn.contains(event.target) && !headerMenu.contains(event.target)) {
+            headerMenu.classList.remove('show-menu');
+            homeMenuBtn.classList.remove('menu-open');
+            homeMenuBtn.setAttribute('aria-expanded', 'false');
+          }
+        });
+        
+        // Close menu on Escape key
+        document.addEventListener('keydown', function(event) {
+          if (event.key === 'Escape' && headerMenu.classList.contains('show-menu')) {
+            headerMenu.classList.remove('show-menu');
+            homeMenuBtn.classList.remove('menu-open');
+            homeMenuBtn.setAttribute('aria-expanded', 'false');
+            homeMenuBtn.focus();
+          }
+        });
+        
+        // Handle keyboard navigation within menu
+        headerMenu.addEventListener('keydown', function(event) {
+          if (event.key === 'Tab') {
+            const menuItems = headerMenu.querySelectorAll('a, button');
+            const firstItem = menuItems[0];
+            const lastItem = menuItems[menuItems.length - 1];
+            
+            if (event.shiftKey && document.activeElement === firstItem) {
+              event.preventDefault();
+              lastItem.focus();
+            } else if (!event.shiftKey && document.activeElement === lastItem) {
+              event.preventDefault();
+              firstItem.focus();
+            }
+          }
+        });
+      }
+    }
+    
+    // Handle window resize for responsive behavior
+    function initializeResponsiveBehavior() {
+      let resizeTimer;
+      
+      window.addEventListener('resize', function() {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function() {
+          const isMobile = window.innerWidth < 992;
+          const appContainer = document.getElementById('appContainer');
+          const headerMenu = document.querySelector('.header-menu');
+          const homeMenuBtn = document.getElementById('homeMenuBtn');
+          
+          if (!isMobile) {
+            // Close mobile menus on desktop
+            if (headerMenu) {
+              headerMenu.classList.remove('show-menu');
+            }
+            if (homeMenuBtn) {
+              homeMenuBtn.classList.remove('menu-open');
+            }
+            
+            // Close mobile sidebar
+            if (appContainer) {
+              appContainer.classList.remove('sidebar-open');
+            }
+            
+            // Close all dropdowns
+            document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
+              menu.classList.remove('show');
+              const toggle = menu.closest('.dropdown').querySelector('.dropdown-toggle');
+              if (toggle) toggle.setAttribute('aria-expanded', 'false');
+            });
+          }
+        }, 250);
+      });
+    }
+    
+    // Google Translate widget positioning
+    function moveTranslateWidget() {
+      const el = document.getElementById('google_translate_element');
+      // For Perfect theme, we want the widget in the sidebar on desktop too
+      const desktopContainer = document.querySelector('.sidebar-language-selector');
+      const sidebarContainer = document.getElementById('sidebar_lang_container');
+      
+      if (!el) return;
+      
+      if (window.innerWidth < 992) {
+        if (sidebarContainer && sidebarContainer !== el.parentElement) {
+          sidebarContainer.appendChild(el);
+        }
+      } else {
+        if (desktopContainer && desktopContainer !== el.parentElement) {
+          desktopContainer.appendChild(el);
+        }
+      }
+    }
+    
+    // Initialize translate widget positioning
+    moveTranslateWidget();
+    window.addEventListener('resize', function() {
+      window.requestAnimationFrame(moveTranslateWidget);
+    });
+    
+    // Handle Bootstrap conflicts - disable Bootstrap dropdowns
+    if (typeof bootstrap !== 'undefined' || typeof $ !== 'undefined') {
+      // Prevent Bootstrap from handling our dropdowns
+      document.addEventListener('click', function(e) {
+        if (e.target.matches('[data-bs-toggle="dropdown"]') || e.target.closest('[data-bs-toggle="dropdown"]')) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true); // Use capture phase to intercept early
+    }
+
+    // Set initial state (desktop) and apply inline styles accordingly
+    const appContainer = document.getElementById('appContainer');
+    if (appContainer && window.innerWidth >= 992) {
+        const savedState = localStorage.getItem('sidebarState');
+        if (savedState === 'collapsed') {
+          appContainer.classList.add('sidebar-collapsed');
+          setCollapsedInline(true);
+        console.log('Initial state: sidebar collapsed');
+        } else {
+          appContainer.classList.remove('sidebar-collapsed');
+          setCollapsedInline(false);
+        console.log('Initial state: sidebar expanded');
+      }
+    }
+
+    // Run self-test at the end
+    runHeaderSelfTest();
+  });
+</script>
+
+

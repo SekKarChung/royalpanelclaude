@@ -1,0 +1,288 @@
+{% include 'header.twig' %}
+
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/login.css?v=7">
+
+<div class="home-head cp-container">
+  <div class="home-head-content">
+    <div class="container">
+      <div class="row align-items-center">
+        <div class="col-lg-6 col-12 order-1 order-lg-1">
+          <div class="hero-highlight">
+            <span class="hero-tag" style="border-color: var(--highlight); color: var(--highlight);"><i class="fa-solid fa-sparkles"></i> Leading SMM dashboard</span>
+            <div class="hh-title">
+              <h1>No.1 Social Media Service Provider in Malaysia</h1>
+            </div>
+            <div class="hero-divider" style="background: var(--highlight); box-shadow: 0 0 10px var(--highlight);"></div>
+            <p class="hh-text" style="font-family: 'Courier New', monospace;">
+              Buy Instagram, TikTok, Facebook followers, likes, views, shares, saves and many more.
+            </p>
+            <div class="hero-metrics">
+              <div class="hero-metric cp-card" style="padding: 1rem;">
+                <span class="metric-icon" style="background: transparent; border: 1px solid var(--highlight); color: var(--highlight);"><i class="fa-solid fa-chart-line"></i></span>
+                <div class="metric-copy">
+                  <span class="hero-metric-value" style="color: var(--highlight);">{{ ordersCount }}+</span>
+                  <span class="hero-metric-label">Orders fulfilled</span>
+                </div>
+              </div>
+              <div class="hero-metric cp-card" style="padding: 1rem;">
+                <span class="metric-icon" style="background: transparent; border: 1px solid var(--info); color: var(--info);"><i class="fa-solid fa-bolt"></i></span>
+                <div class="metric-copy">
+                  <span class="hero-metric-value" style="color: var(--info);">5000+</span>
+                  <span class="hero-metric-label">Live services</span>
+                </div>
+              </div>
+            </div>
+            
+            <div class="hh-buttons">
+              <a href="/services" class="cp-btn">Explore services</a>
+              <a href="/signup" class="cp-btn" style="border-color: var(--info); color: var(--info);">Create account</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-5 offset-lg-1 col-12 order-2 order-lg-2">
+          <div class="login-box cp-card">
+            <div class="login-card-head">
+              <h3 class="cp-title" style="margin-bottom: 0;">Welcome back</h3>
+            </div>
+            <div class="login-form">
+              <form method="post" action="">
+                {% if errorText %}
+                  <div class="alert alert-danger" style="border: 1px solid var(--danger); background: rgba(255,0,85,0.1); color: var(--danger);">
+                    <button type="button" class="close" data-dismiss="alert" style="color: var(--danger);">×</button>
+                    {{ errorText }}
+                  </div>
+                {% endif %}
+
+                {% if successText %}
+                  <div class="alert alert-success" style="border: 1px solid var(--success); background: rgba(0,255,159,0.1); color: var(--success);">
+                    <button type="button" class="close" data-dismiss="alert" style="color: var(--success);">×</button>
+                    {{ successText }}
+                  </div>
+                {% endif %}
+
+                <div class="form-group">
+                  <label class="fla" style="color: var(--highlight);">Username</label>
+                  <div class="fg">
+                    <input type="text" class="cp-input" name="username" placeholder="Enter your username" required>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="fla" style="color: var(--highlight);">Password</label>
+                  <div class="fg">
+                    <input type="password" class="cp-input" name="password" placeholder="Enter your password" required>
+                  </div>
+                </div>
+
+                <div class="form-utils d-flex justify-content-between align-items-center mb-3">
+                  <label class="form-check align-items-center">
+                    <input type="checkbox" class="form-check-input" name="remember" id="remember" style="border-color: var(--highlight);">
+                    <span style="font-family: 'Courier New'; font-size: 0.8rem;">Remember me</span>
+                  </label>
+                  <a href="/resetpassword" class="frgpass" style="color: var(--info); font-family: 'Courier New';">Forgot password?</a>
+                </div>
+
+                {% if captcha %}
+                  <div class="form-group">
+                    <div class="g-recaptcha" data-sitekey="{{ captchaKey }}"></div>
+                  </div>
+                {% endif %}
+
+                <button type="submit" class="cp-btn w-100" style="width: 100%; text-align: center;">Sign in</button>
+              </form>
+
+              <div class="form-footer" style="border-top: 1px dashed var(--text-secondary);">
+                <span style="font-family: 'Courier New';">Don't have an account?</span>
+                <a href="/signup" class="btn btn-secondary mt-2 w-100" style="border: 1px solid var(--text-secondary); color: var(--text-secondary); background: transparent;">Create a free account</a>
+              </div>
+
+              {% if google == 2 %}
+                <div class="form-divider"><span style="background: var(--card-bg); color: var(--text-secondary);">Or continue with</span></div>
+                <a href="/google" class="cp-btn mt-2 w-100" style="border-color: #DB4437; color: #DB4437; width: 100%; text-align: center;">
+                  <i class="fa-brands fa-google"></i>
+                  Sign in with Google
+                </a>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="home-section cp-container" style="border-top: 1px solid var(--border-color);">
+  <div class="container">
+    <div class="hfs-content">
+      <div class="row">
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="hfs-item cp-card" style="text-align: center;">
+            <div class="hfs-count" style="color: var(--highlight);">{{ ordersCount }}<span class="plus">+</span></div>
+            <div class="hfs-title">Total orders</div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="hfs-item cp-card" style="text-align: center;">
+            <div class="hfs-count" style="color: var(--info);">RM 0.0001<span class="plus">/1K</span></div>
+            <div class="hfs-title">Starting price</div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="hfs-item cp-card" style="text-align: center;">
+            <div class="hfs-count" style="color: var(--success);">5000<span class="plus">+</span></div>
+            <div class="hfs-title">Fast services</div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-sm-6">
+          <div class="hfs-item callout cp-card" style="display: flex; justify-content: center; align-items: center;">
+            <a href="/signup" class="cp-btn" style="border-color: var(--danger); color: var(--danger);">Sign Up!</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" style="background: var(--secondary-bg);">
+  <div class="container">
+    <div class="home-title">
+      <h2 class="cp-title" style="display: inline-block; color: var(--highlight);">How does our panel work?</h2>
+    </div>
+    <div class="stepbox">
+      <div class="row">
+        <div class="col-lg-3 col-md-6 col-12">
+          <div class="sboxes">
+            <div class="barea cp-card">
+              <div class="sbicon" style="background: transparent; color: var(--highlight); border: 1px solid var(--highlight);"><i class="fa-solid fa-user-plus"></i></div>
+              <div class="sbtitle">1. Create a free account</div>
+              <p class="sbtext">Join the platform in seconds and start managing orders effortlessly.</p>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-12">
+          <div class="sboxes">
+            <div class="barea cp-card">
+              <div class="sbicon" style="background: transparent; color: var(--info); border: 1px solid var(--info);"><i class="fa-solid fa-wallet"></i></div>
+              <div class="sbtitle">2. Top up your balance</div>
+              <p class="sbtext">Choose a payment option that fits and enjoy quick, secure deposits.</p>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-12">
+          <div class="sboxes">
+            <div class="barea cp-card">
+              <div class="sbicon" style="background: transparent; color: var(--success); border: 1px solid var(--success);"><i class="fas fa-shopping-bag"></i></div>
+              <div class="sbtitle">3. Place targeted orders</div>
+              <p class="sbtext">Pick the service that fits, add precise inputs, and submit with confidence.</p>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-3 col-md-6 col-12">
+          <div class="sboxes">
+            <div class="barea cp-card">
+              <div class="sbicon" style="background: transparent; color: var(--danger); border: 1px solid var(--danger);"><i class="fa-solid fa-check"></i></div>
+              <div class="sbtitle">4. Track & scale</div>
+              <p class="sbtext">Monitor order progress and scale your growth with transparent reporting.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section cp-container">
+  <div class="container">
+    <div class="home-title">
+      <h2 class="cp-title" style="display: inline-block; border-color: var(--info);">Why choose us?</h2>
+    </div>
+    <div class="row">
+      <div class="col-lg-3 col-md-6 mb-4">
+        <div class="feature-box cp-card">
+          <div class="feature-icon" style="color: var(--highlight); border: 1px solid var(--highlight); background: transparent;"><i class="fa-solid fa-bolt"></i></div>
+          <div class="feature-title">Rapid launch</div>
+          <p class="feature-text">Services start delivering as soon as your order is confirmed for minimal wait times.</p>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-6 mb-4">
+        <div class="feature-box cp-card">
+          <div class="feature-icon" style="color: var(--info); border: 1px solid var(--info); background: transparent;"><i class="fa-solid fa-shield-halved"></i></div>
+          <div class="feature-title">Quality assured</div>
+          <p class="feature-text">A vetted provider network keeps service quality consistent and trustworthy.</p>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-6 mb-4">
+        <div class="feature-box cp-card">
+          <div class="feature-icon" style="color: var(--success); border: 1px solid var(--success); background: transparent;"><i class="fa-solid fa-headset"></i></div>
+          <div class="feature-title">Human support</div>
+          <p class="feature-text">Our team stays available around the clock to guide every campaign with care.</p>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-6 mb-4">
+        <div class="feature-box cp-card">
+          <div class="feature-icon" style="color: var(--danger); border: 1px solid var(--danger); background: transparent;"><i class="fa-solid fa-credit-card"></i></div>
+          <div class="feature-title">Flexible payments</div>
+          <p class="feature-text">Multiple payment choices with transactions secured by layered encryption.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" style="background: var(--secondary-bg);">
+  <div class="container">
+    <div class="home-title">
+      <h2 class="cp-title" style="display: inline-block;">Our top services</h2>
+    </div>
+    <div class="row">
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="service-card cp-card">
+          <div class="service-icon" style="color: #E1306C;"><i class="fab fa-instagram"></i></div>
+          <div class="service-title">Instagram followers</div>
+          <p class="service-text">Unlock steady growth with authentic audiences that elevate your brand voice.</p>
+          <div class="service-price" style="color: var(--highlight);">>> FROM RM 0.50 / 1K</div>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="service-card cp-card">
+          <div class="service-icon" style="color: #FF0000;"><i class="fab fa-youtube"></i></div>
+          <div class="service-title">YouTube views</div>
+          <p class="service-text">Earn algorithm trust and push your videos into curated recommendation feeds.</p>
+          <div class="service-price" style="color: var(--highlight);">>> FROM RM 1.20 / 1K</div>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="service-card cp-card">
+          <div class="service-icon" style="color: #00F0FF;"><i class="fab fa-tiktok"></i></div>
+          <div class="service-title">TikTok likes</div>
+          <p class="service-text">Send your content to discovery feeds with reliable, fast-moving engagement.</p>
+          <div class="service-price" style="color: var(--highlight);">>> FROM RM 0.25 / 1K</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section cp-container">
+  <div class="container">
+    <div class="row align-items-center">
+      <div class="col-lg-6 mb-4 mb-lg-0">
+        <div class="ds-title">
+          <h2 class="cp-title" style="border-color: var(--success);">Fast and intuitive panel</h2>
+          <p style="font-family: 'Courier New';">Built for marketers and agencies, our workspace delivers clarity with instant insights across every service line.</p>
+          <a href="/signup" class="cp-btn">Get started</a>
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <div class="cp-card" style="padding: 10px; clip-path: none; border: 1px solid var(--text-secondary);">
+            <img src="https://cdn.mypanel.link/307z8m/t6z4ziulznbqbj5s.png" alt="Panel interface" class="img-fluid" style="filter: sepia(100%) hue-rotate(190deg) saturate(500%); opacity: 0.8;">
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="https://www.google.com/recaptcha/api.js"></script>
+
+{% include 'footer.twig' %}

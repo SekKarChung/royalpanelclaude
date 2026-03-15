@@ -1,0 +1,2005 @@
+<!--orders.php (View Side)-->
+
+<!-- Include Required CSS/JS -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+<style>
+/* =========================
+   ORDERS TABLE — CLEAN BASE
+   ========================= */
+
+#loading-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.7);
+  z-index: 9999;
+  display: none;
+  justify-content: center;
+  align-items: center;
+}
+
+#loading-overlay .fa-spinner {
+  font-size: 40px;
+  color: #337ab7;
+}
+
+.table.order-table {
+  table-layout: fixed;    /* enforce colgroup widths */
+  width: 100%;
+  font-size: 13px;        /* slightly smaller for density */
+  border-collapse: collapse;
+  color: #212529;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.table.order-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;             /* above row contents */
+  background: #f8f9fa;
+  padding: 10px 10px;
+  border-bottom: 2px solid #dee2e6;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table.order-table th,
+.table.order-table td {
+  padding: 8px 10px;
+  vertical-align: top;
+  line-height: 1.35;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+@media (max-width: 1200px){
+  .table.order-table { font-size: 12.5px; }
+  .table.order-table th, .table.order-table td { padding: 7px 8px; }
+  .table.order-table th:nth-child(5), .table.order-table td:nth-child(5) { max-width: 150px; min-width: 120px; }
+  .table.order-table th:nth-child(8), .table.order-table td:nth-child(8) { max-width: 200px; min-width: 150px; }
+}
+@media (max-width: 992px){
+  .table.order-table { font-size: 12px; }
+  .table.order-table th, .table.order-table td { padding: 6px 8px; }
+  .table.order-table th:nth-child(5), .table.order-table td:nth-child(5) { max-width: 120px; min-width: 100px; }
+  .table.order-table th:nth-child(8), .table.order-table td:nth-child(8) { max-width: 180px; min-width: 120px; }
+}
+
+/* Keep the Actions column compact */
+.service-block__action { white-space: nowrap; }
+
+/* Monospace for numeric IDs for legibility */
+.cell--mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+/* Bottom subtext inside a cell, neatly anchored */
+.table.order-table td.td-has-sub { position: relative; padding-bottom: 28px; }
+.table.order-table td.td-has-sub .sub {
+  position: absolute; left: 10px; right: 10px; bottom: 6px;
+  color: #8b8b8b; font-size: 12px; margin: 0;
+}
+
+/* Long links wrap & show an "open" icon on hover */
+.cell--link { 
+  position: relative;
+  max-width: 0;
+  width: 100%;
+}
+.cell--link .link-wrap {
+  display: flex; 
+  align-items: center; 
+  gap: 6px;
+  word-wrap: break-word;
+  word-break: break-all;
+  overflow-wrap: break-word;
+  white-space: normal;
+  line-height: 1.3;
+}
+.cell--link .link-text { 
+  word-wrap: break-word;
+  word-break: break-all;
+  overflow-wrap: break-word;
+  white-space: normal;
+  flex: 1;
+  min-width: 0;
+}
+.cell--link .link-open-icon {
+  opacity: 0; 
+  pointer-events: none; 
+  transition: opacity .15s ease-in-out;
+  display: inline-flex; 
+  margin-left: 6px; 
+  line-height: 1;
+  flex-shrink: 0;
+}
+.table.order-table tbody tr:hover td.cell--link .link-open-icon {
+  opacity: 1; 
+  pointer-events: auto;
+}
+
+/* Service cell layout */
+.service-cell { 
+  line-height: 1.3;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+.service-cell .id-badge {
+  display: inline-block; min-width: 40px; text-align: center;
+  background: #f1f1f1; border-radius: 3px; padding: 2px 6px; margin-right: 6px;
+  font-size: 12px; color: #555;
+  flex-shrink: 0;
+}
+.service-cell .title { 
+  font-weight: 500;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+/* ======= TOOLBAR small tidy ======= */
+.orders-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.orders-toolbar__left { display: flex; flex-wrap: wrap; gap: 6px; }
+.orders-toolbar__right .orders-search-form { display: flex; align-items: center; gap: 0; font-size: 14px; }
+.orders-toolbar .input-group > .form-control { min-width: 220px; }
+.orders-search__select, .orders-search__input, .orders-search__btn { height: 34px; margin: 0; }
+.orders-search__select { border-radius: 0; }
+.orders-search__input {
+  border-radius: 0; min-width: 260px; border-right: 0;
+  padding-left: 32px; /* room for icon */
+}
+.orders-search__btn { border-top-left-radius: 0; border-bottom-left-radius: 0; line-height: 1.42857143; padding: 6px 12px; }
+.search-input-wrapper { position: relative; display: inline-block; }
+.search-input-wrapper .search-icon {
+  position: absolute; top: 50%; left: 10px; transform: translateY(-50%);
+  color: #aaa; pointer-events: none; font-size: 14px;
+}
+
+/* ==============================
+   SERVICE FILTER DROPDOWN (SCOPED)
+   ============================== */
+
+#serviceDropdown { position: relative; }
+.table.order-table thead #serviceDropdown .dropdown-menu { z-index: 3000; } /* above table header */
+#serviceDropdown .dropdown-toggle { text-align: left; }
+
+/* Menu box */
+#serviceDropdown .dropdown-menu {
+  position: absolute; top: 100%; left: 0;
+  min-width: 520px;
+  max-width: min(680px, calc(100vw - 32px));
+  margin: 4px 0 0;
+  padding: 0;
+  border: 1px solid #ddd; border-radius: 4px; background: #fff;
+  box-shadow: 0 6px 18px rgba(0,0,0,.12);
+  z-index: 2000; overflow: hidden;
+  max-height: calc(100vh - 160px); /* safe on short screens */
+}
+
+/* Sticky search header */
+#serviceDropdown .dropdown-search-wrapper {
+  position: sticky; top: 0; z-index: 2;
+  background: #fff; padding: 8px 12px; border-bottom: 1px solid #eee;
+}
+#serviceDropdown .gap-cover { display: none; } /* not needed with sticky header */
+
+/* Service search input – subtle but clear */
+#serviceDropdown .dropdown-search .form-control {
+  border: 1px solid #b5b5b5;
+  box-shadow: none;
+  border-radius: 4px;
+}
+#serviceDropdown .dropdown-search .form-control:focus {
+  border-color: #337ab7;
+  box-shadow: 0 0 0 1px rgba(51,122,183,0.15);
+}
+
+/* Scrollable list only - Flexbox container for footer sticking */
+#serviceDropdown #serviceListContent {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 220px);
+  overflow: hidden; /* flex children scroll */
+  padding: 0;
+}
+
+#serviceDropdown .svc-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 12px;
+}
+
+/* Service rows */
+#serviceDropdown .svc-row { display: block; width: 100%; padding: 0; border-bottom: 1px solid #f5f5f5; }
+#serviceDropdown .svc-row:last-child { border-bottom: 0; }
+#serviceDropdown .svc-check-label {
+  display: flex; align-items: flex-start; gap: 10px;
+  width: 100%; padding: 10px 12px; cursor: pointer; margin: 0;
+}
+#serviceDropdown .svc-check-label .label-id {
+  display: inline-block; min-width: 40px; text-align: center;
+  background: #f1f1f1; border-radius: 4px; padding: 2px 6px; font-size: 12px; color: #555;
+}
+#serviceDropdown .svc-row:hover .svc-check-label { background: #f8f9fa; }
+#serviceDropdown .svc-check-label input[type="checkbox"] { margin-top: 2px; }
+
+/* Sticky footer actions - Flex item */
+#serviceDropdown .svc-footer {
+  position: relative; 
+  z-index: 10; 
+  background: #fff;
+  border-top: 1px solid #eee; 
+  padding: 10px 12px;
+  display: grid; 
+  grid-template-columns: 1fr 1fr; 
+  gap: 8px;
+  flex-shrink: 0;
+  bottom: auto;
+}
+#serviceDropdown .svc-footer .btn { height: 36px; line-height: 1; border-radius: 6px; font-weight: 500; }
+#serviceDropdown .svc-footer #svc-clear.btn-default { background: #f7f7f7; border: 1px solid #e6e6e6; }
+
+/* Hard isolation from any global dropdown rules */
+#serviceDropdown .dropdown-menu > li,
+#serviceDropdown .dropdown-menu > li > a {
+  width: auto !important; white-space: normal !important;
+  overflow: visible !important; text-overflow: clip !important; display: block;
+}
+
+/* ===========================
+   BULK & ROW SUBMENUS (hover)
+   =========================== */
+
+.action-block .dropdown,
+.action-block .dropdown .dropdown-menu { overflow: visible !important; }
+
+.bulk-actions .dropdown-menu > li.dropdown-submenu,
+.service-block__action .dropdown-menu > li.dropdown-submenu,
+.action-block .dropdown-menu > li.dropdown-submenu { position: relative; }
+
+.bulk-actions .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
+  position: absolute; top: 0; left: 100%; margin: 0; display: none; min-width: 220px; z-index: 2000;
+}
+.bulk-actions .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu { display: block; }
+
+.service-block__action .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
+  position: absolute; top: 0; right: 100%; left: auto; margin: 0; display: none; min-width: 220px; z-index: 2000;
+}
+.service-block__action .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu { display: block; }
+
+/* Nudge the "Copy to clipboard" submenu a bit further right when needed */
+.bulk-actions .dropdown-menu > li.submenu-right > .dropdown-menu { left: 94%; right: auto; }
+
+/* ==============
+   SMALL DEVICES
+   ============== */
+@media (max-width: 768px){
+  /* Let the entire table scroll horizontally without breaking layout */
+  .orders-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  /* Slightly tighten columns */
+  .table.order-table th, .table.order-table td { padding: 6px; }
+  /* Service dropdown menu should fit the screen */
+  #serviceDropdown .dropdown-menu { min-width: calc(100vw - 24px); }
+  /* Adjust first column for mobile - still compact */
+  .table.order-table th:nth-child(1), .table.order-table td:nth-child(1) { width: 50px !important; min-width: 50px !important; }
+  .checkAll-flex-container { gap: 0; }
+  .action-list { font-size: 11px; gap: 4px; padding: 6px 8px; }
+  .btn-xs { font-size: 10px; padding: 3px 6px; }
+  .checkAll-holder { padding: 6px; }
+}
+
+  .input-group-btn .btn {
+    height: 100%;
+    border-radius: 0;
+  }
+  /* Optional: if needed, adjust the select to match the height */
+  .search-select {
+    height: 50px; /* Or match your form-control height */
+  }
+
+/* Target only the bulk actions version of the Change Status dropdown */
+.bulk-actions .dropdown-submenu {
+  position: relative;
+}
+
+.bulk-actions .dropdown-submenu > .submenu_drop {
+  position: absolute;
+  top: 0;                     /* align tops exactly */
+  left: 100%;                 /* stick directly to the right edge */
+  margin: 0;                  /* kill vertical/horizontal gap */
+  border-top-left-radius: 0;  /* optional: seamless corner */
+  display: none;
+  min-width: 180px;
+}
+
+.bulk-actions .dropdown-submenu:hover > .submenu_drop {
+  display: block;
+}
+
+/* Column widths */
+.table.order-table th:nth-child(1), .table.order-table td:nth-child(1) { width: 60px !important; min-width: 60px !important; position: relative; z-index: 10; }
+.table.order-table th:nth-child(2), .table.order-table td:nth-child(2) { width: 72px; }
+.table.order-table th:nth-child(3), .table.order-table td:nth-child(3) { width: 110px; }
+.table.order-table th:nth-child(4), .table.order-table td:nth-child(4) { width: 110px; }
+.table.order-table th:nth-child(5), .table.order-table td:nth-child(5) { width: auto; }
+.table.order-table th:nth-child(6), .table.order-table td:nth-child(6) { width: 88px; }
+.table.order-table th:nth-child(7), .table.order-table td:nth-child(7) { width: 80px; }
+.table.order-table th:nth-child(8), .table.order-table td:nth-child(8) { width: 260px; }
+.table.order-table th:nth-child(9), .table.order-table td:nth-child(9) { width: 110px; }
+.table.order-table th:nth-child(10), .table.order-table td:nth-child(10) { width: 90px; }
+.table.order-table th:nth-child(11), .table.order-table td:nth-child(11) { width: 150px; }
+.table.order-table th:nth-child(12), .table.order-table td:nth-child(12) { width: 110px; }
+.table.order-table th:nth-child(13), .table.order-table td:nth-child(13) { width: 90px; }
+
+/* Grouped bulk bar — checkbox + panel share a single border box */
+.bulkbar {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  z-index: 100;
+}
+
+/* Left chip (checkbox) */
+.bulkbar__check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  height: 40px;
+  min-height: 40px;
+  background: #fff;
+  border: 1px solid #e9ecef;
+  border-right: 0; /* fuse with panel */
+  border-radius: 4px 0 0 4px;
+  cursor: pointer;
+  margin: 0; /* remove default label margin */
+}
+
+/* Right pill (count + actions) */
+.bulkbar__panel {
+  display: none; /* Hidden by default */
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  height: 40px;
+  min-height: 40px;
+  background: #fff;
+  border: 1px solid #e9ecef;
+  border-left: 0; /* fuse with checkbox chip */
+  border-radius: 0 4px 4px 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,.1);
+  white-space: nowrap;
+  font-size: 12px;
+  color: #495057;
+}
+
+/* When any rows are checked, show the panel */
+.bulk-actions-visible .bulkbar__panel { 
+  display: inline-flex; 
+}
+
+/* Ensure checkbox input aligns properly */
+.bulkbar__check input[type="checkbox"] {
+  margin: 0;
+  vertical-align: middle;
+  width: 18px;
+  height: 16px;
+}
+
+.action-block .dropdown-menu {
+  z-index: 3000;
+  min-width: 180px;
+}
+
+.bulk-actions .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
+  z-index: 3001;
+}
+
+/* Ensure the first header cell has proper z-index and positioning */
+.table.order-table thead th:nth-child(1) {
+  position: relative;
+  z-index: 50;
+  overflow: visible;
+}
+
+/* Make sure dropdown menus appear above all other table content */
+.checkAll-flex-container .dropdown {
+  position: relative;
+  z-index: 100;
+}
+
+.checkAll-flex-container .dropdown-menu {
+  z-index: 3000;
+}
+    
+    
+      .input-group-btn .btn {
+    height: 100%;
+    border-radius: 0;
+  }
+  /* Optional: if needed, adjust the select to match the height */
+  .search-select {
+    height: 50px; /* Or match your form-control height */
+  }
+
+/*.dropdown-submenu { position: relative; }*/
+/*.dropdown-submenu > .dropdown-menu {*/
+/*  position: absolute;*/
+/*  top: 0;*/
+/*  left: 100%;*/
+/*  margin-top: -1px;*/
+/*  margin-left: 0;*/
+/*  z-index: 2000;*/
+/*  display: none;*/
+/*}*/
+
+/*.dropdown-submenu:hover > .dropdown-menu { display: block; }*/
+
+
+/* Ensure parent action menu can show nested menus */
+.action-block .dropdown,
+.action-block .dropdown .dropdown-menu {
+  overflow: visible !important;
+}
+
+/* ------------- BULK HEADER (open to the RIGHT) ------------- */
+.bulk-actions .dropdown-menu > li.dropdown-submenu { 
+  position: relative;              /* parent becomes positioning context */
+}
+.bulk-actions .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
+  position: absolute;
+  top: 0;                          /* remove gap on hover */
+  left: 100%;                      /* open to the right */
+  margin-top: 0;                   /* no vertical gap */
+  display: none;
+  min-width: 220px;
+  z-index: 2000;
+}
+.bulk-actions .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu {
+  display: block;
+}
+
+/* Fine tune the "Copy to clipboard" to ensure it nudges right a bit more */
+.bulk-actions .dropdown-menu > li.submenu-right > .dropdown-menu {
+  left: calc(90%);
+  right: auto;
+}
+
+/* ------------- PER-ROW OPTIONS (open to the LEFT) ------------- */
+.service-block__action .dropdown-menu > li.dropdown-submenu {
+  position: relative;              /* parent becomes positioning context */
+}
+.service-block__action .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
+  position: absolute;
+  top: 0;                          /* align to parent; remove hover gap */
+  right: 100%;                     /* open to the left */
+  left: auto;
+  margin-top: 0;
+  display: none;
+  min-width: 220px;
+  z-index: 2000;
+}
+.service-block__action .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu {
+  display: block;
+}
+
+/* (duplicate removed) */
+
+/* Make sure submenu parent is the positioning context */
+.action-block .dropdown-menu > li.dropdown-submenu { 
+  position: relative; 
+}
+
+/* Default nested submenu = open to right */
+.action-block .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
+  position: absolute;
+}
+
+/* Show on hover */
+.action-block .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu {
+  display: block;
+}
+
+/* Extra assurance for the copy submenu */
+.action-block .dropdown-menu > li.submenu-right > .dropdown-menu {
+  left: calc(94%); /* push a bit farther to the right */
+}
+
+
+/* Target only the bulk actions version of the Change Status dropdown */
+.bulk-actions .dropdown-submenu {
+  position: relative;
+}
+
+.bulk-actions .dropdown-submenu > .submenu_drop {
+  position: absolute;
+  top: 0;                     /* align tops exactly */
+  left: 100%;                 /* stick directly to the right edge */
+  margin: 0;                  /* kill vertical/horizontal gap */
+  border-top-left-radius: 0;  /* optional: seamless corner */
+  display: none;
+  min-width: 180px;
+}
+
+.bulk-actions .dropdown-submenu:hover > .submenu_drop {
+  display: block;
+}
+
+
+/* Basic table styling */
+.table.order-table {
+  width: 100%;
+  border-collapse: collapse; /* Removes double borders */
+  margin-bottom: 1rem;
+  color: #212529;
+}
+
+/* Header styling */
+.table.order-table thead th {
+  background-color: #f8f9fa;
+  padding: 15px;
+  border-bottom: 2px solid #dee2e6;
+  text-align: left;
+}
+
+
+.table.order-table th:nth-child(2),
+.table.order-table td:nth-child(2) {
+  width: 72px;
+}
+
+/* Use a fixed layout so column widths are enforced */
+.table.order-table {
+  width: 100%;            /* Full width table */
+  border-collapse: collapse;
+  table-layout: fixed;    /* Ensures defined widths are applied */
+}
+
+/* General cell styling */
+.table.order-table th,
+.table.order-table td {
+
+  padding: 10px;          /* Padding for content inside cells */
+
+}
+
+/* Column 1: Checkbox column - much more logical sizing */
+.table.order-table th:nth-child(1),
+.table.order-table td:nth-child(1) {
+  width: 60px !important;             /* much smaller, logical width */
+  min-width: 60px !important;
+  position: relative;
+  z-index: 10;
+}
+
+/* Column 2: ID column */
+.table.order-table th:nth-child(2),
+.table.order-table td:nth-child(2) {
+  width: 72px;             /* ID */
+}
+
+/* Column 3: User column */
+.table.order-table th:nth-child(3),
+.table.order-table td:nth-child(3) {
+  width: 110px;             /* User */
+}
+
+/* Column 4: Charge column */
+.table.order-table th:nth-child(4),
+.table.order-table td:nth-child(4) {
+  width: 110px;             /* Charge */
+}
+
+/* Column 5: Link column */
+.table.order-table th:nth-child(5),
+.table.order-table td:nth-child(5) {
+  width: auto;             /* Link (flex/remaining) */
+  max-width: 200px;
+  min-width: 150px;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+/* Column 6: Start count column */
+.table.order-table th:nth-child(6),
+.table.order-table td:nth-child(6) {
+  width: 88px;              /* Start count */
+}
+
+/* Column 7: Quantity column */
+.table.order-table th:nth-child(7),
+.table.order-table td:nth-child(7) {
+  width: 80px;              /* Quantity */
+}
+
+/* Column 8: Service column */
+.table.order-table th:nth-child(8),
+.table.order-table td:nth-child(8) {
+  width: 260px;             /* Service */
+  max-width: 260px;
+  min-width: 200px;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+/* Column 9: Status column */
+.table.order-table th:nth-child(9),
+.table.order-table td:nth-child(9) {
+  width: 110px;              /* Status */
+}
+
+/* Column 10: Remains column */
+.table.order-table th:nth-child(10),
+.table.order-table td:nth-child(10) {
+  width: 90px;              /* Remains */
+}
+
+/* Column 11: Created column */
+.table.order-table th:nth-child(11),
+.table.order-table td:nth-child(11) {
+  width: 150px;              /* Created */
+}
+
+/* Column 12: Mode column */
+.table.order-table th:nth-child(12),
+.table.order-table td:nth-child(12) {
+  width: 110px;              /* Mode */
+}
+
+/* Column 13: Actions column */
+.table.order-table th:nth-child(13),
+.table.order-table td:nth-child(13) {
+  width: 90px;              /* Actions */
+}
+
+
+/* Ensure the parent container is relatively positioned and has a defined height */
+.service-block__provider {
+  position: relative;      /* Establishes a positioning context for absolute children */
+  min-height: 50px;        /* Set a minimum height to provide enough space for bottom alignment */
+}
+
+/* Target each element and position it at the bottom of the container */
+.service-block__provider-value_name,
+.service-block__provider-value_profit
+ {
+  position: absolute;          /* Remove from normal flow to position absolutely */
+  bottom: 0;                   /* Align the element to the bottom of its parent */
+  left: 0;                     /* Align to the left (adjust if needed) */
+  width: 100%;                 /* Optionally take the full width of the container */
+  color: rgba(0, 0, 0, 0.3);     /* Semi-transparent black text color */
+  padding: 5px 10px;           /* Optional: add padding for spacing */
+}
+.service-block__provider-value_id{
+    color: rgba(0, 0, 0, 0.3);
+     bottom: 0;
+}
+
+/* Legacy styles removed - now using .bulkbar structure */
+
+/* Grouped bulk bar — checkbox + panel share a single border box */
+.bulkbar{
+  display:inline-flex;
+  align-items:center;
+  position:relative;
+  z-index:100;
+}
+
+/* Left chip (checkbox) */
+.bulkbar__check{
+  display:flex;
+  align-items:center;
+  padding:8px 12px;
+  height:40px;
+  min-height:40px;
+  background:#fff;
+  border:1px solid #e9ecef;
+  border-right:0;                 /* fuse with panel */
+  border-radius:4px 0 0 4px;
+}
+
+/* Right pill (count + actions) */
+.bulkbar__panel{
+  display:none;                   /* shown only when something is selected */
+  align-items:center;
+  gap:8px;
+  padding:8px 12px;
+  height:40px;
+  min-height:40px;
+  background:#fff;
+  border:1px solid #e9ecef;
+  border-left:0;                  /* fuse with checkbox chip */
+  border-radius:0 4px 4px 0;
+  box-shadow:0 2px 8px rgba(0,0,0,.1);
+  white-space:nowrap;
+}
+
+/* When any rows are checked, show the panel */
+.bulk-actions-visible .bulkbar__panel{ display:inline-flex; }
+
+/* Legacy checkAll-holder styles removed */
+
+/* Fix dropdown positioning for bulkbar panel */
+.bulkbar__panel .dropdown {
+  position: relative;
+  z-index: 1000;
+}
+
+.bulkbar__panel .dropdown-menu {
+  z-index: 3000;
+  min-width: 180px;
+}
+
+/* Ensure proper overflow visibility */
+.bulkbar__panel .dropdown,
+.bulkbar__panel .dropdown .dropdown-menu {
+  overflow: visible !important;
+}
+
+/* --- BULKBAR ACTIONS: right-caret + flush right submenus --- */
+
+/* 1) Remove any theme-provided caret on submenu labels */
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu:before,
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu:after {
+  content: none !important;
+  border: 0 !important;
+  margin: 0 !important;
+  float: none !important;
+}
+
+/* 2) Add one caret on the RIGHT, centered vertically */
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu {
+  position: relative !important;
+  display: block !important;
+  padding-right: 28px !important;          /* space for the caret */
+}
+
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu::after {
+  content: "" !important;
+  position: absolute !important;
+  right: 12px !important;                  /* at the right edge */
+  top: 50% !important;                     /* vertical center */
+  transform: translateY(-50%) !important;  /* vertical center */
+  width: 0 !important; 
+  height: 0 !important;
+  border-top: 4px solid transparent !important;
+  border-bottom: 4px solid transparent !important;
+  border-left: 5px solid #333 !important;  /* ► */
+  pointer-events: none !important;
+  opacity: .85 !important;
+  z-index: 9999 !important;
+}
+
+/* 3) Ensure submenu opens correctly */
+.bulkbar__panel .dropdown-submenu { position: relative; }
+
+.bulkbar__panel .dropdown-submenu:hover > .dropdown-menu {
+  display: block;
+  top: 0;
+  left: 100%;
+  margin-top: -1px; /* Overlap slightly */
+}
+
+.bulkbar__panel .dropdown-submenu > .dropdown-menu {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  margin-left: -1px;            /* no visible gap / double border */
+  display: none;
+  min-width: 180px;
+  z-index: 3001;
+}
+
+/* ensure nothing clips */
+.bulkbar__panel .dropdown,
+.bulkbar__panel .dropdown .dropdown-menu { overflow: visible !important; }
+
+
+</style>
+
+
+
+
+
+
+
+<?php include 'header.php'; ?>
+<!--//My code orders.php-->
+<!--<php-->
+
+<!-- error_reporting(E_ALL);-->
+<!--ini_set('display_errors', 1);-->
+<!--echo site_url("admin/orders/1/".$status)."?type=site";-->
+<!--?>-->
+
+
+
+<div class="container-fluid">
+            <?php if( $success ): ?>
+          <div class="alert alert-success "><?php echo $successText; ?></div>
+        <?php endif; ?>
+           <?php if( $error ): ?>
+          <div class="alert alert-danger "><?php echo $errorText; ?></div>
+        <?php endif; ?>
+
+        <!-- Orders toolbar: status buttons (left) + search form (right) -->
+        <style>
+        .orders-toolbar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+        .orders-toolbar__left { display: flex; flex-wrap: wrap; gap: 6px; }
+        .orders-toolbar__right { margin-left: auto; }
+        .orders-toolbar .input-group > .form-control {
+          min-width: 220px;
+        }
+        /* Ensure inline alignment for Bootstrap 3 */
+        .orders-toolbar__right .orders-search-form .form-group {
+          display: inline-block;
+          vertical-align: middle;
+        }
+
+
+        /* Keep search controls flush/touching with no gaps */
+        .orders-search-form .form-group {
+          margin: 0;               /* remove default inline-form gaps */
+        }
+
+        /* Use flex layout to eliminate inline-block whitespace gaps */
+        .orders-search-form {
+          display: flex;
+          align-items: center;
+          gap: 0;                  /* ensure no gap between children */
+          font-size: 14px;        /* stable control sizing */
+        }
+
+        .orders-search__select,
+        .orders-search__input,
+        .orders-search__btn {
+          height: 34px;            /* Bootstrap 3 default control height */
+          vertical-align: middle;
+          margin: 0;
+        }
+
+        /* Remove rounded corners between neighbors to look like one piece */
+        .orders-search__select {
+          border-radius:0px;
+         
+        }
+
+        .orders-search__input {
+          border-radius: 0;
+          min-width: 260px;        /* your previous width */
+           border-top-left-radius: 6px;
+          border-bottom-left-radius: 6px;  
+          border-right: 0;         /* avoid double border between input & button */
+        }
+
+        .orders-search__btn {
+          border-top-left-radius: 0;
+          border-bottom-left-radius: 0;
+          line-height: 1.42857143; /* match BS3 */
+          padding: 6px 12px;       /* match BS3 */
+        }
+
+        /* Style for status count badges */
+        .status-badge {
+          display: inline-block;
+          padding: 2px 8px;
+          font-size: 10px;
+          font-weight: 600;
+          line-height: 1;
+          text-align: center;
+          white-space: nowrap;
+          vertical-align: baseline;
+          border-radius: 10px;
+          margin-left: 4px;
+          box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+          transition: all 0.2s ease;
+        }
+
+        /* Error status badge - red */
+        .status-badge-error {
+          background-color: #dc3545;
+          color: white;
+          border: 1px solid #c82333;
+        }
+
+        /* Fail status badge - orange/amber */
+        .status-badge-fail {
+          background-color: #fd7e14;
+          color: white;
+          border: 1px solid #e8590c;
+        }
+
+        /* Hover effects for badges */
+        .status-badge:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+        }
+
+        /* Wrap to position the icon */
+        .search-input-wrapper {
+          position: relative;
+          display: inline-block;
+        }
+
+        /* Icon inside input */
+        .search-input-wrapper .search-icon {
+          position: absolute;
+          top: 50%;
+          left: 10px;
+          transform: translateY(-50%);
+          color: #aaa;
+          pointer-events: none;   /* don't block clicks inside input */
+          font-size: 14px;
+        }
+
+        /* Push text to the right so it doesn't overlap the icon */
+        .orders-search__input {
+          padding-left: 32px; /* space for icon */
+        }
+        </style>
+
+        <div class="orders-toolbar">
+          <div class="orders-toolbar__left">
+            <div class="btn-group mb-3" role="group" aria-label="Status filter" style="margin-bottom:15px;">
+            <?php
+            // Keep this list in sync with controller's $statusList
+            $opts = [
+              ''            => 'All',
+              'cronpending' => 'Awaiting',
+              'pending'     => 'Pending',
+              'processing'  => 'Processing',
+              'inprogress'  => 'In Progress',
+              'partial'     => 'Partial',
+              'completed'   => 'Completed',
+              'canceled'    => 'Canceled',
+              'error'       => 'Error',
+              'fail'        => 'Fail',
+            ];
+
+            $current = strtolower($status ?? '');
+
+            // Preserve current query params when switching status
+            $qs = $_GET;
+            foreach ($opts as $val => $label) {
+                $statusPath = ($val === '' ? 'all' : $val);
+                $qsCopy = $qs;
+                // keep existing filters
+                $qsCopy['order_type'] = $_GET['order_type'] ?? null;
+                $qsCopy['date_range_select'] = $_GET['date_range_select'] ?? null;
+                $qsCopy['custom_date_range'] = $_GET['custom_date_range'] ?? null;
+                $qsCopy['mode'] = $_GET['mode'] ?? null;
+                $qsCopy['service_id'] = $_GET['service_id'] ?? null;
+                $qsCopy['search'] = $_GET['search'] ?? null;
+                $qsCopy['search_type'] = $_GET['search_type'] ?? null;
+                $query = http_build_query(array_filter($qsCopy, function($v){ return $v !== null && $v !== ''; }));
+                $url = site_url('admin/orders/1/' . $statusPath) . ($query ? '?' . $query : '');
+                // Fix active state for the "All" button
+                $isActive = ($val === '' ? $current === 'all' : $current === $val);
+                $active = $isActive ? 'btn btn-primary' : 'btn btn-outline-primary';
+
+                // Get count for Error and Fail statuses
+                $countDisplay = '';
+                if ($val === 'error' && isset($errorCount) && (int)$errorCount > 0) {
+                    $countDisplay = ' <span class="status-badge status-badge-error">(' . (int)$errorCount . ')</span>';
+                } elseif ($val === 'fail' && isset($failCount) && (int)$failCount > 0) {
+                    $countDisplay = ' <span class="status-badge status-badge-fail">(' . (int)$failCount . ')</span>';
+                }
+
+                echo '<a href="'.$url.'" class="'.$active.'" style="margin-right:5px">'.htmlspecialchars($label).$countDisplay.'</a>';
+            }
+            ?>
+            </div>
+          </div>
+          <div class="orders-toolbar__right">
+  <form id="ordersSearchForm" method="get"
+        action="<?= site_url('admin/orders/1/'.$status) ?>"
+        class="form-inline orders-search-form">
+
+        <div class="form-group search-input-wrapper">
+      <span class="search-icon">
+        <i class="fa fa-search"></i>
+      </span>
+      <input type="text" name="search" class="form-control orders-search__input"
+             value="<?= htmlspecialchars(urldecode($_GET['search'] ?? ''), ENT_QUOTES) ?>"
+             placeholder="Search">
+    </div>
+
+
+    <div class="form-group">
+      <select name="search_type" class="form-control orders-search__select">
+        <option value="order_id"     <?= (($_GET['search_type'] ?? '')=='order_id') ? 'selected' : '' ?>>Order ID</option>
+        <option value="api_orderid"  <?= (($_GET['search_type'] ?? '')=='api_orderid') ? 'selected' : '' ?>>External ID</option>
+        <option value="username"     <?= (($_GET['search_type'] ?? '')=='username') ? 'selected' : '' ?>>User</option>
+        <option value="order_url"    <?= (($_GET['search_type'] ?? '')=='order_url') ? 'selected' : '' ?>>Link</option>
+        <option value="service_id"   <?= (($_GET['search_type'] ?? '')=='service_id') ? 'selected' : '' ?>>Service ID</option>
+        <option value="provider"     <?= (($_GET['search_type'] ?? '')=='provider') ? 'selected' : '' ?>>Provider</option>
+        <option value="ip_address"   <?= (($_GET['search_type'] ?? '')=='ip_address') ? 'selected' : '' ?>>IP Address</option>
+      </select>
+    </div>
+
+
+
+    <div class="form-group">
+      <button class="btn btn-primary orders-search__btn" type="submit"><i class="fa fa-search"></i></button>
+    </div>
+
+    <?php
+    // Preserve other filters
+    foreach (['mode','date_range_select','custom_date_range','order_type','user_type'] as $k) {
+      if (isset($_GET[$k]) && $_GET[$k] !== '') {
+        echo '<input type="hidden" name="'.htmlspecialchars($k).'" value="'.htmlspecialchars($_GET[$k]).'">';
+      }
+    }
+    if (isset($_GET['service_id'])) {
+      if (is_array($_GET['service_id'])) {
+        foreach ($_GET['service_id'] as $sid) {
+          echo '<input type="hidden" name="service_id[]" value="'.htmlspecialchars($sid).'">';
+        }
+      } else {
+        echo '<input type="hidden" name="service_id" value="'.htmlspecialchars($_GET['service_id']).'">';
+      }
+    }
+    ?>
+  </form>
+</div>
+        </div>
+
+<div class="table-responsive orders-table-wrap">
+        <table class="table order-table table-grey">
+          <colgroup>
+            <col style="width:60px;">       <!-- checkbox only -->
+            <col style="width:72px;">      <!-- ID -->
+            <col style="width:110px;">     <!-- User -->
+            <col style="width:110px;">     <!-- Charge -->
+            <col style="width:auto; max-width:200px; min-width:150px;"> <!-- Link -->
+            <col style="width:88px;">      <!-- Start count -->
+            <col style="width:80px;">      <!-- Quantity -->
+            <col style="width:260px; max-width:260px; min-width:200px;">     <!-- Service -->
+            <col style="width:110px;">     <!-- Status -->
+            <col style="width:90px;">      <!-- Remains -->
+            <col style="width:150px;">     <!-- Created -->
+            <col style="width:110px;">     <!-- Mode -->
+            <col style="width:90px;">      <!-- Actions -->
+          </colgroup>
+      <thead>
+         <tr>
+            <th class="checkAll-th">
+              <div class="bulkbar">
+                <label class="bulkbar__check">
+                  <input type="checkbox" id="checkAll">
+                  <input type="hidden" id="checkAllText" value="order">
+                </label>
+
+                <div class="bulkbar__panel">
+                  <span class="countOrders"></span>&nbsp;orders selected
+                  <div class="dropdown">
+                    <button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">
+                      Actions <span class="caret"></span>
+                    </button>
+                    <ul class="dropdown-menu">
+                      <?php if( $status != "canceled" ): ?>
+                      <li class="dropdown-submenu">
+                        <a class="dropdown_menu">Change status</a>
+                        <ul class="dropdown-menu submenu_drop">
+                          <li><a href="#" class="bulk-change-status" data-status="pending">Pending</a></li>
+                          <li><a href="#" class="bulk-change-status" data-status="inprogress">In Progress</a></li>
+                          <li><a href="#" class="bulk-change-status" data-status="processing">Processing</a></li>
+                          <li><a href="#" class="bulk-change-status" data-status="completed">Completed</a></li>
+                        </ul>
+                      </li>
+                      <?php endif; ?>
+                      <li id="bulk-resend-item" style="display: none;"><a href="#" class="bulk-resend">Resend</a></li>
+                      <?php if( $status != "canceled" ): ?>
+                      <li>
+                        <a href="#" class="bulk-cancel-refund">Cancel and refund</a>
+                      </li>
+                      <?php endif; ?>
+                      <li class="dropdown-submenu submenu-right">
+                        <a class="dropdown_menu">Copy to clipboard</a>
+                        <ul class="dropdown-menu submenu_drop">
+                          <li><a href="#" class="bulk-copy" data-copy="order_id">Order ID</a></li>
+                          <li><a href="#" class="bulk-copy" data-copy="external_id">External ID</a></li>
+                          <li><a href="#" class="bulk-copy" data-copy="link">Link</a></li>
+                          <li role="separator" class="divider"></li>
+                          <li><a href="#" class="bulk-copy" data-copy="all">All column data</a></li>
+                          <li><a href="#" class="bulk-copy" data-copy="all_with_provider">All column with provider</a></li>
+                        </ul>
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </th>
+            <th>ID</th>
+            <th>User</th>
+
+
+
+            <th>Charge</th>
+            <th>Link</th>
+            <th>Start count</th>
+            <th>Quantity</th>
+            <th class="dropdown-th">
+          <div id="serviceDropdown" class="dropdown">
+            <!-- Button that toggles the dropdown -->
+            <?php $qs = $_SERVER['QUERY_STRING'] ?? ''; ?>
+            <?php
+            $active = 0;
+            if (isset($_GET['service_id'])) {
+                $active = is_array($_GET['service_id']) ? (int)reset($_GET['service_id']) : (int)$_GET['service_id'];
+            }
+            ?>
+            <button id="serviceList"
+                    aria-controls="serviceListMenu"
+                    data-href="<?= site_url('admin/orders/counter') . ($qs ? ('?' . $qs) : '') ?>"
+                    data-active="<?= $active ?>"
+                    class="btn btn-default dropdown-toggle" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+              Service <span class="caret"></span>
+            </button>
+            
+            <!-- Dropdown menu container -->
+            <div class="dropdown-menu p-0" id="serviceListMenu" role="menu" aria-labelledby="serviceList">
+              <!-- Fixed search input wrapped in a container with a gap cover -->
+              <div class="dropdown-search-wrapper">
+                <div class="gap-cover"></div>
+                <div class="dropdown-search p-2">
+                  <input type="text" class="form-control search-input" placeholder="Search" id="serviceSearch">
+              </div>
+              </div>
+              
+              <!-- Service list container where AJAX data is loaded -->
+              <div id="serviceListContent" class="service-list-wrapper">
+                <!-- AJAX loaded content will appear here -->
+              
+              </div>
+            </div>
+          </div>
+        </th>
+            <th>Status</th>
+            <th>Remains</th>
+            <th>Created</th>
+            <th width="10%" class="dropdown-th">
+              <div class="dropdown">
+                <button class="btn btn-th btn-default dropdown-toggle" type="button" id="dropdownMenu1" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                  Mode <span class="caret"></span>
+                </button>
+                <ul class="dropdown-menu" aria-labelledby="dropdownMenu1">
+                  <li class="<?php echo (!isset($_GET["mode"]) || $_GET["mode"] == '') ? 'active' : ''; ?>">
+                    <a href="<?=site_url("admin/orders/1/".$status)?>">All</a>
+                  </li>
+                  <li class="<?php echo (isset($_GET["mode"]) && $_GET["mode"] == "manuel") ? 'active' : ''; ?>">
+                    <a href="<?=site_url("admin/orders/1/".$status)?>?mode=manuel">Manual</a>
+                  </li>
+                  <li class="<?php echo (isset($_GET["mode"]) && $_GET["mode"] == "auto") ? 'active' : ''; ?>">
+                    <a href="<?=site_url("admin/orders/1/".$status)?>?mode=auto">Automatic</a>
+                  </li>
+                </ul>
+              </div>
+            </th>
+
+            <th></th>
+         </tr>
+      </thead>
+      <form id="changebulkForm" action="<?php echo site_url("admin/orders/multi-action") ?>" method="post">
+        <input type="hidden" name="redirect_url" value="<?= htmlspecialchars($_SERVER['REQUEST_URI']) ?>">
+        <tbody>
+          <?php foreach( $orders as $order ): ?>
+              <tr
+                data-order-id="<?= (int)$order['order_id'] ?>"
+                data-external-id="<?= htmlspecialchars($order['api_orderid']) ?>"
+                data-link="<?= htmlspecialchars($order['order_url']) ?>"
+                data-user="<?= htmlspecialchars($order['username']) ?>"
+                data-charge="<?= htmlspecialchars(conrate($order['order_charge'])) ?>"
+                data-start="<?= htmlspecialchars($order['order_start']) ?>"
+                data-qty="<?= htmlspecialchars($order['order_quantity']) ?>"
+                data-service-id="<?= (int)$order['service_id'] ?>"
+                data-service-name="<?= htmlspecialchars($order['service_name']) ?>"
+                data-status="<?= htmlspecialchars(strtolower($order['effective_status'] ?? $order['order_status'])) ?>"
+                data-remains="<?= htmlspecialchars($order['order_remains']) ?>"
+                data-created="<?= htmlspecialchars($order['order_create']) ?>"
+                data-mode="<?= ($order['api_service'] == 0 ? 'Manual' : 'Automatic') ?>"
+                data-provider="<?= ($order['service_api'] != 0 ? htmlspecialchars($order['api_name']) : '') ?>"
+              >
+                 <td><input type="checkbox" <?php if( $status != "canceled" && $order["order_status"] == "canceled" ): echo "disabled"; else: echo 'class="selectOrder"'; endif; ?> name="order[<?php echo $order["order_id"] ?>]" value="1" style="border:1px solid #fff"></td>
+                 <td class="cell--mono td-has-sub">
+                    <div><?php echo $order["order_id"]; ?></div>
+                    <?php if ($order["api_orderid"] != 0): ?>
+                      <small class="sub"><?php echo htmlspecialchars($order["api_orderid"]); ?></small>
+                    <?php endif; ?>
+                  </td>
+                
+                
+                 <td><?php echo htmlspecialchars($order["username"]); if( $order["order_where"] == "api" ): echo ' <span class="label label-api">API</span>'; endif; ?> </td>
+                 <td class="td-has-sub">
+                    <div><?php echo conrate($order["order_charge"]); ?></div>
+                    <?php if ($order["service_api"] != 0): ?>
+                      <small class="sub">≈ <?php echo $order["order_profit"]; ?></small>
+                    <?php endif; ?>
+                  </td>
+                  <td class="cell--link">
+                    <?php
+                      // Avoid percent-encoding the displayed link: decode any encoded characters
+                      $urlRaw  = $order["order_url"] ?? '';
+                      $urlText = htmlspecialchars(urldecode($urlRaw), ENT_QUOTES);
+                      $isHttp  = preg_match('#^https?://#i', $urlRaw);
+                    ?>
+
+                    <div class="link-wrap">
+                      <?php if ($isHttp): ?>
+                        <span class="link-text"><?= $urlText ?></span>
+                        <a class="link-open-icon"
+                           href="<?= htmlspecialchars($urlRaw, ENT_QUOTES) ?>"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           title="Open in new tab">
+                          <i class="fas fa-external-link-alt" aria-hidden="true"></i>
+                          <span class="sr-only">Open link in new tab</span>
+                        </a>
+                      <?php else: ?>
+                        <span class="link-text"><?= $urlText ?></span>
+                      <?php endif; ?>
+                    </div>
+
+                    <?php
+                      if (!empty($order["order_extras"]) && $order["order_extras"] != "[]") {
+                        echo ' <a href="#" class="btn btn-default btn-xs" data-toggle="modal" data-target="#modalDiv" data-action="order_comment" data-id="'.$order["order_id"].'">Comments</a>';
+                      }
+                    ?>
+                  </td>
+                 
+
+                                                   
+<td class="start-count-cell"><?php echo $order["order_start"]; ?></td>
+<td class="quantity-cell"><?php echo $order["order_quantity"]; ?></td>
+<td class="service-cell td-has-sub">
+  <?php if ($order["service_id"]) : ?> 
+    <span class="id-badge"><?php echo (int)$order["service_id"]; ?></span>
+  <?php endif; ?>
+  <span class="title"><?php echo htmlspecialchars($order["service_name"]); ?></span>
+  <?php if ($order["service_api"] != 0): ?>
+    <small class="sub"><?php echo htmlspecialchars($order["api_name"]); ?></small>
+  <?php endif; ?>
+</td>
+
+
+
+
+                  <td class="status-cell">
+                    <?php
+                    $eff = isset($order['effective_status']) && $order['effective_status']
+                      ? strtolower($order['effective_status'])
+                      : strtolower(orderStatu($order["order_status"], $order["order_error"], $order["order_detail"]));
+
+                    $isDanger = in_array($eff, ['error', 'fail'], true);
+
+                    // Only color red for error/fail. Everything else is plain text.
+                    if ($isDanger) {
+                        echo '<span class="label label-danger">' . ucfirst(htmlspecialchars($eff)) . '</span>';
+                    } else {
+                        echo ucfirst(htmlspecialchars($eff)); // no label wrapper = no color
+                    }
+                    ?>
+                  </td>
+                 <td class="remains-cell"><?php if( $order["order_status"] == "completed" && substr($order["order_remains"], 0,1) == "-" ): echo "+".substr($order["order_remains"], 1);  else: echo $order["order_remains"]; endif; ?></td>
+                 <td><?php echo $order["order_create"]; ?></td>
+                 <td class="mode-cell"><?php if( $order["api_service"] == 0 ): echo "Manual"; else: echo "Automatic"; endif; ?></td>
+                 <td class="service-block__action">
+                   <div class="dropdown pull-right">
+                     <button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>
+                     <ul class="dropdown-menu">
+   <?php if( $order["order_error"] != "-" && $order["service_api"] != 0 ): ?>
+     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_errors" data-id="<?php echo $order["order_id"] ?>">Error:</a></li>
+     <li><a href="#" class="individual-resend" data-order-id="<?php echo $order["order_id"]; ?>">Resend</a></li>
+   <?php endif; ?>
+   <?php if( $order["order_error"] == "-" && $order["service_api"] != 0 ): ?>
+     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_details" data-id="<?php echo $order["order_id"] ?>">Detail</a></li>
+   <?php endif; ?>
+   <?php if( $order["service_api"] == 0 || $order["order_error"] != "-"  ): ?>
+     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_orderurl" data-id="<?php echo $order["order_id"] ?>">Edit Link</a></li>
+   <?php endif; ?>
+
+     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_startcount" data-id="<?php echo $order["order_id"] ?>">Set Start Count</a></li>
+ <?php if( $order["order_status"] == "partial" ): ?>
+    <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_partial" data-id="<?php echo $order["order_id"] ?>">Update remains</a></li>
+  <?php endif; ?>
+   <?php if( $order["order_status"] != "canceled" && $order["order_status"] != "partial" ): ?>
+     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_partial" data-id="<?php echo $order["order_id"] ?>">Set Partial</a></li>
+   <?php endif; ?>
+   <?php if( $order["order_status"] != "canceled" && $order["order_status"] != "partial" && $order["order_status"] != "completed" ): ?>
+     <li class="dropdown dropdown-submenu">
+        <a class="dropdown_menu">Change Order Status</a>
+        <ul class="dropdown-menu submenu_drop">
+            <?php if( $order["order_status"]  ==  "pending"  || $order["order_status"]  ==  "processing"  ): ?>
+            <li><a href="#" class="ajax-action" data-action-url="<?=site_url("admin/orders/order_inprogress/".$order["order_id"])?>">In progress</a></li>
+          <?php endif; ?>
+          <?php if( $order["order_status"]  ==  "pending" || $order["order_status"]  ==  "inprogress"  || $order["order_status"]  ==  "fail"  ): ?>
+            <li><a href="#" class="ajax-action" data-action-url="<?=site_url("admin/orders/order_processing/".$order["order_id"])?>">Processing</a></li>
+          <?php endif; ?>
+          
+          <?php if( $order["order_status"]  ==  "pending" || $order["order_status"]  ==  "inprogress"  || $order["order_status"]  ==  "processing" || $order["order_status"]  ==  "fail" ): ?>
+            <li><a href="#" class="ajax-action" data-action-url="<?=site_url("admin/orders/order_complete/".$order["order_id"])?>">Completed</a></li>
+          <?php endif; ?>
+        </ul>
+      </li>
+   <?php endif; ?>
+   <?php if( $order["order_status"]  ==  "pending" || $order["order_status"]  ==  "inprogress" || $order["order_status"]  ==  "completed"  || $order["order_status"]  ==  "processing" || $order["order_status"]  ==  "partial" || $order["order_status"]  ==  "fail" ): ?>
+            <li><a href="#" class="ajax-action" data-action-url="<?=site_url("admin/orders/order_cancel/".$order["order_id"])?>">Cancel and refund</a></li>
+          <?php endif; ?>
+</ul>
+                   </div>
+                 </td>
+              </tr>
+            <?php endforeach; ?>
+        </tbody>
+        <input type="hidden" name="bulkStatus" id="bulkStatus" value="0">
+      </form>
+   </table>
+</div>
+   <?php 
+$search_link .= isset($_GET["user_type"]) ? "&user_type=".$_GET["user_type"] : "";
+?>
+   <?php if( $paginationArr["count"] > 1 ): ?>
+     <div class="row">
+        <div class="col-sm-8">
+           <nav>
+              <ul class="pagination">
+                <?php if( $paginationArr["current"] != 1 ): ?>
+                 <li class="prev"><a href="<?php echo site_url("admin/orders/1/".$status.$search_link) ?>">&laquo;</a></li>
+                 <li class="prev"><a href="<?php echo site_url("admin/orders/".$paginationArr["previous"]."/".$status.$search_link) ?>">&lsaquo;</a></li>
+                 <?php
+                     endif;
+                     for ($page=1; $page<=$pageCount; $page++):
+                       if( $page >= ($paginationArr['current']-9) and $page <= ($paginationArr['current']+9) ):
+                 ?>
+                 <li class="<?php if( $page == $paginationArr["current"] ): echo "active"; endif; ?> "><a href="<?php echo site_url("admin/orders/".$page."/".$status.$search_link) ?>"><?=$page?></a></li>
+                 <?php endif; endfor;
+                       if( $paginationArr["current"] != $paginationArr["count"] ):
+                 ?>
+                 <li class="next"><a href="<?php echo site_url("admin/orders/".$paginationArr["next"]."/".$status.$search_link) ?>" data-page="1">&rsaquo;</a></li>
+                 <li class="next"><a href="<?php echo site_url("admin/orders/".$paginationArr["count"]."/".$status.$search_link) ?>" data-page="1">&raquo;</a></li>
+                 <?php endif; ?>
+              </ul>
+           </nav>
+        </div>
+        <div class="col-sm-4 pagination-counters">
+          <?php
+          $from = $count ? ($where + 1) : 0;
+          $toNum = min($where + $to, $count);
+          ?>
+          Showing <?php echo $from; ?>–<?php echo $toNum; ?> of <?php echo $count; ?> orders
+         </div>
+     </div>
+   <?php endif; ?>
+</div>
+<?php if (!empty($_GET['search']) && isset($isSearchActive) && $isSearchActive && isset($count) && $count === 0): ?>
+  <div class="container-fluid">
+    <div class="alert alert-info" style="margin-top:10px">
+      No results. (Tip: search ignores dripfeed/subscription defaults, but other filters like date or service may still narrow results.)
+    </div>
+  </div>
+<?php endif; ?>
+
+<div class="modal modal-center fade" id="resendConfirmModal" tabindex="-1" role="dialog" aria-labelledby="resendConfirmLabel" data-backdrop="static">
+    <div class="modal-dialog modal-dialog-center" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="resendConfirmLabel">Confirm Resend</h4>
+            </div>
+            <div class="modal-body">
+                <p>You are about to resend <strong id="resendOrderCount"></strong> order(s) with 'Error' or 'Fail' status.</p>
+                <p>Do you want to proceed?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal" id="cancelResendBtn">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmResendBtn">
+                    <span class="btn-text">Yes, Resend</span>
+                    <i class="fa fa-spinner fa-spin" style="display: none;"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<div class="modal modal-center fade" id="actionConfirmModal" tabindex="-1" role="dialog" aria-labelledby="actionConfirmLabel" data-backdrop="static">
+    <div class="modal-dialog modal-dialog-center" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="actionConfirmLabel">Confirm Action</h4>
+            </div>
+            <div class="modal-body">
+                <p id="actionConfirmText">Are you sure you want to perform this action?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmActionBtn">
+                    <span class="btn-text">Confirm</span>
+                    <i class="fa fa-spinner fa-spin" style="display: none;"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<div class="modal modal-center fade" id="bulkStatusConfirmModal" tabindex="-1" role="dialog" aria-labelledby="bulkStatusConfirmLabel" data-backdrop="static">
+    <div class="modal-dialog modal-dialog-center" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="bulkStatusConfirmLabel">Change Status</h4>
+            </div>
+            <div class="modal-body">
+                <p id="bulkStatusConfirmText"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmBulkStatusBtn">
+                    <span class="btn-text">Confirm</span>
+                    <i class="fa fa-spinner fa-spin" style="display: none;"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal modal-center fade" id="bulkCancelConfirmModal" tabindex="-1" role="dialog" aria-labelledby="bulkCancelConfirmLabel" data-backdrop="static">
+    <div class="modal-dialog modal-dialog-center" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="bulkCancelConfirmLabel">Cancel and Refund</h4>
+            </div>
+            <div class="modal-body">
+                <p id="bulkCancelConfirmText"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">No</button>
+                <button type="button" class="btn btn-primary" id="confirmBulkCancelBtn">
+                    <span class="btn-text">Yes, Cancel and Refund</span>
+                    <i class="fa fa-spinner fa-spin" style="display: none;"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<?php include 'footer.php'; ?>
+
+<script>
+(function () {
+  function blurAllLinkIcons() {
+    document.querySelectorAll('.link-open-icon').forEach(function(a){ a.blur(); });
+  }
+
+  // When coming back with browser history, clear focus
+  window.addEventListener('pageshow', blurAllLinkIcons);
+
+  // Blur right after clicking so icon doesn't stay focused
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.link-open-icon').forEach(function (a) {
+      a.addEventListener('click', function () {
+        setTimeout(function(){ a.blur(); }, 0);
+      });
+    });
+  });
+})();
+
+// Simple bulk actions visibility logic
+$(document).ready(function() {
+  function updateBulkActions() {
+    var checkedCount = $('.selectOrder:checked').length;
+    var $container = $('.bulkbar').closest('th');
+    
+    if (checkedCount > 0) {
+      $container.addClass('bulk-actions-visible');
+      $('.countOrders').text(checkedCount);
+    } else {
+      $container.removeClass('bulk-actions-visible');
+    }
+
+    var showResend = false;
+    if (checkedCount > 0) {
+      $('.selectOrder:checked').each(function() {
+        var status = $(this).closest('tr').data('status');
+        if (status === 'error' || status === 'fail') {
+          showResend = true;
+          return false; // break the loop
+        }
+      });
+    }
+
+    if (showResend) {
+      $('#bulk-resend-item').show();
+    } else {
+      $('#bulk-resend-item').hide();
+    }
+  }
+  
+  // Update on individual checkbox change
+  $(document).on('change', '.selectOrder', updateBulkActions);
+  
+  // Update on check all
+  $(document).on('change', '#checkAll', function() {
+    $('.selectOrder').prop('checked', this.checked);
+    updateBulkActions();
+  });
+  
+  // Initial update
+  updateBulkActions();
+
+  var resendOrderIds = [];
+  $(document).on('click', '.bulk-resend', function(e) {
+    e.preventDefault();
+    resendOrderIds = [];
+    $('.selectOrder:checked').each(function() {
+      var $row = $(this).closest('tr');
+      var status = $row.data('status');
+      if (status === 'error' || status === 'fail') {
+          var order_status = '<?= $order["order_status"] ?>';
+          if( order_status !== 'canceled' ) {
+            resendOrderIds.push($row.data('order-id'));
+          }
+      }
+    });
+
+    if (resendOrderIds.length > 0) {
+        $('#resendOrderCount').text(resendOrderIds.length);
+        $('#resendConfirmModal').modal('show');
+    } else {
+      alert('No orders with Error or Fail status are selected for resend.');
+    }
+  });
+
+  $('#confirmResendBtn').on('click', function() {
+      var $btn = $(this);
+      $btn.prop('disabled', true);
+      $btn.find('.btn-text').hide();
+      $btn.find('.fa-spinner').show();
+      $('#cancelResendBtn').prop('disabled', true);
+
+      $.ajax({
+        url: '<?= site_url("admin/orders/bulk_resend") ?>',
+        type: 'POST',
+        data: {
+          ids: resendOrderIds
+        },
+        dataType: 'json'
+      }).always(function() {
+        // Always reload the page, regardless of success or error, and hide the modal.
+        $('#resendConfirmModal').modal('hide');
+        location.reload();
+      });
+  });
+
+  $('#resendConfirmModal').on('hidden.bs.modal', function () {
+      var $btn = $('#confirmResendBtn');
+      $btn.prop('disabled', false);
+      $btn.find('.btn-text').show();
+      $btn.find('.fa-spinner').hide();
+      $('#cancelResendBtn').prop('disabled', false);
+  });
+
+  var actionUrlToConfirm;
+  var $rowToUpdate;
+  $(document).on('click', '.ajax-action', function(e) {
+      e.preventDefault();
+      actionUrlToConfirm = $(this).data('action-url');
+      $rowToUpdate = $(this).closest('tr');
+      var orderId = $rowToUpdate.data('order-id');
+      var newStatus = $(this).text();
+
+      $('#actionConfirmLabel').text('Change Order Status');
+      $('#actionConfirmText').html('Order ID: <strong>' + orderId + '</strong><br><br>Are you sure you want to change the status to <strong>' + newStatus + '</strong>?');
+      
+      $('#actionConfirmModal').modal('show');
+  });
+
+  $('#confirmActionBtn').on('click', function() {
+      var $btn = $(this);
+      $btn.prop('disabled', true).find('.btn-text').hide();
+      $btn.find('.fa-spinner').show();
+      
+      $('#actionConfirmModal').modal('hide');
+      $('#loading-overlay').css('display', 'flex');
+
+      var orderId = $rowToUpdate.data('order-id');
+
+      $.ajax({
+          url: actionUrlToConfirm,
+          type: 'GET',
+          dataType: 'json',
+          success: function(response) {
+              if (response.success && response.order_id == orderId) {
+                  var statusText = response.new_status;
+                  var statusHtml = (statusText.toLowerCase() === 'error' || statusText.toLowerCase() === 'fail') 
+                      ? '<span class="label label-danger">' + statusText + '</span>' 
+                      : statusText;
+                  $rowToUpdate.find('.status-cell').html(statusHtml);
+                  $rowToUpdate.find('.mode-cell').text(response.new_mode);
+                  if (response.new_dropdown_html) {
+                      $rowToUpdate.find('.service-block__action .dropdown').html('<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>' + response.new_dropdown_html);
+                  }
+              }
+          },
+          complete: function() {
+              $('#loading-overlay').hide();
+              $btn.prop('disabled', false).find('.btn-text').show();
+              $btn.find('.fa-spinner').hide();
+          }
+      });
+  });
+
+  $('#actionConfirmModal').on('hidden.bs.modal', function () {
+      var $btn = $('#confirmActionBtn');
+      $btn.prop('disabled', false).find('.btn-text').show();
+      $btn.find('.fa-spinner').hide();
+  });
+
+  // Universal handler for modal form submissions
+  $(document).on('submit', '#modalDiv form', function(e) {
+      e.preventDefault();
+      var $form = $(this);
+      var actionUrl = $form.attr('action');
+      var orderId = $form.find('input[name="id"]').val() || actionUrl.split('/').pop();
+
+      $('#loading-overlay').css('display', 'flex');
+      $('#modalDiv').modal('hide');
+
+      $.ajax({
+          url: actionUrl,
+          type: 'POST',
+          data: $form.serialize(),
+          dataType: 'json',
+          success: function(response) {
+              if (response.success && response.order_id) {
+                  var $row = $('tr[data-order-id="' + response.order_id + '"]');
+
+                  if (response.new_link) {
+                      $row.find('.link-text').text(response.new_link);
+                  }
+                  if (response.new_start_count) {
+                      $row.find('.start-count-cell').text(response.new_start_count);
+                  }
+                  if (response.new_status) {
+                      var statusText = response.new_status;
+                      var statusHtml = (statusText.toLowerCase() === 'error' || statusText.toLowerCase() === 'fail') 
+                          ? '<span class="label label-danger">' + statusText + '</span>' 
+                          : statusText;
+                      $row.find('.status-cell').html(statusHtml);
+                  }
+                  if (response.new_remains) {
+                      $row.find('.remains-cell').text(response.new_remains);
+                  }
+                  if (response.new_quantity) {
+                      $row.find('.quantity-cell').text(response.new_quantity);
+                  }
+                  if (response.new_mode) {
+                      $row.find('.mode-cell').text(response.new_mode);
+                  }
+                  if (response.new_dropdown_html) {
+                      $row.find('.service-block__action .dropdown').html('<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>' + response.new_dropdown_html);
+                  }
+              } else if (response.m) {
+                  // Fallback for generic error messages from backend
+                  alert(response.m);
+              }
+          },
+          error: function() {
+              alert('An unexpected error occurred. Please try again.');
+          },
+          complete: function() {
+              $('#loading-overlay').hide();
+          }
+      });
+  });
+});
+
+  // Individual resend handler
+  var individualResendOrderId;
+  $(document).on('click', '.individual-resend', function(e) {
+      e.preventDefault();
+      individualResendOrderId = $(this).data('order-id');
+
+      $('#actionConfirmLabel').text('Resend Order');
+      $('#actionConfirmText').html('Order ID: <strong>' + individualResendOrderId + '</strong><br><br>Are you sure you want to resend the order?');
+
+      $('#actionConfirmModal').modal('show');
+  });
+
+  $('#confirmActionBtn').on('click', function() {
+      var $btn = $(this);
+      $btn.prop('disabled', true).find('.btn-text').hide();
+      $btn.find('.fa-spinner').show();
+
+      $('#actionConfirmModal').modal('hide');
+      $('#loading-overlay').css('display', 'flex');
+
+      $.ajax({
+          url: '<?= site_url("admin/orders/order_resend") ?>/' + individualResendOrderId,
+          type: 'GET',
+          dataType: 'json',
+          success: function(response) {
+              if (response.success) {
+                  location.reload(); // Reload to see changes
+              } else {
+                  alert('An error occurred during resend.');
+              }
+          },
+          error: function() {
+              alert('A server error occurred while attempting to resend.');
+          },
+          complete: function() {
+              $('#loading-overlay').hide();
+              $btn.prop('disabled', false).find('.btn-text').show();
+              $btn.find('.fa-spinner').hide();
+          }
+      });
+  });
+
+  var bulkStatusToSet;
+  var bulkOrderIds = [];
+  $(document).on('click', '.bulk-change-status', function(e) {
+    e.preventDefault();
+    bulkStatusToSet = $(this).data('status');
+    bulkOrderIds = [];
+    $('.selectOrder:checked').each(function() {
+      bulkOrderIds.push($(this).closest('tr').data('order-id'));
+    });
+
+    if (bulkOrderIds.length > 0) {
+      $('#bulkStatusConfirmText').html('Are you sure you want to change the status of <strong>' + bulkOrderIds.length + '</strong> selected orders to <strong>' + bulkStatusToSet + '</strong>?');
+      $('#bulkStatusConfirmModal').modal('show');
+    } else {
+      alert('Please select at least one order.');
+    }
+  });
+
+  $('#confirmBulkStatusBtn').on('click', function() {
+    var $btn = $(this);
+    $btn.prop('disabled', true).find('.btn-text').hide();
+    $btn.find('.fa-spinner').show();
+
+    $('#bulkStatusConfirmModal').modal('hide');
+    $('#loading-overlay').css('display', 'flex');
+
+    $.ajax({
+      url: '<?= site_url("admin/orders/bulk_change_status") ?>',
+      type: 'POST',
+      data: {
+        ids: bulkOrderIds,
+        status: bulkStatusToSet
+      },
+      dataType: 'json',
+      success: function(response) {
+        if (response.success) {
+          location.reload(); // Reload to see changes
+        } else {
+          alert(response.message || 'An error occurred.');
+        }
+      },
+      error: function() {
+          alert('A server error occurred.');
+      },
+      complete: function() {
+        // This will be hidden by reload, but good practice
+        $('#loading-overlay').hide();
+        $btn.prop('disabled', false).find('.btn-text').show();
+        $btn.find('.fa-spinner').hide();
+      }
+    });
+  });
+
+  // Bulk Cancel & Refund Handler
+  var bulkCancelOrderIds = [];
+  $(document).on('click', '.bulk-cancel-refund', function(e) {
+    e.preventDefault();
+    bulkCancelOrderIds = [];
+    $('.selectOrder:checked').each(function() {
+      bulkCancelOrderIds.push($(this).closest('tr').data('order-id'));
+    });
+
+    if (bulkCancelOrderIds.length > 0) {
+      $('#bulkCancelConfirmText').html('Are you sure you want to CANCEL and REFUND <strong>' + bulkCancelOrderIds.length + '</strong> selected orders?');
+      $('#bulkCancelConfirmModal').modal('show');
+    } else {
+      alert('Please select at least one order.');
+    }
+  });
+
+  $('#confirmBulkCancelBtn').on('click', function() {
+    var $btn = $(this);
+    $btn.prop('disabled', true).find('.btn-text').hide();
+    $btn.find('.fa-spinner').show();
+
+    $('#bulkCancelConfirmModal').modal('hide');
+    $('#loading-overlay').css('display', 'flex');
+
+    $.ajax({
+      url: '<?= site_url("admin/orders/bulk_cancel") ?>',
+      type: 'POST',
+      data: { ids: bulkCancelOrderIds },
+      dataType: 'json',
+      success: function(response) {
+        if (response.success) {
+          location.reload();
+        } else {
+          alert(response.message || 'An error occurred.');
+        }
+      },
+      error: function() {
+          alert('A server error occurred.');
+      },
+      complete: function() {
+        $('#loading-overlay').hide();
+        $btn.prop('disabled', false).find('.btn-text').show();
+        $btn.find('.fa-spinner').hide();
+      }
+    });
+  });
+
+
+  // Universal handler for modal form submissions
+  $(document).on('submit', '#modalDiv form', function(e) {
+      e.preventDefault();
+      var $form = $(this);
+      var actionUrl = $form.attr('action');
+      var orderId = $form.find('input[name="id"]').val() || actionUrl.split('/').pop();
+
+      $('#loading-overlay').css('display', 'flex');
+      $('#modalDiv').modal('hide');
+
+      $.ajax({
+          url: actionUrl,
+          type: 'POST',
+          data: $form.serialize(),
+          dataType: 'json',
+          success: function(response) {
+              if (response.success && response.order_id) {
+                  var $row = $('tr[data-order-id="' + response.order_id + '"]');
+
+                  if (response.new_link) {
+                      $row.find('.link-text').text(response.new_link);
+                  }
+                  if (response.new_start_count) {
+                      $row.find('.start-count-cell').text(response.new_start_count);
+                  }
+                  if (response.new_status) {
+                      var statusText = response.new_status;
+                      var statusHtml = (statusText.toLowerCase() === 'error' || statusText.toLowerCase() === 'fail') 
+                          ? '<span class="label label-danger">' + statusText + '</span>' 
+                          : statusText;
+                      $row.find('.status-cell').html(statusHtml);
+                  }
+                  if (response.new_remains) {
+                      $row.find('.remains-cell').text(response.new_remains);
+                  }
+                  if (response.new_quantity) {
+                      $row.find('.quantity-cell').text(response.new_quantity);
+                  }
+                  if (response.new_mode) {
+                      $row.find('.mode-cell').text(response.new_mode);
+                  }
+                  if (response.new_dropdown_html) {
+                      $row.find('.service-block__action .dropdown').html('<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>' + response.new_dropdown_html);
+                  }
+              } else if (response.m) {
+                  // Fallback for generic error messages from backend
+                  alert(response.m);
+              }
+          },
+          error: function() {
+              alert('An unexpected error occurred. Please try again.');
+          },
+          complete: function() {
+              $('#loading-overlay').hide();
+          }
+      });
+  });
+</script>
+
+
+
+
+
+<script>
+// Keep the Services filter dropdown open when clicking inside it
+$(function () {
+  // Stop clicks inside the services dropdown menu from bubbling up to Bootstrap's auto-close
+  $(document).on('click', '#serviceDropdown .dropdown-menu', function (e) {
+    e.stopPropagation();
+  });
+
+  // Make the ENTIRE service row (and label) toggle the checkbox consistently
+  $(document).on('click', '#serviceDropdown .svc-row, #serviceDropdown .svc-check-label', function (e) {
+    // Let direct clicks on the checkbox itself do their own thing
+    if ($(e.target).is('input[type="checkbox"]')) return;
+
+    // Prevent the label's native toggle so we don't double-tap the checkbox
+    e.preventDefault();
+
+    const $row = $(this).closest('.svc-row');
+    const $cb  = $row.find('input[type="checkbox"]');
+
+    $cb.prop('checked', !$cb.prop('checked')).trigger('change');
+
+    // Keep dropdown open
+    e.stopPropagation();
+  });
+
+  // Optional: allow Apply/Clear to close the dropdown after doing their work
+  $(document).on('click', '#serviceDropdown #svc-apply, #serviceDropdown #svc-clear', function () {
+    // If you want it to close explicitly:
+    $('#serviceDropdown .dropdown-toggle').dropdown('toggle');
+  });
+
+  // 1. Fix Z-Index for Header Dropdowns (Service & Mode)
+  $(document).on('show.bs.dropdown', '.table.order-table thead .dropdown', function () {
+    // Ensure the header cell is above other sticky headers/content
+    $(this).closest('th').css('z-index', 1001);
+  });
+  $(document).on('hide.bs.dropdown', '.table.order-table thead .dropdown', function () {
+    $(this).closest('th').css('z-index', '');
+  });
+
+  // 2. Fix "Options" Dropdown in Rows (Escape .table-responsive clipping)
+  // We use position:fixed so the menu "pops out" of the scrolling container
+  $(document).on('show.bs.dropdown', '.service-block__action .dropdown', function () {
+    var $dropdown = $(this);
+    var $menu = $dropdown.find('.dropdown-menu');
+    var $btn = $dropdown.find('.dropdown-toggle');
+
+    // Calculate geometry
+    var rect = $btn[0].getBoundingClientRect();
+    
+    // Measure menu width (must be visible to measure)
+    // We use a temporary class or style to measure without keeping display:block
+    $menu.css({ visibility: 'hidden', display: 'block' });
+    var menuWidth = $menu.outerWidth();
+    // IMPORTANT: Remove inline display/visibility so CSS .open class can work
+    $menu.css({ visibility: '', display: '' });
+
+    // Calculate alignment (Right aligned to button)
+    var top = rect.bottom;
+    var left = rect.right - menuWidth;
+    
+    // Apply fixed positioning
+    $menu.css({
+        'position': 'fixed',
+        'top': top + 'px',
+        'left': left + 'px',
+        'right': 'auto',
+        'bottom': 'auto',
+        'z-index': '99999' // Always on top
+    });
+  });
+
+  $(document).on('hide.bs.dropdown', '.service-block__action .dropdown', function () {
+     // Clear inline styles so next open recalculates correctly
+     $(this).find('.dropdown-menu').css({
+        'position': '',
+        'top': '',
+        'left': '',
+        'right': '',
+        'bottom': '',
+        'z-index': ''
+     });
+  });
+
+  // Close fixed dropdowns when scrolling (prevents menu floating away from button)
+  $(window).add('.orders-table-wrap').on('scroll', function() {
+      $('.service-block__action .dropdown.open .dropdown-toggle').dropdown('toggle');
+  });
+});
+</script>
+

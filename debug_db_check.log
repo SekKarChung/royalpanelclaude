@@ -1,0 +1,35 @@
+Array
+(
+    [child_orders_count] => 3
+    [child_orders] => Array
+        (
+            [0] => Array
+                (
+                    [order_id] => 42507
+                    [api_orderid] => 1247851
+                    [order_status] => completed
+                    [subscriptions_parentid] => 42456
+                    [order_create] => 2025-12-14 14:10:11
+                )
+
+            [1] => Array
+                (
+                    [order_id] => 42508
+                    [api_orderid] => 1247852
+                    [order_status] => completed
+                    [subscriptions_parentid] => 42456
+                    [order_create] => 2025-12-14 14:10:11
+                )
+
+            [2] => Array
+                (
+                    [order_id] => 42509
+                    [api_orderid] => 1247856
+                    [order_status] => completed
+                    [subscriptions_parentid] => 42456
+                    [order_create] => 2025-12-14 14:10:11
+                )
+
+        )
+
+)

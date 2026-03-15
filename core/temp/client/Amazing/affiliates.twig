@@ -1,0 +1,106 @@
+{% include 'header.twig' %}
+
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Amazing/css/affiliates.css">
+<div class="container-fluid">
+	<section class="app-affiliates">
+		<div class="page-head">
+			<h1>{{ lang['affiliates.title'] }}</h1>
+			<p>{{ lang['affiliates.subtitle']|default('Invite friends and earn commission on their payments.') }}</p>
+		</div>
+
+		<div class="row">
+			<div class="col-lg-7 col-12 mb-3 mb-lg-0">
+				<div class="d-card">
+					<div class="d-card-body">
+						<h3 class="card-title">{{ lang['affiliates.url'] }}</h3>
+						<div class="ref-url">
+							<input type="text" id="refLink" value="{{ site['url'] }}/ref/{{ user['referral_code'] }}" readonly>
+							<button type="button" id="copyRef" class="btn btn-primary">{{ lang['button.copy']|default('Copy') }}</button>
+						</div>
+
+						<div class="ref-grid">
+							<div class="ref-tile">
+								<div class="label">{{ lang['affiliates.bonus'] }}</div>
+								<div class="value">{{ settings['ref_bonus'] }}%</div>
+							</div>
+							<div class="ref-tile">
+								<div class="label">{{ lang['affiliates.type'] }}</div>
+								<div class="value">{% if settings['ref_type'] == 1 %}{{ lang['affiliates.type.first'] }}{% else %}{{ lang['affiliates.type.all'] }}{% endif %}</div>
+							</div>
+							<div class="ref-tile">
+								<div class="label">{{ lang['affiliates.min'] }}</div>
+								<div class="value">{{ settings['ref_min'] }}{{ site['currency'] }}</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div class="col-lg-5 col-12">
+				<div class="d-card">
+					<div class="d-card-body">
+						<h3 class="card-title">{{ lang['affiliates.stats']|default('Your stats') }}</h3>
+						<div class="stats-grid">
+							<div class="stat-tile">
+								<div class="kpi">{{ user['total_click'] }}</div>
+								<div class="caption">{{ lang['affiliates.click'] }}</div>
+							</div>
+							<div class="stat-tile">
+								<div class="kpi">{{ refCount }}</div>
+								<div class="caption">{{ lang['affiliates.total.user'] }}</div>
+							</div>
+							<div class="stat-tile">
+								<div class="kpi">{{ user['reforder'] }}{{ site['currency'] }}</div>
+								<div class="caption">{{ lang['affiliates.total.payment'] }}</div>
+							</div>
+							<div class="stat-tile">
+								<div class="kpi">{{ user['refchar'] }}{{ site['currency'] }}</div>
+								<div class="caption">{{ lang['affiliates.total.win'] }}</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="row mt-3">
+			<div class="col-12">
+				<div class="info-list">
+					<div class="info-card">
+						<h4>{{ lang['affiliates.how']|default('How it works') }}</h4>
+						<ul>
+							<li>{{ lang['affiliates.how.1']|default('Share your unique referral link with friends and communities.') }}</li>
+							<li>{{ lang['affiliates.how.2']|default('When they sign up and pay, you earn a commission.') }}</li>
+							<li>{{ lang['affiliates.how.3']|default('Withdraw earnings once you reach the minimum amount.') }}</li>
+						</ul>
+					</div>
+					<div class="info-card">
+						<h4>{{ lang['affiliates.tips']|default('Tips') }}</h4>
+						<p>{{ lang['affiliates.tips.text']|default('Use social channels, blogs, and communities that match your audience.') }}</p>
+					</div>
+				</div>
+			</div>
+		</div>
+	</section>
+</div>
+
+<script>
+ document.addEventListener('DOMContentLoaded', function () {
+	var copyBtn = document.getElementById('copyRef');
+	var input = document.getElementById('refLink');
+	if (copyBtn && input) {
+		copyBtn.addEventListener('click', function () {
+			try {
+				if (navigator.clipboard && navigator.clipboard.writeText) {
+					navigator.clipboard.writeText(input.value);
+				} else {
+					input.select();
+					document.execCommand('copy');
+				}
+			} catch (e) {}
+		});
+	}
+ });
+</script>
+
+{% include 'footer.twig' %}

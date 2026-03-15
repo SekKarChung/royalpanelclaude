@@ -1,0 +1,25 @@
+# Allow the cron scripts to be called by external services (e.g. cron-job.org)
+
+# Apache 2.4+
+<IfModule mod_authz_core.c>
+  Require all granted
+</IfModule>
+
+# In case your server also loads the legacy access_compat module
+# (this helps override any parent "deny from ..." rules)
+<IfModule mod_access_compat.c>
+  Order allow,deny
+  Allow from all
+  Satisfy any
+</IfModule>
+
+# Stop any parent rewrite/security rules in this directory
+<IfModule mod_rewrite.c>
+  RewriteEngine Off
+</IfModule>
+
+# Optional: prevent directory listing, and avoid indexing by search engines
+Options -Indexes
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow"
+</IfModule>

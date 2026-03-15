@@ -1,0 +1,221 @@
+{% include 'header.twig' %}
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Amazing/css/dripfeeds.css">
+
+<div class="dripfeeds-container">
+    <!-- Filters and Search -->
+    <div class="dripfeeds-filters">
+        <div class="filter-tabs">
+            <a href="dripfeeds" class="filter-tab {% if 'all' == status %}active{% endif %}">
+                <i class="fas fa-filter"></i>
+                <span>{{ lang['dripfeed.status.all'] }}</span>
+            </a>
+            <a href="dripfeeds/active" class="filter-tab {% if 'active' == status %}active{% endif %}">
+                <i class="fas fa-spinner"></i>
+                <span>{{ lang['dripfeed.status.active'] }}</span>
+            </a>
+            <a href="dripfeeds/completed" class="filter-tab {% if 'completed' == status %}active{% endif %}">
+                <i class="far fa-check-circle"></i>
+                <span>{{ lang['dripfeed.status.completed'] }}</span>
+            </a>
+            <a href="dripfeeds/canceled" class="filter-tab {% if 'canceled' == status %}active{% endif %}">
+                <i class="fas fa-ban"></i>
+                <span>{{ lang['dripfeed.status.canceled'] }}</span>
+            </a>
+        </div>
+        
+        <div class="search-section">
+            <form action="" method="get" class="search-form">
+                <div class="search-input-group">
+                    <input type="text" name="search" value="{{ search }}" placeholder="{{ lang['smmspot.orders.search.text'] ?: 'Search dripfeeds...' }}" class="search-input">
+                    <button type="submit" class="search-btn">
+                        <i class="fas fa-search"></i>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Dripfeeds List -->
+    <div class="dripfeeds-list">
+        {% if orders is empty %}
+            <div class="empty-state">
+                <div class="empty-icon">
+                    <i class="fas fa-fill-drip"></i>
+                </div>
+                <div class="empty-content">
+                    <h3>No Dripfeeds Found</h3>
+                    <p>{% if search %}No dripfeeds match your search criteria.{% else %}You haven't created any drip feeds yet.{% endif %}</p>
+                </div>
+            </div>
+        {% else %}
+            {% for dripFeed in orders %}
+                <div class="dripfeed-card">
+                    <!-- Card Header -->
+                    <div class="card-header">
+                        <div class="card-header-left">
+                            <div class="dripfeed-id">
+                                <span class="id-label">ID</span>
+                                <span class="id-value">{{ dripFeed['id'] }}</span>
+                            </div>
+                            <div class="dripfeed-status">
+                                {% if dripFeed['status'] == lang['dripfeed.status.active'] %}
+                                    <span class="status-badge status-active">
+                                        <i class="fas fa-spinner"></i>
+                                        {{ dripFeed['status'] }}
+                                    </span>
+                                {% elseif dripFeed['status'] == lang['dripfeed.status.completed'] %}
+                                    <span class="status-badge status-completed">
+                                        <i class="far fa-check-circle"></i>
+                                        {{ dripFeed['status'] }}
+                                    </span>
+                                {% elseif dripFeed['status'] == lang['dripfeed.status.canceled'] %}
+                                    <span class="status-badge status-canceled">
+                                        <i class="fas fa-ban"></i>
+                                        {{ dripFeed['status'] }}
+                                    </span>
+                                {% else %}
+                                    <span class="status-badge status-default">
+                                        {{ dripFeed['status'] }}
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="card-header-right">
+                            <div class="dripfeed-date">
+                                <i class="far fa-calendar-alt"></i>
+                                <span>{{ dripFeed['date']|date("Y-m-d H:i:s") }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Card Body -->
+                    <div class="card-body">
+                        <!-- Service Info -->
+                        <div class="service-section">
+                            <div class="service-title">
+                                <h3>{{ dripFeed['service'] }}</h3>
+                            </div>
+                            <div class="service-link">
+                                <a href="{{ dripFeed['link'] }}" target="_blank" class="link-button">
+                                    <i class="fas fa-external-link-alt"></i>
+                                    <span class="link-text">{{ dripFeed['link'] }}</span>
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Statistics Grid -->
+                        <div class="stats-grid">
+                            <div class="stat-item">
+                                <div class="stat-icon">
+                                    <i class="fas fa-dollar-sign"></i>
+                                </div>
+                                <div class="stat-content">
+                                    <div class="stat-label">{{ lang['dripfeed.total_charges'] }}</div>
+                                    <div class="stat-value">{{ dripFeed['total_charges'] }}</div>
+                                </div>
+                            </div>
+                            
+                            <div class="stat-item">
+                                <div class="stat-icon">
+                                    <i class="fas fa-sort-numeric-up"></i>
+                                </div>
+                                <div class="stat-content">
+                                    <div class="stat-label">{{ lang['dripfeed.quantity'] }}</div>
+                                    <div class="stat-value">{{ dripFeed['quantity'] }}</div>
+                                </div>
+                            </div>
+                            
+                            <div class="stat-item">
+                                <div class="stat-icon">
+                                    <i class="fas fa-play"></i>
+                                </div>
+                                <div class="stat-content">
+                                    <div class="stat-label">{{ lang['dripfeed.runs'] }}</div>
+                                    <div class="stat-value">
+                                        {% if dripFeed['delivery'] %}
+                                            <a href="orders?dripfeed={{ dripFeed['id'] }}" class="runs-link">
+                                                {{ dripFeed['delivery'] }}
+                                            </a> / {{ dripFeed['runs'] }}
+                                        {% else %}
+                                            {{ dripFeed['delivery'] }} / {{ dripFeed['runs'] }}
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="stat-item">
+                                <div class="stat-icon">
+                                    <i class="fas fa-clock"></i>
+                                </div>
+                                <div class="stat-content">
+                                    <div class="stat-label">{{ lang['dripfeed.interval'] }}</div>
+                                    <div class="stat-value">{{ dripFeed['interval'] }}</div>
+                                </div>
+                            </div>
+                            
+                            <div class="stat-item">
+                                <div class="stat-icon">
+                                    <i class="fas fa-calculator"></i>
+                                </div>
+                                <div class="stat-content">
+                                    <div class="stat-label">{{ lang['dripfeed.total_quantity'] }}</div>
+                                    <div class="stat-value">{{ dripFeed['total_quantity'] }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+									
+    <!-- Pagination -->
+    {% if pagination["count"] > 1 %}
+        <div class="pagination-wrapper">
+            <nav class="pagination-nav" aria-label="Dripfeeds navigation">
+                <ul class="pagination">
+                    {% if pagination["current"] != 1 %}
+                        <li class="page-item">
+                            <a class="page-link" href="dripfeeds/{{ status }}/{{ pagination["previous"] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Previous">
+                                <i class="fas fa-chevron-left"></i>
+                                <span class="sr-only">Previous</span>
+                            </a>
+                        </li>
+                    {% endif %}
+
+                    {% set r, l = 3, 3 %}
+                    {% if pagination['current'] == 1 %}
+                        {% set r = 7 %}
+                    {% endif %}
+                    {% if pagination['current'] == 2 %}
+                        {% set r = 5 %}
+                    {% endif %}
+                    {% if pagination['current'] >= pagination['count'] %}
+                        {% set l = 5 %}
+                    {% endif %}
+
+                    {% for page in 1..pagination["count"] %}
+                        {% if page >= (pagination['current']-l) and page <= (pagination['current']+r) %}
+                            <li class="page-item {% if page == pagination['current'] %}active{% endif %}">
+                                <a class="page-link" href="dripfeeds/{{ status }}/{{ page }}{% if search %}?search={{ search }}{% endif %}">
+                                    {{ page }}
+                                </a>
+                            </li>
+                        {% endif %}
+                    {% endfor %}
+
+                    {% if pagination['current'] < pagination['count'] %}
+                        <li class="page-item">
+                            <a class="page-link" href="dripfeeds/{{ status }}/{{ pagination['next'] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Next">
+                                <i class="fas fa-chevron-right"></i>
+                                <span class="sr-only">Next</span>
+                            </a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        </div>
+    {% endif %}
+</div>
+
+{% include 'footer.twig' %}

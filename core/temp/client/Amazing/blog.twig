@@ -1,0 +1,305 @@
+{% if canonical is not defined or canonical == '' %}
+  {% set canonical = site['url'] ~ '/blog' %}
+{% endif %}
+{% if og_title is not defined or og_title == '' %}
+  {% set og_title = 'Blog | ' ~ (site['site_name'] ?? '') %}
+{% endif %}
+{% if og_description is not defined or og_description == '' %}
+  {% set og_description = 'Read the latest insights, tutorials, and announcements from ' ~ (site['site_name'] ?? 'our team') %}
+{% endif %}
+{% if twitter_title is not defined or twitter_title == '' %}
+  {% set twitter_title = og_title %}
+{% endif %}
+{% if twitter_description is not defined or twitter_description == '' %}
+  {% set twitter_description = og_description %}
+{% endif %}
+
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Amazing/css/blog.css">
+
+{% set latestPost = blogList|first %}
+
+<div class="{% if user['auth'] %}container-fluid{% else %}container{% endif %} blog-page">
+  <!-- Blog Header with Search and Filters -->
+  <header class="blog-header">
+    <div class="blog-top-bar">
+      <a href="{{ site['url'] }}/" class="blog-back-link" aria-label="Back to New Order">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M15 18 9 12l6-6"/>
+          <path d="M9 12h12"/>
+        </svg>
+        <span>Back to New Order</span>
+      </a>
+      <span class="blog-top-tag">Knowledge Base</span>
+    </div>
+
+  </header>
+
+  <!-- Blog Stats -->
+  <div class="blog-stats-section">
+    <div class="stats-container">
+      <div class="stats-info">
+        <span class="stats-count" id="results-count">{{ blogList|length }}</span>
+        <span class="stats-label">Articles Available</span>
+      </div>
+      <div class="view-toggle">
+        <button class="view-btn active" data-view="grid" aria-label="Grid view">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect width="7" height="7" x="3" y="3" rx="1"/>
+            <rect width="7" height="7" x="14" y="3" rx="1"/>
+            <rect width="7" height="7" x="3" y="14" rx="1"/>
+            <rect width="7" height="7" x="14" y="14" rx="1"/>
+          </svg>
+        </button>
+        <button class="view-btn" data-view="list" aria-label="List view">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="8" y1="6" x2="21" y2="6"/>
+            <line x1="8" y1="12" x2="21" y2="12"/>
+            <line x1="8" y1="18" x2="21" y2="18"/>
+            <line x1="3" y1="6" x2="3.01" y2="6"/>
+            <line x1="3" y1="12" x2="3.01" y2="12"/>
+            <line x1="3" y1="18" x2="3.01" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Blog Grid -->
+  <main class="blog-main">
+    <section class="blog-grid" aria-label="Blog articles" id="blog-posts">
+      {% if blogList %}
+        {% for post in blogList %}
+          <article class="blog-post-card" data-title="{{ post['blog_title']|lower }}" data-category="{{ post['meta_keywords']|default('')|lower }}" data-date="{{ post['blog_created'] }}">
+            <div class="post-media">
+              {% if post['blog_image'] %}
+                <div class="post-image-container">
+                  <img
+                    src="{{ post['blog_image'] }}"
+                    alt="{{ post['blog_title']|e }}"
+                    loading="lazy"
+                    decoding="async"
+                    class="post-image"
+                  >
+                  <div class="image-overlay"></div>
+                </div>
+              {% else %}
+                <div class="post-placeholder">
+                  <div class="placeholder-content">
+                    <div class="placeholder-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                        <polyline points="14,2 14,8 20,8"/>
+                      </svg>
+                    </div>
+                    <span class="placeholder-text">{{ post['blog_title']|slice(0,2)|upper }}</span>
+                  </div>
+                </div>
+              {% endif %}
+
+              {% if post['meta_keywords'] %}
+                <div class="post-category">
+                  <span>{{ post['meta_keywords']|split(',')|first|trim }}</span>
+                </div>
+              {% endif %}
+            </div>
+
+            <div class="post-content">
+              <header class="post-header">
+                <h2 class="post-title">
+                  <a href="{{ site['url'] }}/blog/{{ post['id'] }}">
+                    {{ post['blog_title'] }}
+                  </a>
+                </h2>
+
+                <div class="post-meta">
+                  {% if post['blog_created'] %}
+                    <div class="meta-item">
+                      <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect width="18" height="18" x="3" y="4" rx="2" ry="2"/>
+                        <line x1="16" y1="2" x2="16" y2="6"/>
+                        <line x1="8" y1="2" x2="8" y2="6"/>
+                        <line x1="3" y1="10" x2="21" y2="10"/>
+                      </svg>
+                      <time datetime="{{ post['blog_created'] }}" class="meta-text">
+                        {{ post['blog_created']|date('M j, Y') }}
+                      </time>
+                    </div>
+                  {% endif %}
+
+                  {% set wordsPerMinute = 200 %}
+                  {% set wordCount = post.blog_content|split(' ')|length %}
+                  {% set readingTime = (wordCount / wordsPerMinute)|round %}
+                  {% if readingTime > 0 %}
+                    <div class="meta-item">
+                      <svg class="meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <polyline points="12,6 12,12 16,14"/>
+                      </svg>
+                      <span class="meta-text">{{ readingTime }} min read</span>
+                    </div>
+                  {% endif %}
+                </div>
+              </header>
+
+              {% if post['meta_description'] %}
+                <div class="post-excerpt">
+                  <p>{{ post['meta_description'] }}</p>
+                </div>
+              {% endif %}
+
+              <div class="post-footer">
+                <a href="{{ site['url'] }}/blog/{{ post['id'] }}" class="read-more-btn">
+                  <span>Read Article</span>
+                  <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="m9 18 6-6-6-6"/>
+                  </svg>
+                </a>
+
+                <div class="post-actions">
+                  <button class="action-btn share-btn" data-url="{{ site['url'] }}/blog/{{ post['id'] }}" data-title="{{ post['blog_title'] }}" aria-label="Share this article">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="18" cy="5" r="3"/>
+                      <circle cx="6" cy="12" r="3"/>
+                      <circle cx="18" cy="19" r="3"/>
+                      <path d="m8.59 13.51 6.83 3.98"/>
+                      <path d="m15.41 6.51-6.82 3.98"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </article>
+        {% endfor %}
+      {% else %}
+        <div class="no-posts">
+          <div class="no-posts-content">
+            <div class="no-posts-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                <polyline points="14,2 14,8 20,8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+                <line x1="10" y1="9" x2="8" y2="9"/>
+              </svg>
+            </div>
+            <h3 class="no-posts-title">No articles found</h3>
+            <p class="no-posts-text">Try adjusting your search or filter criteria to find more content.</p>
+            <button class="clear-filters-btn">Clear All Filters</button>
+          </div>
+        </div>
+      {% endif %}
+    </section>
+
+    <!-- Pagination -->
+    {% if totalPages > 1 %}
+    <nav class="pagination-section" aria-label="Blog pagination">
+      <div class="pagination-container">
+        <div class="pagination-info">
+          <span class="page-info">Page {{ currentPage }} of {{ totalPages }}</span>
+        </div>
+        
+        <div class="pagination-controls">
+          {% if currentPage > 1 %}
+            <a href="?page={{ currentPage - 1 }}" class="pagination-btn prev-btn" aria-label="Previous page">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m15 18-6-6 6-6"/>
+              </svg>
+              <span class="btn-text">Previous</span>
+            </a>
+          {% endif %}
+
+          <div class="pagination-numbers">
+            {% if currentPage > 3 %}
+              <a href="?page=1" class="pagination-number" aria-label="Page 1">1</a>
+              {% if currentPage > 4 %}
+                <span class="pagination-dots">...</span>
+              {% endif %}
+            {% endif %}
+            
+            {% for page in (currentPage - 2)..(currentPage + 2) %}
+              {% if page >= 1 and page <= totalPages %}
+                <a href="?page={{ page }}" class="pagination-number {% if page == currentPage %}active{% endif %}" aria-label="Page {{ page }}">
+                  {{ page }}
+                </a>
+              {% endif %}
+            {% endfor %}
+            
+            {% if currentPage < totalPages - 2 %}
+              {% if currentPage < totalPages - 3 %}
+                <span class="pagination-dots">...</span>
+              {% endif %}
+              <a href="?page={{ totalPages }}" class="pagination-number" aria-label="Page {{ totalPages }}">{{ totalPages }}</a>
+            {% endif %}
+          </div>
+
+          {% if currentPage < totalPages %}
+            <a href="?page={{ currentPage + 1 }}" class="pagination-btn next-btn" aria-label="Next page">
+              <span class="btn-text">Next</span>
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m9 18 6-6-6-6"/>
+              </svg>
+            </a>
+          {% endif %}
+        </div>
+        
+        <div class="pagination-jump">
+          <label for="page-jump" class="jump-label">Go to page:</label>
+          <select id="page-jump" class="jump-select" aria-label="Jump to page">
+            {% for page in 1..totalPages %}
+              <option value="{{ page }}" {% if page == currentPage %}selected{% endif %}>{{ page }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+    </nav>
+    {% endif %}
+  </main>
+</div>
+
+<!-- Share Modal -->
+<div id="share-modal" class="share-modal" hidden>
+  <div class="share-modal-content">
+    <div class="share-modal-header">
+      <h3>Share this article</h3>
+      <button class="share-modal-close" aria-label="Close share modal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div class="share-modal-body">
+      <input type="text" id="share-url" readonly class="share-url-input">
+      <div class="share-options">
+        <button class="share-option" data-platform="twitter">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+          </svg>
+          Twitter
+        </button>
+        <button class="share-option" data-platform="facebook">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+          </svg>
+          Facebook
+        </button>
+        <button class="share-option" data-platform="linkedin">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
+          </svg>
+          LinkedIn
+        </button>
+        <button class="share-option" data-platform="copy">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
+            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+          </svg>
+          Copy Link
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Blog JavaScript -->
+<script src="{{ site['url'] }}/core/temp/client/Amazing/js/blog.js"></script>

@@ -1,0 +1,790 @@
+{% include 'header.twig' %}
+
+{# orders.twig #}
+
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/orders.css?v=4">
+<style>
+  .copy-order-id {
+    cursor: pointer;
+    position: relative;
+  }
+  .copy-order-id:focus {
+    outline: 2px solid var(--orders-accent, rgba(59,130,246,0.6));
+    outline-offset: 2px;
+  }
+  .copy-order-id.copied::after {
+    content: attr(data-copy-feedback);
+    position: absolute;
+    left: 50%;
+    transform: translate(-50%, calc(-100% - 6px));
+    background: rgba(17, 24, 39, 0.92);
+    color: #fff;
+    font-size: 0.75rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+    z-index: 20;
+    pointer-events: none;
+  }
+</style>
+
+  <div class="container-fluid">
+
+      <div class="orders-view-toggle">
+        <button type="button" class="view-btn" data-view="card">{{ lang['orders.view.card']|default('Card view') }}</button>
+        <button type="button" class="view-btn" data-view="table">{{ lang['orders.view.table']|default('Table view') }}</button>
+      </div>
+  
+      {# Filters and Search #}
+      <section class="orders-filters">
+        <div class="filter-tabs">
+          <a href="orders" class="filter-tab" {% if 'all' == status %}aria-current="page"{% endif %}>
+            <i class="ri-filter-3-line"></i>
+            {{ lang['orders.status.all'] }}
+          </a>
+          <a href="orders/pending" class="filter-tab" {% if 'pending' == status %}aria-current="page"{% endif %}>
+            <i class="ri-file-damage-line"></i>
+            {{ lang['orders.status.pending'] }}
+          </a>
+          <a href="orders/inprogress" class="filter-tab" {% if 'inprogress' == status %}aria-current="page"{% endif %}>
+            <i class="ri-loader-2-line"></i>
+            {{ lang['orders.status.inprogress'] }}
+          </a>
+          <a href="orders/completed" class="filter-tab" {% if 'completed' == status %}aria-current="page"{% endif %}>
+            <i class="ri-checkbox-line"></i>
+            {{ lang['orders.status.completed'] }}
+          </a>
+          <a href="orders/partial" class="filter-tab" {% if 'partial' == status %}aria-current="page"{% endif %}>
+            <i class="ri-star-half-line"></i>
+            {{ lang['smmspot.orders.status.partial'] }}
+          </a>
+          <a href="orders/processing" class="filter-tab" {% if 'processing' == status %}aria-current="page"{% endif %}>
+            <i class="ri-remote-control-line"></i>
+            {{ lang['orders.status.processing'] }}
+          </a>
+          <a href="orders/canceled" class="filter-tab" {% if 'canceled' == status %}aria-current="page"{% endif %}>
+            <i class="ri-qr-scan-line"></i>
+            {{ lang['orders.status.canceled'] }}
+          </a>
+        </div>
+
+        <div class="search-section">
+          <form action="" method="get" class="search-input-group">
+            <div class="search-filter-wrapper">
+              <select name="filter" class="search-select">
+                <option value="all">All</option>
+                <option value="id">Order ID</option>
+                <option value="service_id">Service ID</option>
+                <option value="service_name">Service Name</option>
+                <option value="link">Link</option>
+              </select>
+              <svg class="chevron-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.25 4.25a.75.75 0 01-1.06 0L5.23 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+              </svg>
+            </div>
+            <input type="text" name="search" value="{{ search }}" placeholder="{{ lang['smmspot.orders.search.text'] }}" class="search-input">
+            <button type="submit" class="search-button">
+              <i class="fas fa-search"></i>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      {# Orders - Card View #}
+      {% if orders is empty %}
+        {# Empty State #}
+        <section class="empty-state">
+          {% if 'all' == status and search is empty %}
+            <div class="icon">
+              <i class="ri-shopping-bag-line"></i>
+            </div>
+            <h3>Welcome to Your Orders</h3>
+            <p>{{ lang['smmspot.orders.no.order.text1'] }} <strong>{{ user['username'] }}</strong>, {{ lang['smmspot.orders.no.order.text2'] }}</p>
+            <p>{{ lang['smmspot.orders.no.order.text3'] }}
+              <a href="/" style="color: var(--orders-accent);">{{ lang['smmspot.orders.no.order.text4'] }}</a>
+            </p>
+            <div class="empty-actions">
+              <a href="/addfunds" class="action-button primary">
+                <i class="ri-money-dollar-circle-line"></i>
+                {{ lang['smmspot.orders.no.order.button1'] }}
+              </a>
+              <a href="/" class="action-button secondary">
+                <i class="ri-shopping-bag-line"></i>
+                {{ lang['smmspot.orders.no.order.button2'] }}
+              </a>
+            </div>
+          {% else %}
+            <div class="icon">
+              <i class="ri-search-line"></i>
+            </div>
+            <h3>No Orders Found</h3>
+            <p>No orders found matching your search criteria. Try using different keywords.</p>
+            <div class="empty-actions">
+              <a href="/orders" class="action-button primary">
+                <i class="ri-arrow-left-line"></i>
+                View All Orders
+              </a>
+            </div>
+          {% endif %}
+        </section>
+      {% else %}
+        <section class="orders-grid" id="ordersCardView" style="display:none;">
+          {% for order in orders %}
+            {% set isAwaiting = order['status'] is defined and order['status']|lower == 'awaiting' %}
+            {% set displayStatus = isAwaiting ? lang['orders.status.pending'] : order['status'] %}
+            <div class="order-card">
+              <div class="order-header">
+                <div class="order-header-content">
+                  {% set statusClass = 'info' %}
+                  {% if order['status'] == lang['orders.status.completed'] %}
+                    {% set statusClass = 'completed' %}
+                  {% elseif order['status'] == lang['orders.status.processing'] %}
+                    {% set statusClass = 'processing' %}
+                  {% elseif order['status'] == lang['orders.status.pending'] or isAwaiting %}
+                    {% set statusClass = 'pending' %}
+                  {% elseif order['status'] == lang['orders.status.partial'] %}
+                    {% set statusClass = 'partial' %}
+                  {% elseif order['status'] == lang['orders.status.inprogress'] %}
+                    {% set statusClass = 'inprogress' %}
+                  {% elseif order['status'] == lang['orders.status.canceled'] %}
+                    {% set statusClass = 'canceled' %}
+                  {% endif %}
+
+                  <div
+                    class="order-id copy-order-id"
+                    data-order-id="{{ order['id'] }}"
+                    data-copy-success="{{ lang['orders.copy.success']|default('Copied!') }}"
+                    data-copy-failure="{{ lang['orders.copy.failure']|default('Copy failed') }}"
+                    role="button"
+                    tabindex="0"
+                    aria-label="{{ lang['orders.copy.aria']|default('Copy order ID') }} {{ order['id'] }}"
+                    title="{{ lang['orders.copy.hint']|default('Click to copy order ID') }}"
+                  >
+                    ID:&nbsp;{{ order['id'] }}
+                  </div>
+
+                  <div class="order-service">
+                    <h3>{% if order.service %}{{ order.service_id }} - {{ order.service }}{% endif %}</h3>
+                  </div>
+
+                  <div class="order-status {{ statusClass }}">
+                    {% if statusClass == 'completed' %}
+                      <i class="ri-checkbox-circle-line"></i>
+                    {% elseif statusClass == 'processing' %}
+                      <i class="ri-refresh-line"></i>
+                    {% elseif statusClass == 'pending' %}
+                      <i class="ri-time-line"></i>
+                    {% elseif statusClass == 'partial' %}
+                      <i class="ri-star-half-line"></i>
+                    {% elseif statusClass == 'inprogress' %}
+                      <i class="ri-loader-2-line"></i>
+                    {% elseif statusClass == 'canceled' %}
+                      <i class="ri-close-circle-line"></i>
+                    {% else %}
+                      <i class="ri-information-line"></i>
+                    {% endif %}
+                    {{ displayStatus }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="order-body">
+                {% if order['link'] %}
+                  <a href="{{ order['link'] }}" target="_blank" rel="noopener noreferrer" class="order-link">
+                    <div class="icon">
+                      <i class="ri-external-link-line"></i>
+                    </div>
+                    <div class="link-text">{{ order['link'] }}</div>
+                  </a>
+                {% endif %}
+
+                <div class="order-details">
+                  <div class="detail-item">
+                    <div class="icon">
+                      <i class="ri-money-dollar-circle-line"></i>
+                    </div>
+                    <div class="detail-content">
+                      <span class="label">{{ lang["orders.charge"] }}</span>
+                      <span class="value">{{ currency['symbol'] }}{{ (order['charge']*currency['value']) | round(4, 'floor') }}</span>
+                    </div>
+                  </div>
+
+                  <div class="detail-item">
+                    <div class="icon">
+                      <i class="ri-stack-line"></i>
+                    </div>
+                    <div class="detail-content">
+                      <span class="label">{{ lang["orders.quantity"] }}</span>
+                      <span class="value">{{ order['quantity'] }}</span>
+                    </div>
+                  </div>
+
+                  <div class="detail-item">
+                    <div class="icon">
+                      <i class="ri-play-circle-line"></i>
+                    </div>
+                    <div class="detail-content">
+                      <span class="label">{{ lang["orders.start.count"] }}</span>
+                      <span class="value">{{ order['start_count'] }}</span>
+                    </div>
+                  </div>
+
+                  <div class="detail-item">
+                    <div class="icon">
+                      <i class="ri-time-line"></i>
+                    </div>
+                    <div class="detail-content">
+                      <span class="label">{{ lang["orders.remains"] }}</span>
+                      <span class="value">{{ order['remains'] }}</span>
+                    </div>
+                  </div>
+
+                  <div class="detail-item">
+                    <div class="icon">
+                      <i class="ri-calendar-line"></i>
+                    </div>
+                    <div class="detail-content">
+                      <span class="label">Order Date</span>
+                      <span class="value">{{ order['date'] }}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="order-actions">
+                  {% if order.refillState == 'available' %}
+                    <button type="button"
+                            class="action-button primary refill-order-btn"
+                            data-order-id="{{ order['id'] }}">
+                      <i class="ri-restart-line"></i>
+                      {{ lang['orders.button.refill'] }}
+                    </button>
+                  {% elseif order.refillState == 'cooldown' %}
+                    <button type="button" class="action-button primary disabled" disabled title="{{ order['refillTimeLeft'] }}">
+                      <i class="ri-restart-line"></i>
+                      {{ lang['orders.button.refill'] }}
+                    </button>
+                  {% elseif order.refillState == 'requested' %}
+                    <span class="action-text">Refill Requested</span>
+                  {% endif %}
+                  {% if order.cancellation_pending %}
+                    <span class="action-text">Cancel Requested</span>
+                  {% elseif order.cancelButton %}
+                    <button type="button" class="action-button danger cancel-order-btn" data-order-id="{{ order['id'] }}">
+                      <i class="ri-close-circle-line"></i>
+                      {{ lang['orders.button.cancel'] }}
+                    </button>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </section>
+
+        {# Orders - Table View #}
+        <section id="ordersTableView" class="orders-table-wrapper">
+          <div class="bulk-actions" id="ordersBulkActions" style="display:none;">
+            <div class="bulk-info"><span id="bulkSelectedCount">0</span> selected</div>
+            <div class="bulk-buttons">
+              <button type="button" class="bulk-btn" data-action="copy-ids">Copy IDs</button>
+              <button type="button" class="bulk-btn" data-action="copy-links">Copy Links</button>
+            </div>
+          </div>
+          <div class="orders-table-scroll">
+            <table class="orders-table">
+              <thead>
+                <tr>
+                  <th class="col-check"><input type="checkbox" id="selectAllOrders" class="orders-checkbox orders-checkbox-select-all"></th>
+                  <th class="col-id">{{ 'ID' }}</th>
+                  <th class="col-date">{{ 'Date' }}</th>
+                  <th class="col-link">{{ 'Link' }}</th>
+                  <th class="col-charge">{{ lang['orders.charge'] }}</th>
+                  <th class="col-start-count">{{ 'Start' }}</th>
+                  <th class="col-quantity">{{ 'Qty' }}</th>
+                  <th class="col-service">{{ lang['services.title']|default('Service') }}</th>
+                  <th class="col-remains">{{ 'Remains' }}</th>
+                  <th class="col-status">{{ 'Status' }}</th>
+                  <th class="col-action">{{ 'Action' }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for order in orders %}
+                  {% set statusClass = 'info' %}
+                  {% if order['status'] == lang['orders.status.completed'] %}
+                    {% set statusClass = 'completed' %}
+                  {% elseif order['status'] == lang['orders.status.processing'] %}
+                    {% set statusClass = 'processing' %}
+                  {% elseif order['status'] == lang['orders.status.pending'] %}
+                    {% set statusClass = 'pending' %}
+                  {% elseif order['status'] == lang['orders.status.partial'] %}
+                    {% set statusClass = 'partial' %}
+                  {% elseif order['status'] == lang['orders.status.inprogress'] %}
+                    {% set statusClass = 'inprogress' %}
+                  {% elseif order['status'] == lang['orders.status.canceled'] %}
+                    {% set statusClass = 'canceled' %}
+                  {% endif %}
+                  <tr data-order-id="{{ order['id'] }}" data-order-link="{{ order['link'] }}">
+                    <td class="col-check"><input type="checkbox" class="row-check orders-checkbox orders-checkbox-row"></td>
+                    <td class="col-id">
+                      <span
+                        class="copy-order-id"
+                        data-order-id="{{ order['id'] }}"
+                        data-copy-success="{{ lang['orders.copy.success']|default('Copied!') }}"
+                        data-copy-failure="{{ lang['orders.copy.failure']|default('Copy failed') }}"
+                        role="button"
+                        tabindex="0"
+                        aria-label="{{ lang['orders.copy.aria']|default('Copy order ID') }} {{ order['id'] }}"
+                        title="{{ lang['orders.copy.hint']|default('Click to copy order ID') }}"
+                      >
+                        {{ order['id'] }}
+                      </span>
+                    </td>
+                    <td class="col-date">{{ order['date']|date("Y-m-d H:i:s") }}</td>
+                    <td class="col-link">
+                      {% if order['link'] %}
+                        <a href="{{ order['link'] }}" target="__blank" rel="noopener noreferrer" class="service-link">
+                          {{ order['link'] }}
+                        </a>
+                      {% endif %}
+                    </td>
+                    <td class="col-charge">{{ currency['symbol'] }}{{ (order['charge']*currency['value']) | round(4, 'floor') }}</td>
+                    <td class="col-start-count">{{ order['start_count'] }}</td>
+                    <td class="col-quantity">{{ order['quantity'] }}</td>
+                    <td class="col-service service-col">
+                      <div class="service-title">{% if order.service %}{{ order.service_id }} - {{ order.service }}{% endif %}</div>
+                    </td>
+                    <td class="col-remains">{{ order['remains'] }}</td>
+                    <td class="col-status">
+                      <span class="order-status {{ statusClass }}">
+                        {{ order['status'] }}
+                      </span>
+                    </td>
+                    <td class="col-action">
+                      <div class="table-actions">
+                        {% if order.refillState == 'available' %}
+                          <button type="button"
+                                  class="table-action table-action-primary refill-order-btn"
+                                  data-order-id="{{ order['id'] }}">
+                            {{ lang['orders.button.refill'] }}
+                          </button>
+                        {% elseif order.refillState == 'cooldown' %}
+                          <button type="button" class="table-action table-action-primary disabled" disabled title="{{ order['refillTimeLeft'] }}">{{ lang['orders.button.refill'] }}</button>
+                        {% elseif order.refillState == 'requested' %}
+                          <span class="action-text">Refill Requested</span>
+                        {% endif %}
+                        {% if order.cancellation_pending %}
+                          <span class="action-text">Cancel Requested</span>
+                        {% elseif order.cancelButton %}
+                          <button type="button" class="table-action table-action-danger cancel-order-btn" data-order-id="{{ order['id'] }}">{{ lang['orders.button.cancel'] }}</button>
+                        {% endif %}
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {# Pagination #}
+        {% if pagination["count"] > 1 %}
+          <section class="pagination-container">
+            <ul class="pagination">
+              {% if pagination["current"] != 1 %}
+                <li>
+                  <a href="orders/{{ status }}/1{% if search %}?search={{ search }}{% endif %}" aria-label="First">
+                    <i class="ri-skip-back-line"></i>
+                  </a>
+                </li>
+                <li>
+                  <a href="orders/{{ status }}/{{ pagination["previous"] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Previous">
+                    <i class="ri-arrow-left-s-line"></i>
+                  </a>
+                </li>
+              {% endif %}
+
+              {% set r, l = 3, 3 %}
+              {% if pagination['current'] == 1 %}
+                {% set r = 7 %}
+              {% endif %}
+              {% if pagination['current'] == 2 %}
+                {% set r = 5 %}
+              {% endif %}
+              {% if pagination['current'] >= pagination['count'] %}
+                {% set l = 5 %}
+              {% endif %}
+
+              {% for page in 1..pagination["count"] %}
+                {% if page >= (pagination['current']-l) and page <= (pagination['current']+r) %}
+                  <li{% if page == pagination['current'] %} class="active"{% endif %}>
+                    <a href="orders/{{ status }}/{{ page }}{% if search %}?search={{ search }}{% endif %}">{{ page }}</a>
+                  </li>
+                {% endif %}
+              {% endfor %}
+
+              {% if pagination['current'] < pagination['count'] %}
+                <li>
+                  <a href="orders/{{ status }}/{{ pagination['next'] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Next">
+                    <i class="ri-arrow-right-s-line"></i>
+                  </a>
+                </li>
+                <li>
+                  <a href="orders/{{ status }}/{{ pagination["totalPages"] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Last">
+                    <i class="ri-skip-forward-line"></i>
+                  </a>
+                </li>
+              {% endif %}
+            </ul>
+          </section>
+        {% endif %}
+      {% endif %}
+
+  </div>
+</div>
+
+{# Scroll Position Script #}
+<script>
+// Function to save the current scroll position to localStorage
+function saveScrollPosition() {
+  localStorage.setItem('ordersScrollPosition', window.pageYOffset || document.documentElement.scrollTop);
+}
+
+// Function to restore the scroll position when the page loads
+function restoreScrollPosition() {
+  // First check URL parameter for scroll position
+  const urlParams = new URLSearchParams(window.location.search);
+  const scrollParam = urlParams.get('scroll');
+  
+  if (scrollParam) {
+    window.scrollTo(0, parseInt(scrollParam));
+    // Clean up the URL
+    const newUrl = window.location.pathname + window.location.search.replace(/[?&]scroll=\d+/, '');
+    window.history.replaceState({}, document.title, newUrl);
+    return;
+  }
+  
+  // If no URL parameter, check localStorage
+  const scrollPosition = localStorage.getItem('ordersScrollPosition');
+  if (scrollPosition) {
+    window.scrollTo(0, parseInt(scrollPosition));
+    // Clear the stored position after restoring it
+    localStorage.removeItem('ordersScrollPosition');
+  }
+}
+
+// Add event listener to restore scroll position when page loads
+document.addEventListener('DOMContentLoaded', function() {
+  restoreScrollPosition();
+  // Initialize search filter select from query string
+  try {
+    var params = new URLSearchParams(window.location.search);
+    var f = params.get('filter') || 'all';
+    var sel = document.querySelector('.search-input-group select[name="filter"]');
+    if (sel) sel.value = f;
+
+    // Add focus/blur listeners for arrow rotation
+    var wrapper = document.querySelector('.search-filter-wrapper');
+    if (sel && wrapper) {
+      // Open state on pointer or focus
+      sel.addEventListener('mousedown', function() { wrapper.classList.add('is-open'); });
+      sel.addEventListener('focus', function() { wrapper.classList.add('is-open'); });
+      // Close state on selection change, blur, or closing keys
+      sel.addEventListener('change', function() { wrapper.classList.remove('is-open'); });
+      sel.addEventListener('blur', function() { wrapper.classList.remove('is-open'); });
+      sel.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'Tab') {
+          wrapper.classList.remove('is-open');
+        }
+      });
+    }
+  } catch(e) {}
+});
+</script>
+
+<script>
+  (function() {
+    function applyView(view) {
+      var card = document.getElementById('ordersCardView');
+      var table = document.getElementById('ordersTableView');
+      if (!card || !table) return;
+      if (view === 'table') {
+        card.style.display = 'none';
+        table.style.display = '';
+      } else {
+        card.style.display = '';
+        table.style.display = 'none';
+      }
+      try { localStorage.setItem('ordersView', view); } catch(e) {}
+      var btns = document.querySelectorAll('.orders-view-toggle .view-btn');
+      btns.forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-view') === view); });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      var saved = null;
+      try { saved = localStorage.getItem('ordersView'); } catch(e) {}
+      applyView(saved === 'card' ? 'card' : 'table');
+      var buttons = document.querySelectorAll('.orders-view-toggle .view-btn');
+      buttons.forEach(function(btn){
+        btn.addEventListener('click', function(){ applyView(btn.getAttribute('data-view')); });
+      });
+    });
+  })();
+</script>
+
+<script>
+  (function () {
+    function handleCopy(target) {
+      if (!target) return;
+      var value = target.getAttribute('data-order-id');
+      if (!value) return;
+
+      var successMsg = target.getAttribute('data-copy-success') || 'Copied!';
+      var failureMsg = target.getAttribute('data-copy-failure') || 'Copy failed';
+
+      var applyFeedback = function(ok) {
+        target.classList.remove('copied');
+        target.setAttribute('data-copy-feedback', ok ? successMsg : failureMsg);
+        requestAnimationFrame(function() {
+          target.classList.add('copied');
+        });
+        setTimeout(function() {
+          target.classList.remove('copied');
+          target.removeAttribute('data-copy-feedback');
+        }, 1600);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(value).then(
+          function() { applyFeedback(true); },
+          function() { fallbackCopy(); }
+        );
+      } else {
+        fallbackCopy();
+      }
+
+      function fallbackCopy() {
+        var temp = document.createElement('textarea');
+        temp.value = value;
+        temp.setAttribute('readonly', '');
+        temp.style.position = 'absolute';
+        temp.style.left = '-9999px';
+        document.body.appendChild(temp);
+        var selection = document.getSelection();
+        var selected = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+        temp.select();
+        try {
+          var ok = document.execCommand('copy');
+          applyFeedback(ok);
+        } catch (err) {
+          applyFeedback(false);
+        }
+        document.body.removeChild(temp);
+        if (selected) {
+          selection.removeAllRanges();
+          selection.addRange(selected);
+        }
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+      document.body.addEventListener('click', function (e) {
+        var target = e.target.closest('.copy-order-id');
+        if (!target) return;
+        handleCopy(target);
+      });
+
+      document.body.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        var target = e.target.closest('.copy-order-id');
+        if (!target) return;
+        e.preventDefault();
+        handleCopy(target);
+      });
+    });
+  })();
+</script>
+
+<script>
+  // Bulk selection and actions for orders table
+  (function(){
+    function qs(sel){ return document.querySelector(sel); }
+    function qsa(sel){ return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+    function updateBulkUI(){
+      var checks = qsa('#ordersTableView .orders-checkbox-row:checked');
+      var bar = qs('#ordersBulkActions');
+      var cnt = qs('#bulkSelectedCount');
+      if(!bar || !cnt) return;
+      cnt.textContent = checks.length;
+      bar.style.display = checks.length ? '' : 'none';
+      // sync select-all
+      var all = qs('#selectAllOrders');
+      if(all){
+        var rows = qsa('#ordersTableView .orders-checkbox-row');
+        all.checked = (rows.length && checks.length === rows.length);
+        all.indeterminate = (checks.length > 0 && checks.length < rows.length);
+      }
+    }
+    document.addEventListener('DOMContentLoaded', function(){
+      var table = qs('#ordersTableView');
+      if(!table) return;
+      var selectAll = qs('#selectAllOrders');
+      if(selectAll){
+        selectAll.addEventListener('change', function(){
+          var rows = qsa('#ordersTableView .orders-checkbox-row');
+          rows.forEach(function(cb){ cb.checked = selectAll.checked; });
+          updateBulkUI();
+        });
+      }
+      table.addEventListener('change', function(e){
+        if(e.target && e.target.classList.contains('orders-checkbox-row')){
+          updateBulkUI();
+        }
+      });
+      var bar = qs('#ordersBulkActions');
+      if(bar){
+        bar.addEventListener('click', function(e){
+          var btn = e.target.closest('[data-action]');
+          if(!btn) return;
+          var action = btn.getAttribute('data-action');
+          var selectedRows = qsa('#ordersTableView tbody tr').filter(function(tr){
+            var cb = tr.querySelector('.orders-checkbox-row');
+            return cb && cb.checked;
+          });
+          if(!selectedRows.length) return;
+          var text = '';
+          if(action === 'copy-ids'){
+            text = selectedRows.map(function(tr){ return tr.getAttribute('data-order-id'); }).join(',');
+          } else if(action === 'copy-links'){
+            text = selectedRows.map(function(tr){ return tr.getAttribute('data-order-link') || ''; }).filter(Boolean).join('\n');
+          }
+          if(text){
+            navigator.clipboard.writeText(text).catch(function(){});
+          }
+        });
+      }
+      updateBulkUI();
+    });
+  })();
+</script>
+
+
+
+
+
+<script>
+// Enhanced checkbox cell click area
+document.addEventListener('DOMContentLoaded', function(){
+  var table = document.querySelector('#ordersTableView .orders-table');
+  if (!table) return;
+
+  table.addEventListener('click', function(e){
+    const cell = e.target.closest('th.col-check, td.col-check');
+    if (!cell) return;
+    const cb = cell.querySelector('input[type="checkbox"]');
+    if (cb && e.target !== cb) cb.click(); // toggle when clicking cell area
+  });
+});
+</script>
+
+<script>
+(function () {
+  function swapToText(btn, text) {
+    const span = document.createElement('span');
+    span.className = 'action-text';
+    span.textContent = text;
+    // Copy minimal styles if coming from table vs card button
+    if (btn.classList.contains('table-action')) {
+      span.style.display = 'inline-block';
+      span.style.fontSize = '0.875rem';
+      span.style.color = '#6b7280';
+      span.style.fontWeight = '500';
+    }
+    if (btn.replaceWith) btn.replaceWith(span);
+    else if (btn.parentNode) btn.parentNode.replaceChild(span, btn);
+    else btn.outerHTML = '<span class="action-text">' + text + '</span>';
+  }
+
+  async function postJSON(url) {
+    const BASE = '{{ site["url"]|default("") }}';
+    const res = await fetch(BASE + url, {
+      method: 'POST',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'Accept': 'application/json'
+      },
+      credentials: 'same-origin',
+      cache: 'no-store'
+    });
+    // Try parse JSON; if fail, throw
+    const data = await res.json().catch(() => ({ status: 'error', title: 'Error', message: 'Invalid server response' }));
+    return data;
+  }
+
+  // Also flip the counterpart button (same order id) in the other view, if present
+  function flipCounterpart(orderId, label) {
+    document.querySelectorAll(
+      '.refill-order-btn[data-order-id="' + orderId + '"], ' +
+      '.cancel-order-btn[data-order-id="' + orderId + '"]'
+    ).forEach(function(otherBtn){
+      if (otherBtn.disabled) return; // the clicked one is already handled
+      swapToText(otherBtn, label);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    document.body.addEventListener('click', async function (e) {
+      // CANCEL
+      const cancelBtn = e.target.closest('.cancel-order-btn');
+      if (cancelBtn) {
+        const id = cancelBtn.getAttribute('data-order-id');
+        if (!id || cancelBtn.disabled) return;
+
+        cancelBtn.disabled = true;
+
+        try {
+          const data = await postJSON('/orders/cancel/' + encodeURIComponent(id));
+          if (data && (data.status === 'success' || data.status === 'info')) {
+            swapToText(cancelBtn, 'Cancel Requested');
+            flipCounterpart(id, 'Cancel Requested');
+          } else {
+            // leave button as-is on warning/error/info
+            cancelBtn.disabled = false;
+            // Optional: show a toast (uncomment if you want feedback)
+            // Swal.fire({ icon: (data.status === 'warning' ? 'warning' : 'error'), title: data.title || 'Error', text: data.message || '' });
+          }
+        } catch (err) {
+          cancelBtn.disabled = false;
+          // Optional toast
+          // Swal.fire({ icon: 'error', title: 'Network Error', text: 'Please try again.' });
+        }
+        return;
+      }
+
+      // REFILL
+      const refillBtn = e.target.closest('.refill-order-btn');
+      if (refillBtn) {
+        const id = refillBtn.getAttribute('data-order-id');
+        if (!id || refillBtn.disabled) return;
+
+        refillBtn.disabled = true;
+
+        try {
+          const data = await postJSON('/orders/refill/' + encodeURIComponent(id));
+          if (data && (data.status === 'success' || data.status === 'info')) {
+            swapToText(refillBtn, 'Refill Requested');
+            flipCounterpart(id, 'Refill Requested');
+          } else {
+            refillBtn.disabled = false; // leave button in place on error/warning
+            // Optional toast
+            // Swal.fire({ icon: (data.status === 'warning' ? 'warning' : 'error'), title: data.title || 'Error', text: data.message || '' });
+          }
+        } catch (err) {
+          refillBtn.disabled = false;
+          // Optional toast
+          // Swal.fire({ icon: 'error', title: 'Network Error', text: 'Please try again.' });
+        }
+      }
+    });
+  });
+})();
+</script>
+ {% include 'footer.twig' %}

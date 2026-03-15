@@ -1,0 +1,155 @@
+{% include 'header.twig' %}
+
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Amazing/css/viewticket.css">
+
+<div class="viewticket-container">
+  <div class="container-fluid">
+    <div class="ticket-wrapper">
+      <!-- Ticket Header -->
+      <div class="ticket-header">
+        <div class="ticket-icon">
+          <i class="fas fa-ticket"></i>
+        </div>
+        <div class="ticket-info">
+          <h1 class="ticket-title">{{ messageList['ticket']['subject'] }}</h1>
+          <div class="ticket-meta">
+            <span class="ticket-id">Ticket #{{ messageList['ticket']['ticket_id'] }}</span>
+            {% if messageList["ticket"]["canmessage"] == 1 %}
+              <span class="ticket-status ticket-status--closed">
+                <i class="fas fa-lock"></i>
+                Closed
+              </span>
+            {% else %}
+              <span class="ticket-status ticket-status--open">
+                <i class="fas fa-circle-dot"></i>
+                Open
+              </span>
+            {% endif %}
+          </div>
+        </div>
+        <a href="/tickets" class="btn btn--primary" style="margin-left: auto; align-self: center;">
+            <i class="fas fa-arrow-left"></i>
+            <span>Back to Tickets</span>
+        </a>
+      </div>
+
+      <!-- Messages Container -->
+      <div class="messages-container">
+        {% if messageList %}
+          {% for message in messageList %}
+            {% if message["support"] == 1 %}
+              <!-- User Message -->
+              <div class="message-item message-item--user">
+                <div class="message-avatar">
+                  <div class="avatar-circle">
+                    <i class="fas fa-user"></i>
+                  </div>
+                </div>
+                <div class="message-content">
+                  <div class="message-header">
+                    <span class="message-author">{{ user["username"] }}</span>
+                    <span class="message-time">{{ message["time"]|date("Y-m-d H:i:s") }}</span>
+                  </div>
+                  <div class="message-body">
+                    {{ message["message"]|raw }}
+                  </div>
+                </div>
+              </div>
+            {% elseif not message["subject"] %}
+              <!-- Support Message -->
+              <div class="message-item message-item--support">
+                <div class="message-avatar">
+                  <div class="avatar-circle avatar-circle--support">
+                    <img src="https://cdn.mypanel.link/307z8m/1cwsagpkz2grnjga.png" alt="Support" class="support-avatar">
+                  </div>
+                </div>
+                <div class="message-content">
+                  <div class="message-header">
+                    <span class="message-author">Support Team</span>
+                    <span class="message-time">{{ message['time']|date("Y-m-d H:i:s") }}</span>
+                  </div>
+                  <div class="message-body">
+                    {{ message["message"]|raw }}
+                  </div>
+                </div>
+              </div>
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+      </div>
+
+      <!-- Reply Form -->
+      {% if messageList['ticket']['canmessage'] == 2 %}
+        <div class="reply-container">
+          <div class="reply-header">
+            <h3>Reply to Ticket</h3>
+            <p>Type your response below and we'll get back to you as soon as possible.</p>
+          </div>
+          
+          <form method="post" action="tickets/{{ messageList['ticket']['ticket_id'] }}" class="reply-form">
+            <!-- Alerts -->
+            {% if error %}
+              <div class="alert alert--danger">
+                <div class="alert-content">
+                  <i class="fas fa-exclamation-triangle"></i>
+                  <span>{{ errorText }}</span>
+                </div>
+                <button type="button" class="alert-close" onclick="this.parentElement.style.display='none'">
+                  <i class="fas fa-times"></i>
+                </button>
+              </div>
+            {% endif %}
+            
+            {% if success %}
+              <div class="alert alert--success">
+                <div class="alert-content">
+                  <i class="fas fa-check-circle"></i>
+                  <span>{{ successText }}</span>
+                </div>
+                <button type="button" class="alert-close" onclick="this.parentElement.style.display='none'">
+                  <i class="fas fa-times"></i>
+                </button>
+              </div>
+            {% endif %}
+
+            <div class="form-group">
+              <label for="message" class="form-label">
+                <i class="fas fa-comment"></i>
+                Your Message
+              </label>
+              <textarea 
+                class="form-control" 
+                id="message" 
+                name="message" 
+                rows="6" 
+                placeholder="Type your message here..."
+                required
+              ></textarea>
+            </div>
+            
+            <input type="hidden" name="_csrf" value="{{csrftoken}}">
+            
+            <div class="form-actions">
+              <button type="submit" class="btn btn--primary">
+                <i class="fas fa-paper-plane"></i>
+                Send Reply
+              </button>
+            </div>
+          </form>
+        </div>
+      {% else %}
+        <div class="ticket-closed-notice">
+          <div class="notice-icon">
+            <i class="fas fa-lock"></i>
+          </div>
+          <div class="notice-content">
+            <h3>This ticket is closed</h3>
+            <p>This support ticket has been marked as resolved and is no longer accepting replies.</p>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% include 'footer.twig' %}

@@ -1,0 +1,87 @@
+{% include 'header.twig' %}
+
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Amazing/css/massorder.css">
+{# massorder.twig #}
+<div class="container-fluid">
+  <section class="neworder massorder-page" >
+    <div class="row">
+      <!-- Mass Order Form -->
+      <div class="col-lg-6 col-12 mb-5 mb-lg-0">
+        <div class="d-card">
+          <div class="d-card-head">
+            <div class="dch-body">
+              <i class="fas fa-rocket me-3"> &nbsp</i>
+              <span>Create Mass Order</span>
+            </div>
+          </div>
+          <div class="d-card-body p-4">
+            {# Display global messages if any #}
+            {% if messages is not empty %}
+
+  {% for msg in messages %}
+    <h5>
+      <div id="message-container-{{ loop.index }}" class="message-container">
+        <div class="global-error">
+          <strong>{{ msg }}</strong>
+          <div class="message-close" onclick="document.getElementById('message-container-{{ loop.index }}').remove();"><i class="fa-solid fa-xmark"></i></div>
+        </div>
+      </div>
+    </h5>
+  {% endfor %}
+{% endif %}
+
+            {# Display summary block if available #}
+            {% if summary_html %}
+              {{ summary_html|raw }}
+            {% endif %}
+
+            <form method="post" action="massorder">
+              <textarea name="mass" rows="10">{{ massorder_input }}</textarea>
+              <div class="mt-4">
+                <input type="submit" value="Submit">
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Order Format Guide -->
+      <div class="col-lg-6 col-12">
+        <div class="d-card">
+          <div class="d-card-head">
+            <div class="dch-body">
+              <i class="fas fa-book-open me-3"></i>
+              <span> &nbsp Order Format Guide</span>
+            </div>
+          </div>
+          <div class="d-card-body p-4">
+            <div class="example-box">
+              <div class="text-sm text-muted mb-2">Format:</div>
+              <div class="example-code">ServiceID | URL | Quantity</div>
+            </div>
+            <div class="example-box">
+              <div class="text-sm text-muted mb-2">Service:</div>
+              <div class="example-code">282 - TikTok Likes [ 60K/Day - No Warranty - Real Mix ] [ ðŸš«Cancel Button ]
+              </div>
+            </div>
+            <div class="example-box mt-4">
+              <div class="text-sm text-muted mb-2">Example:</div>
+              <div class="example-code">282 | https://www.tiktok.com/@xwwz234/video/7455596152495295752 | 2500  
+282 | https://www.tiktok.com/@xwwz234/video/7455596152345295752 | 1000  
+282 | https://www.tiktok.com/@xwwz234/video/7455596152423332352 | 500
+              </div>
+            </div>
+            <div class="mt-4 text-sm text-muted">
+              <i class="fas fa-info-circle me-2"></i>
+              Need service IDs? Check our <a href="/services">services list</a>.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+
+{% include 'footer.twig' %}
+
