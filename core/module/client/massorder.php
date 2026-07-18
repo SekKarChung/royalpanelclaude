@@ -1,9 +1,10 @@
 <?php
 // My code massorder.php (Controller)
 include_once 'index.php';
+require_once __DIR__ . "/../../lib/neworder_page.php";
 // Include necessary files and initialize your environment (Twig, DB, etc.)
 error_reporting(0);
-ini_set('display_errors', 1);
+ini_set('display_errors', 0);
 // Route PHP errors to project root error_log.txt as requested
 if (!defined('MASSORDER_ERROR_LOG_PATH')) {
     define('MASSORDER_ERROR_LOG_PATH', __DIR__ . '/../../../error_log.txt');
@@ -34,13 +35,16 @@ $smmapi = new SMMApi();
 // Check user login and verification
 if( $_SESSION["neira_userlogin"] != 1  || $user["client_type"] == 1  ){
   header("Location:".site_url('logout'));
+  exit;
 }
 
 if($_SESSION["neira_userlogin"] == 1 ):
     if($settings["sms_verify"] == 2 && $user["sms_verify"] != 2){
         header("Location:".site_url('verify/sms'));
+        exit;
     }elseif($settings["mail_verify"] == 2 && $user["mail_verify"] != 2 ){
-        header("Location:".site_url('verify/mail')); 
+        header("Location:".site_url('verify/mail'));
+        exit;
     }
 endif;
 
@@ -64,15 +68,47 @@ if (isset($_SESSION['massorder_messages'])) {
     unset($_SESSION['massorder_messages']);
 }
 
+// Ensure CSRF token and request key exist for the form (GET)
+if (empty($_SESSION["csrf_token"])) {
+    $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
+}
+if (empty($_SESSION["massorder_request_key"])) {
+    $_SESSION["massorder_request_key"] = bin2hex(random_bytes(32));
+}
+
 // Process the form when submitted
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Validate CSRF token
+    $submittedCsrf = (string) ($_POST["csrf_token"] ?? "");
+    $sessionCsrf = (string) ($_SESSION["csrf_token"] ?? "");
+    if ($submittedCsrf === "" || $sessionCsrf === "" || !hash_equals($sessionCsrf, $submittedCsrf)) {
+        massorder_log('warn', 'CSRF validation failed', ['requestId' => $massorderRequestId]);
+        $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
+        $_SESSION['massorder_messages'] = ["Your session expired. Reload the form and try again."];
+        header("Location: " . site_url('massorder'));
+        exit;
+    }
+
+    // Validate request key (idempotency)
+    $submittedKey = (string) ($_POST["massorder_request_key"] ?? "");
+    $sessionKey = (string) ($_SESSION["massorder_request_key"] ?? "");
+    if ($submittedKey === "" || $sessionKey === "" || !hash_equals($sessionKey, $submittedKey)) {
+        massorder_log('warn', 'Request key validation failed (possible double-submit)', ['requestId' => $massorderRequestId]);
+        $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
+        $_SESSION['massorder_messages'] = ["The form was already submitted. Check your orders before trying again."];
+        header("Location: " . site_url('massorder'));
+        exit;
+    }
+    // Invalidate the request key immediately to prevent race/replay
+    $_SESSION["massorder_request_key"] = bin2hex(random_bytes(32));
+
     massorder_log('info', 'massorder POST received', [
         'requestId' => $massorderRequestId,
         'clientId'  => $user['client_id'] ?? null,
         'ip'        => GetIP(),
     ]);
     $massorder_input = isset($_POST["mass"]) ? trim($_POST["mass"]) : "";
-    
+
     if (empty($massorder_input)) {
         $messages[] = "Field cannot be blank.";
         massorder_log('warn', 'empty massorder input', [ 'requestId' => $massorderRequestId ]);
@@ -81,12 +117,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $lines = array_filter(array_map('trim', explode("\n", $massorder_input)));
         massorder_log('info', 'parsed massorder lines', [ 'requestId' => $massorderRequestId, 'lineCount' => count($lines) ]);
         $lineNumber = 0;
-        
+
         foreach ($lines as $line) {
             $lineNumber++;
             massorder_log('debug', 'processing line', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'raw' => $line ]);
             $parts = array_map('trim', explode("|", $line));
-            
+
             // Validate that each line has exactly 3 parts
             if (count($parts) !== 3) {
                 $order_details[] = [
@@ -98,10 +134,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 massorder_log('warn', 'bad format', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'parts' => $parts ]);
                 continue;
             }
-            
+
             list($service_id, $url, $quantity) = $parts;
             massorder_log('debug', 'parsed parts', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'serviceId' => $service_id, 'url' => $url, 'quantity' => $quantity ]);
-            
+
             // Validate that no field is blank
             if (empty($service_id) || empty($url) || empty($quantity)) {
                 $order_details[] = [
@@ -113,9 +149,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 massorder_log('warn', 'blank field', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber ]);
                 continue;
             }
-            
+
             // Validate numeric fields
-            if (!is_numeric($service_id)) {
+            if (!ctype_digit((string)$service_id)) {
                 $order_details[] = [
                     'service_id' => $service_id,
                     'url'        => $url,
@@ -125,7 +161,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 massorder_log('warn', 'service id not numeric', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'serviceId' => $service_id ]);
                 continue;
             }
-            if (!is_numeric($quantity) || $quantity <= 0) {
+            $service_id = (int)$service_id;
+            $quantityInt = filter_var($quantity, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+            if ($quantityInt === false) {
                 $order_details[] = [
                     'service_id' => $service_id,
                     'url'        => $url,
@@ -135,39 +173,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 massorder_log('warn', 'invalid quantity', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'quantity' => $quantity ]);
                 continue;
             }
-            
+            $quantity = $quantityInt;
+
             // Remove trailing slash from URL if present
             if (substr($url, -1) === "/") {
                 $url = rtrim($url, "/");
             }
-            
-            // Fetch service details
-            $stmt = $conn->prepare("SELECT * FROM services WHERE service_id = :id");
-            $stmt->execute(["id" => $service_id]);
-            $service_detail = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            // Fetch service details with per-client visibility rules
+            $service_detail = neworderFetchVisibleService($conn, (int)$user["client_id"], $service_id);
             if (!$service_detail) {
                 $order_details[] = [
                     'service_id' => $service_id,
                     'url'        => $url,
                     'quantity'   => $quantity,
-                    'message'    => "Incorrect service. Service ID $service_id does not exist."
+                    'message'    => "Incorrect service. Service ID $service_id does not exist or is not available to you."
                 ];
-                massorder_log('warn', 'service not found', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'serviceId' => $service_id ]);
+                massorder_log('warn', 'service not found or not visible', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'serviceId' => $service_id ]);
                 continue;
             }
-            
-            // Check if service is deactivated
-            if ($service_detail["service_type"] == 1) {
+
+            // Reject unsupported service types (only package 1 quantity-based and package 2 flat-price)
+            $package = (int)$service_detail["service_package"];
+            if (!in_array($package, [1, 2], true)) {
                 $order_details[] = [
                     'service_id' => $service_id,
                     'url'        => $url,
                     'quantity'   => $quantity,
-                    'message'    => "Service '" . htmlspecialchars($service_detail["service_name"]) . "' is deactivated."
+                    'message'    => "Service '" . htmlspecialchars($service_detail["service_name"]) . "' is not supported for mass order."
                 ];
-                massorder_log('info', 'service deactivated', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'serviceId' => $service_id ]);
+                massorder_log('warn', 'unsupported service package for massorder', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'package' => $package ]);
                 continue;
             }
-            
+
             // Validate quantity limits
             if ($quantity < $service_detail["service_min"]) {
                 $order_details[] = [
@@ -189,27 +227,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 massorder_log('warn', 'above max', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'max' => $service_detail['service_max'], 'quantity' => $quantity ]);
                 continue;
             }
-            
-            // Check for duplicate active orders
-            $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM orders WHERE client_id = :cid AND order_url = :url AND order_status IN ('pending','processing','inprogress')");
-            $stmt->execute(["cid" => $user["client_id"], "url" => $url]);
+
+            // Validate quantity increment step (package 1 only)
+            if ($package === 1) {
+                $qtyInc = (int)($service_detail["qty_increment"] ?? 0);
+                if ($qtyInc > 0 && ($quantity % $qtyInc) !== 0) {
+                    $firstValid = (int)(ceil($service_detail["service_min"] / $qtyInc) * $qtyInc);
+                    $order_details[] = [
+                        'service_id' => $service_id,
+                        'url'        => $url,
+                        'quantity'   => $quantity,
+                        'message'    => "Quantity must be a multiple of " . $qtyInc . "; the first valid quantity is " . $firstValid . "."
+                    ];
+                    massorder_log('warn', 'invalid quantity increment', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'quantity' => $quantity, 'increment' => $qtyInc ]);
+                    continue;
+                }
+            }
+
+            // Check for duplicate active orders (same client, same service, same URL)
+            $stmt = $conn->prepare("SELECT COUNT(*) as cnt FROM orders WHERE client_id = :cid AND service_id = :sid AND order_url = :url AND order_status IN ('pending','processing','inprogress')");
+            $stmt->execute(["cid" => $user["client_id"], "sid" => $service_id, "url" => $url]);
             $duplicate = $stmt->fetch(PDO::FETCH_ASSOC);
             if ($duplicate["cnt"] > 0) {
                 $order_details[] = [
                     'service_id' => $service_id,
                     'url'        => $url,
                     'quantity'   => $quantity,
-                    'message'    => "You have an active order with this link. Please wait until it is completed."
+                    'message'    => "You have an active order for this service and link. Please wait until it is completed."
                 ];
-                massorder_log('info', 'duplicate active order blocked', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'url' => $url ]);
+                massorder_log('info', 'duplicate active order blocked', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'serviceId' => $service_id, 'url' => $url ]);
                 continue;
             }
-            
-            // Calculate the price for the order
-            $service_price = service_price($service_detail["service_id"]);
-            $price = ($service_price / 1000) * $quantity;
-            massorder_log('debug', 'price calculated', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'servicePricePerK' => $service_price, 'quantity' => $quantity, 'price' => $price ]);
-            
+
+            // Calculate the price with package-aware pricing and client-level discounts
+            $effectiveRate = (float)$service_detail["effective_price"];
+            $discounts = neworderApplyClientDiscounts($conn, $effectiveRate, $user);
+            $rate = $discounts["rate"];
+            $price = neworderCalculateCharge($rate, $package, $quantity);
+
+            massorder_log('debug', 'price calculated', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'effectiveRate' => $effectiveRate, 'discountedRate' => $rate, 'package' => $package, 'quantity' => $quantity, 'price' => $price ]);
+
             // Check client funds
             if ($user["balance_type"] == 2 && $price > $user["balance"]) {
                 $order_details[] = [
@@ -231,14 +288,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 massorder_log('warn', 'insufficient balance with debit limit', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'balanceType' => 1, 'balance' => $user['balance'], 'debitLimit' => $user['debit_limit'], 'price' => $price ]);
                 continue;
             }
-            
+
             // Process order locally or via API based on the service setting
             if ($service_detail["service_api"] == 0) {
                 try {
                     $conn->beginTransaction();
-                    
+
                     // Insert order locally
-                    $stmt = $conn->prepare("INSERT INTO orders SET 
+                    $stmt = $conn->prepare("INSERT INTO orders SET
                         order_start = :start,
                         order_profit = :profit,
                         order_error = :error,
@@ -268,14 +325,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         "last"     => date("Y-m-d H:i:s"),
                         "order_where" => "site"
                     ]);
-                    
+
                     if ($result) {
                         $order_last_id = $conn->lastInsertId();
-                        
+
                         // Update client funds and record the report
                         $stmt = $conn->prepare("UPDATE clients SET balance = balance - :price1, spent = spent + :price2 WHERE client_id = :cid");
                         $stmt->execute(["price1" => $price, "price2" => $price, "cid" => $user["client_id"]]);
-                        
+
                         $stmt = $conn->prepare("INSERT INTO client_report SET client_id = :cid, action = :action, report_ip = :ip, report_date = :date");
                         $stmt->execute([
                             "cid"    => $user["client_id"],
@@ -285,14 +342,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ]);
                         $conn->commit();
                         massorder_log('info', 'local order created', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'orderId' => $order_last_id, 'price' => $price ]);
-                        
+
                         $order_details[] = [
                             'service_id' => $service_id,
                             'url'        => $url,
                             'quantity'   => $quantity,
                             'message'    => "Your order received"
                         ];
-                        
+
                         // Refresh user info
                         $stmt = $conn->prepare("SELECT * FROM clients WHERE client_id = :cid");
                         $stmt->execute(["cid" => $user["client_id"]]);
@@ -321,12 +378,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Process orders via API (queue for cron)
                 try {
                     $conn->beginTransaction();
-                    
+
                     // Retrieve API details
                     $stmt_api = $conn->prepare("SELECT * FROM service_api WHERE id = :id");
                     $stmt_api->execute(["id" => $service_detail["service_api"]]);
                     $api_detail = $stmt_api->fetch(PDO::FETCH_ASSOC);
-                    
+
                     if (!$api_detail) {
                         massorder_log('error', 'api detail missing', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'serviceApiId' => $service_detail['service_api'] ]);
                         $order_details[] = [
@@ -343,10 +400,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $order_api_id = 0;
                     $order_error  = "-";
                     $api_charge   = 0;
-                    $price        = ($service_price / 1000) * $quantity;
                     $profit       = 0; // Profit will be calculated by the cron job later.
-                    
-                    $stmt = $conn->prepare("INSERT INTO orders SET 
+
+                    $stmt = $conn->prepare("INSERT INTO orders SET
                         order_error    = :error,
                         order_detail   = :detail,
                         client_id      = :cid,
@@ -382,12 +438,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         "profit"        => $profit,
                         "order_where"   => "site"
                     ]);
-                    
+
                     if ($result) {
                         $order_last_id = $conn->lastInsertId();
                         $stmt = $conn->prepare("UPDATE clients SET balance = balance - :price1, spent = spent + :price2 WHERE client_id = :cid");
                         $stmt->execute(["price1" => $price, "price2" => $price, "cid" => $user["client_id"]]);
-                        
+
                         $stmt = $conn->prepare("INSERT INTO client_report SET client_id = :cid, action = :action, report_ip = :ip, report_date = :date");
                         $stmt->execute([
                             "cid"    => $user["client_id"],
@@ -401,14 +457,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $user->execute(array("id"=>$_SESSION["neira_userid"] ));
                         $user = $user->fetch(PDO::FETCH_ASSOC);
                         $user['auth'] = $_SESSION["neira_userlogin"];
-                        
+
                         $order_details[] = [
                             'service_id' => $service_id,
                             'url'        => $url,
                             'quantity'   => $quantity,
                             'message'    => "Your order received"
                         ];
-                        
+
                         // Refresh user info
                         $stmt = $conn->prepare("SELECT * FROM clients WHERE client_id = :id");
                         $stmt->execute(["id" => $_SESSION["neira_userid"]]);
@@ -436,7 +492,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } // End foreach
-        
+
         // Count successes and errors for the summary
         $success_count = 0;
         $error_count = 0;
@@ -452,20 +508,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $summary_header = ($success_count > 0) ? "Your orders received" : "Failed";
             $randomId = bin2hex(random_bytes(8));
             $_SESSION['massorder_details'][$randomId] = $order_details;
-            
+
             // CSS styles for the summary box
             $summary_html = "";
-            
+
             // Added a container div to help with clean removal of the entire summary
             $summary_html .= "<div id='summary-container-{$randomId}' class='summary-container'>";
-            
+
             // Add success/error class based on the result
             $statusClass = ($success_count > 0) ? "success" : "error";
             $summary_html .= "<div class='summary {$statusClass}'>";
-            
+
             // Add the close button with JavaScript to remove the summary
             $summary_html .= "<div class='summary-close' onclick=\"document.getElementById('summary-container-{$randomId}').remove();\">×</div>";
-            
+
             $summary_html .= "<h4>{$summary_header}</h4>";
             $summary_html .= "Total orders: {$success_count}<br>";
             $summary_html .= "Total errors: {$error_count}<br>";
@@ -474,11 +530,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $summary_html .= "</div>"; // Close container div
         }
     }
-    
+
     // Store results in session and redirect to prevent resubmission
     $_SESSION['massorder_summary'] = $summary_html;
     $_SESSION['massorder_messages'] = $messages;
-    
+
     // Redirect to the same page using GET
     header("Location: " . site_url('massorder'));
     exit;
@@ -486,12 +542,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Prepare data for Twig
 $data = [
-    'title'           => $title,
-    'messages'        => $messages,
-    'summary_html'    => $summary_html,
-    'massorder_input' => $massorder_input,
-    'user'            => $user,
-    'settings'        => $settings
+    'title'               => $title,
+    'messages'            => $messages,
+    'summary_html'        => $summary_html,
+    'massorder_input'     => $massorder_input,
+    'massorder_request_key' => $_SESSION['massorder_request_key'] ?? '',
+    'user'                => $user,
+    'settings'            => $settings
 ];
 
 // Render and output the Twig template

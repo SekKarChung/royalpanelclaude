@@ -1,4 +1,12 @@
 <?php
+// Ensure $settings is available (should be passed from ajax_data.php context)
+// If not, fetch it explicitly
+if (!isset($settings) && isset($conn)) {
+    $settingsQuery = $conn->prepare("SELECT * FROM settings WHERE id = 1");
+    $settingsQuery->execute();
+    $settings = $settingsQuery->fetch(PDO::FETCH_ASSOC);
+}
+
 if (!function_exists('sm_modal_log')) {
     function sm_modal_log($event, $payload = []){
         $file = __DIR__ . '/../../../error_log.txt';

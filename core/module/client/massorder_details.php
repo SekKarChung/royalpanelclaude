@@ -45,10 +45,10 @@ $order_details = $_SESSION['massorder_details'][$id];
 <?php
 foreach ($order_details as $detail) {
     // Format: service_id | url | quantity - message
-    echo $detail['service_id'] . " | " . $detail['url'] . " | " . $detail['quantity'] . " - " . $detail['message'] . "\n";
+    echo htmlspecialchars((string)$detail['service_id'], ENT_QUOTES, 'UTF-8') . " | " . htmlspecialchars((string)$detail['url'], ENT_QUOTES, 'UTF-8') . " | " . htmlspecialchars((string)$detail['quantity'], ENT_QUOTES, 'UTF-8') . " - " . htmlspecialchars((string)$detail['message'], ENT_QUOTES, 'UTF-8') . "\n";
 }
 ?>
     </pre>
-    
+
 </body>
 </html>

@@ -1,0 +1,312 @@
+<?php
+require_once __DIR__ . '/currency.php';
+
+function paymentNormalizeAmount($raw): ?string
+{
+    if (!is_scalar($raw)) {
+        return null;
+    }
+
+    $value = trim((string) $raw);
+    if (!preg_match('/^(?:0|[1-9]\d{0,12})(?:\.\d{1,2})?$/', $value)) {
+        return null;
+    }
+
+    $amount = round((float) $value, 2);
+    if (!is_finite($amount) || $amount <= 0) {
+        return null;
+    }
+
+    return number_format($amount, 2, '.', '');
+}
+
+function paymentGenerateCode(): string
+{
+    return bin2hex(random_bytes(16));
+}
+
+function paymentCalculateAmounts(string $requestedAmount, float $feePercent): array
+{
+    $requested = (float) $requestedAmount;
+    $feePercent = max(0.0, $feePercent);
+    $fee = round($requested * $feePercent / 100, 2);
+
+    return [
+        'requested' => number_format($requested, 2, '.', ''),
+        'fee' => number_format($fee, 2, '.', ''),
+        'charged' => number_format($requested + $fee, 2, '.', ''),
+    ];
+}
+
+function paymentCreatePending(
+    $conn,
+    array $user,
+    array $method,
+    array $amounts,
+    string $panelCurrency,
+    string $gatewayCurrency,
+    float $exchangeRate,
+    string $gatewayReference,
+    array $metadata = []
+): array {
+    $paymentCode = paymentGenerateCode();
+    $gatewayAmount = round((float) $amounts['charged'] * $exchangeRate, 4);
+
+    $stmt = $conn->prepare(
+        'INSERT INTO payments SET
+         client_id=:client_id,
+         client_balance=:client_balance,
+         payment_amount=:payment_amount,
+         payment_requested_amount=:requested_amount,
+         payment_fee_amount=:fee_amount,
+         payment_charged_amount=:charged_amount,
+         payment_gateway_amount=:gateway_amount,
+         payment_currency=:payment_currency,
+         payment_gateway_currency=:gateway_currency,
+         payment_exchange_rate=:exchange_rate,
+         payment_privatecode=:private_code,
+         payment_method=:payment_method,
+         payment_status=1,
+         payment_delivery=1,
+         payment_mode="Otomatik",
+         payment_create_date=:created_at,
+         payment_update_date=:updated_at,
+         payment_ip=:payment_ip,
+         payment_extra=:gateway_reference,
+         payment_note=:payment_note,
+         payment_bank=0'
+    );
+
+    $now = date('Y-m-d H:i:s');
+    $stmt->execute([
+        'client_id' => (int) $user['client_id'],
+        'client_balance' => (float) $user['balance'],
+        'payment_amount' => $amounts['requested'],
+        'requested_amount' => $amounts['requested'],
+        'fee_amount' => $amounts['fee'],
+        'charged_amount' => $amounts['charged'],
+        'gateway_amount' => number_format($gatewayAmount, 4, '.', ''),
+        'payment_currency' => $panelCurrency,
+        'gateway_currency' => $gatewayCurrency,
+        'exchange_rate' => $exchangeRate,
+        'private_code' => $paymentCode,
+        'payment_method' => (int) $method['id'],
+        'created_at' => $now,
+        'updated_at' => $now,
+        'payment_ip' => GetIP(),
+        'gateway_reference' => $gatewayReference,
+        'payment_note' => json_encode($metadata, JSON_UNESCAPED_SLASHES),
+    ]);
+
+    return [
+        'payment_id' => (int) $conn->lastInsertId(),
+        'private_code' => $paymentCode,
+        'gateway_reference' => $gatewayReference,
+        'gateway_amount' => number_format($gatewayAmount, 4, '.', ''),
+    ];
+}
+
+function paymentResolveBonus($conn, int $methodId, float $requestedAmount): array
+{
+    $stmt = $conn->prepare(
+        'SELECT bonus_amount, bonus_type
+         FROM payments_bonus
+         WHERE bonus_method=:method AND bonus_from<=:amount
+         ORDER BY bonus_from DESC LIMIT 1'
+    );
+    $stmt->execute(['method' => $methodId, 'amount' => $requestedAmount]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$row) {
+        return ['amount' => 0.0, 'row' => null];
+    }
+
+    $bonus = (int) $row['bonus_type'] === 1
+        ? (float) $row['bonus_amount']
+        : round($requestedAmount * (float) $row['bonus_amount'] / 100, 2);
+
+    return ['amount' => max(0.0, $bonus), 'row' => $row];
+}
+
+function paymentComplete(
+    $conn,
+    int $paymentId,
+    string $gatewayTransactionId,
+    float $verifiedGatewayAmount,
+    string $verifiedGatewayCurrency,
+    array $callbackData,
+    array $settings
+): array {
+    $conn->beginTransaction();
+
+    try {
+        $stmt = $conn->prepare(
+            'SELECT payments.*, clients.balance, payment_methods.method_name
+             FROM payments
+             INNER JOIN clients ON clients.client_id=payments.client_id
+             INNER JOIN payment_methods ON payment_methods.id=payments.payment_method
+             WHERE payments.payment_id=:id
+             FOR UPDATE'
+        );
+        $stmt->execute(['id' => $paymentId]);
+        $payment = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$payment) {
+            throw new RuntimeException('Payment not found.');
+        }
+
+        if ((int) $payment['payment_status'] === 3 || (int) $payment['payment_delivery'] === 2) {
+            $conn->commit();
+            return ['completed' => false, 'duplicate' => true];
+        }
+
+        if ($payment['payment_gateway_txn_id'] &&
+            !hash_equals((string) $payment['payment_gateway_txn_id'], $gatewayTransactionId)) {
+            throw new RuntimeException('Gateway transaction ID mismatch.');
+        }
+
+        $expectedGatewayAmount = (float) $payment['payment_gateway_amount'];
+        if (abs($verifiedGatewayAmount - $expectedGatewayAmount) > 0.01) {
+            throw new RuntimeException('Gateway amount mismatch.');
+        }
+
+        if (strcasecmp((string) $payment['payment_gateway_currency'], $verifiedGatewayCurrency) !== 0) {
+            throw new RuntimeException('Gateway currency mismatch.');
+        }
+
+        $requested = (float) $payment['payment_requested_amount'];
+        $baseCode = function_exists('siteCurrencyCode')
+            ? siteCurrencyCode()
+            : currencyNormaliseCode($settings['currency'] ?? 'USD');
+        $paymentCode = currencyNormaliseCode($payment['payment_currency'] ?? $baseCode) ?: $baseCode;
+        $creditAmount = round(currencyConvertCodes($conn, $requested, $paymentCode, $baseCode), 8);
+        $bonus = paymentResolveBonus($conn, (int) $payment['payment_method'], $creditAmount);
+        $balanceBefore = (float) $payment['balance'];
+
+        $updateClient = $conn->prepare(
+            'UPDATE clients SET balance=balance+:credit WHERE client_id=:client_id'
+        );
+        $updateClient->execute([
+            'credit' => $creditAmount,
+            'client_id' => (int) $payment['client_id'],
+        ]);
+
+        $updatePayment = $conn->prepare(
+            'UPDATE payments SET
+             client_balance=:client_balance,
+             payment_amount=:payment_amount,
+            payment_bonus_amount=0.00,
+             payment_status=3,
+             payment_delivery=2,
+             payment_gateway_txn_id=:gateway_txn_id,
+             payment_note=:payment_note,
+             payment_update_date=:updated_at
+             WHERE payment_id=:payment_id'
+        );
+        $updatePayment->execute([
+            'client_balance' => $balanceBefore,
+            'payment_amount' => $requested,
+            'gateway_txn_id' => $gatewayTransactionId,
+            'payment_note' => json_encode($callbackData, JSON_UNESCAPED_SLASHES),
+            'updated_at' => date('Y-m-d H:i:s'),
+            'payment_id' => $paymentId,
+        ]);
+
+        if ($bonus['amount'] > 0) {
+            paymentRecordBonus($conn, $paymentId, (int) $payment['client_id'], (float) $bonus['amount'], $payment['method_name'], $payment['payment_ip'], $balanceBefore + $creditAmount);
+        }
+
+        $report = $conn->prepare(
+            'INSERT INTO client_report SET
+             client_id=:client_id, action=:action, report_ip=:ip, report_date=:date'
+        );
+        $report->execute([
+            'client_id' => (int) $payment['client_id'],
+            'action' => sprintf(
+                'New %.2f %s payment completed with %s; bonus %.2f.',
+                $creditAmount,
+                $baseCode,
+                $payment['method_name'],
+                $bonus['amount']
+            ),
+            'ip' => GetIP(),
+            'date' => date('Y-m-d H:i:s'),
+        ]);
+
+        $conn->commit();
+
+        $payment['balance'] = $balanceBefore;
+        referralCommission($payment, $creditAmount, (int) $payment['payment_method']);
+
+        return [
+            'completed' => true,
+            'duplicate' => false,
+            'credited_amount' => $creditAmount + $bonus['amount'],
+        ];
+    } catch (Throwable $e) {
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function paymentFail($conn, int $paymentId, string $reason, array $callbackData = []): void
+{
+    $stmt = $conn->prepare(
+        'UPDATE payments
+         SET payment_status=2, payment_delivery=2, payment_note=:note,
+             payment_update_date=:updated_at
+         WHERE payment_id=:id AND payment_status NOT IN (3, 4)'
+    );
+    $stmt->execute([
+        'note' => json_encode(
+            ['reason' => $reason, 'callback' => $callbackData],
+            JSON_UNESCAPED_SLASHES
+        ),
+        'updated_at' => date('Y-m-d H:i:s'),
+        'id' => $paymentId,
+    ]);
+}
+
+function paymentRecordBonus($conn, int $mainPaymentId, int $clientId, float $bonusAmount, string $methodName, string $ip, float $balanceAfterMain): void
+{
+    if ($bonusAmount <= 0) {
+        return;
+    }
+
+    // 1. Credit client balance with the bonus
+    $updateClientBonus = $conn->prepare(
+        'UPDATE clients SET balance=balance+:bonus WHERE client_id=:client_id'
+    );
+    $updateClientBonus->execute([
+        'bonus' => $bonusAmount,
+        'client_id' => $clientId,
+    ]);
+
+    // 2. Insert new payment row for the bonus
+    $insertBonusPayment = $conn->prepare(
+        'INSERT INTO payments SET
+         client_id=:client_id,
+         client_balance=:client_balance,
+         payment_amount=:amount,
+         payment_method=0,
+         payment_status=3,
+         payment_delivery=2,
+         payment_mode="Manuel",
+         payment_create_date=:now,
+         payment_update_date=:now2,
+         payment_note=:note,
+         payment_bank=0,
+         payment_ip=:ip'
+    );
+    $insertBonusPayment->execute([
+        'client_id' => $clientId,
+        'client_balance' => $balanceAfterMain,
+        'amount' => $bonusAmount,
+        'now' => date('Y-m-d H:i:s'),
+        'now2' => date('Y-m-d H:i:s'),
+        'note' => $methodName . ' Transaction Bonus #' . $mainPaymentId,
+        'ip' => $ip,
+    ]);
+}

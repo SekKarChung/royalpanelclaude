@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <!-- core/temp/admin/otp.php -->
 <html>
@@ -5,10 +6,14 @@
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= htmlspecialchars($settings["site_name"] ?? 'Admin', ENT_QUOTES, 'UTF-8') ?></title>
+    <title><?= htmlspecialchars(
+        $settings["site_name"] ?? "Admin",
+        ENT_QUOTES,
+        "UTF-8",
+    ) ?></title>
 
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
-    <link href="/css/admin/custom.css" rel="stylesheet">
+    <link href="<?= URL ?>/assets/css/admin/custom.css" rel="stylesheet">
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/font-awesome/4.7.0/css/font-awesome.min.css">
   </head>
 
@@ -36,6 +41,11 @@
             </div>
             <div class="panel-body">
               <form id="otpForm" action="" method="post" autocomplete="one-time-code">
+                <input type="hidden" name="csrf_token" id="csrf_token" value="<?= htmlspecialchars(
+                    $_SESSION["otp_csrf_token"] ?? "",
+                    ENT_QUOTES,
+                    "UTF-8",
+                ) ?>">
                 <div class="form-group">
                   <label for="otp">OTP code</label>
                   <div class="input-group">
@@ -125,11 +135,27 @@
         }, 1000);
       }
 
+      var isSubmitting = false;
+
       $otpInput.on('input', function(){
         this.value = this.value.replace(/\D+/g, '').slice(0, 6);
         if (this.value.length === 6) {
-          $('#otpForm')[0].submit();
+          if (!isSubmitting) {
+            isSubmitting = true;
+            $('button[type="submit"]').prop('disabled', true);
+            $('#otpForm')[0].submit();
+          }
         }
+      });
+
+      $('#otpForm').on('submit', function(e){
+        if (isSubmitting && !e.isTrigger) {
+          // If we are already submitting, and this is a real user event (like hitting Enter)
+          e.preventDefault();
+          return false;
+        }
+        isSubmitting = true;
+        $('button[type="submit"]').prop('disabled', true);
       });
 
       $resendBtn.on('click', function(){
@@ -137,8 +163,11 @@
 
         $.ajax({
           type: 'POST',
-          url: '<?= site_url('otp/send') ?>',
+          url: '<?= site_url("otp/send") ?>',
           dataType: 'json',
+          data: {
+            csrf_token: $('#csrf_token').val()
+          },
           success: function(res) {
             if (res.status === 'success') {
               Swal.fire({ icon: 'success', title: 'OTP resent', text: 'Check your email for the new code.' });
@@ -161,14 +190,11 @@
       });
 
       setResendCooldown(0);
-      
-      <?php if (isset($otpData['expires_at'])): ?>
-      startExpiryCountdown(<?= $otpData['expires_at'] ?>);
+
+      <?php if (isset($otpData["expires_at"])): ?>
+      startExpiryCountdown(<?= $otpData["expires_at"] ?>);
       <?php endif; ?>
     })();
     </script>
   </body>
 </html>
-
-
-

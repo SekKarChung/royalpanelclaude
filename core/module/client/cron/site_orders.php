@@ -1,26 +1,28 @@
 <?php
 // /core/module/client/cron/site_orders.php
-require_once 'smmapi.php';
+require_once "smmapi.php";
 
 /* ---------- quick HEAD handler ---------- */
-header('Content-Type: text/plain');
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'HEAD') {
+header("Content-Type: text/plain");
+if (($_SERVER["REQUEST_METHOD"] ?? "GET") === "HEAD") {
     echo "OK\n";
-    exit;
+    exit();
 }
 
 /* ---------- load config ---------- */
-$main_config = require_once __DIR__ . '/../../../../int/config.php';
-if (empty($_GET['key']) || $_GET['key'] !== $main_config['cron_secret_key']) {
+$main_config = require_once __DIR__ . "/../../../../int/config.php";
+if (empty($_GET["key"]) || $_GET["key"] !== $main_config["cron_secret_key"]) {
     http_response_code(401);
-    exit('Unauthorized access');
+    exit("Unauthorized access");
 }
 
 /* ---------- DB connect ---------- */
-$db = $main_config['db'];
+$db = $main_config["db"];
 try {
-    $dsn  = "mysql:host={$db['host']};dbname={$db['name']};charset=" . ($db['charset'] ?? 'utf8mb4');
-    $conn = new PDO($dsn, $db['user'], $db['pass'], [
+    $dsn =
+        "mysql:host={$db["host"]};dbname={$db["name"]};charset=" .
+        ($db["charset"] ?? "utf8mb4");
+    $conn = new PDO($dsn, $db["user"], $db["pass"], [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
@@ -32,12 +34,38 @@ try {
 
 /* ---------- fast ACK ---------- */
 echo "OK\n";
-if (function_exists('fastcgi_finish_request')) { fastcgi_finish_request(); } else { @ob_flush(); @flush(); }
+if (function_exists("fastcgi_finish_request")) {
+    fastcgi_finish_request();
+} else {
+    @ob_flush();
+    @flush();
+}
+
+// Initialize logging
+require_once __DIR__ . "/../../../../core/lib/debug.php";
+Logger::init(["enabled" => true, "log_level" => "DEBUG"]);
+Logger::cron("Starting site_orders");
 
 /* ---------- knobs ---------- */
 $HARD_RUNTIME = 12; // seconds of work after ACK
-$deadline     = microtime(true) + $HARD_RUNTIME;
-$BATCH_LIMIT  = max(1, min(200, (int)($_GET['limit'] ?? 30))); // allow ?limit=.., default 30
+$deadline = microtime(true) + $HARD_RUNTIME;
+$BATCH_LIMIT = max(1, min(200, (int) ($_GET["limit"] ?? 30))); // allow ?limit=.., default 30
+
+/* ---------- single-instance lock ---------- */
+require_once __DIR__ . "/cron_lock.php";
+$siteLock = new CronLock("site_orders");
+if (!$siteLock->acquire()) {
+    exit(); // Another instance is already running
+}
+
+/* ---------- stale claim recovery ---------- */
+// Reclaim orders stuck un-checked for >5 minutes
+$conn->exec("
+  UPDATE orders
+     SET last_check = DATE_SUB(NOW(), INTERVAL 4 MINUTE)
+   WHERE last_check < DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+     AND order_status IN ('pending','inprogress','processing')
+");
 
 /* ---------- fetch a small, ordered batch that actually has api_orderid ---------- */
 $sql = "
@@ -62,9 +90,11 @@ WHERE o.dripfeed = :drip
 ORDER BY o.last_check ASC
 LIMIT {$BATCH_LIMIT}";
 $ordersStmt = $conn->prepare($sql);
-$ordersStmt->execute(['drip' => 1, 'subs' => 1]);
+$ordersStmt->execute(["drip" => 1, "subs" => 1]);
 $orders = $ordersStmt->fetchAll();
-if (!$orders) exit;
+if (!$orders) {
+    exit();
+}
 
 $smmapi = new SMMApi(); // ensure smmapi.php has strict curl timeouts
 
@@ -84,142 +114,180 @@ $updOrder = $conn->prepare("
          order_detail  = :detail,
          order_charge  = :charge,
          api_charge    = :api_charge,
-         order_profit  = :order_profit,
-         last_check    = :checktime
+         order_profit       = :order_profit,
+         last_check         = :checktime,
+         order_completed_at = :completed_at
    WHERE order_id = :id
 ");
 
-$updClient = $conn->prepare("UPDATE clients SET balance=:balance, spent=:spent WHERE client_id=:cid");
+$updClient = $conn->prepare(
+    "UPDATE clients SET balance = balance + :delta1, spent = spent - :delta2 WHERE client_id = :cid",
+);
 
 /* ---------- main loop ---------- */
 foreach ($orders as $order) {
-    if (microtime(true) > $deadline) { break; }
+    if (microtime(true) > $deadline) {
+        break;
+    }
 
-    // claim row
-    if (!$claim->execute(['id' => $order['order_id']]) || $claim->rowCount() === 0) {
-        continue; // someone else just touched it
+    // claim row atomically via order_detail field
+    if (
+        !$claim->execute(["id" => $order["order_id"]]) ||
+        $claim->rowCount() === 0
+    ) {
+        continue; // another process claimed it first
     }
 
     // only api_type 1 handled here (same as your original)
-    if ((int)$order['api_type'] !== 1) continue;
+    if ((int) $order["api_type"] !== 1) {
+        continue;
+    }
 
     // provider call
     try {
         $res = $smmapi->action(
-            ['key'=>$order['api_key'],'action'=>'status','order'=>$order['api_orderid']],
-            $order['api_url']
+            [
+                "key" => $order["api_key"],
+                "action" => "status",
+                "order" => $order["api_orderid"],
+            ],
+            $order["api_url"],
         );
     } catch (Throwable $e) {
         continue;
     }
 
-    if (is_object($res)) $res = json_decode(json_encode($res), true);
+    if (is_object($res)) {
+        $res = json_decode(json_encode($res), true);
+    }
 
-    $api_charge = (float)($res['charge'] ?? 0);
-    $start      = (int)  ($res['start_count'] ?? 0);
-    $remains    = (int)  ($res['remains'] ?? 0);
-    $rawStatus  = (string)($res['status'] ?? '');
-    $statu      = strtolower(str_replace(' ','',$rawStatus));
+    $api_charge = (float) ($res["charge"] ?? 0);
+    $start = (int) ($res["start_count"] ?? 0);
+    $remains = (int) ($res["remains"] ?? 0);
+    $rawStatus = (string) ($res["status"] ?? "");
+    $statu = strtolower(str_replace(" ", "", $rawStatus));
 
     // clamp remains
-    $qty = (int)$order['order_quantity'];
-    if ($remains < 0) $remains = 0;
-    if ($qty > 0 && $remains > $qty) $remains = $qty;
+    $qty = (int) $order["order_quantity"];
+    if ($remains < 0) {
+        $remains = 0;
+    }
+    if ($qty > 0 && $remains > $qty) {
+        $remains = $qty;
+    }
 
-    $now       = date('Y-m-d H:i:s');
-    $detail    = json_encode($res, JSON_UNESCAPED_UNICODE);
-    $profit    = (float)$order['api_currencycharge'] * $api_charge;
+    $now = date("Y-m-d H:i:s");
+    $detail = json_encode($res, JSON_UNESCAPED_UNICODE);
+    $profit = (float) $order["api_currencycharge"] * $api_charge;
 
-    if ($statu === 'canceled' || $statu === 'cancel') {
+    if ($statu === "canceled" || $statu === "cancel") {
         try {
             $conn->beginTransaction();
-            // refund full price
-            $newBal   = (float)$order['client_balance'] + (float)$order['order_charge'];
-            $newSpent = (float)$order['client_spent']   - (float)$order['order_charge'];
+            // Atomic refund: balance += order_charge, spent -= order_charge
             $ok1 = $updClient->execute([
-                'balance' => $newBal,
-                'spent'   => max(0, $newSpent),
-                'cid'     => $order['client_id'],
+                "delta1" => $order["order_charge"],
+                "delta2" => $order["order_charge"],
+                "cid" => $order["client_id"],
             ]);
             $ok2 = $updOrder->execute([
-                'start'       => $start,
-                'remains'     => $remains,
-                'status'      => 'canceled',
-                'detail'      => $detail,
-                'charge'      => 0,
-                'api_charge'  => 0,
-                'order_profit'=> 0,
-                'checktime'   => $now,
-                'id'          => $order['order_id'],
+                "start" => $start,
+                "remains" => $remains,
+                "status" => "canceled",
+                "detail" => $detail,
+                "charge" => 0,
+                "api_charge" => 0,
+                "order_profit" => 0,
+                "checktime" => $now,
+                "completed_at" => null,
+                "id" => $order["order_id"],
             ]);
-            if ($ok1 && $ok2) $conn->commit(); else $conn->rollBack();
-        } catch (Throwable $e) { $conn->rollBack(); }
-
-    } elseif ($statu === 'complete' || $statu === 'completed') {
-        try {
-            $updOrder->execute([
-                'start'       => $start,
-                'remains'     => 0,
-                'status'      => 'completed',
-                'detail'      => $detail,
-                'charge'      => $order['order_charge'],
-                'api_charge'  => $api_charge,
-                'order_profit'=> $profit,
-                'checktime'   => $now,
-                'id'          => $order['order_id'],
-            ]);
-        } catch (Throwable $e) {
-        }
-
-    } elseif (in_array($statu, ['pending','inprogress','processing'], true)) {
-        try {
-            $updOrder->execute([
-                'start'       => $start,
-                'remains'     => $remains,
-                'status'      => $statu,
-                'detail'      => $detail,
-                'charge'      => $order['order_charge'],
-                'api_charge'  => $api_charge,
-                'order_profit'=> $profit,
-                'checktime'   => $now,
-                'id'          => $order['order_id'],
-            ]);
-        } catch (Throwable $e) {
-        }
-
-    } elseif ($statu === 'partial') {
-        try {
-            $conn->beginTransaction();
-
-            if ((int)$order['service_package'] === 2) {
-                // per-1000 pricing
-                $return_price = ((float)$order['order_charge']/1000.0) * $remains;
+            if ($ok1 && $ok2) {
+                $conn->commit();
             } else {
-                $return_price = ($qty > 0) ? ((float)$order['order_charge']/$qty) * $remains : 0.0;
+                $conn->rollBack();
             }
-            if ($return_price < 0) $return_price = 0.0;
+        } catch (Throwable $e) {
+            $conn->rollBack();
+        }
+    } elseif ($statu === "complete" || $statu === "completed") {
+        try {
+            $updOrder->execute([
+                "start" => $start,
+                "remains" => 0,
+                "status" => "completed",
+                "detail" => $detail,
+                "charge" => $order["order_charge"],
+                "api_charge" => $api_charge,
+                "order_profit" => $profit,
+                "checktime" => $now,
+                "completed_at" => $order["order_completed_at"] ?: $now,
+                "id" => $order["order_id"],
+            ]);
+        } catch (Throwable $e) {
+        }
+    } elseif (in_array($statu, ["pending", "inprogress", "processing"], true)) {
+        try {
+            $updOrder->execute([
+                "start" => $start,
+                "remains" => $remains,
+                "status" => $statu,
+                "detail" => $detail,
+                "charge" => $order["order_charge"],
+                "api_charge" => $api_charge,
+                "order_profit" => $profit,
+                "checktime" => $now,
+                "completed_at" => null,
+                "id" => $order["order_id"],
+            ]);
+        } catch (Throwable $e) {
+        }
+    } elseif ($statu === "partial") {
+        try {
+            $conn->beginTransaction();
 
-            $newBal   = (float)$order['client_balance'] + $return_price;
-            $newSpent = (float)$order['client_spent']   - $return_price;
+            if ((int) $order["service_package"] === 2) {
+                // Fixed package pricing — refund per-item cost
+                // Package 2 charge is the fixed price; order_quantity = package size
+                $pkgQty = max(1, (int) $order["order_quantity"]);
+                $return_price =
+                    ((float) $order["order_charge"] / $pkgQty) * $remains;
+            } else {
+                $return_price =
+                    $qty > 0
+                        ? ((float) $order["order_charge"] / $qty) * $remains
+                        : 0.0;
+            }
+            if ($return_price < 0) {
+                $return_price = 0.0;
+            }
 
             $ok1 = $updClient->execute([
-                'balance' => $newBal,
-                'spent'   => max(0, $newSpent),
-                'cid'     => $order['client_id'],
+                "delta1" => $return_price,
+                "delta2" => $return_price,
+                "cid" => $order["client_id"],
             ]);
             $ok2 = $updOrder->execute([
-                'start'       => $start,
-                'remains'     => $remains,
-                'status'      => 'partial',
-                'detail'      => $detail,
-                'charge'      => (float)$order['order_charge'] - $return_price,
-                'api_charge'  => $api_charge,
-                'order_profit'=> $profit,
-                'checktime'   => $now,
-                'id'          => $order['order_id'],
+                "start" => $start,
+                "remains" => $remains,
+                "status" => "partial",
+                "detail" => $detail,
+                "charge" => (float) $order["order_charge"] - $return_price,
+                "api_charge" => $api_charge,
+                "order_profit" => $profit,
+                "checktime" => $now,
+                "completed_at" => null,
+                "id" => $order["order_id"],
             ]);
 
-            if ($ok1 && $ok2) $conn->commit(); else $conn->rollBack();
-        } catch (Throwable $e) { $conn->rollBack(); }
+            if ($ok1 && $ok2) {
+                $conn->commit();
+            } else {
+                $conn->rollBack();
+            }
+        } catch (Throwable $e) {
+            $conn->rollBack();
+        }
     }
 }
+
+Logger::cron("Site orders completed", ["orders_processed" => count($orders)]);

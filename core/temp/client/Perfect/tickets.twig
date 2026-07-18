@@ -1,23 +1,26 @@
 {% include 'header.twig' %}
-<link rel="stylesheet" type="text/css" href="{{ site.url|default('') }}/core/temp/client/Perfect/css/tickets.css">
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<link rel="stylesheet" type="text/css" href="{{ site.url|default('') }}/assets/Perfect/css/tickets.css?v=4">
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
 
-<div class="tickets-container">
+<div data-bld-node="tickets.root" class="tickets-container">
 
   <div class="tickets-content">
     <div class="row">
       <!-- Create New Ticket Card -->
       <div class="col-lg-6 col-12">
-        <div class="ticket-card create-ticket-card">
+        <div data-bld-node="tickets.form-card" class="ticket-card create-ticket-card">
           <div class="card-header">
             <div class="header-icon">
               <i class="ri-add-circle-line"></i>
             </div>
             <div class="header-content">
-              <h3>Create New Ticket</h3>
+              <h3 data-bld-node="tickets.form-title">{{ builder_node_overrides['tickets.form-title']['content']|default('Create New Ticket') }}</h3>
               <span>Tell us how we can help you</span>
             </div>
           </div>
-          
+
           <div class="card-body">
             <!-- Alert Messages -->
             {% if error is defined and error %}
@@ -26,8 +29,8 @@
                   <i class="ri-error-warning-line"></i>
                 </div>
                 <div class="alert-content">
-                  <span>{{ errorText|default('Something went wrong.') }}</span>
-                  <button type="button" class="alert-close" onclick="this.closest('.alert').remove()">
+                  <span>{{ errorText|default('Something went wrong.')|e }}</span>
+                  <button type="button" class="alert-close" aria-label="Dismiss message" onclick="this.closest('.alert').remove()">
                     <i class="ri-close-line"></i>
                   </button>
                 </div>
@@ -38,8 +41,8 @@
                   <i class="ri-checkbox-circle-line"></i>
                 </div>
                 <div class="alert-content">
-                  <span>{{ successText|default('Done!') }}</span>
-                  <button type="button" class="alert-close" onclick="this.closest('.alert').remove()">
+                  <span>{{ successText|default('Done!')|e }}</span>
+                  <button type="button" class="alert-close" aria-label="Dismiss message" onclick="this.closest('.alert').remove()">
                     <i class="ri-close-line"></i>
                   </button>
                 </div>
@@ -47,49 +50,109 @@
             {% endif %}
 
             <!-- Ticket Form -->
-            <form method="post" action="tickets" class="ticket-form">
+            <form
+              method="post"
+              enctype="multipart/form-data"
+              action="{{ site.url }}/tickets"
+              class="ticket-form"
+              data-ticket-form
+              novalidate
+            >
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
               <div class="form-field">
                 <label for="subject" class="field-label">
                   <i class="ri-bookmark-line"></i>
                   Subject
                 </label>
-              
-                {% if orders is defined and orders %}
+
+                <div class="select-wrapper">
+                  <select
+                    class="form-input"
+                    id="subject"
+                    name="subject"
+                    data-order-subject-id="{{ orderSubjectId|default(0) }}"
+                    required
+                    {% if subjectList is empty %}disabled{% endif %}
+                  >
+                    {% for subject in subjectList %}
+                      <option
+                        value="{{ subject.id }}"
+                        {% if (data.subject|default('') == subject.id) or (data.subject|default('') == '' and subject.id == orderSubjectId) %}selected{% endif %}
+                      >{{ subject.subject|default('Untitled') }}</option>
+                    {% endfor %}
+                  </select>
+                  <i class="ri-arrow-down-s-line select-arrow"></i>
+                </div>
+
+                {% if subjectList is empty %}
+                  <p class="field-error" role="alert">
+                    No ticket subjects are available. Contact the site administrator.
+                  </p>
+                {% endif %}
+
+                <!-- Subcategory (Only shown when Orders is selected) -->
+                <div class="form-field ticket-order-field is-hidden" id="subcategory_group">
+                  <label for="subcategory" class="field-label">
+                    <i class="ri-list-settings-line"></i>
+                    Request
+                  </label>
                   <div class="select-wrapper">
-                    <select class="form-input" id="subject" name="subject" required>
-                      {% for subject in orders %}
-                        <option value="{{ subject.id }}"
-                          {% if data.subject|default('') == subject.id %}selected{% endif %}>
-                          {{ subject.subject|default('Untitled') }}
-                        </option>
-                      {% endfor %}
+                    <select class="form-input" id="subcategory" name="subcategory">
+                      <option value="Request Refill" {% if data.subcategory|default('') == 'Request Refill' %}selected{% endif %}>Request Refill</option>
+                      <option value="Request Refund (Partial or Cancellation)" {% if data.subcategory|default('') == 'Request Refund (Partial or Cancellation)' %}selected{% endif %}>Request Refund (Partial or Cancellation)</option>
+                      <option value="Speed Up" {% if data.subcategory|default('') == 'Speed Up' %}selected{% endif %}>Speed Up</option>
                     </select>
                     <i class="ri-arrow-down-s-line select-arrow"></i>
                   </div>
-                {% else %}
-                  <div class="text-muted" style="padding:8px 0">No subjects available.</div>
-                {% endif %}
+                </div>
+
+                <!-- Order ID (Only shown when Orders is selected) -->
+                <div class="form-field ticket-order-field is-hidden" id="order_ids_group">
+                  <label for="order_ids" class="field-label">
+                    <i class="ri-hashtag"></i>
+                    Order ID
+                  </label>
+                  <textarea
+                    class="form-input form-textarea"
+                    id="order_ids"
+                    name="order_ids"
+                    rows="1"
+                    placeholder="e.g., 50090,50089,50088"
+                  >{{ data.order_ids|default('')|e }}</textarea>
+                </div>
               </div>
-              
+
               <div class="form-field">
                 <label for="message" class="field-label">
                   <i class="ri-message-3-line"></i>
                   Message
                 </label>
-                <textarea 
-                  class="form-input form-textarea" 
-                  id="message" 
-                  name="message" 
+                <textarea
+                  class="form-input form-textarea"
+                  id="message"
+                  name="message"
                   rows="6"
                   placeholder="Write your message here..."
                   required
                 >{{ data.message|default('')|e }}</textarea>
               </div>
-              
+
+              <div class="form-field">
+                <div class="cyber-file-upload-container">
+                  <input type="file" name="attachments[]" id="attachments" class="cyber-file-input" multiple accept=".jpg,.jpeg,.png,.gif">
+                  <a href="#" id="attach-trigger" class="attach-link">
+                    <i class="ri-attachment-line"></i> Attach files
+                  </a>
+                  <div class="cyber-file-preview" id="attachments-preview"></div>
+                </div>
+              </div>
+
               <button type="submit" class="submit-btn">
                 <i class="ri-send-plane-line"></i>
-                <span>Submit Ticket</span>
+                <span data-bld-node="tickets.submit-button">{{ builder_node_overrides['tickets.submit-button']['content']|default('Submit Ticket') }}</span>
               </button>
+
             </form>
           </div>
         </div>
@@ -112,22 +175,22 @@
               <span>Track all your support tickets</span>
             </div>
           </div>
-          
+
           <div class="card-body history-body">
             {% if ticketList is defined and ticketList %}
-              <div class="tickets-list">
+              <div data-bld-node="tickets.list" class="tickets-list">
                 {% for ticket in ticketList %}
-                  <a href="tickets/{{ ticket.ticket_id }}" class="ticket-item">
+                  <a data-bld-node="tickets.items" href="{{ site.url }}/tickets/{{ ticket.ticket_id }}" class="ticket-item">
                     <div class="ticket-info">
                       <div class="ticket-subject">
                         {% if ticket.support_new|default(0) == 2 %}
-                          <span class="subject-text new-ticket">{{ ticket.subject|default('—') }}</span>
+                          <span class="subject-text new-ticket"><strong>#{{ ticket.ticket_id }}</strong>&nbsp;&nbsp;{{ ticket.subject|default('-') }}</span>
                           <span class="new-badge">New</span>
                         {% else %}
-                          <span class="subject-text">{{ ticket.subject|default('—') }}</span>
+                          <span class="subject-text"><strong>#{{ ticket.ticket_id }}</strong>&nbsp;&nbsp;{{ ticket.subject|default('-') }}</span>
                         {% endif %}
                       </div>
-                      
+
                       <div class="ticket-meta">
                         <div class="ticket-date">
                           <i class="ri-time-line"></i>
@@ -138,18 +201,19 @@
                             {% else %}-{% endif %}
                           </span>
                         </div>
-                        
+
                         <div class="ticket-status">
-                          {% set st = ticket.status|default('')|lower %}
-                          {% if 'answered' in st %}
-                            <span class="status-badge status-answered"><i class="ri-reply-line"></i>{{ ticket.status }}</span>
-                          {% elseif 'pending' in st %}
-                            <span class="status-badge status-pending"><i class="ri-time-line"></i>{{ ticket.status }}</span>
-                          {% elseif 'closed' in st %}
-                            <span class="status-badge status-closed"><i class="ri-check-line"></i>{{ ticket.status }}</span>
-                          {% else %}
-                            <span class="status-badge"><i class="ri-information-line"></i>{{ ticket.status|default('—') }}</span>
-                          {% endif %}
+                          {% set statusKey = ticket.status_key|default('pending') %}
+                          <span class="status-badge status-{{ statusKey }}">
+                            {% if statusKey == 'answered' %}
+                              <i class="ri-reply-line"></i>
+                            {% elseif statusKey == 'closed' %}
+                              <i class="ri-lock-line"></i>
+                            {% else %}
+                              <i class="ri-time-line"></i>
+                            {% endif %}
+                            {{ ticket.status_label|default('Unknown') }}
+                          </span>
                           <div class="ticket-arrow"><i class="ri-arrow-right-s-line"></i></div>
                         </div>
                       </div>
@@ -173,4 +237,8 @@
   </div>
 </div>
 
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
+<script src="{{ site.url }}/assets/js/panel/perfect/tickets-page.js?v=20260711-1" defer></script>
 {% include 'footer.twig' %}

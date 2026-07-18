@@ -14,14 +14,17 @@
  *
  * @author Fabien Potencier <fabien@symfony.com>
  */
-class Twig_Loader_Filesystem implements Twig_LoaderInterface, Twig_ExistsLoaderInterface, Twig_SourceContextLoaderInterface
+class Twig_Loader_Filesystem implements
+    Twig_LoaderInterface,
+    Twig_ExistsLoaderInterface,
+    Twig_SourceContextLoaderInterface
 {
     /** Identifier of the main namespace. */
-    const MAIN_NAMESPACE = '__main__';
+    const MAIN_NAMESPACE = "__main__";
 
-    protected $paths = array();
-    protected $cache = array();
-    protected $errorCache = array();
+    protected $paths = [];
+    protected $cache = [];
+    protected $errorCache = [];
 
     private $rootPath;
 
@@ -29,11 +32,12 @@ class Twig_Loader_Filesystem implements Twig_LoaderInterface, Twig_ExistsLoaderI
      * @param string|array $paths    A path or an array of paths where to look for templates
      * @param string|null  $rootPath The root path common to all relative paths (null for getcwd())
      */
-    public function __construct($paths = array(), $rootPath = null)
+    public function __construct($paths = [], $rootPath = null)
     {
-        $this->rootPath = (null === $rootPath ? getcwd() : $rootPath).DIRECTORY_SEPARATOR;
-        if (false !== $realPath = realpath($rootPath)) {
-            $this->rootPath = $realPath.DIRECTORY_SEPARATOR;
+        $this->rootPath =
+            (null === $rootPath ? getcwd() : $rootPath) . DIRECTORY_SEPARATOR;
+        if (null !== $rootPath && false !== ($realPath = realpath($rootPath))) {
+            $this->rootPath = $realPath . DIRECTORY_SEPARATOR;
         }
 
         if ($paths) {
@@ -50,7 +54,7 @@ class Twig_Loader_Filesystem implements Twig_LoaderInterface, Twig_ExistsLoaderI
      */
     public function getPaths($namespace = self::MAIN_NAMESPACE)
     {
-        return isset($this->paths[$namespace]) ? $this->paths[$namespace] : array();
+        return isset($this->paths[$namespace]) ? $this->paths[$namespace] : [];
     }
 
     /**
@@ -74,10 +78,10 @@ class Twig_Loader_Filesystem implements Twig_LoaderInterface, Twig_ExistsLoaderI
     public function setPaths($paths, $namespace = self::MAIN_NAMESPACE)
     {
         if (!is_array($paths)) {
-            $paths = array($paths);
+            $paths = [$paths];
         }
 
-        $this->paths[$namespace] = array();
+        $this->paths[$namespace] = [];
         foreach ($paths as $path) {
             $this->addPath($path, $namespace);
         }
@@ -94,14 +98,22 @@ class Twig_Loader_Filesystem implements Twig_LoaderInterface, Twig_ExistsLoaderI
     public function addPath($path, $namespace = self::MAIN_NAMESPACE)
     {
         // invalidate the cache
-        $this->cache = $this->errorCache = array();
+        $this->cache = $this->errorCache = [];
 
-        $checkPath = $this->isAbsolutePath($path) ? $path : $this->rootPath.$path;
+        $checkPath = $this->isAbsolutePath($path)
+            ? $path
+            : $this->rootPath . $path;
         if (!is_dir($checkPath)) {
-            throw new Twig_Error_Loader(sprintf('The "%s" directory does not exist ("%s").', $path, $checkPath));
+            throw new Twig_Error_Loader(
+                sprintf(
+                    'The "%s" directory does not exist ("%s").',
+                    $path,
+                    $checkPath,
+                ),
+            );
         }
 
-        $this->paths[$namespace][] = rtrim($path, '/\\');
+        $this->paths[$namespace][] = rtrim($path, "/\\");
     }
 
     /**
@@ -115,14 +127,22 @@ class Twig_Loader_Filesystem implements Twig_LoaderInterface, Twig_ExistsLoaderI
     public function prependPath($path, $namespace = self::MAIN_NAMESPACE)
     {
         // invalidate the cache
-        $this->cache = $this->errorCache = array();
+        $this->cache = $this->errorCache = [];
 
-        $checkPath = $this->isAbsolutePath($path) ? $path : $this->rootPath.$path;
+        $checkPath = $this->isAbsolutePath($path)
+            ? $path
+            : $this->rootPath . $path;
         if (!is_dir($checkPath)) {
-            throw new Twig_Error_Loader(sprintf('The "%s" directory does not exist ("%s").', $path, $checkPath));
+            throw new Twig_Error_Loader(
+                sprintf(
+                    'The "%s" directory does not exist ("%s").',
+                    $path,
+                    $checkPath,
+                ),
+            );
         }
 
-        $path = rtrim($path, '/\\');
+        $path = rtrim($path, "/\\");
 
         if (!isset($this->paths[$namespace])) {
             $this->paths[$namespace][] = $path;
@@ -191,10 +211,13 @@ class Twig_Loader_Filesystem implements Twig_LoaderInterface, Twig_ExistsLoaderI
 
         $this->validateName($name);
 
-        list($namespace, $shortname) = $this->parseName($name);
+        [$namespace, $shortname] = $this->parseName($name);
 
         if (!isset($this->paths[$namespace])) {
-            $this->errorCache[$name] = sprintf('There are no registered paths for namespace "%s".', $namespace);
+            $this->errorCache[$name] = sprintf(
+                'There are no registered paths for namespace "%s".',
+                $namespace,
+            );
 
             if (!$throw) {
                 return false;
@@ -205,19 +228,25 @@ class Twig_Loader_Filesystem implements Twig_LoaderInterface, Twig_ExistsLoaderI
 
         foreach ($this->paths[$namespace] as $path) {
             if (!$this->isAbsolutePath($path)) {
-                $path = $this->rootPath.'/'.$path;
+                $path = $this->rootPath . "/" . $path;
             }
 
-            if (is_file($path.'/'.$shortname)) {
-                if (false !== $realpath = realpath($path.'/'.$shortname)) {
+            if (is_file($path . "/" . $shortname)) {
+                if (
+                    false !== ($realpath = realpath($path . "/" . $shortname))
+                ) {
                     return $this->cache[$name] = $realpath;
                 }
 
-                return $this->cache[$name] = $path.'/'.$shortname;
+                return $this->cache[$name] = $path . "/" . $shortname;
             }
         }
 
-        $this->errorCache[$name] = sprintf('Unable to find template "%s" (looked into: %s).', $name, implode(', ', $this->paths[$namespace]));
+        $this->errorCache[$name] = sprintf(
+            'Unable to find template "%s" (looked into: %s).',
+            $name,
+            implode(", ", $this->paths[$namespace]),
+        );
 
         if (!$throw) {
             return false;
@@ -228,57 +257,68 @@ class Twig_Loader_Filesystem implements Twig_LoaderInterface, Twig_ExistsLoaderI
 
     private function normalizeName($name)
     {
-        return preg_replace('#/{2,}#', '/', str_replace('\\', '/', $name));
+        return preg_replace("#/{2,}#", "/", str_replace("\\", "/", $name));
     }
 
     private function parseName($name, $default = self::MAIN_NAMESPACE)
     {
-        if (isset($name[0]) && '@' == $name[0]) {
-            if (false === $pos = strpos($name, '/')) {
-                throw new Twig_Error_Loader(sprintf('Malformed namespaced template name "%s" (expecting "@namespace/template_name").', $name));
+        if (isset($name[0]) && "@" == $name[0]) {
+            if (false === ($pos = strpos($name, "/"))) {
+                throw new Twig_Error_Loader(
+                    sprintf(
+                        'Malformed namespaced template name "%s" (expecting "@namespace/template_name").',
+                        $name,
+                    ),
+                );
             }
 
             $namespace = substr($name, 1, $pos - 1);
             $shortname = substr($name, $pos + 1);
 
-            return array($namespace, $shortname);
+            return [$namespace, $shortname];
         }
 
-        return array($default, $name);
+        return [$default, $name];
     }
 
     private function validateName($name)
     {
         if (false !== strpos($name, "\0")) {
-            throw new Twig_Error_Loader('A template name cannot contain NUL bytes.');
+            throw new Twig_Error_Loader(
+                "A template name cannot contain NUL bytes.",
+            );
         }
 
-        $name = ltrim($name, '/');
-        $parts = explode('/', $name);
+        $name = ltrim($name, "/");
+        $parts = explode("/", $name);
         $level = 0;
         foreach ($parts as $part) {
-            if ('..' === $part) {
+            if (".." === $part) {
                 --$level;
-            } elseif ('.' !== $part) {
+            } elseif ("." !== $part) {
                 ++$level;
             }
 
             if ($level < 0) {
-                throw new Twig_Error_Loader(sprintf('Looks like you try to load a template outside configured directories (%s).', $name));
+                throw new Twig_Error_Loader(
+                    sprintf(
+                        "Looks like you try to load a template outside configured directories (%s).",
+                        $name,
+                    ),
+                );
             }
         }
     }
 
     private function isAbsolutePath($file)
     {
-        return strspn($file, '/\\', 0, 1)
-            || (strlen($file) > 3 && ctype_alpha($file[0])
-                && ':' === $file[1]
-                && strspn($file, '/\\', 2, 1)
-            )
-            || null !== parse_url($file, PHP_URL_SCHEME)
-        ;
+        return strspn($file, "/\\", 0, 1) ||
+            (strlen($file) > 3 &&
+                ctype_alpha($file[0]) &&
+                ":" === $file[1] &&
+                strspn($file, "/\\", 2, 1)) ||
+            null !== parse_url($file, PHP_URL_SCHEME);
     }
 }
 
-class_alias('Twig_Loader_Filesystem', 'Twig\Loader\FilesystemLoader', false);
+class_alias("Twig_Loader_Filesystem", "Twig\Loader\FilesystemLoader", false);

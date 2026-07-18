@@ -1,61 +1,128 @@
 <?php
 // /home/ckkstore/public_html/core/module/client/cron/api_orders.php
-require_once 'smmapi.php';
+require_once "smmapi.php";
+require_once __DIR__ . "/../../../lib/neworder_page.php";
+require_once __DIR__ . "/../../../lib/currency.php";
 
 // If you submit to api_type=3 providers, make sure this class is loaded:
-if (!class_exists('socialsmedia_api') && is_file(__DIR__ . '/socialsmedia_api.php')) {
-    require_once __DIR__ . '/socialsmedia_api.php';
+if (
+    !class_exists("socialsmedia_api") &&
+    is_file(__DIR__ . "/socialsmedia_api.php")
+) {
+    require_once __DIR__ . "/socialsmedia_api.php";
 }
 
 // Quick HEAD handler (cron-job.org sometimes probes with HEAD)
-header('Content-Type: text/plain');
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'HEAD') {
+header("Content-Type: text/plain");
+if (($_SERVER["REQUEST_METHOD"] ?? "GET") === "HEAD") {
     echo "OK\n";
-    exit;
+    exit();
 }
 
 // LOAD the main website config file
-$main_config = require_once __DIR__ . '/../../../../int/config.php';
+$main_config = require_once __DIR__ . "/../../../../int/config.php";
 
 // Security check for cron execution
-if (empty($_GET['key']) || $_GET['key'] !== $main_config['cron_secret_key']) {
+if (empty($_GET["key"]) || $_GET["key"] !== $main_config["cron_secret_key"]) {
     http_response_code(401);
-    exit('Unauthorized access');
+    exit("Unauthorized access");
 }
 
-$db_config = $main_config['db'];
+$db_config = $main_config["db"];
 
 // ESTABLISH a new database connection for this cron script
 try {
-    $dsn = "mysql:host={$db_config['host']};dbname={$db_config['name']};charset=" . ($db_config['charset'] ?? 'utf8mb4');
-    $conn = new PDO($dsn, $db_config['user'], $db_config['pass'], [
+    $dsn =
+        "mysql:host={$db_config["host"]};dbname={$db_config["name"]};charset=" .
+        ($db_config["charset"] ?? "utf8mb4");
+    $conn = new PDO($dsn, $db_config["user"], $db_config["pass"], [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
 } catch (PDOException $e) {
-    error_log('api_orders.php DB connect failed: ' . $e->getMessage());
+    error_log("api_orders.php DB connect failed: " . $e->getMessage());
     http_response_code(500);
     exit(1);
 }
 
 // Fast ACK so cron-job.org sees success immediately
 echo "OK\n";
-if (function_exists('fastcgi_finish_request')) {
+if (function_exists("fastcgi_finish_request")) {
     fastcgi_finish_request();
-} else { @ob_flush(); @flush(); }
+} else {
+    @ob_flush();
+    @flush();
+}
+
+// Initialize logging
+require_once __DIR__ . "/../../../../core/lib/debug.php";
+Logger::init(["enabled" => true, "log_level" => "DEBUG"]);
+Logger::cron("Starting api_orders");
+
+$siteCurrencyCode = (string) $conn->query(
+    "SELECT c.name FROM settings s INNER JOIN currency c ON c.id=s.site_currency WHERE s.id=1 LIMIT 1"
+)->fetchColumn();
+$siteCurrencyCode = currencyNormaliseCode($siteCurrencyCode);
+if ($siteCurrencyCode === '') {
+    throw new RuntimeException('The configured base currency is unavailable.');
+}
+
+// --- single-instance lock ---
+require_once __DIR__ . "/cron_lock.php";
+$cronLock = new CronLock(basename(__FILE__));
+if (!$cronLock->acquire()) {
+    exit();
+}
 
 // --- helpers ---
 $smmapi = new SMMApi();
-$fapi   = class_exists('socialsmedia_api') ? new socialsmedia_api() : null;
+$fapi = class_exists("socialsmedia_api") ? new socialsmedia_api() : null;
 
 // Very important: ensure SMMApi (and socialsmedia_api) set curl timeouts internally:
 // CURLOPT_CONNECTTIMEOUT=5, CURLOPT_TIMEOUT=12, CURLOPT_IPRESOLVE=V4, HTTP/1.1, UA.
 
-$HARD_RUNTIME = 12;                        // seconds of work after ACK
-$deadline     = microtime(true) + $HARD_RUNTIME;
+$HARD_RUNTIME = 12; // seconds of work after ACK
+$deadline = microtime(true) + $HARD_RUNTIME;
 
-// Query for queued orders (kept EXACTLY like your original)
+// Per-provider rate limit tracking (loaded from DB)
+$providerRateLimits = [];
+try {
+    $rlStmt = $conn->query(
+        "SELECT id, rate_limit_until FROM service_api WHERE rate_limit_until IS NOT NULL",
+    );
+    foreach ($rlStmt->fetchAll() as $rl) {
+        $providerRateLimits[(int) $rl["id"]] = strtotime(
+            $rl["rate_limit_until"],
+        );
+    }
+} catch (Exception $e) {
+    // Table may not have the column yet; ignore
+}
+
+// Stale claim recovery: return abandoned cronprocessing rows to cronpending
+$conn->exec("
+  UPDATE orders
+     SET order_detail = 'cronpending'
+   WHERE order_detail = 'cronprocessing'
+     AND order_error = '-'
+     AND last_check < DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+     AND subscriptions_type = '1'
+     AND dripfeed = '1'
+");
+
+// Stale rate_limited recovery: return expired rate-limited orders to cronpending
+$conn->exec("
+  UPDATE orders
+     SET order_detail = 'cronpending'
+   WHERE order_detail = 'rate_limited'
+     AND order_error LIKE '%rate_limit%'
+     AND last_check < NOW()
+     AND last_error < 10
+");
+
+// Query for queued orders — only normal packages 1-4, retry limit < 3,
+// excluding currently rate-limited providers
 $orders = $conn->prepare("
   SELECT *,
          services.service_id AS service_id,
@@ -68,17 +135,20 @@ $orders = $conn->prepare("
   WHERE orders.dripfeed = :dripfeed
     AND orders.subscriptions_type = :subs
     AND orders.order_error = :error
-    AND orders.order_detail = :detail
+    AND orders.order_detail IN (:detail_pending, :detail_limited)
+    AND orders.last_error < 3
     AND (orders.order_status = 'pending' OR orders.order_status = 'awaiting')
+    AND services.service_package IN (1, 2, 3, 4)
   LIMIT 10
 ");
 
 try {
     $orders->execute([
         "dripfeed" => 1,
-        "subs"     => 1,
-        "detail"   => "cronpending",
-        "error"    => "-"
+        "subs" => 1,
+        "detail_pending" => "cronpending",
+        "detail_limited" => "rate_limited",
+        "error" => "-",
     ]);
     $orders = $orders->fetchAll();
 } catch (Exception $e) {
@@ -90,19 +160,38 @@ if (!$orders) {
     exit(0);
 }
 
+// Pre-check: skip orders whose provider is currently rate-limited
+$filtered = [];
 foreach ($orders as $order) {
-    if (microtime(true) > $deadline) break; // hard stop to keep runs short
+    $pid = (int) $order["api_id"];
+    if (
+        isset($providerRateLimits[$pid]) &&
+        $providerRateLimits[$pid] > time()
+    ) {
+        continue; // Provider is rate-limited; skip this order
+    }
+    $filtered[] = $order;
+}
+$orders = $filtered;
+unset($filtered);
+
+foreach ($orders as $order) {
+    if (microtime(true) > $deadline) {
+        break;
+    } // hard stop to keep runs short
 
     // Claim the row to avoid double processing
     try {
         $claim = $conn->prepare("
             UPDATE orders
                SET order_detail='cronprocessing',
-                   last_check=:ts
+                   last_check=NOW()
              WHERE order_id=:id
-               AND order_detail='cronpending'
+               AND order_detail IN ('cronpending', 'rate_limited')
         ");
-        $claimed = $claim->execute(['ts' => date('Y-m-d H:i:s'), 'id' => $order['order_id']]);
+        $claimed = $claim->execute([
+            "id" => $order["order_id"],
+        ]);
         if (!$claimed || $claim->rowCount() === 0) {
             continue; // Another process got it
         }
@@ -110,108 +199,249 @@ foreach ($orders as $order) {
         continue;
     }
 
+    // --- IDEMPOTENCY CHECK: Skip if already has an api_orderid ---
+    // This prevents double-submission when a previous timeout actually
+    // succeeded on the provider side but the response was lost.
+    // PDO may return an integer 0 for an unsubmitted order. Normalize before
+    // testing it so strict comparisons cannot mistake that sentinel for a
+    // real provider order ID and clear its queue marker.
+    $existingOrderId = trim((string) ($order["api_orderid"] ?? ""));
+    if (
+        $existingOrderId !== "" &&
+        $existingOrderId !== "0"
+    ) {
+        // Order was already submitted to provider successfully.
+        // Just update the status from the provider.
+        Logger::cron("api_orders_idempotency_skip", [
+            "order_id" => (int) $order["order_id"],
+            "api_orderid" => $existingOrderId,
+        ]);
+        // Update order_detail so it moves to status checks
+        $touchStmt = $conn->prepare(
+            "UPDATE orders SET order_detail='', last_check=NOW() WHERE order_id=:id",
+        );
+        $touchStmt->execute(["id" => $order["order_id"]]);
+        continue;
+    }
+
     // Get user details (kept)
     $userStmt = $conn->prepare("SELECT * FROM clients WHERE client_id=:id");
     $userStmt->execute(["id" => $order["client_id"]]);
     $user = $userStmt->fetch();
-    if (!$user) continue;
+    if (!$user) {
+        continue;
+    }
 
     // Prepare fields
-    $start_count     = (int)($order["order_start"] ?? 0);  // was undefined before
-    $price           = (float)$order["order_charge"];
-    $clientBalance   = (float)$user["balance"];
-    $clientSpent     = (float)$user["spent"];
-    $balance_type    = $order["balance_type"];
-    $balance_limit   = $order["debit_limit"];
-    $link            = $order["order_url"];
-    $qty             = max(1, (int)$order["order_quantity"]); // guard: providers reject 0
+    $start_count = (int) ($order["order_start"] ?? 0);
+    $price = (float) $order["order_charge"];
+    $clientBalance = (float) $user["balance"];
+    $clientSpent = (float) $user["spent"];
+    $balance_type = $order["balance_type"];
+    $balance_limit = $order["debit_limit"];
+    $link = $order["order_url"];
+    $qty = max(1, (int) $order["order_quantity"]); // guard: providers reject 0
 
-    $error     = "-";
-    $order_id  = "";
-    $api_charge= 0.0;   // we no longer fetch status/balance here
-    $currencycharge = 1.0;
+    // Decode extras for provider quantity and comments
+    $extras = neworderDecodeOrderExtras((string) $order["order_extras"]);
+    $providerQuantity = max(
+        1,
+        (int) ($extras["provider_quantity"] ?? $order["order_quantity"]),
+    );
 
-    // One transaction per order (kept)
-    $conn->beginTransaction();
+    $error = "-";
+    $order_id = "";
+    $api_charge = 0.0;
+    $providerDetail = json_decode((string)($order['api_detail'] ?? ''), true);
+    $providerCurrencyCode = currencyNormaliseCode(
+        is_array($providerDetail) ? ($providerDetail['currency'] ?? '') : ''
+    );
+    if ($providerCurrencyCode === '') {
+        $providerCurrencyCode = (int)$order['api_type'] === 3 ? 'TRY' : 'USD';
+    }
+    $currencycharge = currencyConvertCodes(
+        $conn,
+        1.0,
+        $providerCurrencyCode,
+        $siteCurrencyCode
+    );
+
+    // --- Provider dispatch (outside transaction) ---
     try {
-        if ((int)$order["api_type"] == 1) {
-            // Standard SMM API
-            if ($order["service_package"] == 1 || $order["service_package"] == 2) {
-                $get_order = $smmapi->action([
-                    'key'     => $order["api_key"],
-                    'action'  => 'add',
-                    'service' => $order["api_service"],
-                    'link'    => $order["order_url"],
-                    'quantity'=> $qty
-                ], $order["api_url"]);
-                // normalize to array
-                if (is_object($get_order)) $get_order = json_decode(json_encode($get_order), true);
+        if ((int) $order["api_type"] == 1) {
+            if (in_array((int) $order["service_package"], [1, 2], true)) {
+                // Pass order_id as idempotency_key if the provider supports it
+                $addPayload = [
+                    "key" => $order["api_key"],
+                    "action" => "add",
+                    "service" => $order["api_service"],
+                    "link" => $order["order_url"],
+                    "quantity" => $providerQuantity,
+                ];
+                // Some providers support idempotency keys via custom parameter
+                // Uncomment if your provider supports it:
+                // $addPayload['idempotency_key'] = 'rp_' . $order['order_id'];
 
-                if (!isset($get_order['order'])) {
-                    $error    = json_encode($get_order, JSON_UNESCAPED_UNICODE);
-                    $order_id = "";
-                } else {
-                    $error    = "-";
-                    $order_id = (string)$get_order['order'];
+                $get_order = $smmapi->action($addPayload, $order["api_url"]);
+            } elseif (in_array((int) $order["service_package"], [3, 4], true)) {
+                $comments = $extras["comments"] ?? [];
+                if (is_string($comments)) {
+                    $comments = neworderCommentLines($comments);
                 }
-            } elseif ($order["service_package"] == 3) {
-                // Custom comments
-                $comments = json_decode($order["order_extras"], true);
-                $comments = (isset($comments['comments']) && is_array($comments['comments'])) ? $comments['comments'] : [];
-                $get_order = $smmapi->action([
-                    'key'      => $order["api_key"],
-                    'action'   => 'add',
-                    'service'  => $order["api_service"],
-                    'link'     => $order["order_url"],
-                    'comments' => $comments
-                ], $order["api_url"]);
-                if (is_object($get_order)) $get_order = json_decode(json_encode($get_order), true);
-
-                if (!isset($get_order['order'])) {
-                    $error    = json_encode($get_order, JSON_UNESCAPED_UNICODE);
-                    $order_id = "";
-                } else {
-                    $error    = "-";
-                    $order_id = (string)$get_order['order'];
+                $comments = is_array($comments)
+                    ? array_values(
+                        array_filter(
+                            array_map("strval", $comments),
+                            static fn(string $line): bool => trim($line) !== "",
+                        ),
+                    )
+                    : [];
+                if ($comments === []) {
+                    throw new RuntimeException("missing_comments_payload");
                 }
+                $get_order = $smmapi->action(
+                    [
+                        "key" => $order["api_key"],
+                        "action" => "add",
+                        "service" => $order["api_service"],
+                        "link" => $order["order_url"],
+                        "comments" => $comments,
+                    ],
+                    $order["api_url"],
+                );
+            } else {
+                throw new RuntimeException("unsupported_normal_package");
             }
-            // NOTE: removed immediate status() and balance() calls to keep fast
-            $api_charge     = 0.0;
-            $currencycharge = 1.0;
 
-        } elseif ((int)$order["api_type"] == 3 && isset($fapi)) {
-            // FAPI style
-            if ($order["service_package"] == 1 || $order["service_package"] == 2) {
-                $get_order = $fapi->query([
-                    'cmd'    => 'orderadd',
-                    'token'  => $order["api_key"],
-                    'apiurl' => $order["api_url"],
-                    'orders' => [[
-                        'service' => $order["api_service"],
-                        'amount'  => $qty,
-                        'data'    => $order["order_url"]
-                    ]]
+            if (is_object($get_order)) {
+                $get_order = json_decode(json_encode($get_order), true);
+            }
+
+            // Extract HTTP status code from enhanced SMMApi response
+            $httpCode = (int) ($get_order["_http_code"] ?? 200);
+
+            // --- RATE LIMIT DETECTION (HTTP 429) ---
+            if ($httpCode === 429) {
+                $retryAfter = max(
+                    1,
+                    min(
+                        3600,
+                        isset($get_order["retry_after"])
+                            ? (int) $get_order["retry_after"]
+                            : 60,
+                    ),
+                );
+                $retryUntilSql = "DATE_ADD(NOW(), INTERVAL {$retryAfter} SECOND)";
+
+                // Don't increment last_error for rate limits; just schedule retry
+                $rateUpdate = $conn->prepare("
+                    UPDATE orders
+                       SET order_detail = 'rate_limited',
+                           order_error = :error,
+                           last_check = {$retryUntilSql},
+                           last_error = last_error + 1
+                     WHERE order_id = :id
+                ");
+                $rateUpdate->execute([
+                    "error" => json_encode($get_order, JSON_UNESCAPED_UNICODE),
+                    "id" => $order["order_id"],
                 ]);
-                // success shape: $get_order[0][0]['id']; if error, likely ['error']
-                $okId = $get_order[0][0]['id']    ?? null;
-                $err  = $get_order[0][0]['error'] ?? null;
 
-                if (!$okId || $err) {
-                    $error       = json_encode($get_order, JSON_UNESCAPED_UNICODE);
-                    $order_id    = "";
-                    $api_charge  = 0.0;
-                    $currencycharge = 1.0;
-                } else {
-                    $error       = "-";
-                    $order_id    = (string)$okId;
-                    // no immediate orderstatus/profile calls here
-                    $api_charge  = 0.0;
-                    $currencycharge = 1.0;
+                // Track per-provider rate limit
+                if ($retryAfter > 0) {
+                    $providerId = (int) $order["api_id"];
+                    $providerRateLimits[$providerId] = time() + $retryAfter;
+                    try {
+                        $updateProvider = $conn->prepare(
+                            "UPDATE service_api SET rate_limit_until = {$retryUntilSql} WHERE id = :id",
+                        );
+                        $updateProvider->execute([
+                            "id" => $providerId,
+                        ]);
+                    } catch (Exception $e) {
+                        // Column might not exist; ignore
+                    }
                 }
+
+                Logger::cron("api_orders_rate_limited", [
+                    "order_id" => (int) $order["order_id"],
+                    "retry_after" => $retryAfter,
+                    "provider_id" => (int) $order["api_id"],
+                ]);
+                continue;
+            }
+
+            // --- SUCCESS: Check for order ID in response ---
+            if (!is_array($get_order) || !isset($get_order["order"])) {
+                $error = json_encode(
+                    is_array($get_order) ? $get_order : ["raw" => $get_order],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+                );
+                $order_id = "";
+            } else {
+                $error = "-";
+                $order_id = (string) $get_order["order"];
+            }
+        } elseif ((int) $order["api_type"] == 3 && isset($fapi)) {
+            if (!in_array((int) $order["service_package"], [1, 2], true)) {
+                throw new RuntimeException(
+                    "unsupported_package_for_api_type_3",
+                );
+            }
+            $get_order = $fapi->query([
+                "cmd" => "orderadd",
+                "token" => $order["api_key"],
+                "apiurl" => $order["api_url"],
+                "orders" => [
+                    [
+                        "service" => $order["api_service"],
+                        "amount" => $providerQuantity,
+                        "data" => $order["order_url"],
+                    ],
+                ],
+            ]);
+
+            // Check for rate limit on api_type=3
+            $httpCode = (int) ($get_order["_http_code"] ?? 200);
+            if ($httpCode === 429) {
+                $retryAfter = 60;
+                $retryUntilSql = "DATE_ADD(NOW(), INTERVAL {$retryAfter} SECOND)";
+                $rateUpdate = $conn->prepare("
+                    UPDATE orders
+                       SET order_detail = 'rate_limited',
+                           order_error = :error,
+                           last_check = {$retryUntilSql},
+                           last_error = last_error + 1
+                     WHERE order_id = :id
+                ");
+                $rateUpdate->execute([
+                    "error" => json_encode($get_order, JSON_UNESCAPED_UNICODE),
+                    "id" => $order["order_id"],
+                ]);
+                continue;
+            }
+
+            $okId = $get_order[0][0]["id"] ?? null;
+            $providerError = $get_order[0][0]["error"] ?? null;
+            if (!$okId || $providerError) {
+                $error = json_encode(
+                    $get_order,
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+                );
+                $order_id = "";
+            } else {
+                $error = "-";
+                $order_id = (string) $okId;
             }
         }
 
-        // Persist result (keep your original detail=json of provider response)
+        // --- Transaction only for result persistence ---
+        $conn->beginTransaction();
+
+        // Determine the new order_detail based on whether we got an order ID
+        $newDetail = $order_id !== "" ? "" : "cronpending";
+
+        // Persist result
         $update_order = $conn->prepare("
             UPDATE orders
                SET order_start          = :start,
@@ -221,33 +451,55 @@ foreach ($orders as $order) {
                    api_charge           = :api_charge,
                    api_currencycharge   = :api_currencycharge,
                    order_profit         = :profit,
-                   last_check           = :check
+                   last_error           = 0,
+                   last_check           = NOW()
              WHERE order_id = :id
         ");
         $ok = $update_order->execute([
-            "start"              => $start_count,
-            "error"              => $error,
-            "orderid"            => $order_id,
-            "detail"             => json_encode($get_order ?? [], JSON_UNESCAPED_UNICODE),
-            "api_charge"         => $api_charge,
+            "start" => $start_count,
+            "error" => $error,
+            "orderid" => $order_id,
+            "detail" => $newDetail,
+            "api_charge" => $api_charge,
             "api_currencycharge" => $currencycharge,
-            "profit"             => $api_charge * $currencycharge,
-            "check"              => date('Y-m-d H:i:s'),
-            "id"                 => $order["order_id"]
+            "profit" => $api_charge * $currencycharge,
+            "id" => $order["order_id"],
         ]);
 
-        if ($ok) { $conn->commit(); }
-        else     { $conn->rollBack(); }
-
+        if ($ok) {
+            $conn->commit();
+        } else {
+            $conn->rollBack();
+        }
     } catch (Throwable $e) {
-        $conn->rollBack();
-        // Leave record in a retryable state:
-        // put it back to cronpending so next run can try again
-        $conn->prepare("UPDATE orders SET order_detail='cronpending', order_error=:err, last_check=:chk WHERE order_id=:id")
-             ->execute([
-                 'err' => substr('exception: '.$e->getMessage(), 0, 255),
-                 'chk' => date('Y-m-d H:i:s'),
-                 'id'  => $order['order_id'],
-             ]);
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
+        // Retry logic: increment last_error, set terminal state at threshold
+        $retry = $conn->prepare(
+            "UPDATE orders
+             SET order_detail = CASE
+                     WHEN last_error + 1 >= 3 THEN 'retry_exhausted'
+                     ELSE 'cronpending'
+                 END,
+                 order_error = CASE
+                     WHEN last_error + 1 >= 3 THEN 'provider_retry_exhausted'
+                     ELSE '-'
+                 END,
+                 last_error = last_error + 1,
+                 last_check = NOW()
+             WHERE order_id = :id",
+        );
+        $retry->execute([
+            "id" => $order["order_id"],
+        ]);
+        Logger::cron("api_orders_exception", [
+            "order_id" => (int) $order["order_id"],
+            "error" => substr(get_class($e) . ":" . $e->getMessage(), 0, 255),
+        ]);
     }
 }
+
+Logger::cron("Api orders completed", [
+    "orders_processed" => count($orders ?? []),
+]);

@@ -1,4 +1,16 @@
 <div class="col-md-9">
+
+  <?php if( isset($success) && $success == 1 ): ?>
+    <div class="alert alert-success">
+      <?php echo htmlspecialchars($successText); ?>
+    </div>
+  <?php endif; ?>
+  <?php if( isset($error) && $error == 1 ): ?>
+    <div class="alert alert-danger">
+      <?php echo htmlspecialchars($errorText); ?>
+    </div>
+  <?php endif; ?>
+
   <div class="panel">
     <div class="panel-heading">
       File Upload
@@ -56,7 +68,7 @@
 function copyToClipboard(text, button) {
   var textarea = document.createElement("textarea");
   textarea.textContent = text;
-  textarea.style.position = "fixed"; 
+  textarea.style.position = "fixed";
   document.body.appendChild(textarea);
   textarea.select();
   try {
@@ -71,4 +83,3 @@ function copyToClipboard(text, button) {
   }
 }
 </script>
-

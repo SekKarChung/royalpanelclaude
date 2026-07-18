@@ -1,0 +1,81 @@
+{
+    "timestamp": "2026-06-22 06:21:31",
+    "test_user": "perf_api_ce765f72",
+    "api_key": "6f239068a5a376bb3527a71869a1189d",
+    "results": [
+        {
+            "action": "balance",
+            "repeats": 5,
+            "avg_ms": 49.8,
+            "min_ms": 44.3,
+            "max_ms": 53.4,
+            "p95_ms": 53.4,
+            "avg_size_bytes": 35,
+            "http_codes": [
+                200,
+                200,
+                200,
+                200,
+                200
+            ]
+        },
+        {
+            "action": "services",
+            "repeats": 5,
+            "avg_ms": 915.2,
+            "min_ms": 855.1,
+            "max_ms": 1016.3,
+            "p95_ms": 1016.3,
+            "avg_size_bytes": 374335,
+            "http_codes": [
+                200,
+                200,
+                200,
+                200,
+                200
+            ]
+        },
+        {
+            "action": "status",
+            "repeats": 3,
+            "avg_ms": 45.9,
+            "min_ms": 43.4,
+            "max_ms": 50.8,
+            "p95_ms": 50.8,
+            "avg_size_bytes": 58,
+            "http_codes": [
+                200,
+                200,
+                200
+            ]
+        },
+        {
+            "action": "add",
+            "repeats": 3,
+            "avg_ms": 45.5,
+            "min_ms": 32.7,
+            "max_ms": 60.1,
+            "p95_ms": 60.1,
+            "avg_size_bytes": 63,
+            "http_codes": [
+                200,
+                200,
+                200
+            ]
+        },
+        {
+            "action": "status",
+            "repeats": 3,
+            "avg_ms": 52.8,
+            "min_ms": 45.4,
+            "max_ms": 57.1,
+            "p95_ms": 57.1,
+            "avg_size_bytes": 58,
+            "http_codes": [
+                200,
+                200,
+                200
+            ]
+        }
+    ]
+}

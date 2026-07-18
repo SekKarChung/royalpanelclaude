@@ -1,8 +1,25 @@
 {% include 'header.twig' %}
-
-{# orders.twig #}
-
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/orders.css?v=4">
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/orders.css?v=6">
+<div
+  data-bld-node="orders.root"
+  data-bld-type="section"
+  data-bld-key="page-main"
+  data-bld-label="Orders Content"
+  class="bld-section-wrapper"
+  id="ordersPage"
+  data-site-url="{{ site['url'] }}"
+  data-csrf-token="{{ csrf_token }}"
+  data-cancel-requested="{{ lang['orders.cancel.requested'] }}"
+  data-refill-requested="{{ lang['orders.refill.requested'] }}"
+  data-confirm-cancel="{{ lang['orders.cancel.confirm'] }}"
+  data-confirm-refill="{{ lang['orders.refill.confirm'] }}"
+  data-network-error="{{ lang['orders.action.network_error'] }}"
+  data-invalid-response-title="{{ lang['orders.action.invalid_response_title'] }}"
+  data-invalid-response-message="{{ lang['orders.action.invalid_response_message'] }}"
+>
+<div id="ordersActionStatus" class="sr-only" role="status" aria-live="polite"></div>
 <style>
   .copy-order-id {
     cursor: pointer;
@@ -30,13 +47,13 @@
 
   <div class="container-fluid">
 
-      <div class="orders-view-toggle">
-        <button type="button" class="view-btn" data-view="card">{{ lang['orders.view.card']|default('Card view') }}</button>
-        <button type="button" class="view-btn" data-view="table">{{ lang['orders.view.table']|default('Table view') }}</button>
+      <div data-bld-node="orders.view-buttons" class="orders-view-toggle">
+        <button type="button" class="view-btn" data-view="card" aria-pressed="false">{{ lang['orders.view.card']|default('Card view') }}</button>
+        <button type="button" class="view-btn" data-view="table" aria-pressed="false">{{ lang['orders.view.table']|default('Table view') }}</button>
       </div>
-  
+
       {# Filters and Search #}
-      <section class="orders-filters">
+      <section data-bld-node="orders.filter-tabs" class="orders-filters">
         <div class="filter-tabs">
           <a href="orders" class="filter-tab" {% if 'all' == status %}aria-current="page"{% endif %}>
             <i class="ri-filter-3-line"></i>
@@ -68,7 +85,7 @@
           </a>
         </div>
 
-        <div class="search-section">
+        <div data-bld-node="orders.search" class="search-section">
           <form action="" method="get" class="search-input-group">
             <div class="search-filter-wrapper">
               <select name="filter" class="search-select">
@@ -94,61 +111,53 @@
       {% if orders is empty %}
         {# Empty State #}
         <section class="empty-state">
-          {% if 'all' == status and search is empty %}
             <div class="icon">
-              <i class="ri-shopping-bag-line"></i>
+              {% if 'all' == status and search is empty %}
+                <i class="ri-shopping-bag-line"></i>
+              {% else %}
+                <i class="ri-search-line"></i>
+              {% endif %}
             </div>
-            <h3>Welcome to Your Orders</h3>
-            <p>{{ lang['smmspot.orders.no.order.text1'] }} <strong>{{ user['username'] }}</strong>, {{ lang['smmspot.orders.no.order.text2'] }}</p>
-            <p>{{ lang['smmspot.orders.no.order.text3'] }}
-              <a href="/" style="color: var(--orders-accent);">{{ lang['smmspot.orders.no.order.text4'] }}</a>
+            {% if 'all' == status and search is empty %}
+              <h3 data-bld-node="orders.empty-title">{{ builder_node_overrides['orders.empty-title']['content']|default('Welcome to Your Orders') }}</h3>
+            {% else %}
+              <h3 data-bld-node="orders.empty-title">{{ lang['orders.empty.search_title'] }}</h3>
+            {% endif %}
+            <p>
+              {% if 'all' == status and search is empty %}
+                {{ lang['smmspot.orders.no.order.text1'] }} <strong>{{ user['username'] }}</strong>, {{ lang['smmspot.orders.no.order.text2'] }}
+              {% else %}
+                {{ lang['orders.empty.search_text'] }}
+              {% endif %}
             </p>
             <div class="empty-actions">
-              <a href="/addfunds" class="action-button primary">
-                <i class="ri-money-dollar-circle-line"></i>
-                {{ lang['smmspot.orders.no.order.button1'] }}
+              <a data-bld-node="orders.empty-cta" href="{{ site['url'] }}/{% if 'all' == status and search is empty %}addfunds{% else %}orders{% endif %}" class="action-button primary">
+                {% if 'all' == status and search is empty %}
+                  <i class="ri-money-dollar-circle-line"></i>
+                  {{ builder_node_overrides['orders.empty-cta']['content']|default(lang['smmspot.orders.no.order.button1']) }}
+                {% else %}
+                  <i class="ri-arrow-left-line"></i>
+                  {{ builder_node_overrides['orders.empty-cta']['content']|default(lang['orders.empty.view_all']) }}
+                {% endif %}
               </a>
-              <a href="/" class="action-button secondary">
-                <i class="ri-shopping-bag-line"></i>
-                {{ lang['smmspot.orders.no.order.button2'] }}
-              </a>
+              {% if 'all' == status and search is empty %}
+                <a href="{{ site['url'] }}/" class="action-button secondary">
+                  <i class="ri-shopping-bag-line"></i>
+                  {{ lang['smmspot.orders.no.order.button2'] }}
+                </a>
+              {% endif %}
             </div>
-          {% else %}
-            <div class="icon">
-              <i class="ri-search-line"></i>
-            </div>
-            <h3>No Orders Found</h3>
-            <p>No orders found matching your search criteria. Try using different keywords.</p>
-            <div class="empty-actions">
-              <a href="/orders" class="action-button primary">
-                <i class="ri-arrow-left-line"></i>
-                View All Orders
-              </a>
-            </div>
-          {% endif %}
         </section>
       {% else %}
         <section class="orders-grid" id="ordersCardView" style="display:none;">
           {% for order in orders %}
-            {% set isAwaiting = order['status'] is defined and order['status']|lower == 'awaiting' %}
-            {% set displayStatus = isAwaiting ? lang['orders.status.pending'] : order['status'] %}
-            <div class="order-card">
+            <div data-bld-node="orders.cards" class="order-card">
               <div class="order-header">
                 <div class="order-header-content">
-                  {% set statusClass = 'info' %}
-                  {% if order['status'] == lang['orders.status.completed'] %}
-                    {% set statusClass = 'completed' %}
-                  {% elseif order['status'] == lang['orders.status.processing'] %}
-                    {% set statusClass = 'processing' %}
-                  {% elseif order['status'] == lang['orders.status.pending'] or isAwaiting %}
-                    {% set statusClass = 'pending' %}
-                  {% elseif order['status'] == lang['orders.status.partial'] %}
-                    {% set statusClass = 'partial' %}
-                  {% elseif order['status'] == lang['orders.status.inprogress'] %}
-                    {% set statusClass = 'inprogress' %}
-                  {% elseif order['status'] == lang['orders.status.canceled'] %}
-                    {% set statusClass = 'canceled' %}
-                  {% endif %}
+                  {% set statusClass = order['status_key'] in ['completed', 'processing', 'pending', 'partial', 'inprogress', 'canceled']
+                    ? order['status_key']
+                    : 'info'
+                  %}
 
                   <div
                     class="order-id copy-order-id"
@@ -183,19 +192,26 @@
                     {% else %}
                       <i class="ri-information-line"></i>
                     {% endif %}
-                    {{ displayStatus }}
+                    {{ order['status'] }}
                   </div>
                 </div>
               </div>
 
               <div class="order-body">
-                {% if order['link'] %}
-                  <a href="{{ order['link'] }}" target="_blank" rel="noopener noreferrer" class="order-link">
+                {% if order['safe_link'] %}
+                  <a href="{{ order['safe_link'] }}" target="_blank" rel="noopener noreferrer" class="order-link">
                     <div class="icon">
                       <i class="ri-external-link-line"></i>
                     </div>
                     <div class="link-text">{{ order['link'] }}</div>
                   </a>
+                {% elseif order['link'] %}
+                  <div class="order-link order-link-disabled">
+                    <div class="icon">
+                      <i class="ri-external-link-line"></i>
+                    </div>
+                    <div class="link-text">{{ order['link'] }}</div>
+                  </div>
                 {% endif %}
 
                 <div class="order-details">
@@ -205,7 +221,7 @@
                     </div>
                     <div class="detail-content">
                       <span class="label">{{ lang["orders.charge"] }}</span>
-                      <span class="value">{{ currency['symbol'] }}{{ (order['charge']*currency['value']) | round(4, 'floor') }}</span>
+                      <span class="value">{{ currency['symbol'] }}{{ order['charge_display']|default('0.0000') }}</span>
                     </div>
                   </div>
 
@@ -244,7 +260,7 @@
                       <i class="ri-calendar-line"></i>
                     </div>
                     <div class="detail-content">
-                      <span class="label">Order Date</span>
+                      <span class="label">{{ lang['orders.date'] }}</span>
                       <span class="value">{{ order['date'] }}</span>
                     </div>
                   </div>
@@ -259,15 +275,15 @@
                       {{ lang['orders.button.refill'] }}
                     </button>
                   {% elseif order.refillState == 'cooldown' %}
-                    <button type="button" class="action-button primary disabled" disabled title="{{ order['refillTimeLeft'] }}">
+                    <button type="button" class="action-button primary disabled" disabled title="{{ lang['orders.refill.available_at']|replace({'%date%': order['refillAvailableAt']}) }}">
                       <i class="ri-restart-line"></i>
                       {{ lang['orders.button.refill'] }}
                     </button>
                   {% elseif order.refillState == 'requested' %}
-                    <span class="action-text">Refill Requested</span>
+                    <span class="action-text">{{ lang['orders.refill.requested'] }}</span>
                   {% endif %}
                   {% if order.cancellation_pending %}
-                    <span class="action-text">Cancel Requested</span>
+                    <span class="action-text">{{ lang['orders.cancel.requested'] }}</span>
                   {% elseif order.cancelButton %}
                     <button type="button" class="action-button danger cancel-order-btn" data-order-id="{{ order['id'] }}">
                       <i class="ri-close-circle-line"></i>
@@ -283,47 +299,50 @@
         {# Orders - Table View #}
         <section id="ordersTableView" class="orders-table-wrapper">
           <div class="bulk-actions" id="ordersBulkActions" style="display:none;">
-            <div class="bulk-info"><span id="bulkSelectedCount">0</span> selected</div>
+            <div class="bulk-info"><span id="bulkSelectedCount">0</span> {{ lang['orders.bulk.selected'] }}</div>
             <div class="bulk-buttons">
-              <button type="button" class="bulk-btn" data-action="copy-ids">Copy IDs</button>
-              <button type="button" class="bulk-btn" data-action="copy-links">Copy Links</button>
+              <button type="button" class="bulk-btn" data-action="copy-ids">{{ lang['orders.bulk.copy_ids'] }}</button>
+              <button type="button" class="bulk-btn" data-action="copy-links">{{ lang['orders.bulk.copy_links'] }}</button>
             </div>
           </div>
           <div class="orders-table-scroll">
-            <table class="orders-table">
+            <table data-bld-node="orders.table" class="orders-table">
               <thead>
                 <tr>
-                  <th class="col-check"><input type="checkbox" id="selectAllOrders" class="orders-checkbox orders-checkbox-select-all"></th>
-                  <th class="col-id">{{ 'ID' }}</th>
-                  <th class="col-date">{{ 'Date' }}</th>
-                  <th class="col-link">{{ 'Link' }}</th>
+                  <th class="col-check">
+                    <input
+                      type="checkbox"
+                      id="selectAllOrders"
+                      class="orders-checkbox orders-checkbox-select-all"
+                      aria-label="{{ lang['orders.select_all'] }}"
+                    >
+                  </th>
+                  <th class="col-id">{{ lang['orders.table.id'] }}</th>
+                  <th class="col-date">{{ lang['orders.table.date'] }}</th>
+                  <th class="col-link">{{ lang['orders.table.link'] }}</th>
                   <th class="col-charge">{{ lang['orders.charge'] }}</th>
-                  <th class="col-start-count">{{ 'Start' }}</th>
-                  <th class="col-quantity">{{ 'Qty' }}</th>
+                  <th class="col-start-count">{{ lang['orders.table.start'] }}</th>
+                  <th class="col-quantity">{{ lang['orders.table.quantity'] }}</th>
                   <th class="col-service">{{ lang['services.title']|default('Service') }}</th>
-                  <th class="col-remains">{{ 'Remains' }}</th>
-                  <th class="col-status">{{ 'Status' }}</th>
-                  <th class="col-action">{{ 'Action' }}</th>
+                  <th class="col-remains">{{ lang['orders.table.remains'] }}</th>
+                  <th class="col-status">{{ lang['orders.table.status'] }}</th>
+                  <th class="col-action">{{ lang['orders.table.action'] }}</th>
                 </tr>
               </thead>
               <tbody>
                 {% for order in orders %}
-                  {% set statusClass = 'info' %}
-                  {% if order['status'] == lang['orders.status.completed'] %}
-                    {% set statusClass = 'completed' %}
-                  {% elseif order['status'] == lang['orders.status.processing'] %}
-                    {% set statusClass = 'processing' %}
-                  {% elseif order['status'] == lang['orders.status.pending'] %}
-                    {% set statusClass = 'pending' %}
-                  {% elseif order['status'] == lang['orders.status.partial'] %}
-                    {% set statusClass = 'partial' %}
-                  {% elseif order['status'] == lang['orders.status.inprogress'] %}
-                    {% set statusClass = 'inprogress' %}
-                  {% elseif order['status'] == lang['orders.status.canceled'] %}
-                    {% set statusClass = 'canceled' %}
-                  {% endif %}
+                  {% set statusClass = order['status_key'] in ['completed', 'processing', 'pending', 'partial', 'inprogress', 'canceled']
+                    ? order['status_key']
+                    : 'info'
+                  %}
                   <tr data-order-id="{{ order['id'] }}" data-order-link="{{ order['link'] }}">
-                    <td class="col-check"><input type="checkbox" class="row-check orders-checkbox orders-checkbox-row"></td>
+                    <td class="col-check">
+                      <input
+                        type="checkbox"
+                        class="row-check orders-checkbox orders-checkbox-row"
+                        aria-label="{{ lang['orders.select_order'] }} {{ order['id'] }}"
+                      >
+                    </td>
                     <td class="col-id">
                       <span
                         class="copy-order-id"
@@ -340,13 +359,13 @@
                     </td>
                     <td class="col-date">{{ order['date']|date("Y-m-d H:i:s") }}</td>
                     <td class="col-link">
-                      {% if order['link'] %}
-                        <a href="{{ order['link'] }}" target="__blank" rel="noopener noreferrer" class="service-link">
-                          {{ order['link'] }}
-                        </a>
+                      {% if order['safe_link'] %}
+                        <a href="{{ order['safe_link'] }}" target="_blank" rel="noopener noreferrer" class="service-link">{{ order['link'] }}</a>
+                      {% else %}
+                        <span>{{ order['link'] }}</span>
                       {% endif %}
                     </td>
-                    <td class="col-charge">{{ currency['symbol'] }}{{ (order['charge']*currency['value']) | round(4, 'floor') }}</td>
+                    <td class="col-charge">{{ currency['symbol'] }}{{ order['charge_display']|default('0.0000') }}</td>
                     <td class="col-start-count">{{ order['start_count'] }}</td>
                     <td class="col-quantity">{{ order['quantity'] }}</td>
                     <td class="col-service service-col">
@@ -367,12 +386,12 @@
                             {{ lang['orders.button.refill'] }}
                           </button>
                         {% elseif order.refillState == 'cooldown' %}
-                          <button type="button" class="table-action table-action-primary disabled" disabled title="{{ order['refillTimeLeft'] }}">{{ lang['orders.button.refill'] }}</button>
+                          <button type="button" class="table-action table-action-primary disabled" disabled title="{{ lang['orders.refill.available_at']|replace({'%date%': order['refillAvailableAt']}) }}">{{ lang['orders.button.refill'] }}</button>
                         {% elseif order.refillState == 'requested' %}
-                          <span class="action-text">Refill Requested</span>
+                          <span class="action-text">{{ lang['orders.refill.requested'] }}</span>
                         {% endif %}
                         {% if order.cancellation_pending %}
-                          <span class="action-text">Cancel Requested</span>
+                          <span class="action-text">{{ lang['orders.cancel.requested'] }}</span>
                         {% elseif order.cancelButton %}
                           <button type="button" class="table-action table-action-danger cancel-order-btn" data-order-id="{{ order['id'] }}">{{ lang['orders.button.cancel'] }}</button>
                         {% endif %}
@@ -387,16 +406,17 @@
 
         {# Pagination #}
         {% if pagination["count"] > 1 %}
+          {% set pageQuery = pagination['query'] ? '?' ~ pagination['query'] : '' %}
           <section class="pagination-container">
             <ul class="pagination">
               {% if pagination["current"] != 1 %}
                 <li>
-                  <a href="orders/{{ status }}/1{% if search %}?search={{ search }}{% endif %}" aria-label="First">
+                  <a href="orders/{{ status }}/1{{ pageQuery }}" aria-label="First">
                     <i class="ri-skip-back-line"></i>
                   </a>
                 </li>
                 <li>
-                  <a href="orders/{{ status }}/{{ pagination["previous"] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Previous">
+                  <a href="orders/{{ status }}/{{ pagination["previous"] }}{{ pageQuery }}" aria-label="Previous">
                     <i class="ri-arrow-left-s-line"></i>
                   </a>
                 </li>
@@ -416,19 +436,19 @@
               {% for page in 1..pagination["count"] %}
                 {% if page >= (pagination['current']-l) and page <= (pagination['current']+r) %}
                   <li{% if page == pagination['current'] %} class="active"{% endif %}>
-                    <a href="orders/{{ status }}/{{ page }}{% if search %}?search={{ search }}{% endif %}">{{ page }}</a>
+                    <a href="orders/{{ status }}/{{ page }}{{ pageQuery }}">{{ page }}</a>
                   </li>
                 {% endif %}
               {% endfor %}
 
               {% if pagination['current'] < pagination['count'] %}
                 <li>
-                  <a href="orders/{{ status }}/{{ pagination['next'] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Next">
+                  <a href="orders/{{ status }}/{{ pagination['next'] }}{{ pageQuery }}" aria-label="Next">
                     <i class="ri-arrow-right-s-line"></i>
                   </a>
                 </li>
                 <li>
-                  <a href="orders/{{ status }}/{{ pagination["totalPages"] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Last">
+                  <a href="orders/{{ status }}/{{ pagination["totalPages"] }}{{ pageQuery }}" aria-label="Last">
                     <i class="ri-skip-forward-line"></i>
                   </a>
                 </li>
@@ -439,352 +459,8 @@
       {% endif %}
 
   </div>
+{{ builder_sections['page-main']['after']|default('')|raw }}
 </div>
-
-{# Scroll Position Script #}
-<script>
-// Function to save the current scroll position to localStorage
-function saveScrollPosition() {
-  localStorage.setItem('ordersScrollPosition', window.pageYOffset || document.documentElement.scrollTop);
-}
-
-// Function to restore the scroll position when the page loads
-function restoreScrollPosition() {
-  // First check URL parameter for scroll position
-  const urlParams = new URLSearchParams(window.location.search);
-  const scrollParam = urlParams.get('scroll');
-  
-  if (scrollParam) {
-    window.scrollTo(0, parseInt(scrollParam));
-    // Clean up the URL
-    const newUrl = window.location.pathname + window.location.search.replace(/[?&]scroll=\d+/, '');
-    window.history.replaceState({}, document.title, newUrl);
-    return;
-  }
-  
-  // If no URL parameter, check localStorage
-  const scrollPosition = localStorage.getItem('ordersScrollPosition');
-  if (scrollPosition) {
-    window.scrollTo(0, parseInt(scrollPosition));
-    // Clear the stored position after restoring it
-    localStorage.removeItem('ordersScrollPosition');
-  }
-}
-
-// Add event listener to restore scroll position when page loads
-document.addEventListener('DOMContentLoaded', function() {
-  restoreScrollPosition();
-  // Initialize search filter select from query string
-  try {
-    var params = new URLSearchParams(window.location.search);
-    var f = params.get('filter') || 'all';
-    var sel = document.querySelector('.search-input-group select[name="filter"]');
-    if (sel) sel.value = f;
-
-    // Add focus/blur listeners for arrow rotation
-    var wrapper = document.querySelector('.search-filter-wrapper');
-    if (sel && wrapper) {
-      // Open state on pointer or focus
-      sel.addEventListener('mousedown', function() { wrapper.classList.add('is-open'); });
-      sel.addEventListener('focus', function() { wrapper.classList.add('is-open'); });
-      // Close state on selection change, blur, or closing keys
-      sel.addEventListener('change', function() { wrapper.classList.remove('is-open'); });
-      sel.addEventListener('blur', function() { wrapper.classList.remove('is-open'); });
-      sel.addEventListener('keydown', function(e) {
-        if (e.key === 'Escape' || e.key === 'Enter' || e.key === 'Tab') {
-          wrapper.classList.remove('is-open');
-        }
-      });
-    }
-  } catch(e) {}
-});
-</script>
-
-<script>
-  (function() {
-    function applyView(view) {
-      var card = document.getElementById('ordersCardView');
-      var table = document.getElementById('ordersTableView');
-      if (!card || !table) return;
-      if (view === 'table') {
-        card.style.display = 'none';
-        table.style.display = '';
-      } else {
-        card.style.display = '';
-        table.style.display = 'none';
-      }
-      try { localStorage.setItem('ordersView', view); } catch(e) {}
-      var btns = document.querySelectorAll('.orders-view-toggle .view-btn');
-      btns.forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-view') === view); });
-    }
-
-    document.addEventListener('DOMContentLoaded', function() {
-      var saved = null;
-      try { saved = localStorage.getItem('ordersView'); } catch(e) {}
-      applyView(saved === 'card' ? 'card' : 'table');
-      var buttons = document.querySelectorAll('.orders-view-toggle .view-btn');
-      buttons.forEach(function(btn){
-        btn.addEventListener('click', function(){ applyView(btn.getAttribute('data-view')); });
-      });
-    });
-  })();
-</script>
-
-<script>
-  (function () {
-    function handleCopy(target) {
-      if (!target) return;
-      var value = target.getAttribute('data-order-id');
-      if (!value) return;
-
-      var successMsg = target.getAttribute('data-copy-success') || 'Copied!';
-      var failureMsg = target.getAttribute('data-copy-failure') || 'Copy failed';
-
-      var applyFeedback = function(ok) {
-        target.classList.remove('copied');
-        target.setAttribute('data-copy-feedback', ok ? successMsg : failureMsg);
-        requestAnimationFrame(function() {
-          target.classList.add('copied');
-        });
-        setTimeout(function() {
-          target.classList.remove('copied');
-          target.removeAttribute('data-copy-feedback');
-        }, 1600);
-      };
-
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(value).then(
-          function() { applyFeedback(true); },
-          function() { fallbackCopy(); }
-        );
-      } else {
-        fallbackCopy();
-      }
-
-      function fallbackCopy() {
-        var temp = document.createElement('textarea');
-        temp.value = value;
-        temp.setAttribute('readonly', '');
-        temp.style.position = 'absolute';
-        temp.style.left = '-9999px';
-        document.body.appendChild(temp);
-        var selection = document.getSelection();
-        var selected = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
-        temp.select();
-        try {
-          var ok = document.execCommand('copy');
-          applyFeedback(ok);
-        } catch (err) {
-          applyFeedback(false);
-        }
-        document.body.removeChild(temp);
-        if (selected) {
-          selection.removeAllRanges();
-          selection.addRange(selected);
-        }
-      }
-    }
-
-    document.addEventListener('DOMContentLoaded', function () {
-      document.body.addEventListener('click', function (e) {
-        var target = e.target.closest('.copy-order-id');
-        if (!target) return;
-        handleCopy(target);
-      });
-
-      document.body.addEventListener('keydown', function (e) {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        var target = e.target.closest('.copy-order-id');
-        if (!target) return;
-        e.preventDefault();
-        handleCopy(target);
-      });
-    });
-  })();
-</script>
-
-<script>
-  // Bulk selection and actions for orders table
-  (function(){
-    function qs(sel){ return document.querySelector(sel); }
-    function qsa(sel){ return Array.prototype.slice.call(document.querySelectorAll(sel)); }
-    function updateBulkUI(){
-      var checks = qsa('#ordersTableView .orders-checkbox-row:checked');
-      var bar = qs('#ordersBulkActions');
-      var cnt = qs('#bulkSelectedCount');
-      if(!bar || !cnt) return;
-      cnt.textContent = checks.length;
-      bar.style.display = checks.length ? '' : 'none';
-      // sync select-all
-      var all = qs('#selectAllOrders');
-      if(all){
-        var rows = qsa('#ordersTableView .orders-checkbox-row');
-        all.checked = (rows.length && checks.length === rows.length);
-        all.indeterminate = (checks.length > 0 && checks.length < rows.length);
-      }
-    }
-    document.addEventListener('DOMContentLoaded', function(){
-      var table = qs('#ordersTableView');
-      if(!table) return;
-      var selectAll = qs('#selectAllOrders');
-      if(selectAll){
-        selectAll.addEventListener('change', function(){
-          var rows = qsa('#ordersTableView .orders-checkbox-row');
-          rows.forEach(function(cb){ cb.checked = selectAll.checked; });
-          updateBulkUI();
-        });
-      }
-      table.addEventListener('change', function(e){
-        if(e.target && e.target.classList.contains('orders-checkbox-row')){
-          updateBulkUI();
-        }
-      });
-      var bar = qs('#ordersBulkActions');
-      if(bar){
-        bar.addEventListener('click', function(e){
-          var btn = e.target.closest('[data-action]');
-          if(!btn) return;
-          var action = btn.getAttribute('data-action');
-          var selectedRows = qsa('#ordersTableView tbody tr').filter(function(tr){
-            var cb = tr.querySelector('.orders-checkbox-row');
-            return cb && cb.checked;
-          });
-          if(!selectedRows.length) return;
-          var text = '';
-          if(action === 'copy-ids'){
-            text = selectedRows.map(function(tr){ return tr.getAttribute('data-order-id'); }).join(',');
-          } else if(action === 'copy-links'){
-            text = selectedRows.map(function(tr){ return tr.getAttribute('data-order-link') || ''; }).filter(Boolean).join('\n');
-          }
-          if(text){
-            navigator.clipboard.writeText(text).catch(function(){});
-          }
-        });
-      }
-      updateBulkUI();
-    });
-  })();
-</script>
-
-
-
-
-
-<script>
-// Enhanced checkbox cell click area
-document.addEventListener('DOMContentLoaded', function(){
-  var table = document.querySelector('#ordersTableView .orders-table');
-  if (!table) return;
-
-  table.addEventListener('click', function(e){
-    const cell = e.target.closest('th.col-check, td.col-check');
-    if (!cell) return;
-    const cb = cell.querySelector('input[type="checkbox"]');
-    if (cb && e.target !== cb) cb.click(); // toggle when clicking cell area
-  });
-});
-</script>
-
-<script>
-(function () {
-  function swapToText(btn, text) {
-    const span = document.createElement('span');
-    span.className = 'action-text';
-    span.textContent = text;
-    // Copy minimal styles if coming from table vs card button
-    if (btn.classList.contains('table-action')) {
-      span.style.display = 'inline-block';
-      span.style.fontSize = '0.875rem';
-      span.style.color = '#6b7280';
-      span.style.fontWeight = '500';
-    }
-    if (btn.replaceWith) btn.replaceWith(span);
-    else if (btn.parentNode) btn.parentNode.replaceChild(span, btn);
-    else btn.outerHTML = '<span class="action-text">' + text + '</span>';
-  }
-
-  async function postJSON(url) {
-    const BASE = '{{ site["url"]|default("") }}';
-    const res = await fetch(BASE + url, {
-      method: 'POST',
-      headers: {
-        'X-Requested-With': 'XMLHttpRequest',
-        'Accept': 'application/json'
-      },
-      credentials: 'same-origin',
-      cache: 'no-store'
-    });
-    // Try parse JSON; if fail, throw
-    const data = await res.json().catch(() => ({ status: 'error', title: 'Error', message: 'Invalid server response' }));
-    return data;
-  }
-
-  // Also flip the counterpart button (same order id) in the other view, if present
-  function flipCounterpart(orderId, label) {
-    document.querySelectorAll(
-      '.refill-order-btn[data-order-id="' + orderId + '"], ' +
-      '.cancel-order-btn[data-order-id="' + orderId + '"]'
-    ).forEach(function(otherBtn){
-      if (otherBtn.disabled) return; // the clicked one is already handled
-      swapToText(otherBtn, label);
-    });
-  }
-
-  document.addEventListener('DOMContentLoaded', function () {
-    document.body.addEventListener('click', async function (e) {
-      // CANCEL
-      const cancelBtn = e.target.closest('.cancel-order-btn');
-      if (cancelBtn) {
-        const id = cancelBtn.getAttribute('data-order-id');
-        if (!id || cancelBtn.disabled) return;
-
-        cancelBtn.disabled = true;
-
-        try {
-          const data = await postJSON('/orders/cancel/' + encodeURIComponent(id));
-          if (data && (data.status === 'success' || data.status === 'info')) {
-            swapToText(cancelBtn, 'Cancel Requested');
-            flipCounterpart(id, 'Cancel Requested');
-          } else {
-            // leave button as-is on warning/error/info
-            cancelBtn.disabled = false;
-            // Optional: show a toast (uncomment if you want feedback)
-            // Swal.fire({ icon: (data.status === 'warning' ? 'warning' : 'error'), title: data.title || 'Error', text: data.message || '' });
-          }
-        } catch (err) {
-          cancelBtn.disabled = false;
-          // Optional toast
-          // Swal.fire({ icon: 'error', title: 'Network Error', text: 'Please try again.' });
-        }
-        return;
-      }
-
-      // REFILL
-      const refillBtn = e.target.closest('.refill-order-btn');
-      if (refillBtn) {
-        const id = refillBtn.getAttribute('data-order-id');
-        if (!id || refillBtn.disabled) return;
-
-        refillBtn.disabled = true;
-
-        try {
-          const data = await postJSON('/orders/refill/' + encodeURIComponent(id));
-          if (data && (data.status === 'success' || data.status === 'info')) {
-            swapToText(refillBtn, 'Refill Requested');
-            flipCounterpart(id, 'Refill Requested');
-          } else {
-            refillBtn.disabled = false; // leave button in place on error/warning
-            // Optional toast
-            // Swal.fire({ icon: (data.status === 'warning' ? 'warning' : 'error'), title: data.title || 'Error', text: data.message || '' });
-          }
-        } catch (err) {
-          refillBtn.disabled = false;
-          // Optional toast
-          // Swal.fire({ icon: 'error', title: 'Network Error', text: 'Please try again.' });
-        }
-      }
-    });
-  });
-})();
-</script>
+<!-- BLD:CONTENT:END -->
+<script src="{{ site['url'] }}/assets/js/panel/Perfect/orders-page.js?v=1" defer></script>
  {% include 'footer.twig' %}

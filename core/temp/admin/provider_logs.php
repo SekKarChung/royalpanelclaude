@@ -2,19 +2,19 @@
 
  <div class="container-fluid">
    <div class="row">
-      
+
       <div class="col-lg-12">
           <ul class="nav nav-tabs p-b">
      <li class=""><a href="/admin/logs">System Logs</a></li>
-     <li class="active"><a href="/admin/provider_logs">Provider Logs</a></li>        
+     <li class="active"><a href="/admin/provider_logs">Provider Logs</a></li>
           <li><a href="/admin/guard_logs">Protection Logs <?php if(countRow(['table'=>'guard_log'])): ?>
 <span class='badge' style='background-color: #6d47bb'><?=countRow(['table'=>'guard_log']);?></span>
-<?php endif; ?></a></li>        
+<?php endif; ?></a></li>
 
-    
+
    </ul>
          <div class="panel panel-default">
-            <div class="panel-body">   
+            <div class="panel-body">
               <h4>Provider Logs</h4>
                <div class="table-responsive">
                   <table class="table">
@@ -48,6 +48,7 @@
                         </tr>
                      </thead>
                      <form id="changebulkForm" action="<?php echo site_url("admin/provider_logs/multi-action") ?>" method="post">
+                       <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                        <tbody>
                          <?php if( !$logs ): ?>
                            <tr>
@@ -60,7 +61,12 @@
                              <td><?php echo $log["serviceapi_alert"] ?></td>
                              <td><?php echo date("H:i:s d.m.Y",strtotime($log["servicealert_date"]) ) ?></td>
                              <td><?php echo "old value: ".$extra["old"]." / Current value:".$extra["new"] ?></td>
-                             <td> <a href="<?php echo site_url("admin/provider_logs/delete/".$log["id"]) ?>" style="font-size:12px">delete</a> </td>
+                             <td>
+                               <form method="post" action="<?php echo site_url("admin/provider_logs/delete/".$log["id"]) ?>" style="display:inline">
+                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                                 <button type="submit" style="font-size:12px; background:none; border:none; color:#337ab7; padding:0; cursor:pointer;">delete</button>
+                               </form>
+                             </td>
                           </tr>
                         <?php endforeach; ?>
                        </tbody>

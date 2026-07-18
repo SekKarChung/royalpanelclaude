@@ -1,0 +1,106 @@
+{% include 'header.twig' %}
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/services.css?v=20260712-2">
+
+<div class="app-content_services" id="updates-page">
+    <div class="container-fluid">
+        <section class="services-section py-5">
+            <div class="row">
+                <div class="col-lg-12">
+                    <div class="services-category mb-4">
+                        <div class="category-header" style="border-bottom: 1px solid var(--highlight);">
+                            <h3 class="category-title" style="color: var(--highlight);">
+                                <span class="category-icon" style="color: var(--highlight);">
+                                    <i class="fas fa-bullhorn"></i>
+                                </span>
+                                {{ lang['updates.title']|default('Service Updates') }}
+                            </h3>
+                        </div>
+
+                        <div class="services-table-container">
+                            <table class="services-table">
+                                <thead>
+                                    <tr class="table-header">
+                                        <th class="service-cell-date" style="width: 25%; padding: 0.75rem 1rem;">Date</th>
+                                        <th class="service-cell-service" style="width: 40%; padding: 0.75rem 1rem;">Service</th>
+                                        <th class="service-cell-event" style="width: 15%; padding: 0.75rem 1rem; text-align: center;">Event</th>
+                                        <th class="service-cell-details" style="width: 20%; padding: 0.75rem 1rem; text-align: right;">Details</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for update in updatesList %}
+                                    <tr class="service-row" style="border-bottom: 1px solid var(--border-color);">
+                                        <td style="color: var(--text-secondary); font-family: 'Courier New', monospace; vertical-align: middle; padding: 1rem;">
+                                            {{ update.created_at|date("Y-m-d H:i:s") }}
+                                        </td>
+                                        <td style="vertical-align: middle; padding: 1rem;">
+                                            <span style="color: var(--highlight); font-weight: 600; margin-right: 0.5rem;">[{{ update.service_id }}]</span>
+                                            <span style="color: var(--text-primary);">{{ update.service_name }}</span>
+                                        </td>
+                                        <td style="vertical-align: middle; text-align: center; padding: 1rem;">
+                                            {% if update.action_type == 'price_decreased' %}
+                                                <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">ðŸ“‰ Price Decreased</span>
+                                            {% elseif update.action_type == 'price_increased' %}
+                                                <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">ðŸ“ˆ Price Increased</span>
+                                            {% elseif update.action_type == 'added' %}
+                                                <span class="badge" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">âœ¨ Service Added</span>
+                                            {% elseif update.action_type == 'disabled' %}
+                                                <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">âŒ Service Disabled</span>
+                                            {% elseif update.action_type == 'enabled' %}
+                                                <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">âœ… Service Enabled</span>
+                                            {% else %}
+                                                <span class="badge" style="background: rgba(255, 255, 255, 0.05); color: var(--text-primary); border: 1px solid var(--border-color); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">{{ update.action_type }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td style="color: var(--text-primary); vertical-align: middle; text-align: right; padding: 1rem; font-family: 'Courier New', monospace;">
+                                            {% if update.action_type == 'price_decreased' or update.action_type == 'price_increased' %}
+                                                <span style="text-decoration: line-through; opacity: 0.5; margin-right: 0.5rem;">{{ currency.symbol }}{{ (update.old_value * currency.value)|number_format(site.rate_rounding_precision|default(4)) }}</span>
+                                                <i class="fas fa-long-arrow-alt-right" style="opacity: 0.7; margin-right: 0.5rem;"></i>
+                                                <strong style="color: #00f0ff;">{{ currency.symbol }}{{ (update.new_value * currency.value)|number_format(site.rate_rounding_precision|default(4)) }}</strong>
+                                            {% elseif update.action_type == 'added' %}
+                                                Rate: <strong style="color: #00f0ff;">{{ currency.symbol }}{{ (update.new_value * currency.value)|number_format(site.rate_rounding_precision|default(4)) }}</strong>
+                                            {% else %}
+                                                <span style="opacity: 0.6;">Status Updated</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% else %}
+                                    <tr class="service-row">
+                                        <td colspan="4" style="text-align: center; color: var(--text-secondary); padding: 3rem;">
+                                            <i class="fas fa-info-circle" style="font-size: 1.5rem; margin-bottom: 0.5rem; display: block; color: var(--highlight);"></i>
+                                            No service updates logged yet.
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('#updates-page tbody .badge').forEach(function (badge) {
+    var label = badge.textContent.replace(/[^\x00-\x7F]/g, '').trim();
+    var icon = {
+        'Price Decreased': 'fa-arrow-down',
+        'Price Increased': 'fa-chart-line',
+        'Service Added': 'fa-plus-circle',
+        'Service Disabled': 'fa-times-circle',
+        'Service Enabled': 'fa-check-circle'
+    }[label];
+
+    if (icon) {
+        badge.textContent = '';
+        var iconElement = document.createElement('i');
+        iconElement.className = 'fas ' + icon;
+        iconElement.setAttribute('aria-hidden', 'true');
+        badge.appendChild(iconElement);
+        badge.appendChild(document.createTextNode(' ' + label));
+    }
+});
+</script>
+
+{% include 'footer.twig' %}

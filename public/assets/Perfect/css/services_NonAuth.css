@@ -1,0 +1,10 @@
+.main-top {
+    position: relative;
+    min-height: 96px;
+}
+
+@media (min-width: 768px) {
+    .main-top {
+        min-height: 128px;
+    }
+}

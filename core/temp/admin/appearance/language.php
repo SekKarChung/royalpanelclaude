@@ -16,20 +16,20 @@
          <?php foreach($languageList as $language): ?>
          <tr class="<?php if( $language["language_type"] == 1 ): echo 'grey'; endif; ?>">
             <td><div style="float:left;"> <?php echo $language["language_name"]; if( $language["default_language"] == 1 ): echo ' <span class="badge">Active</span>'; endif; ?></div> </td>
-            
-       <?php if( $language["language_type"] == 2 ): ?> 
+
+       <?php if( $language["language_type"] == 2 ): ?>
        <td>
              <div class="tt" style="font-size: 1.5em;">    <a href="<?php echo site_url('admin/appearance/language/?lang-id='.$language["language_code"].'&lang-type=1') ?>"><span class="tt-icon tt-switch-color" style="color: rgb(0, 102, 255);"><i class="tt-switch-on"></i></span></a></div></td>
              <?php endif; ?>
-    
-                 
+
+
                <?php if( $language["language_type"] == 1 ): ?>
                   <td><div class="tt" style="font-size: 1.5em;">   <a href="<?php echo site_url('admin/appearance/language/?lang-id='.$language["language_code"].'&lang-type=2') ?>"><span class="tt-icon tt-switch-color" style="color: rgb(153, 153, 153);"><i class="tt-switch-off"></i></span></a></div></td>
                   <?php endif; ?>
- 
+
             <td class="text-right col-md-1">
               <div class="dropdown pull-right">
-             
+
                 <a class="btn btn-default btn-xs pull-right" href="<?php echo site_url('admin/appearance/language/'.$language["language_code"]) ?>">
                 Edit                            </a>
               </div>
@@ -142,14 +142,14 @@
 
                                 </div>
                                 <div class="col-md-6 text-right">
-                                                                  
-                                                           
-                                    <button type="submit" id="edit-language-btn" class="btn btn-primary" name="save-button">Update</button>   
+
+
+                                    <button type="submit" id="edit-language-btn" class="btn btn-primary" name="save-button">Update</button>
                                       <a href="/admin/appearance/language" class="btn btn-default">Back</a></div>
                             </div>
                     </div>
          </form>
-		
+
       </div>
    </div>
 </div>
@@ -159,25 +159,25 @@
        <div class="language-editor__header">
                     <div class="row"><div class="language-editor__header-title">
                         <div class="col-md-6">
-                            
+
                          <strong><?php echo $language["language_name"] ?></strong>
-										<?php if( $language["default_language"] == 1 ): echo ' <span class="badge">Aktif</span>'; endif; ?>
+										<?php if( $language["default_language"] == 1 ): echo ' <span class="badge">Active</span>'; endif; ?>
 										   <?php if( $language["default_language"] == 0 ): ?>
 
                       <a class="btn btn-xs btn-default" href="<?php echo site_url('admin/appearance/language/?lang-id='.$language["language_code"].'&lang-default=1') ?>" id="default-language">
                       Set as Default                                    </a>
-                    
+
                   <?php endif; ?>
                      </div>
-           
-         
+
+
          <div class="col-md-6 text-right">
                                 <div class="pull-right">
   <input class="form-control" placeholder="Kelime ara..."  id="myInput" onkeyup="myFunction()" type="text" value="">                                </div>
                             </div>
 
-                              </div>                              
-                       
+                              </div>
+
                     </div>
                 </div>
 		 <div class="language-editor__container" style="max-height: 680px;">
@@ -202,8 +202,8 @@
 
                                 </div>
                                 <div class="col-md-6 text-right">
-                                                                  
-                                                           
+
+
                                     <button type="submit" id="edit-language-btn" class="btn btn-primary" name="save-button">Update</button>
                                       <a href="/admin/appearance/language" class="btn btn-default">Back</a></div>
                             </div>

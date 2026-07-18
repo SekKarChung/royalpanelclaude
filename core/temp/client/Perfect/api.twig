@@ -1,6 +1,9 @@
 {% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
 
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/api.css">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/api.css">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 {% if user['auth'] %}
@@ -11,31 +14,31 @@
 </div>
 {% endif %}
 
-<div class="api-container">
-  <div class="api-hero">
-    <h1>API Documentation</h1>
+<div data-bld-node="api.root" class="api-container">
+  <div data-bld-node="api.hero" class="api-hero">
+    <h1 data-bld-node="api.title">{{ builder_node_overrides['api.title']['content']|default('API Documentation') }}</h1>
     <p>Integrate our services directly into your applications with our robust and flexible API.</p>
   </div>
-  
+
   <!-- Quick Navigation -->
   <div class="api-nav-quick">
-    <a href="#api-basics" class="api-nav-quick-link">API Basics</a>
-    <a href="#service-list" class="api-nav-quick-link">Service List</a>
-    <a href="#add-order" class="api-nav-quick-link">Add Order</a>
-    <a href="#order-status" class="api-nav-quick-link">Order Status</a>
-    <a href="#user-balance" class="api-nav-quick-link">Balance</a>
-    <a href="#code-examples" class="api-nav-quick-link">Examples</a>
+    <a href="#api-basics" data-bld-node="api.quick-links" class="api-nav-quick-link">API Basics</a>
+    <a href="#service-list" data-bld-node="api.quick-links" class="api-nav-quick-link">Service List</a>
+    <a href="#add-order" data-bld-node="api.quick-links" class="api-nav-quick-link">Add Order</a>
+    <a href="#order-status" data-bld-node="api.quick-links" class="api-nav-quick-link">Order Status</a>
+    <a href="#user-balance" data-bld-node="api.quick-links" class="api-nav-quick-link">Balance</a>
+    <a href="#code-examples" data-bld-node="api.quick-links" class="api-nav-quick-link">Examples</a>
   </div>
-  
-  <div class="api-section" id="api-basics">
+
+  <div data-bld-node="api.sections" class="api-section" id="api-basics">
     <div class="api-section-title">
       <span>1</span>
-      <h2>API Basics</h2>
+      <h2 data-bld-node="api.section-titles">API Basics</h2>
     </div>
-    
+
     <div class="api-info-card">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <tbody>
             <tr>
               <td class="width-40">HTTP Method</td>
@@ -49,7 +52,7 @@
             <tr>
               <td>API Key</td>
               <td><p class="form-control-plaintext">
-                <span class="api-key-text">Get an API key on the</span> <a href="/account" class="api-account-link">Account page</a>
+                <span class="api-key-text">Get an API key on the</span> <a href="{{ site['url'] }}/account" class="api-account-link">Account page</a>
               </p></td>
             </tr>
             {% endif %}
@@ -62,16 +65,16 @@
       </div>
     </div>
   </div>
-  
-  <div class="api-section" id="service-list">
+
+  <div data-bld-node="api.sections" class="api-section" id="service-list">
     <div class="api-section-title">
       <span>2</span>
-      <h2>Service List</h2>
+      <h2 data-bld-node="api.section-titles">Service List</h2>
     </div>
-    
+
     <div class="api-info-card">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -90,11 +93,11 @@
           </tbody>
         </table>
       </div>
-      
+
       <div class="code-container">
         <div class="code-header">
           <div class="code-title">Example response</div>
-          <button class="copy-button">
+          <button data-bld-node="api.copy-buttons" class="copy-button">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -127,13 +130,13 @@
       </div>
     </div>
   </div>
-  
-  <div class="api-section" id="add-order">
+
+  <div data-bld-node="api.sections" class="api-section" id="add-order">
     <div class="api-section-title">
       <span>3</span>
-      <h2>Add Order</h2>
+      <h2 data-bld-node="api.section-titles">Add Order</h2>
     </div>
-    
+
     <div class="service-type-tabs">
       <button class="service-type-tab active" data-type="0">Default</button>
       <button class="service-type-tab" data-type="10">Package</button>
@@ -141,10 +144,10 @@
       <button class="service-type-tab" data-type="17">Poll</button>
       <button class="service-type-tab" data-type="100">Subscriptions</button>
     </div>
-    
+
     <div class="api-info-card service-type-content" id="type_0">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -184,10 +187,10 @@
         </table>
       </div>
     </div>
-    
+
     <div class="api-info-card service-type-content" id="type_10" style="display:none;">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -215,10 +218,10 @@
         </table>
       </div>
     </div>
-    
+
     <div class="api-info-card service-type-content" id="type_2" style="display:none;">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -250,10 +253,10 @@
         </table>
       </div>
     </div>
-    
+
     <div class="api-info-card service-type-content" id="type_17" style="display:none;">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -289,10 +292,10 @@
         </table>
       </div>
     </div>
-    
+
     <div class="api-info-card service-type-content" id="type_100" style="display:none;">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -340,11 +343,11 @@
         </table>
       </div>
     </div>
-    
+
     <div class="code-container">
       <div class="code-header">
         <div class="code-title">Example response</div>
-        <button class="copy-button">
+        <button data-bld-node="api.copy-buttons" class="copy-button">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -357,16 +360,16 @@
 }</pre>
     </div>
   </div>
-  
-  <div class="api-section" id="order-status">
+
+  <div data-bld-node="api.sections" class="api-section" id="order-status">
     <div class="api-section-title">
       <span>4</span>
-      <h2>Order Status</h2>
+      <h2 data-bld-node="api.section-titles">Order Status</h2>
     </div>
-    
+
     <div class="api-info-card">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -389,11 +392,11 @@
           </tbody>
         </table>
       </div>
-      
+
       <div class="code-container">
         <div class="code-header">
           <div class="code-title">Example response</div>
-          <button class="copy-button">
+          <button data-bld-node="api.copy-buttons" class="copy-button">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -411,16 +414,16 @@
       </div>
     </div>
   </div>
-  
-  <div class="api-section">
+
+  <div data-bld-node="api.sections" class="api-section">
     <div class="api-section-title">
       <span>5</span>
-      <h2>Multiple Orders Status</h2>
+      <h2 data-bld-node="api.section-titles">Multiple Orders Status</h2>
     </div>
-    
+
     <div class="api-info-card">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -443,11 +446,11 @@
           </tbody>
         </table>
       </div>
-      
+
       <div class="code-container">
         <div class="code-header">
           <div class="code-title">Example response</div>
-          <button class="copy-button">
+          <button data-bld-node="api.copy-buttons" class="copy-button">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -477,16 +480,16 @@
       </div>
     </div>
   </div>
-  
-  <div class="api-section">
+
+  <div data-bld-node="api.sections" class="api-section">
     <div class="api-section-title">
       <span>6</span>
-      <h2>Create Refill</h2>
+      <h2 data-bld-node="api.section-titles">Create Refill</h2>
     </div>
-    
+
     <div class="api-info-card">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -509,11 +512,11 @@
           </tbody>
         </table>
       </div>
-      
+
       <div class="code-container">
         <div class="code-header">
           <div class="code-title">Example response</div>
-          <button class="copy-button">
+          <button data-bld-node="api.copy-buttons" class="copy-button">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -527,16 +530,16 @@
       </div>
     </div>
   </div>
-  
-  <div class="api-section">
+
+  <div data-bld-node="api.sections" class="api-section">
     <div class="api-section-title">
       <span>7</span>
-      <h2>Get Refill Status</h2>
+      <h2 data-bld-node="api.section-titles">Get Refill Status</h2>
     </div>
-    
+
     <div class="api-info-card">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -559,11 +562,11 @@
           </tbody>
         </table>
       </div>
-      
+
       <div class="code-container">
         <div class="code-header">
           <div class="code-title">Example response</div>
-          <button class="copy-button">
+          <button data-bld-node="api.copy-buttons" class="copy-button">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -577,16 +580,16 @@
       </div>
     </div>
   </div>
-  
-  <div class="api-section" id="user-balance">
+
+  <div data-bld-node="api.sections" class="api-section" id="user-balance">
     <div class="api-section-title">
       <span>8</span>
-      <h2>User Balance</h2>
+      <h2 data-bld-node="api.section-titles">User Balance</h2>
     </div>
-    
+
     <div class="api-info-card">
       <div class="table-responsive">
-        <table class="api-table">
+        <table data-bld-node="api.tables" class="api-table">
           <thead>
             <tr>
               <th class="width-40">Parameters</th>
@@ -605,11 +608,11 @@
           </tbody>
         </table>
       </div>
-      
+
       <div class="code-container">
         <div class="code-header">
           <div class="code-title">Example response</div>
-          <button class="copy-button">
+          <button data-bld-node="api.copy-buttons" class="copy-button">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -624,15 +627,15 @@
       </div>
     </div>
   </div>
-  
-  <div class="api-section" id="code-examples">
+
+  <div data-bld-node="api.sections" class="api-section" id="code-examples">
     <div class="api-section-title">
       <span>9</span>
-      <h2>Code Examples</h2>
+      <h2 data-bld-node="api.section-titles">Code Examples</h2>
     </div>
-    
+
     <div class="api-info-card">
-      <a href="/example.txt" class="api-button" target="_blank">
+      <a href="{{ site['url'] }}/example.txt" class="api-button" target="_blank">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
           <polyline points="14 2 14 8 20 8"></polyline>
@@ -651,18 +654,18 @@
   document.addEventListener('DOMContentLoaded', function() {
     const tabs = document.querySelectorAll('.service-type-tab');
     const contents = document.querySelectorAll('.service-type-content');
-    
+
     tabs.forEach(tab => {
       tab.addEventListener('click', () => {
         // Remove active class from all tabs
         tabs.forEach(t => t.classList.remove('active'));
-        
+
         // Add active class to clicked tab
         tab.classList.add('active');
-        
+
         // Hide all content
         contents.forEach(c => c.style.display = 'none');
-        
+
         // Show selected content
         const typeId = tab.getAttribute('data-type');
         const targetContent = document.getElementById(`type_${typeId}`);
@@ -671,10 +674,10 @@
         }
       });
     });
-    
+
     // Copy button functionality
     const copyButtons = document.querySelectorAll('.copy-button');
-    
+
     copyButtons.forEach(button => {
       button.addEventListener('click', async () => {
         try {
@@ -690,7 +693,7 @@
             document.execCommand('copy');
             document.body.removeChild(textArea);
           }
-          
+
           const originalText = button.innerHTML;
           button.innerHTML = `
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -699,7 +702,7 @@
             Copied!
           `;
           button.style.color = 'var(--success)';
-          
+
           setTimeout(() => {
             button.innerHTML = originalText;
             button.style.color = '';
@@ -717,47 +720,47 @@
         }
       });
     });
-    
+
     // Smooth scrolling for quick navigation
     const quickNavLinks = document.querySelectorAll('.api-nav-quick-link');
-    
+
     quickNavLinks.forEach(link => {
       link.addEventListener('click', (e) => {
         e.preventDefault();
         const targetId = link.getAttribute('href').substring(1);
         const targetElement = document.getElementById(targetId);
-        
+
         if (targetElement) {
           targetElement.scrollIntoView({
             behavior: 'smooth',
             block: 'start'
           });
-          
+
           // Update active nav link
           quickNavLinks.forEach(l => l.classList.remove('active'));
           link.classList.add('active');
         }
       });
     });
-    
+
     // Intersection Observer for navigation highlighting
     const sections = document.querySelectorAll('.api-section[id]');
-    
+
     const observerOptions = {
       root: null,
       rootMargin: '-50px 0px -50px 0px',
       threshold: 0.3
     };
-    
+
     const observer = new IntersectionObserver((entries) => {
       entries.forEach(entry => {
         if (entry.isIntersecting) {
           const id = entry.target.getAttribute('id');
           const correspondingLink = document.querySelector(`a[href="#${id}"]`);
-          
+
           // Remove active class from all nav links
           quickNavLinks.forEach(link => link.classList.remove('active'));
-          
+
           // Add active class to current section link
           if (correspondingLink) {
             correspondingLink.classList.add('active');
@@ -765,11 +768,11 @@
         }
       });
     }, observerOptions);
-    
+
     sections.forEach(section => {
       observer.observe(section);
     });
-    
+
     // Mobile menu toggle (if needed)
     const handleResize = () => {
       if (window.innerWidth <= 768) {
@@ -779,10 +782,13 @@
         document.body.classList.remove('mobile-view');
       }
     };
-    
+
     window.addEventListener('resize', handleResize);
     handleResize(); // Initial check
   });
 </script>
 
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}

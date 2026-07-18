@@ -1,82 +1,26 @@
 <?php
-$currency_code = abcus("id", $settings["site_currency"], "name");
-
-// Build quick-select options dynamically from DB for currencies not yet added (nouse = '1')
-$options = '<option value="">Select a currency…</option>';
-try {
-  $stmt = $conn->prepare("SELECT name, symbol FROM currency WHERE nouse = :nouse ORDER BY name ASC");
-  $stmt->execute(["nouse" => '1']);
-  $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-  foreach ($rows as $row) {
-    $code = isset($row['name']) ? $row['name'] : '';
-    $symbol = isset($row['symbol']) ? $row['symbol'] : '';
-    if ($code === '') { continue; }
-    $label = $code; // We only have ISO code; could be expanded if a label column exists
-    $options .= '<option value="'.htmlspecialchars($code).'" data-symbol="'.htmlspecialchars($symbol).'">'.htmlspecialchars($label).'</option>';
-  }
-} catch (Exception $e) {
-  // Fallback: no options
+$baseCode = (string) abcus('id', $settings['site_currency'], 'name');
+$options = '<option value="">Custom currency</option>';
+$stmt = $conn->query("SELECT name, display_name, symbol, value FROM currency WHERE nouse='1' ORDER BY name ASC");
+foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    $code = htmlspecialchars((string)$row['name'], ENT_QUOTES, 'UTF-8');
+    $label = htmlspecialchars((string)($row['display_name'] ?: $row['name']), ENT_QUOTES, 'UTF-8');
+    $symbol = htmlspecialchars((string)$row['symbol'], ENT_QUOTES, 'UTF-8');
+    $value = htmlspecialchars((string)$row['value'], ENT_QUOTES, 'UTF-8');
+    $options .= '<option value="'.$code.'" data-name="'.$label.'" data-symbol="'.$symbol.'" data-value="'.$value.'">'.$code.' — '.$label.'</option>';
 }
 
-$baseCodeJs = json_encode(strtolower($currency_code));
-
-$return = '<form class="form" action="'.site_url("admin/settings/currency/add").'" method="post" data-xhr="true">
-
-    <div class="modal-body">
-
-      <div class="form-group">
-        <label class="form-group__service-name">Quick select</label>
-        <select class="form-control" id="currency_quick_select">
-          '.$options.'
-        </select>
-      </div>
-
-      <div class="form-group">
-        <label class="form-group__service-name">Currency symbol</label>
-        <input type="text" class="form-control" name="symbol" id="currency_symbol" value="" readonly>
-      </div>
-
-      <div class="form-group">
-        <label class="form-group__service-name">Currency Name (ISO code)</label>
-        <input type="text" class="form-control" name="name" id="currency_name" value="" readonly>
-      </div>
-
-      <div class="form-group">
-        <label class="form-group__service-name">1 '.$currency_code.' = </label>
-        <input type="text" class="form-control" name="value" id="currency_value" value="">
-      </div>
-   
-      <div class="modal-footer">
-        <button type="submit" class="btn btn-primary">Add Currency</button>
-        <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
-      </div>
-
-      <script>
-      (function(){
-        var baseCode = '.$baseCodeJs.';
-        var apiUrl = "https://www.floatrates.com/daily/" + baseCode + ".json";
-        var cache = null;
-        function ensureRates(next){
-          if (cache) { next(cache); return; }
-          $.getJSON(apiUrl).done(function(d){ cache = d; next(cache); }).fail(function(){ next(null); });
-        }
-        $("#currency_quick_select").on("change", function(){
-          var code = $(this).val(); if (!code) return;
-          var symbol = $(this).find(":selected").data("symbol") || "";
-          $("#currency_symbol").val(symbol);
-          $("#currency_name").val(code);
-          ensureRates(function(d){
-            if (d && d[code.toLowerCase()] && d[code.toLowerCase()].rate){
-              $("#currency_value").val(parseFloat(d[code.toLowerCase()].rate).toFixed(3));
-            } else if (code.toLowerCase() === baseCode) {
-              $("#currency_value").val("1.000");
-            }
-          });
-        });
-      })();
-      </script>
-
-      </div>
-      </form>';
-echo json_encode(["content"=>$return,"title"=>"Add Currency"]);
-
+$return = '<form class="form" action="'.site_url('admin/settings/currency/add').'" method="post" data-xhr="true">
+  <input type="hidden" name="csrf_token" value="'.htmlspecialchars((string)$_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8').'">
+  <div class="modal-body">
+    <div class="form-group"><label>Restore hidden currency</label><select class="form-control" id="currency_quick_select">'.$options.'</select></div>
+    <div class="form-group"><label>ISO 4217 code</label><input type="text" maxlength="3" pattern="[A-Za-z]{3}" class="form-control" name="name" id="currency_name" required></div>
+    <div class="form-group"><label>Currency name</label><input type="text" maxlength="255" class="form-control" name="display_name" id="currency_display_name" required></div>
+    <div class="form-group"><label>Currency symbol</label><input type="text" maxlength="16" class="form-control" name="symbol" id="currency_symbol" required></div>
+    <div class="form-group"><label>1 '.htmlspecialchars($baseCode, ENT_QUOTES, 'UTF-8').' equals</label><input type="number" step="any" min="0.000000000001" class="form-control" name="value" id="currency_value" required></div>
+    <p class="help-block">Saving a custom rate keeps automatic updates off until you enable them from the currency table.</p>
+  </div>
+  <div class="modal-footer"><button type="submit" class="btn btn-primary">Add Currency</button><button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button></div>
+  <script>$("#currency_quick_select").on("change",function(){var o=$(this).find(":selected");if(!o.val())return;$("#currency_name").val(o.val());$("#currency_display_name").val(o.data("name"));$("#currency_symbol").val(o.data("symbol"));$("#currency_value").val(o.data("value"));});</script>
+</form>';
+echo json_encode(['content'=>$return, 'title'=>'Add currency'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

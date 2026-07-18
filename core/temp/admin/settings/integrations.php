@@ -20,13 +20,63 @@
   /* optional cosmetics */
   /* border-radius: 6px; background:#fff; */
 }
+
+.settings-icon.icon-error {
+  opacity: 0.5;
+  filter: grayscale(100%);
+}
+
+/* Icon preview in modals */
+.integration-icon-preview {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f8f9fa;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+
+.integration-icon-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* Status badge */
+.integration-status {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.integration-status.active {
+  background: #d4edda;
+  color: #155724;
+}
+
+.integration-status.inactive {
+  background: #f8d7da;
+  color: #721c24;
+}
 </style>
+
+<?php if(empty($active) && empty($other)): ?>
+   <div class="alert alert-info">
+      <i class="fa fa-info-circle"></i> No integrations configured. Install an integration by adding its code to your site.
+   </div>
+<?php endif; ?>
 
 <?php if($active){ ?>
 <!-- Aktif başlangıç -->
    <div class="settings-emails__block">
       <div class="settings-emails__block-title">
-      Active 
+      Active (<?php echo count($active); ?>)
       </div>
       <div class="settings-emails__block-body">
          <table>
@@ -44,12 +94,13 @@
             <td class="settings-emails__row-img">
               <img
                 class="settings-icon"
-                src="<?=$int['icon_url']?>"
-                alt="<?=$int['name']?>"
+                src="<?=htmlspecialchars($int['icon_url'] ?? '', ENT_QUOTES, 'UTF-8')?>"
+                alt="<?=htmlspecialchars($int['name'] ?? 'Integration', ENT_QUOTES, 'UTF-8')?>"
                 width="32"
                 height="32"
                 loading="lazy"
-                decoding="async">
+                decoding="async"
+                onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27%23999%27%3E%3Crect width=%2724%27 height=%2724%27/%3E%3Ctext x=%2712%27 y=%2716%27 text-anchor=%27middle%27 font-size=%2712%27 fill=%27white%27%3E?%3C/text%3E%3C/svg%3E'; this.classList.add('icon-error');">
             </td>
             <td>
               <div class="settings-emails__row-name"><?=$int['name']?></div>
@@ -74,7 +125,7 @@
             </tbody>
          </table>
       </div>
-    </div>  
+    </div>
 <!-- Aktif bitiş -->
               <?php } ?>
 
@@ -82,7 +133,7 @@
 <!-- Pasif başlangıç -->
 <div class="settings-emails__block">
       <div class="settings-emails__block-title">
-      Other 
+      Other (<?php echo count($other); ?>)
       </div>
       <div class="settings-emails__block-body">
          <table>
@@ -100,19 +151,21 @@
             <td class="settings-emails__row-img">
               <img
                 class="settings-icon"
-                src="<?=$int['icon_url']?>"
-                alt="<?=$int['name']?>"
+                src="<?=htmlspecialchars($int['icon_url'] ?? '', ENT_QUOTES, 'UTF-8')?>"
+                alt="<?=htmlspecialchars($int['name'] ?? 'Integration', ENT_QUOTES, 'UTF-8')?>"
                 width="32"
                 height="32"
                 loading="lazy"
-                decoding="async">
+                decoding="async"
+                onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27%23999%27%3E%3Crect width=%2724%27 height=%2724%27/%3E%3Ctext x=%2712%27 y=%2716%27 text-anchor=%27middle%27 font-size=%2712%27 fill=%27white%27%3E?%3C/text%3E%3C/svg%3E'; this.classList.add('icon-error');">
             </td>
             <td>
               <div class="settings-emails__row-name"><?=$int['name']?></div>
               <div class="settings-emails__row-description"><?=$int['description']?></div>
             </td>
             <td class="settings-emails__td-actions">
-              <a class="btn btn-xs btn-default activate-integration" href="/admin/settings/integrations/enabled/<?=$int['id']?>">
+              <a class="btn btn-xs btn-default activate-integration"
+                 href="/admin/settings/integrations/enabled/<?=(int)$int['id']?>?csrf_token=<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 Activate
               </a>
             </td>
@@ -122,7 +175,7 @@
             </tbody>
          </table>
       </div>
-    </div>  
+    </div>
 <!-- Pasif bitiş -->
 <?php } ?>
 

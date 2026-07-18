@@ -5,4 +5,10 @@
 
 require_once __DIR__ . '/composer/autoload_real.php';
 
+// Load centralized debug/log system
+require_once __DIR__ . '/debug.php';
+
+// Load shared payment flow service
+require_once __DIR__ . '/payment_flow.php';
+
 return ComposerAutoloaderInit263d57e2dc5b8da8ff83c473a8fd43ba::getLoader();

@@ -1,6 +1,6 @@
 <?php
 
-  if( $user["access"]["dripfeed"] != 1  ):
+  if( empty($user["access"]["dripfeed"]) || !$user["access"]["dripfeed"] ):
     header("Location:".site_url("admin"));
     exit();
   endif;
@@ -17,9 +17,11 @@
   $count        = 0;
 
   if( isset($_SESSION["client"], $_SESSION["client"]["data"]) && is_array($_SESSION["client"]["data"]) ):
-    $data = $_SESSION["client"]["data"];
-    foreach ($data as $key => $value) {
-      $$key = $value;
+    $allowed_keys = ['success', 'error', 'successText', 'errorText'];
+    foreach ($allowed_keys as $akey) {
+      if( isset($_SESSION["client"]["data"][$akey]) ) {
+        $$akey = $_SESSION["client"]["data"][$akey];
+      }
     }
     unset($_SESSION["client"]);
   endif;
@@ -42,41 +44,64 @@ $titleAdmin = "Drip-feed";
     if( isset($_GET["search_type"], $_GET["search"]) && $_GET["search_type"] == "username" && $_GET["search"] ):
       $search_where = $_GET["search_type"];
       $search_word  = urldecode($_GET["search"]);
-      $clients      = $conn->prepare("SELECT client_id FROM clients WHERE username LIKE '%".$search_word."%' ");
-      $clients     -> execute(array());
+      $clients      = $conn->prepare("SELECT client_id FROM clients WHERE username LIKE :search");
+      $clients     -> execute(['search' => "%$search_word%"]);
       $clients      = $clients->fetchAll(PDO::FETCH_ASSOC);
-      $id=  "("; foreach ($clients as $client) { $id.=$client["client_id"].","; } if( substr($id,-1) == "," ):  $id = substr($id,0,-1); endif; $id.=")";
-      $search       = " orders.client_id IN ".$id;
-      $count        = $conn->prepare("SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE {$search} && orders.dripfeed='2' && orders.subscriptions_type='1' ");
-      $count        -> execute(array());
-      $count        = $count->rowCount();
-      $search       = "WHERE {$search} && orders.dripfeed='2' && orders.subscriptions_type='1' ";
-      $search_link  = "?search=".$search_word."&search_type=".$search_where;
+      if( empty($clients) ):
+        $count  = 0;
+        $search = "WHERE 1=0 ";
+      else:
+        $clientIds = array_column($clients, 'client_id');
+        $id = "(" . implode(",", array_map('intval', $clientIds)) . ")";
+        $search       = " orders.client_id IN ".$id;
+        $count        = $conn->prepare("SELECT COUNT(order_id) FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE {$search} && orders.dripfeed='2' && orders.subscriptions_type='1' ");
+        $count        -> execute(array());
+        $count        = $count->fetchColumn();
+        $search       = "WHERE {$search} && orders.dripfeed='2' && orders.subscriptions_type='1' ";
+      endif;
+      $search_link  = "?search=".urlencode($search_word)."&search_type=".urlencode($search_where);
     elseif( isset($_GET["search_type"], $_GET["search"]) && $_GET["search_type"] == "order_id" && $_GET["search"] ):
       $search_where = $_GET["search_type"];
-      $search_word  = urldecode($_GET["search"]);
-      $count        = $conn->prepare("SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id LIKE '%".$search_word."%' && orders.dripfeed='2' && orders.subscriptions_type='1' ");
-      $count        -> execute(array());
-      $count        = $count->rowCount();
-      $search       = "WHERE orders.order_id LIKE '%".$search_word."%'  && orders.dripfeed='2' && orders.subscriptions_type='1' ";
-      $search_link  = "?search=".$search_word."&search_type=".$search_where;
+      $search_word  = $_GET["search"];  // Already decoded by index.php (Task 1)
+      // Support comma-separated IDs
+      $rawIds = preg_split('/\s*,\s*/', trim($search_word), -1, PREG_SPLIT_NO_EMPTY);
+      $ids = array_values(array_unique(array_filter(array_map('intval', $rawIds), function($v){ return $v > 0; })));
+      if( count($ids) > 0 ):
+        $ph = [];
+        $dripfeedSearchParams = [];
+        foreach( $ids as $i => $v ):
+          $k = ":dfoid_$i";
+          $ph[] = $k;
+          $dripfeedSearchParams[$k] = $v;
+        endforeach;
+        $inClause = implode(",", $ph);
+        $count        = $conn->prepare("SELECT COUNT(order_id) FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id IN ($inClause) AND orders.dripfeed='2' AND orders.subscriptions_type='1' ");
+        $count        -> execute($dripfeedSearchParams);
+        $count        = $count->fetchColumn();
+        $search       = "WHERE orders.order_id IN ($inClause) AND orders.dripfeed='2' AND orders.subscriptions_type='1' ";
+      else:
+        $count = 0;
+        $search = "WHERE 1=0 ";
+        $dripfeedSearchParams = [];
+      endif;
+      $search_link  = "?search=".urlencode($search_word)."&search_type=".urlencode($search_where);
     elseif( isset($_GET["search_type"], $_GET["search"]) && $_GET["search_type"] == "order_url" && $_GET["search"] ):
       $search_where = $_GET["search_type"];
-      $search_word  = urldecode($_GET["search"]);
-      $count        = $conn->prepare("SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_url LIKE '%".$search_word."%' && orders.dripfeed='2' && orders.subscriptions_type='1' ");
-      $count        -> execute(array());
-      $count        = $count->rowCount();
-      $search       = "WHERE orders.order_url LIKE '%".$search_word."%'  && orders.dripfeed='2' && orders.subscriptions_type='1' ";
-      $search_link  = "?search=".$search_word."&search_type=".$search_where;
+      $search_word  = $_GET["search"];  // Already decoded by index.php (Task 1)
+      $count        = $conn->prepare("SELECT COUNT(order_id) FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_url LIKE :search && orders.dripfeed='2' && orders.subscriptions_type='1' ");
+      $count        -> execute(['search' => "%$search_word%"]);
+      $count        = $count->fetchColumn();
+      $search       = "WHERE orders.order_url LIKE :search  && orders.dripfeed='2' && orders.subscriptions_type='1' ";
+      $search_link  = "?search=".urlencode($search_word)."&search_type=".urlencode($search_where);
     elseif( $status != "all" ):
-      $count          = $conn->prepare("SELECT * FROM orders WHERE dripfeed_status=:status && dripfeed=:dripfeed && subscriptions_type=:sub ");
-      $count        ->execute(array("dripfeed"=>1,"sub"=>2,"status"=>$status));
-      $count          = $count->rowCount();
-      $search         = "WHERE orders.dripfeed_status='".$status."' && orders.dripfeed='2' && orders.subscriptions_type='1' ";
+      $count          = $conn->prepare("SELECT COUNT(order_id) FROM orders WHERE dripfeed_status=:status && dripfeed=:dripfeed && subscriptions_type=:sub ");
+      $count        ->execute(array("dripfeed"=>2,"sub"=>1,"status"=>$status));
+      $count          = $count->fetchColumn();
+      $search         = "WHERE orders.dripfeed_status=:dripfeed_status && orders.dripfeed='2' && orders.subscriptions_type='1' ";
     elseif( $status == "all" ):
-      $count          = $conn->prepare("SELECT * FROM orders WHERE dripfeed=:dripfeed && subscriptions_type=:sub ");
+      $count          = $conn->prepare("SELECT COUNT(order_id) FROM orders WHERE dripfeed=:dripfeed && subscriptions_type=:sub ");
       $count        ->execute(array("dripfeed"=>2,"sub"=>1));
-      $count          = $count->rowCount();
+      $count          = $count->fetchColumn();
       $search         = "WHERE orders.dripfeed='2' && orders.subscriptions_type='1' ";
     endif;
     $to             = 50;
@@ -84,7 +109,16 @@ $titleAdmin = "Drip-feed";
     $where          = ($page*$to)-$to;
     $paginationArr  = ["count"=>$pageCount,"current"=>$page,"next"=>$page+1,"previous"=>$page-1];
     $orders         = $conn->prepare("SELECT * FROM orders INNER JOIN clients ON clients.client_id=orders.client_id LEFT JOIN services ON services.service_id=orders.service_id $search ORDER BY orders.order_id DESC LIMIT $where,$to ");
-    $orders         -> execute(array());
+    $search_params  = array();
+    if( isset($_GET["search_type"], $_GET["search"]) && $_GET["search_type"] == "order_url" && $_GET["search"] ):
+      $search_params["search"] = "%".$_GET["search"]."%";
+    elseif( isset($dripfeedSearchParams) && is_array($dripfeedSearchParams) ):
+      $search_params = array_merge($search_params, $dripfeedSearchParams);
+    endif;
+    if( $status != "all" && !isset($_GET["search"]) ):
+      $search_params["dripfeed_status"] = $status;
+    endif;
+    $orders         -> execute($search_params);
     $orders         = $orders->fetchAll(PDO::FETCH_ASSOC);
     function orderStatu($statu){
 
@@ -103,63 +137,94 @@ $titleAdmin = "Drip-feed";
       return $statu;
     }
 
-  require admin_view('dripfeeds');
 
-  if( route(2) ==  "dripfeed_canceled" ):
-      $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status WHERE order_id=:id ");
-      $update->execute(array("status"=>"canceled","id"=>route(3)));
-      header("Location:".site_url("admin/dripfeeds"));
-  elseif( route(2) ==  "dripfeed_completed" ):
-      $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status WHERE order_id=:id ");
-      $update->execute(array("status"=>"completed","id"=>route(3)));
-      header("Location:".site_url("admin/dripfeeds"));
-  elseif( route(2) ==  "dripfeed_canceledbalance" ):
+
+  if( route(2) ==  "dripfeed_canceled" || route(2) ==  "dripfeed_completed" ):
     $id     = route(3);
-    $order  = $conn->prepare("SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id=:id ");
+    $status_to_set = (route(2) == "dripfeed_canceled") ? "canceled" : "completed";
+    if( !is_numeric($id) ):
+      header("Location:".site_url("admin/dripfeeds"));
+      exit();
+    endif;
+    $order  = $conn->prepare("SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id=:id AND orders.dripfeed_status='active' ");
     $order ->execute(array("id"=>$id));
     $order  = $order->fetch(PDO::FETCH_ASSOC);
-    $price  = ($order["dripfeed_totalcharges"]/$order["dripfeed_runs"])*($order["dripfeed_runs"]-$order["dripfeed_delivery"]); ## İade edilecek tutar
-      $conn->beginTransaction();
-      $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status, dripfeed_totalcharges=:charges, dripfeed_runs=:runs, dripfeed_totalquantity=:quantity WHERE order_id=:id ");
-      $update = $update->execute(array("status"=>"canceled","id"=>route(3),"charges"=>$order["dripfeed_totalcharges"]-$price,"runs"=>$order["dripfeed_delivery"],"quantity"=>$order["dripfeed_delivery"]*$order["order_quantity"] ));
-      $update2= $conn->prepare("UPDATE clients SET balance=:balance, spent=:spent WHERE client_id=:id ");
-      $update2= $update2->execute(array("id"=>$order["client_id"],"spent"=>$order["spent"]-$price,"balance"=>$order["balance"]+$price ));
-      if( $update && $update2 ):
-        $conn->commit();
-      else:
-        $conn->rollBack();
-      endif;
+    if( !$order || (int)$order["dripfeed_runs"] === 0 ):
       header("Location:".site_url("admin/dripfeeds"));
+      exit();
+    endif;
+
+    $remaining_runs = (int)$order["dripfeed_runs"] - (int)$order["dripfeed_delivery"];
+    $per_run_price  = (float)$order["dripfeed_totalcharges"] / (float)$order["dripfeed_runs"];
+    $refund_amount  = $per_run_price * $remaining_runs;
+
+    $conn->beginTransaction();
+    $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status WHERE order_id=:id ");
+    $update = $update->execute(array("status"=>$status_to_set,"id"=>$id));
+
+    if ($refund_amount > 0) {
+        $update2= $conn->prepare("UPDATE clients SET balance=balance+:refund1, spent=spent-:refund2 WHERE client_id=:id ");
+        $update2= $update2->execute(array("id"=>$order["client_id"],"refund1"=>$refund_amount,"refund2"=>$refund_amount));
+    } else {
+        $update2 = true;
+    }
+
+    if( $update && $update2 ):
+      $conn->commit();
+      $_SESSION["client"]["data"]["success"] = 1;
+      $_SESSION["client"]["data"]["successText"] = "Order status updated successfully.";
+    else:
+      $conn->rollBack();
+      $_SESSION["client"]["data"]["error"] = 1;
+      $_SESSION["client"]["data"]["errorText"] = "Failed to update order status.";
+    endif;
+    header("Location:".site_url("admin/dripfeeds"));
+    exit();
+
   elseif( route(2) == "multi-action" ):
+    if ( empty($_POST['csrf_token']) || $_SESSION['csrf_token'] != $_POST['csrf_token'] ) {
+       header("Location:".site_url("admin/dripfeeds"));
+       exit();
+    }
     $orders   = $_POST["order"];
     $action   = $_POST["bulkStatus"];
-    if( $action ==  "canceled" ):
-      foreach ($orders as $id => $value):
-        $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status WHERE order_id=:id ");
-        $update->execute(array("status"=>"canceled","id"=>$id));
-      endforeach;
-    elseif( $action ==  "completed" ):
-      foreach ($orders as $id => $value):
-        $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status WHERE order_id=:id ");
-        $update->execute(array("status"=>"completed","id"=>$id));
-      endforeach;
-    elseif( $action ==  "canceledbalance" ):
-      foreach ($orders as $id => $value):
-        $order  = $conn->prepare("SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id=:id ");
-        $order ->execute(array("id"=>$id));
-        $order  = $order->fetch(PDO::FETCH_ASSOC);
-        $price  = ($order["dripfeed_totalcharges"]/$order["dripfeed_runs"])*($order["dripfeed_runs"]-$order["dripfeed_delivery"]); ## İade edilecek tutar
+    if( $action == "canceled" || $action == "completed" ):
+      $status_to_set = $action;
+      if (!empty($orders)):
+        foreach ($orders as $id => $value):
+          if( !is_numeric($id) ) continue;
+          $order  = $conn->prepare("SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id=:id AND orders.dripfeed_status='active' ");
+          $order ->execute(array("id"=>$id));
+          $order  = $order->fetch(PDO::FETCH_ASSOC);
+          if( !$order || (int)$order["dripfeed_runs"] === 0 ) continue;
+
+          $remaining_runs = (int)$order["dripfeed_runs"] - (int)$order["dripfeed_delivery"];
+          $per_run_price  = (float)$order["dripfeed_totalcharges"] / (float)$order["dripfeed_runs"];
+          $refund_amount  = $per_run_price * $remaining_runs;
+
           $conn->beginTransaction();
-          $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status, dripfeed_totalcharges=:charges, dripfeed_runs=:runs, dripfeed_totalquantity=:quantity WHERE order_id=:id ");
-          $update = $update->execute(array("status"=>"canceled","id"=>$id,"charges"=>$order["dripfeed_totalcharges"]-$price,"runs"=>$order["dripfeed_delivery"],"quantity"=>$order["dripfeed_delivery"]*$order["order_quantity"] ));
-          $update2= $conn->prepare("UPDATE clients SET balance=:balance, spent=:spent WHERE client_id=:id ");
-          $update2= $update2->execute(array("id"=>$order["client_id"],"spent"=>$order["spent"]-$price,"balance"=>$order["balance"]+$price ));
+          $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status WHERE order_id=:id ");
+          $update = $update->execute(array("status"=>$status_to_set,"id"=>$id));
+
+          if ($refund_amount > 0) {
+              $update2= $conn->prepare("UPDATE clients SET balance=balance+:refund1, spent=spent-:refund2 WHERE client_id=:id ");
+              $update2= $update2->execute(array("id"=>$order["client_id"],"refund1"=>$refund_amount,"refund2"=>$refund_amount));
+          } else {
+              $update2 = true;
+          }
+
           if( $update && $update2 ):
             $conn->commit();
           else:
             $conn->rollBack();
           endif;
         endforeach;
+        $_SESSION["client"]["data"]["success"] = 1;
+        $_SESSION["client"]["data"]["successText"] = "Bulk action completed successfully.";
       endif;
+    endif;
     header("Location:".site_url("admin/dripfeeds"));
+    exit();
   endif;
+
+  require admin_view('dripfeeds');

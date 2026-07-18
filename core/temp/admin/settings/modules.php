@@ -1,8 +1,8 @@
 <div class="col-md-8">
-        <?php if($enabled_modules){ ?>
+        <?php if($enabled_modules): ?>
             <div class="settings-emails__block">
     <div class="settings-emails__block-title">
-        Enabled    </div>
+        Enabled (<?php echo count($enabled_modules); ?>)    </div>
     <div class="settings-emails__block-body">
         <table>
             <thead>
@@ -12,44 +12,65 @@
             </tr>
             </thead>
             <tbody>
-                                    
+
 <?php foreach( $enabled_modules as $module ){ ?>
                             <tr class="settings-emails__row">
                     <td>
                         <div class="settings-emails__row-name"><?=$module["name"]?></div>
                         <div class="settings-emails__row-description">
                            <?=$module["description"]?></div>
-                    </td>                                             
+                    </td>
 
-                        <td class="settings-emails__td-actions">  
-                           <div class="tt" style="font-size: 1.5em;">   <?php if($module["id"] != 4): ?>
-                        <a href="/admin/settings/modules/disable/<?=$module["id"]?>"><span class="tt-icon tt-switch-color" style="color: rgb(0, 102, 255);"><i class="tt-switch-on"></i></span></a>                    <?php endif; ?>
-
+                        <td class="settings-emails__td-actions">
+                       <div class="tt" style="font-size: 1.5em;">
+                           <?php
+                           // Skip toggle for modules that don't have enable/disable URLs
+                           $no_toggle_modules = []; // Empty array allows all modules to be toggled
+                           if(!in_array($module["id"], $no_toggle_modules)): ?>
+                        <a href="/admin/settings/modules/disable/<?=$module["id"]?>?csrf_token=<?=htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8')?>"
+   class="module-toggle module-disable"
+   data-module-id="<?=$module["id"]?>"
+   data-module-name="<?=htmlspecialchars($module["name"], ENT_QUOTES, 'UTF-8')?>">
+    <span class="tt-icon tt-switch-color" style="color: rgb(0, 102, 255);"><i class="tt-switch-on"></i></span>
+</a>
+                    <?php endif; ?>
                         </div>
-                        
-                        
                         </td>
                     <td class="settings-emails__td-actions">
-                        <?php if($module["id"] == 4): ?>
-                            <a href="/admin/settings/subject" class="btn btn-default btn-xs pull-right">Edit</a>
-                        
-                        <?php else: ?>
-                                                          <button type="button" class="btn btn-default btn-xs pull-right" data-toggle="modal" data-target="#modalDiv" data-action="<?=$module["ajax_name"]?>">Edit</button>
-                                    <?php endif; ?>
-                                            </td>
+                        <?php
+                        // Determine edit action based on module type
+                        if($module["id"] == 4): // Subject/Auto Reply module
+                            $edit_url = site_url("admin/settings/subject");
+                            echo '<a href="' . $edit_url . '" class="btn btn-default btn-xs pull-right">Edit</a>';
+                        elseif(!empty($module["ajax_name"])):
+                            echo '<button type="button" class="btn btn-default btn-xs pull-right" data-toggle="modal" data-target="#modalDiv" data-action="' . htmlspecialchars($module["ajax_name"], ENT_QUOTES, 'UTF-8') . '">Edit</button>';
+                        endif;
+                        ?>
+                    </td>
                 </tr>
-                
+
                 <?php } ?>
-                            
+
                         </tbody>
         </table>
     </div>
 </div>
-<?php } ?>
-<?php if($disabled_modules){ ?>
+<?php else: ?>
     <div class="settings-emails__block">
         <div class="settings-emails__block-title">
-        Disabled        </div>
+            Enabled (0)
+        </div>
+        <div class="settings-emails__block-body">
+            <div class="alert alert-info">
+                No modules are currently enabled. Activate a module from the Disabled section below.
+            </div>
+        </div>
+    </div>
+<?php endif; ?>
+<?php if($disabled_modules): ?>
+    <div class="settings-emails__block">
+        <div class="settings-emails__block-title">
+        Disabled (<?php echo count($disabled_modules); ?>)        </div>
         <div class="settings-emails__block-body">
             <table>
                 <thead>
@@ -59,8 +80,8 @@
                 </tr>
                 </thead>
                 <tbody>
-                    
-                    
+
+
 <?php foreach( $disabled_modules as $module_1 ){ ?>
 
  <tr class="settings-emails__row settings-emails__row-disable">
@@ -69,19 +90,34 @@
                             <div class="settings-emails__row-description">
                              <?=$module_1["description"]?></div>
                         </td>
-                 
+
                         <td class="settings-emails__td-actions">
-                         
-                        <a href="/admin/settings/modules/enable/<?=$module_1["id"]?>">    <button type="button" class="btn btn-default btn-xs pull-right" >Activate</button> </a>
+
+                        <a href="/admin/settings/modules/enable/<?=$module_1["id"]?>?csrf_token=<?=htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8')?>"
+   class="btn btn-default btn-xs pull-right module-toggle"
+   data-module-id="<?=$module_1["id"]?>">
+    Activate
+</a>
                         </td>
                     </tr>
-                    
+
 <?php } ?>
-                                   
-                                    
+
+
                                 </tbody>
             </table>
         </div>
     </div>
-    <?php } ?>
+    <?php else: ?>
+    <div class="settings-emails__block">
+        <div class="settings-emails__block-title">
+        Disabled (0)
+        </div>
+        <div class="settings-emails__block-body">
+            <div class="alert alert-success">
+                All available modules are currently enabled.
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
 </div>

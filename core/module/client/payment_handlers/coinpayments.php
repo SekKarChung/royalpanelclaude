@@ -7,7 +7,7 @@
                 $cp_amount = str_replace(',', '.', $amount_fee);
 
                 // The currency for the amount above (original price)
-                $currency1 = $settings['site_currency'];
+                $currency1 = siteCurrencyCode();
 
                 // Litecoin Testnet is a no value currency for testing
                 // The currency the buyer will be sending equal to amount of $currency1

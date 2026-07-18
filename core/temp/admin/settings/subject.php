@@ -77,10 +77,10 @@
 <a href="/admin/settings/modules" class="details_backButton btn btn-link"><span>‹</span> Back</a>
 
                       <?php if( $success ): ?>
-          <div class="alert alert-success "><?php echo $successText; ?></div>
+          <div class="alert alert-success "><?php echo htmlspecialchars($successText ?? '', ENT_QUOTES, 'UTF-8'); ?></div>
         <?php endif; ?>
            <?php if( $error ): ?>
-          <div class="alert alert-danger "><?php echo $errorText; ?></div>
+          <div class="alert alert-danger "><?php echo htmlspecialchars($errorText ?? '', ENT_QUOTES, 'UTF-8'); ?></div>
         <?php endif; ?>
             <div class="panel panel-default">
                 <div class="panel-body">
@@ -96,7 +96,7 @@
                                         <li class="dd-item ui-sortable-handle" data-id="<?php echo (int)$subject['subject_id']; ?>">
                                             <div class="dd-row">
                                                 <span class="drag-handle" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></span>
-                                                <div class="dd-handle-text"><?php echo $subject["subject"]?></div>
+                                                <div class="dd-handle-text"><?php echo htmlspecialchars($subject["subject"]) ?></div>
                                                 <div class="settings-menu__action">
                                                     <?php if($subject["auto_reply"] == 1):
                                                     echo'<i class="fas fa-magic"></i> ';
@@ -116,30 +116,31 @@
 
                 </div>
             </div>
-      
-        
+
+
          <div class="panel panel-default" id="gizlebeni" style="display: none;">
     <div class="panel-body">
 
          <form action="<?php echo site_url('admin/settings/subject') ?>" method="post" enctype="multipart/form-data">
-             
+    <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token'] ?? ''; ?>">
+
                      <div class="form-group relative">
-        
-          <label for="" class="control-label">Support Title</label>
+
+          <label for="" class="control-label">Support Title <span class="fa fa-info-circle" data-toggle="tooltip" data-placement="top" title="The title/category name for support tickets. Users select this when creating a new support request"></span></label>
           <input type="text" class="form-control" name="subject">
         </div>
-        
+
 <div class="form-group">
-               <label class="control-label">Auto Answer</label>
+               <label class="control-label">Auto Answer <span class="fa fa-info-circle" data-toggle="tooltip" data-placement="top" title="Automatically send a reply when a ticket is created under this subject. You can add multiple auto-replies and one will be randomly selected"></span></label>
 <div class="toggle-switch">
   <input type="checkbox" id="auto_reply_toggle_create" class="auto_reply_toggle" data-target="autoReplyMessageBlock_create" name="auto_reply" value="1">
   <label for="auto_reply_toggle_create"></label>
 </div>
-</div>	          
+</div>
 
             <div id="autoReplyMessageBlock_create">
               <div class="form-group">
-                 <label class="control-label">Message to Auto Reply</label>
+                 <label class="control-label">Message to Auto Reply <span class="fa fa-info-circle" data-toggle="tooltip" data-placement="top" title="The message(s) automatically sent when a new ticket is created under this subject. One reply is randomly selected. Use variables like {username}, {ticket_id}, {subject}, {date}"></span></label>
                  <div id="autoReplyContainer_create">
                    <div class="auto-reply-row">
                      <textarea class="form-control auto-reply-input" rows="3" name="content[]" placeholder="Write an auto-reply... You can use variables like {username}, {ticket_id}, {subject}, {date}"></textarea>
@@ -152,13 +153,13 @@
             </div>
 
             <div class="form-group">
-               <label class="control-label">Active</label>
+               <label class="control-label">Active <span class="fa fa-info-circle" data-toggle="tooltip" data-placement="top" title="Enable or disable this support subject. Inactive subjects are hidden from users"></span></label>
 <select class="form-control" name="is_active">
     <option value="1" selected>Yes</option>
     <option value="0">No</option>
 </select>            </div>
 
-           <p>Automatic reply when a new support request is created under this topic.</p> 
+           <p>Automatic reply when a new support request is created under this topic.</p>
             <hr>
 
             <button type="submit" class="btn btn-primary">Create</button>
@@ -192,9 +193,13 @@ document.addEventListener('DOMContentLoaded', function(){
       var ids = [];
       var items = document.querySelectorAll('#subject-sortable-list .dd-item');
       for (var i=0;i<items.length;i++){ ids.push(items[i].getAttribute('data-id')); }
+      var csrfToken = document.querySelector('input[name="csrf_token"]') ? document.querySelector('input[name="csrf_token"]').value : '';
       fetch('<?php echo site_url('admin/settings/subject/save_order'); ?>', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRF-TOKEN': csrfToken
+        },
         body: 'order=' + encodeURIComponent(JSON.stringify(ids))
       }).then(function(r){ return r.json(); }).then(function(data){
         var msg = document.getElementById('saveOrderMsg');
@@ -240,7 +245,7 @@ document.addEventListener('DOMContentLoaded', function(){
     }
   }
   bindAutoReply('autoReplyContainer_create','addAutoReply_create');
-  
+
   function setupAutoReplyToggle() {
     document.querySelectorAll('.auto_reply_toggle').forEach(function(toggle) {
         var targetId = toggle.getAttribute('data-target');
@@ -258,7 +263,7 @@ document.addEventListener('DOMContentLoaded', function(){
     });
   }
   setupAutoReplyToggle();
-  
+
 });
 </script>
 
@@ -268,36 +273,37 @@ document.addEventListener('DOMContentLoaded', function(){
     <a href="/admin/settings/modules" class="details_backButton btn btn-link"><span>‹</span> Back</a>
 
             <?php if( $success ): ?>
-          <div class="alert alert-success "><?php echo $successText; ?></div>
+          <div class="alert alert-success "><?php echo htmlspecialchars($successText ?? '', ENT_QUOTES, 'UTF-8'); ?></div>
         <?php endif; ?>
            <?php if( $error ): ?>
-          <div class="alert alert-danger "><?php echo $errorText; ?></div>
+          <div class="alert alert-danger "><?php echo htmlspecialchars($errorText ?? '', ENT_QUOTES, 'UTF-8'); ?></div>
         <?php endif; ?>
 
-                 
+
          <div class="panel panel-default">
     <div class="panel-body">
 
          <form action="<?php echo site_url('admin/settings/subject/edit/'.route(4)) ?>" method="post" enctype="multipart/form-data">
-             
+    <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token'] ?? ''; ?>">
+
                      <div class="form-group relative">
-        
-          <label for="" class="control-label">Support Title</label>
-          <input type="text" class="form-control" name="subject" value="<?=$post["subject"]?>">
+
+          <label for="" class="control-label">Support Title <span class="fa fa-info-circle" data-toggle="tooltip" data-placement="top" title="Edit the title/category name for this support ticket subject"></span></label>
+          <input type="text" class="form-control" name="subject" value="<?php echo isset($post["subject"]) ? htmlspecialchars($post["subject"]) : ''; ?>">
         </div>
-        
+
 <div class="form-group">
-               <label class="control-label">Auto Answer</label>
+               <label class="control-label">Auto Answer <span class="fa fa-info-circle" data-toggle="tooltip" data-placement="top" title="Automatically send a reply when a ticket is created under this subject. Multiple auto-replies are randomly selected"></span></label>
 <div class="toggle-switch">
-  <input type="checkbox" id="auto_reply_toggle_edit" class="auto_reply_toggle" data-target="autoReplyMessageBlock_edit" name="auto_reply" value="1" <?=($post["auto_reply"] == 1 ? 'checked' : '')?>>
+  <input type="checkbox" id="auto_reply_toggle_edit" class="auto_reply_toggle" data-target="autoReplyMessageBlock_edit" name="auto_reply" value="1" <?=(isset($post["auto_reply"]) && $post["auto_reply"] == 1 ? 'checked' : '')?>>
   <label for="auto_reply_toggle_edit"></label>
 </div>
-</div>	          
+</div>
 
             <div id="autoReplyMessageBlock_edit">
               <div class="form-group">
-                 <label class="control-label">Message to Auto Reply</label>
-                 <?php 
+                 <label class="control-label">Message to Auto Reply <span class="fa fa-info-circle" data-toggle="tooltip" data-placement="top" title="The message(s) automatically sent when a ticket is created. One reply is randomly selected. Use variables like {username}, {ticket_id}, {subject}, {date}"></span></label>
+                 <?php
                    $contentValues = [];
                    if (isset($post["content"]) && $post["content"] !== "") {
                       $decoded = json_decode($post["content"], true);
@@ -319,27 +325,27 @@ document.addEventListener('DOMContentLoaded', function(){
             </div>
 
             <div class="form-group">
-               <label class="control-label">Active</label>
+               <label class="control-label">Active <span class="fa fa-info-circle" data-toggle="tooltip" data-placement="top" title="Enable or disable this support ticket subject. Inactive subjects are hidden from users"></span></label>
 <select class="form-control" name="is_active">
     <option value="1" <?php echo (isset($post["is_active"]) ? ($post["is_active"] == 1 ? 'selected' : '') : 'selected'); ?>>Yes</option>
     <option value="0" <?php echo (isset($post["is_active"]) && $post["is_active"] == 0 ? 'selected' : ''); ?>>No</option>
 </select>            </div>
 
-           <p>Reply to be sent automatically when a new support request is created under this topic.</p> 
+           <p>Reply to be sent automatically when a new support request is created under this topic.</p>
             <hr>
 
             <button type="submit" class="btn btn-primary">Update</button>
 
-            <a href="<?php echo site_url('admin/settings/subject/delete/'.$post["subject_id"]) ?>" class="btn btn-link pull-right deactivate-integration-btn" onclick="return confirm('Delete this subject?');">
+            <button type="submit" formaction="<?php echo site_url('admin/settings/subject/delete/'.(isset($post["subject_id"]) ? $post["subject_id"] : '')) ?>" class="btn btn-link pull-right deactivate-integration-btn" onclick="return confirm('Delete this subject?');">
                                 delete
-                            </a>
+                            </button>
 
          </form>
 
 </div> </div>
 
 
-</div> </div> </div> 
+</div> </div> </div>
 
 <script type="text/javascript">
 document.addEventListener('DOMContentLoaded', function(){
@@ -393,5 +399,4 @@ document.addEventListener('DOMContentLoaded', function(){
 });
 </script>
 
-<?php endif; ?> 
- 
+<?php endif; ?>

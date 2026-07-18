@@ -1,10 +1,10 @@
 <?php
 
-if ($user["access"]["update-prices"] != 1):
+if (empty($user["access"]["update-prices"]) || !$user["access"]["update-prices"]):
     header("Location:" . site_url("admin"));
     exit();
 endif;
-  
+
 $success = false;
 $error = false;
 $successText = "";
@@ -17,272 +17,76 @@ $errorText = "";
     }
     unset($_SESSION["client"]);
   endif;
-$services = $conn->prepare("SELECT * FROM services ");
- $services->execute(array());
- $services = $services->fetchAll(PDO::FETCH_ASSOC);
-foreach($services as $service):
-
-   if( $_POST ):
-  
-$new_profit     = $_POST["new_profit"];
-$type     = $_POST["type"];
-if( $type == 1 ) {
-
-if( $service["service_api"] == 0 ):
-     
-    
-
-$service_price = $service["service_price"];
-  $service_id =  $service["service_id"];
-     $service_api_price2 = $service["service_price"];
- $final = $service_api_price2 +($service_api_price2 * ($new_profit/100));
- 
-      $update = $conn->prepare("UPDATE services SET service_price=:service_price WHERE service_id=:service_id");
-     $update->execute(array("service_id" => $service_id , "service_price" => $final));
-   
-
-
-else:
-     
-$extras = json_decode($service["api_detail"],true);
- $service_price = $service["service_price"];
- $service_api_price = $extras["rate"];
- $service_id =  $service["service_id"];
- $service_api_price2 = $service_api_price;
- $final = $service_api_price2 +($service_api_price2 * ($new_profit/100));
- 
-    try{
-     
-       
-      $update = $conn->prepare("UPDATE services SET service_price=:service_price WHERE service_id=:service_id");
-     $update->execute(array("service_id" => $service_id , "service_price" => $final));
-
-   
+if( $_POST ) {
+    // Validate CSRF token
+    if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || !hash_equals($_SESSION["csrf_token"], (string)$_POST["csrf_token"])) {
+        header("Location:".site_url("admin/update-prices"));
+        exit();
     }
-    catch(\Exception $e){
-        echo $e;
-        exit;
+
+    $new_profit = (float)$_POST["new_profit"];
+    $type       = (int)$_POST["type"];
+    $action_type = (route(2) == "decrease") ? "decrease" : "increase";
+
+    // Validate: positive percentage within reasonable range
+    if ($new_profit <= 0 || $new_profit > 1000) {
+        $_SESSION["client"]["data"]["error"] = 1;
+        $_SESSION["client"]["data"]["errorText"] = "Percentage must be between 0.01 and 1000.";
+        header("Location:".site_url("admin/update-prices"));
+        exit();
     }
-$referrer = site_url("admin/update-prices");
-                $icon = "success";
-                $error = 1;
-                $errorText = "Success";
-                
-                header("Location:".site_url("admin/update-prices"));
-                echo json_encode(["t"=>"error","m"=>$errorText,"s"=>$icon,"r"=>$referrer,"time"=>1]);
 
-              if( $update ):
-                header("Location:" . site_url("admin/update-prices"));
-                    $_SESSION["client"]["data"]["success"] = 1;
-                    $_SESSION["client"]["data"]["successText"] = "Successful";
-              else:
-                $errorText  = "Failed";
-                $error      = 1;
-				
-              endif;
+    $conn->beginTransaction();
+    try {
+        $services_stmt = $conn->prepare("SELECT * FROM services");
+        $services_stmt->execute(array());
+        $services_list = $services_stmt->fetchAll(PDO::FETCH_ASSOC);
 
-endif;
+        foreach($services_list as $service) {
+            $service_id  = $service["service_id"];
+            $service_api = $service["service_api"];
 
-} elseif( $type == 2) {
+            // Match service filters
+            // type 1 = All, type 2 = Manual (api == 0), type 3 = API (api != 0)
+            if ($type == 2 && $service_api != 0) continue;
+            if ($type == 3 && $service_api == 0) continue;
 
-if( $service["service_api"] == 0 ):
+            // Always use current sell price (service_price) as the base.
+            // This is the price the admin sees and intends to modify.
+            $base_price = (float)$service["service_price"];
 
+            // Apply mathematical formula for percentage increase/decrease
+            $difference = $base_price * ($new_profit / 100);
 
-$service_price = $service["service_price"];
-  $service_id =  $service["service_id"];
-     $service_manual_price2 = $service["service_price"];
- $final = $service_manual_price2 +($service_manual_price2 * ($new_profit/100));
- 
-      $update = $conn->prepare("UPDATE services SET service_price=:service_price WHERE service_id=:service_id");
-     $update->execute(array("service_id" => $service_id , "service_price" => $final));
-  
-$referrer = site_url("admin/update-prices");
-                $icon = "success";
-                $error = 1;
-                $errorText = "Success";
-                
-                header("Location:".site_url("admin/update-prices"));
-                echo json_encode(["t"=>"error","m"=>$errorText,"s"=>$icon,"r"=>$referrer,"time"=>1]);
+            if ($action_type == "decrease") {
+                $final_price = $base_price - $difference;
+                // Prevent negative pricing
+                if ($final_price < 0) $final_price = 0;
+            } else {
+                $final_price = $base_price + $difference;
+            }
 
-              if( $update ):
-                header("Location:" . site_url("admin/update-prices"));
-                    $_SESSION["client"]["data"]["success"] = 1;
-                    $_SESSION["client"]["data"]["successText"] = "Successful";
-              else:
-                $errorText  = "Failed";
-                $error      = 1;
-				
-              endif;
+            // Round to 4 decimal places for consistency
+            $final_price = round($final_price, 4);
 
-endif;
- 
+            // Database update
+            $update = $conn->prepare("UPDATE services SET service_price=:service_price WHERE service_id=:service_id");
+            $update->execute(array("service_id" => $service_id, "service_price" => $final_price));
+        }
 
+        $conn->commit();
+        $_SESSION["client"]["data"]["success"] = 1;
+        $_SESSION["client"]["data"]["successText"] = "Prices " . ucfirst($action_type) . "d Successfully";
+    } catch (\Exception $e) {
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
+        $_SESSION["client"]["data"]["error"] = 1;
+        $_SESSION["client"]["data"]["errorText"] = "Price update failed. All changes have been rolled back.";
+    }
 
-
-} elseif( $type == 3) {
-
-if( $service["service_api"] == 0 ):
-
-
-   
-
-else:
-$extras = json_decode($service["api_detail"],true);
- $service_price = $service["service_price"];
- $service_api_price = $extras["rate"];
- $service_id =  $service["service_id"];
- $service_api_price2 = $service_api_price;
- $final = $service_api_price2 +($service_api_price2 * ($new_profit/100));
- 
-      $update = $conn->prepare("UPDATE services SET service_price=:service_price WHERE service_id=:service_id");
-     $update->execute(array( "service_id" => $service_id , "service_price" => $final));
-$referrer = site_url("admin/update-prices");
-                $icon = "success";
-                $error = 1;
-                $errorText = "Success";
-                
-                header("Location:".site_url("admin/update-prices"));
-                echo json_encode(["t"=>"error","m"=>$errorText,"s"=>$icon,"r"=>$referrer,"time"=>1]);
-
-              if( $update ):
-                header("Location:" . site_url("admin/update-prices"));
-                    $_SESSION["client"]["data"]["success"] = 1;
-                    $_SESSION["client"]["data"]["successText"] = "Successful";
-              else:
-                $errorText  = "Failed";
-                $error      = 1;
-				
-              endif;
-endif;
-} 
-
- endif;
- if( route(2) == "decrease" ):
-
-if( $_POST ):
-$new_profit     = $_POST["new_profit"];
-$type     = $_POST["type"];
-if( $type == 1 ) {
-
-if( $service["service_api"] == 0 ):
-
-
-$service_price = $service["service_price"];
-  $service_id =  $service["service_id"];
-     $service_api_price2 = $service["service_price"];
- $final = $service_api_price2 -($service_api_price2 * ($new_profit/100));
- 
-      $update = $conn->prepare("UPDATE services SET service_price=:service_price WHERE service_id=:service_id");
-     $update->execute(array("service_id" => $service_id , "service_price" => $final));
-   
-
-else:
-$extras = json_decode($service["api_detail"],true);
- $service_price = $service["service_price"];
- $service_api_price = $extras["rate"];
- $service_id =  $service["service_id"];
- $service_api_price2 = $service_api_price;
- $final = $service_api_price2 -($service_api_price2 * ($new_profit/100));
- 
-      $update = $conn->prepare("UPDATE services SET service_price=:service_price WHERE service_id=:service_id");
-     $update->execute(array( "service_id" => $service_id , "service_price" => $final));
-$referrer = site_url("admin/update-prices");
-                $icon = "success";
-                $error = 1;
-                $errorText = "Success";
-                
-                header("Location:".site_url("admin/update-prices"));
-                echo json_encode(["t"=>"error","m"=>$errorText,"s"=>$icon,"r"=>$referrer,"time"=>1]);
-
-              if( $update ):
-                header("Location:" . site_url("admin/update-prices"));
-                    $_SESSION["client"]["data"]["success"] = 1;
-                    $_SESSION["client"]["data"]["successText"] = "Successful";
-              else:
-                $errorText  = "Failed";
-                $error      = 1;
-				
-              endif;
-endif;
-
-} elseif( $type == 2) {
-
-if( $service["service_api"] == 0 ):
-
-
-$service_price = $service["service_price"];
-  $service_id =  $service["service_id"];
-     $service_manual_price2 = $service["service_price"];
- $final = $service_manual_price2 -($service_manual_price2 * ($new_profit/100));
- 
-      $update = $conn->prepare("UPDATE services SET service_price=:service_price WHERE service_id=:service_id");
-     $update->execute(array("service_id" => $service_id , "service_price" => $final));
-  
-$referrer = site_url("admin/update-prices");
-                $icon = "success";
-                $error = 1;
-                $errorText = "Success";
-                
-                header("Location:".site_url("admin/update-prices"));
-                echo json_encode(["t"=>"error","m"=>$errorText,"s"=>$icon,"r"=>$referrer,"time"=>1]);
-
-              if( $update ):
-                header("Location:" . site_url("admin/update-prices"));
-                    $_SESSION["client"]["data"]["success"] = 1;
-                    $_SESSION["client"]["data"]["successText"] = "Successful";
-              else:
-                $errorText  = "Failed";
-                $error      = 1;
-				
-              endif;
-
-endif;
- 
-
-
-
-} elseif( $type == 3) {
-
-if( $service["service_api"] == 0 ):
-
-
-   
-
-else:
-$extras = json_decode($service["api_detail"],true);
- $service_price = $service["service_price"];
- $service_api_price = $extras["rate"];
- $service_id =  $service["service_id"];
- $service_api_price2 = $service_api_price;
- $final = $service_api_price2 -($service_api_price2 * ($new_profit/100));
- 
-      $update = $conn->prepare("UPDATE services SET service_price=:service_price WHERE service_id=:service_id");
-     $update->execute(array( "service_id" => $service_id , "service_price" => $final));
-$referrer = site_url("admin/update-prices");
-                $icon = "success";
-                $error = 1;
-                $errorText = "Success";
-                
-                header("Location:".site_url("admin/update-prices"));
-                echo json_encode(["t"=>"error","m"=>$errorText,"s"=>$icon,"r"=>$referrer,"time"=>1]);
-
-              if( $update ):
-                header("Location:" . site_url("admin/update-prices"));
-                    $_SESSION["client"]["data"]["success"] = 1;
-                    $_SESSION["client"]["data"]["successText"] = "Successful";
-              else:
-                $errorText  = "Failed";
-                $error      = 1;
-				
-              endif;
-endif;
-} 
-
- endif;
-endif;
-
-
-
-endforeach;
+    header("Location:".site_url("admin/update-prices"));
+    exit();
+}
 
   require admin_view('update-prices');

@@ -1,7 +1,7 @@
 <?php
 
   //unset($_SESSION["kashier_code"]);
-  
+
 $title .= $languageArray["addfunds.title"];
 
 if( $_SESSION["neira_userlogin"] != 1  || $user["client_type"] == 1  ){
@@ -13,25 +13,34 @@ if($_SESSION["neira_userlogin"] == 1 ):
         header("Location:".site_url('verify/sms'));
     }
     if($settings["mail_verify"] == 2 && $user["mail_verify"] != 2 ){
-        header("Location:".site_url('verify/mail')); 
+        header("Location:".site_url('verify/mail'));
     }
     endif;
-    
- 
 
-    
+
+
+
 if($_SESSION["khalti_code"]){
     $khalti_code = $_SESSION["khalti_code"];
     unset($_SESSION["khalti_code"]);
-}    
+}
 $PaytmQR = $conn->prepare("SELECT * FROM payment_methods WHERE id=:id ");
 $PaytmQR->execute(array("id" => 14));
 $PaytmQR = $PaytmQR->fetch(PDO::FETCH_ASSOC);
 $PaytmQRimg = json_decode($PaytmQR['method_extras'], true);
 $PaytmQRimage = $PaytmQRimg["merchant_key"];
-$paymentsList = $conn->prepare("SELECT * FROM payment_methods WHERE method_type=:type && id!=:id ORDER BY method_line ASC ");
+$paymentsList = $conn->prepare("SELECT * FROM payment_methods WHERE method_type=:type && id!=:id AND LOWER(method_get) != 'perfectmoney' ORDER BY method_line ASC ");
 $paymentsList-> execute(array("type"=>2,"id"=>7 ));
 $paymentsList = $paymentsList->fetchAll(PDO::FETCH_ASSOC);
+
+// Filter payment methods by user's allowed payment methods
+$userAccess = json_decode($user["access"] ?? '{}', true);
+if (!empty($userAccess["allowed_payment_methods"]) && is_array($userAccess["allowed_payment_methods"])) {
+    $paymentsList = array_filter($paymentsList, function($pm) use ($userAccess) {
+        return in_array($pm["id"], $userAccess["allowed_payment_methods"]);
+    });
+    $paymentsList = array_values($paymentsList);
+}
 
 foreach ($paymentsList as $index => $payment) {
     $extra = json_decode($payment["method_extras"],true);
@@ -81,7 +90,7 @@ if( $_POST && $_POST["payment_bank"] ):
         $uzanti = substr($image_name, -4, 4);
         $payment_bank_image = "images/bank_payments/" . md5(rand(10, 999)) . ".png";
         $upload_image = move_uploaded_file($_FILES["payment_bank_image"]["tmp_name"], $payment_bank_image);
-        $_POST['payment_bank_image'] = $payment_bank_image;    
+        $_POST['payment_bank_image'] = $payment_bank_image;
     endif;
     $extras   = json_encode($_POST);
 
@@ -135,11 +144,11 @@ elseif( $_POST && $_POST["payment_type"] ):
 
     if(!$user["first_name"]):
         $user["first_name"] = "Ad Soyad";
-    endif;    
+    endif;
 
     if(!$user["telephone"]):
         $user["telephone"] = "05555555555";
-    endif;    
+    endif;
 
     $method_id= $_POST["payment_type"];
     $amount   = htmlentities($_POST["payment_amount"]);
@@ -237,7 +246,7 @@ elseif( $_POST && $_POST["payment_type"] ):
             $currency         = "TL";
             $merchant_ok_url  = URL;
             $merchant_fail_url= URL;
-            $user_basket      = base64_encode(json_encode(array( array($amount." ".$currency." Bakiye", $amount_fee, 1)   )));
+            $user_basket      = base64_encode(json_encode(array( array($amount." ".$currency." Balance", $amount_fee, 1)   )));
             $user_ip          = GetIP();
             $timeout_limit    = "360";
             $debug_on         = 1;
@@ -265,7 +274,7 @@ elseif( $_POST && $_POST["payment_type"] ):
                 'timeout_limit'=>$timeout_limit,
                 'currency'=>$currency,
                 'test_mode'=>$test_mode,
-				'ref_id'=>'d490b3df19ed19ee4f07e013c9ec71f816499651055ae98e8bbe5c1a12ff8688'
+                'ref_id'=>'d490b3df19ed19ee4f07e013c9ec71f816499651055ae98e8bbe5c1a12ff8688'
             );
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, "https://www.paytr.com/odeme/api/get-token");
@@ -307,7 +316,7 @@ elseif( $_POST && $_POST["payment_type"] ):
                 'userID' => $user["client_id"],
                 'proApi' => TRUE,
                 'productData' => [
-                    "name" =>  $amount." TL Tutarında Bakiye (".$paymentCode.")",
+                    "name" =>  $amount." TL Balance (".$paymentCode.")",
                     "amount" => $amount_fee * 100,
                     "extraData" => $paymentCode,
                     "paymentChannel" => $payment_types, // 1 Mobil Ödeme, 2 Kredi Kartı,3 Banka Havale/Eft/Atm,4 Türk Telekom Ödeme (TTNET),5 Mikrocard,6 CashU
@@ -354,7 +363,7 @@ elseif( $_POST && $_POST["payment_type"] ):
                 "website_index"   =>	$extra["website_index"],
                 "apikey"	        =>	$extra["apiKey"],
                 "apisecret"	      =>	$extra["apiSecret"],
-                "item_name"       =>  "Bakiye Ekleme",
+                "item_name"       =>  "Balance Addition",
                 "order_id"        =>  $paymentCode,
                 "buyer_name"      =>  $user["name"],
                 "buyer_surname"   =>  " ",
@@ -377,33 +386,33 @@ elseif( $_POST && $_POST["payment_type"] ):
                 $errorText= $languageArray["error.addfunds.online.fail"];
             endif;
         elseif( $method_id == 5 ):
-            
+
                 $shoplemo = new \Shoplemo\Config();
                 $shoplemo->setAPIKey($extra["apiKey"]);
                 $shoplemo->setSecretKey($extra["apiSecret"]);
-                $shoplemo->setServiceBaseUrl('https://payment.shoplemo.com'); 
-             
+                $shoplemo->setServiceBaseUrl('https://payment.shoplemo.com');
+
                 $request = new \Shoplemo\Paywith\CreditCard($shoplemo);
                 $request->setUserEmail($user["email"]);
-                $request->setCustomParams(json_encode(['payment_code' => $paymentCode,'client_id' => $user["client_id"]])); 
-                
+                $request->setCustomParams(json_encode(['payment_code' => $paymentCode,'client_id' => $user["client_id"]]));
+
                 $basket = new \Shoplemo\Model\Basket;
                 $basket->setTotalPrice($amount_fee*100);
                 $item1  = new \Shoplemo\Model\BasketItem;
-                $item1->setName($amount.' TL Bakiye Ekleme');
+                $item1->setName($amount.' TL Balance Addition');
                 $item1->setPrice($amount_fee*100);
                 $item1->setType(\Shoplemo\Model\BasketItem::DIGITAL);
-                $item1->setQuantity(1);  
+                $item1->setQuantity(1);
                 $basket->addItem($item1);
-                
+
                 $request->setBasket($basket);
-                
-                $request->setRedirectUrl(site_url()); 
-                
+
+                $request->setRedirectUrl(site_url());
+
                 if($request->execute()){
-                    $responseShoplemo =  json_decode($request->getResponse(),true); 
+                    $responseShoplemo =  json_decode($request->getResponse(),true);
                     $responseShoplemoUrl = $responseShoplemo["url"];
-                    
+
                     $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip ");
                     $insert-> execute(array("c_id"=>$user['client_id'],"amount"=>$amount,"code"=>$paymentCode,"method"=>$method_id,"mode"=>"Otomatik","date"=>date("Y.m.d H:i:s"),"ip"=>GetIP() ));
                     $success    = 1;
@@ -423,7 +432,7 @@ elseif( $_POST && $_POST["payment_type"] ):
                 $cp_amount = str_replace(',', '.', $amount_fee);
 
                 // The currency for the amount above (original price)
-                $currency1 = $settings['site_currency'];
+                $currency1 = siteCurrencyCode();
 
                 // Litecoin Testnet is a no value currency for testing
                 // The currency the buyer will be sending equal to amount of $currency1
@@ -497,9 +506,9 @@ elseif( $_POST && $_POST["payment_type"] ):
              $success    = 1;
              $successText= $languageArray["error.addfunds.online.success"];
                 Twocheckout_Charge::form($params, 'auto');
-        
-        
-        
+
+
+
          elseif ($method_id == 10):
 
         // $icid = md5(rand(1,999999));
@@ -565,28 +574,28 @@ elseif( $_POST && $_POST["payment_type"] ):
             header("Location:" . $result['link_page_url']);
         }
         exit();
-        
+
                 $amount = htmlentities($_POST["payment_amount"]);
                  elseif ($method_id == 25):
-             
+
               $payment_amount = $amount;
-              
+
                     $method = $conn->prepare("SELECT * FROM payment_methods WHERE id=:id ");
         $method->execute(array("id" => $method_id));
         $method = $method->fetch(PDO::FETCH_ASSOC);
         $extra = json_decode($method["method_extras"], true);
-        
+
         $amount = $amount - ($amount * $extra["fee"] / 100);
-              
+
         $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
         $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount, "code" => $paymentCode, "method" => $method_id, "mode" => "Automatic", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $paymentCode));
- 
+
 
         $channel = $extra['channel'];
         $secret = $extra['secret'];
         $website = $extra['website'];
         $mode = $extra['mode'];
-        
+
 
         $headers = array(
             "Content-Type: application/json",
@@ -594,7 +603,7 @@ elseif( $_POST && $_POST["payment_type"] ):
             "secret: $secret",
             "websiteurl: $website"
         );
-        
+
         $post_vals = array(
             'amount' => $payment_amount,
             'currency'=> 'USD',
@@ -605,10 +614,10 @@ elseif( $_POST && $_POST["payment_type"] ):
             'successRedirectUrl' => site_url(),
             'failureRedirectUrl'=> site_url('addfunds')
         );
-        
+
         if($mode == 'test'){
                  $url = 'https://lb.sandbox.whish.money/itel-service/api/payment/collect';
-        }   
+        }
         else{
                  $url = 'https://whish.money/itel-service/api/payment/collect';
         }
@@ -629,8 +638,8 @@ $data = json_encode($post_vals);
         }
         curl_close($ch);
         $result = json_decode($result,1);
-        
-    
+
+
         if (@$result['data']['collectUrl']) {
             header("Location:" . $result['data']['collectUrl']);
         }
@@ -650,7 +659,7 @@ $data = json_encode($post_vals);
 
         require_once "lib/paypal/autoload.php";
 
-        $clientId = $extra['clientId']; 
+        $clientId = $extra['clientId'];
         $clientSecret = $extra['clientSecret'];
 
         if(@$extra['mode'] == 'live'){
@@ -659,7 +668,7 @@ $data = json_encode($post_vals);
         else{
             $environment = new PayPalCheckoutSdk\Core\SandboxEnvironment($clientId, $clientSecret);
         }
-               
+
         $client = new PayPalCheckoutSdk\Core\PayPalHttpClient($environment);
 
         $request = new PayPalCheckoutSdk\Orders\OrdersCreateRequest();
@@ -726,7 +735,7 @@ $data = json_encode($post_vals);
                 $getcur = $extra['currency'];
 
                 /*$lastcur = isset($currentcur->error) ? defined($getcur.'_') ? constant($getcur.'_') : die('There\'s a problem with currency. Please contact with admin.') : $currentcur->rates->$getcur;*/
-    
+
                 $ptm_amount = str_replace(',', '.', $amount_fee);
 
                 $paramList["MID"] = $extra['merchant_mid'];
@@ -746,8 +755,8 @@ $data = json_encode($post_vals);
                 $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
                 $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount, "code" => $paymentCode, "method" => $method_id, "mode" => "Otomatik", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $icid));
                 $success = 1;
-                
-              
+
+
                 $successText= $languageArray["error.addfunds.online.success"];
 
             echo '<form method="post" action="https://securegw.paytm.in/theia/processTransaction" name="f1">
@@ -764,23 +773,23 @@ $data = json_encode($post_vals);
                     </script>
                 </form>';
                 exit;
-        
+
        elseif($method_id == 13):
-           
-             
+
+
         $weepay['Auth'] = array(
             'bayiId'=>$extra["bayi_id"],
             'apiKey'=>$extra["api_key"],
-            'secretKey'=>$extra["secret_key"]);   
-            
+            'secretKey'=>$extra["secret_key"]);
+
             $weepay['Data'] = array('paidPrice' => $amount_fee,
             'orderId' => $paymentCode,
             'locale' =>  "tr",
             'ipAddress' => GetIP(),
             'callBackUrl' => site_url("payment/weepay?token=".$paymentCode),
             'outSourceId' => $paymentCode,
-            'description' => "Bakiye yükleme",
-            'currency' => $extra["currency"]);	
+            'description' => "Balance upload",
+            'currency' => $extra["currency"]);
          $weepay["Customer"] = array(
             'customerId' => $user["client_id"],
             'customerName' => $user["username"],
@@ -797,17 +806,17 @@ $data = json_encode($post_vals);
            'city' => "Istanbul",
            'country' => 'Türkiye'
          );
-    
+
          $weepay["Products"][1] = array(
               'productId' => "123123",
-           'name' => 'bakiye',
+           'name' => 'balance',
            'productPrice' => $amount_fee,
-           'itemType' => 'VIRTUAL'      
+           'itemType' => 'VIRTUAL'
           );
-         
-            $data = json_encode($weepay); 
-         
-            
+
+            $data = json_encode($weepay);
+
+
             $ch=curl_init();
             curl_setopt($ch, CURLOPT_URL, "https://api.weepay.co/Payment/PaymentCreate");
             curl_setopt($ch, CURLOPT_HTTPHEADER, array("Content-type: application/json"));
@@ -818,160 +827,96 @@ $data = json_encode($post_vals);
             curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
             curl_setopt($ch, CURLOPT_FRESH_CONNECT, true);
             curl_setopt($ch, CURLOPT_TIMEOUT, 20);
-            $result = @curl_exec($ch);                
+            $result = @curl_exec($ch);
             $responseWeepay = json_decode($result);
             curl_close($ch);
-                     
+
                    if($responseWeepay->errorCode !== 999){
                        $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip ");
                        $insert-> execute(array("c_id"=>$user['client_id'],"amount"=>$amount,"code"=>$paymentCode,"method"=>$method_id,"mode"=>"Otomatik","date"=>date("Y.m.d H:i:s"),"ip"=>GetIP() ));
                        unset($_SESSION["data"]);
                        echo $responseWeepay->CheckoutFormData;
-                       
+
                        if(weepayMobile()){
     echo '<meta name="viewport" content="width=device-width, initial-scale=1">
-   <div id="weePay-checkout-form" class="responsive"></div>'; 
+   <div id="weePay-checkout-form" class="responsive"></div>';
     die;
    }else{
-    echo '<div id="weePay-checkout-form" class="popup"></div>'; 
+    echo '<div id="weePay-checkout-form" class="popup"></div>';
    }
                        echo '<div id="weePay-checkout-form" class="popup"></div>';
-                  
+
                    }else{
                        $error    = 1;
                        $errorText= $languageArray["error.addfunds.online.fail"];
                    }
-                   
-     elseif ($method_id == 18):
-                    
-                		    $amount = (double)$amount;
-                		
-                	        $client_id = $extra['usd'];
-                	        
-                	       // $users = session('user_current_info');
-                	        $order_id = strtotime(NOW);
-                	        $perfectmoney = array(
-                	        	'PAYEE_ACCOUNT' 	=> $client_id,
-                	        	'PAYEE_NAME' 		=> $extra['merchant_website'],
-                	        	'PAYMENT_UNITS' 	=> "USD",
-                	        	'STATUS_URL' 		=> site_url('payment/perfectmoney'),
-                	        	'PAYMENT_URL' 		=> site_url('payment/perfectmoney'),
-                	        	'NOPAYMENT_URL' 	=> site_url('payment/perfectmoney'),
-                	        	'BAGGAGE_FIELDS' 	=> 'IDENT',
-                	        	'ORDER_NUM' 		=> $order_id,
-                	        	'PAYMENT_ID' 		=> strtotime(NOW),
-                	        	'CUST_NUM' 		    => "USERID" . rand(10000,99999999),
-                	        	'memo' 		        => "Balance recharge - ".  $user['email'],
-                
-                	        );
-                			$tnx_id = $perfectmoney['PAYMENT_ID'];
-                			
-                			$insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
-                            $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount, "code" => $paymentCode, "method" => $method_id, "mode" => "Otomatik", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $tnx_id));
-                            $success = 1;
-                            $successText = "Your payment was initiated successfully, you are being redirected..";
-                			
-                			
-                		
-                         echo '<div class="dimmer active" style="min-height: 400px;">
-                          <div class="loader"></div>
-                          <div class="dimmer-content">
-                            <center><h2>Please do not refresh this page</h2></center>
-                            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" style="margin:auto;background:#fff;display:block;" width="200px" height="200px" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid">
-                              <circle cx="50" cy="50" r="32" stroke-width="8" stroke="#e15b64" stroke-dasharray="50.26548245743669 50.26548245743669" fill="none" stroke-linecap="round">
-                                <animateTransform attributeName="transform" type="rotate" dur="1s" repeatCount="indefinite" keyTimes="0;1" values="0 50 50;360 50 50"></animateTransform>
-                              </circle>
-                              <circle cx="50" cy="50" r="23" stroke-width="8" stroke="#f8b26a" stroke-dasharray="36.12831551628262 36.12831551628262" stroke-dashoffset="36.12831551628262" fill="none" stroke-linecap="round">
-                                <animateTransform attributeName="transform" type="rotate" dur="1s" repeatCount="indefinite" keyTimes="0;1" values="0 50 50;-360 50 50"></animateTransform>
-                              </circle>
-                            </svg>
-                            <form method="post" action="https://perfectmoney.is/api/step1.asp" id="redirection_form">
-                              <input type="hidden" name="PAYMENT_AMOUNT" value="'.$amount.'">
-                              <input type="hidden" name="PAYEE_ACCOUNT" value="'.$perfectmoney["PAYEE_ACCOUNT"].'">
-                              <input type="hidden" name="PAYEE_NAME" value="'.$perfectmoney["PAYEE_NAME"].'">
-                              <input type="hidden" name="PAYMENT_UNITS" value="'.$perfectmoney["PAYMENT_UNITS"].'">
-                              <input type="hidden" name="STATUS_URL" value="'.$perfectmoney["STATUS_URL"].'">
-                              <input type="hidden" name="PAYMENT_URL" value="'.$perfectmoney["PAYMENT_URL"].'">
-                              <input type="hidden" name="NOPAYMENT_URL" value="'.$perfectmoney["NOPAYMENT_URL"].'">
-                              <input type="hidden" name="BAGGAGE_FIELDS" value="'.$perfectmoney["BAGGAGE_FIELDS"].'">
-                              <input type="hidden" name="ORDER_NUM" value="'.$perfectmoney["ORDER_NUM"].'">
-                              <input type="hidden" name="CUST_NUM" value="'.$perfectmoney["CUST_NUM"].'">
-                              <input type="hidden" name="PAYMENT_ID" value="'.$perfectmoney["PAYMENT_ID"].'>
-                              <input type="hidden" name="PAYMENT_URL_METHOD" value="POST">
-                              <input type="hidden" name="NOPAYMENT_URL_METHOD" value="POST">
-                              <input type="hidden" name="SUGGESTED_MEMO" value="'.$perfectmoney["memo"].'">
-                              <script type="text/javascript">
-                                document.getElementById("redirection_form").submit();
-                              </script>
-                            </form>
-                          </div>
-                        </div>';
-elseif ($method_id == 14):      
+
+elseif ($method_id == 14):
   $amount = htmlentities($_POST["payment_amount"]);
-                 require_once($_SERVER['DOCUMENT_ROOT']."/core/lib/paytm/encdec_paytm.php");
-    
+                 require_once dirname(__DIR__, 3) . "/core/lib/paytm/encdec_paytm.php";
+
                     $icid = $paytmqr_orderid;
                     //$icid = "ORDS57382437";
-    
-                    $TXN_AMOUNT = $amount;
-            
-            
 
-                	$requestParamList = array("MID" => $extra['merchant_mid'] , "ORDERID" => $icid);  
-                	
+                    $TXN_AMOUNT = $amount;
+
+
+
+                    $requestParamList = array("MID" => $extra['merchant_mid'] , "ORDERID" => $icid);
+
                     if (!countRow(['table' => 'payments', 'where' => ['client_id' => $user['client_id'], 'payment_method' => 14, 'payment_status' => 3, 'payment_delivery' => 2, 'payment_extra' => $icid]]) &&
-                	!countRow(['table' => 'payments', 'where' => ['payment_extra' => $icid]])) {
+                    !countRow(['table' => 'payments', 'where' => ['payment_extra' => $icid]])) {
                         $responseParamList = getTxnStatusNew($requestParamList);
 
                         if($responseParamList["TXNAMOUNT"] == $amount) {
-    
-    
+
+
                             $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
                             $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount, "code" => $paymentCode, "method" => $method_id, "mode" => "Auto", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $icid));
                             $success = 1;
                             $successText = "Your payment was initiated successfully, you are being redirected..";
-                            
+
                             echo '<form method="post" action="'.site_url('paytmqr').'" name="f1">
-                            		<table border="1">
-                            			<tbody>';
-                            			foreach($requestParamList as $name => $value) {
-                            				echo '<input type="hidden" name="' .$name.'" value="' .$value .'">';
-                            			}
-                            			echo '</tbody>
-                            			</table>
-                            		<script type="text/javascript">
-                            			document.f1.submit();
-                            		</script>
-                            	</form>';
-                            	
+                                    <table border="1">
+                                        <tbody>';
+                                        foreach($requestParamList as $name => $value) {
+                                            echo '<input type="hidden" name="' .$name.'" value="' .$value .'">';
+                                        }
+                                        echo '</tbody>
+                                        </table>
+                                    <script type="text/javascript">
+                                        document.f1.submit();
+                                    </script>
+                                </form>';
+
                         }else{
-                    	    $error = 1;
+                            $error = 1;
                             $errorText = "Amount is invalid";
-                	    }
-                        	
-                	}else{
-                	    $error = 1;
+                        }
+
+                    }else{
+                        $error = 1;
                         $errorText = "This transaction id is already used";
-                	}
-                    	
-                    
+                    }
+
+
 elseif($method_id==19):
                 $m_shop = $extra["m_shop"];
                 $m_orderid = md5(rand(1,999999));
                 $m_amount = number_format($amount, 2, '.', '');
-                $m_curr = $settings['site_currency'];
+                $m_curr = siteCurrencyCode();
                 $m_desc = base64_encode('Payeer Orders');
                 $m_key = $extra["client_secret"];
 
                 $arHash = array(
                     $m_shop,
-                    $m_orderid, 
+                    $m_orderid,
                     $m_amount,
                     $m_curr,
                     $m_desc
                 );
 
-            
+
 
                 $arHash[] = $m_key;
 
@@ -1013,34 +958,34 @@ elseif($method_id==19):
                 //     'm_sign' => $sign,
                 //     );
                 // $url = 'https://payeer.com/merchant/?'.http_build_query($arGetParams);
-                
+
                 // $payment_url = $url;
-					
-			
-			
-          
+
+
+
+
           elseif($method_id == 20):
-              
+
 
                $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
         $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount, "code" => $paymentCode, "method" => $method_id, "mode" => "Automatic", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $paymentCode));
-        
+
                 $public_key = $extra["public_key"];
                 $merchant_id = $extra["merchant_id"];
                 $is_demo = $extra["is_demo"];
-                
-        
-                
+
+
+
                 $dollar_rate = $extra["dollar_rate"];
                 $opay_amount = $amount *  $dollar_rate * 100;
-                
+
                 if( $is_demo == 1){
                 $url = 'https://sandboxapi.opaycheckout.com/api/v1/international/cashier/create';
                 }
                 else{
                       $url = 'https://api.opaycheckout.com/api/v1/international/cashier/create';
                 }
-                
+
                 $data = [
             'country' => 'EG',
             'reference' => $paymentCode,
@@ -1062,14 +1007,14 @@ elseif($method_id==19):
                 ]
             ]
         ];
-        
+
         $data2 = (string) json_encode($data,JSON_UNESCAPED_SLASHES);
-        
+
         $data =  json_encode($data);
-        
+
         $header = ['Content-Type:application/json', 'Authorization:Bearer '. $public_key, 'MerchantId:'.$merchant_id];
-     
-                
+
+
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_TIMEOUT, 60);
         curl_setopt($ch, CURLOPT_URL, $url);
@@ -1087,50 +1032,50 @@ elseif($method_id==19):
         if (200 != $httpStatusCode) {
             print_r("invalid httpstatus:{$httpStatusCode} ,response:$response,detail_error:" . $error, $httpStatusCode);
         }
-                
-                
+
+
          $result = $response?$response:null;
-            
+
             /*echo $result;
             exit;*/
          $result = json_decode($result,true);
-         
-         
+
+
          if(@$result['code'] == "00000"){
              $url = $result['data']['cashierUrl'];
               header("Location:" .  $url);
              exit;
          }
-          
+
           header("Location:" .  site_url('addfunds'));
              exit;
-          
-          
+
+
           elseif($method_id == 27):
-        
+
                 $public_key = $extra["publishable_key"];
                 $secret_key = $extra["secret_key"];
                 $is_demo = $extra["is_demo"];
                 $dollar_rate = $extra["dollar_rate"];
                  $fee = $extra["fee"];
-                
+
                 $amount = $amount * $dollar_rate ;
-                
-      
-                
-                
+
+
+
+
                 $amount_fee   = $amount-($amount*$fee/100);
-         
+
                $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
         $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount_fee, "code" => $paymentCode, "method" => $method_id, "mode" => "Automatic", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $paymentCode));
-        
-               
-                
+
+
+
                 $url = 'https://'.($is_demo ? 'uat' : '').'checkout.thawani.om/api/v1/checkout/session';
-                
-                
+
+
                 $thawani_amount = $amount * 1000;
-                
+
                 $data = [
             "client_reference_id"=> $paymentCode,
             "mode"=> "payment",
@@ -1148,13 +1093,13 @@ elseif($method_id==19):
             "order id"=> $paymentCode
             ]
         ];
-        
-  
+
+
         $data =  json_encode($data);
 
         $header = ['Content-Type:application/json', 'thawani-api-key:'.$secret_key];
-     
-                
+
+
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_TIMEOUT, 60);
         curl_setopt($ch, CURLOPT_URL, $url);
@@ -1166,27 +1111,27 @@ elseif($method_id==19):
         curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
         curl_setopt($ch, CURLOPT_HTTPHEADER, $header);
         $response = curl_exec($ch);
-        
+
         $httpStatusCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $error=curl_error($ch);
         curl_close($ch);
         if (200 != $httpStatusCode) {
             print_r("invalid httpstatus:{$httpStatusCode} ,response:$response,detail_error:" . $error, $httpStatusCode);
         }
-                
-                
+
+
          $result = $response?$response:null;
-            
+
          $result = json_decode($result,true);
 
-         
+
          if(@$result['data']['session_id']){
              $session_id = $result['data']['session_id'];
              $url = 'https://'.($is_demo ? 'uat' : '').'checkout.thawani.om/pay/'.$session_id.'?key='.$public_key;
-            
+
                 $success = 1;
                             $successText = "Your payment was initiated successfully, you are being redirected..";
-                			
+
                          echo '<div class="dimmer active" style="min-height: 400px;">
                           <div class="loader"></div>
                           <div class="dimmer-content">
@@ -1199,32 +1144,32 @@ elseif($method_id==19):
                                 <animateTransform attributeName="transform" type="rotate" dur="1s" repeatCount="indefinite" keyTimes="0;1" values="0 50 50;-360 50 50"></animateTransform>
                               </circle>
                             </svg>
-                       
+
                               <script type="text/javascript">
                               window.location.replace("'.$url.'");
                               </script>
                           </div>
                         </div>';
-                        
+
              exit;
          }
-          
+
           header("Location:" .  site_url('addfunds'));
              exit;
-   
+
     elseif ($method_id == 28):
-        
-        
+
+
                 $public_key = $extra["public_key"];
                 $private_key = $extra["private_key"];
                 $is_demo = $extra["is_demo"];
                 $fee = $extra["fee"];
-                
+
                 $amount_fee   = $amount-($amount*$fee/100);
-         
+
                $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
         $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount_fee, "code" => $paymentCode, "method" => $method_id, "mode" => "Automatic", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $paymentCode));
-        
+
         $paid_amount = $amount * 100;
                $data = [
              'pri_key'     => $private_key,
@@ -1234,15 +1179,15 @@ elseif($method_id==19):
             'success_url' => site_url('payment/youcan'),
             'error_url'   =>site_url('payment/youcan'),
             'customer_ip' => GetIP()
-           
+
         ];
-        
+
         $url = 'https://youcanpay.com/'.($is_demo ? 'sandbox/' : '').'api/tokenize';
         $data =  json_encode($data);
-        
+
         $header = ['Content-Type:application/json'];
-     
-                
+
+
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_TIMEOUT, 60);
         curl_setopt($ch, CURLOPT_URL, $url);
@@ -1260,19 +1205,19 @@ elseif($method_id==19):
         if (200 != $httpStatusCode) {
             print_r("invalid httpstatus:{$httpStatusCode} ,response:$response,detail_error:" . $error, $httpStatusCode);
         }
-                
+
         $result = $response?$response:null;
        $result = json_decode($result,true);
 
 
 
-         
+
          if(@$result['token']['id']){
              $token = $result['token']['id'];
               $url = 'https://youcanpay.com/'.($is_demo ? 'sandbox/' : '').'payment-form/'.$token.'?lang=en';
                 $success = 1;
                             $successText = "Your payment was initiated successfully, you are being redirected..";
-                			
+
                          echo '<div class="dimmer active" style="min-height: 400px;">
                           <div class="loader"></div>
                           <div class="dimmer-content">
@@ -1285,22 +1230,22 @@ elseif($method_id==19):
                                 <animateTransform attributeName="transform" type="rotate" dur="1s" repeatCount="indefinite" keyTimes="0;1" values="0 50 50;-360 50 50"></animateTransform>
                               </circle>
                             </svg>
-                       
+
                               <script type="text/javascript">
                               window.location.replace("'.$url.'");
                               </script>
                           </div>
                         </div>';
-                        
+
              exit;
          }
-          
+
           header("Location:" .  site_url('addfunds'));
              exit;
-   
-    
+
+
     elseif ($method_id == 29):
-        
+
 
                 $username = $extra["username"];
                 $password = $extra["password"];
@@ -1308,17 +1253,17 @@ elseif($method_id==19):
                 $is_demo = $extra["is_demo"];
                 $fee = $extra["fee"];
                 $dollar_rate = $extra["dollar_rate"];
-                
-                
+
+
                   $url = 'https://'.($is_demo ? 'uat.' : '').'esewa.com.np/epay/main';
-                
-                
+
+
                 $amount_fee   = $amount-($amount*$fee/100);
-         
+
                $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
         $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount_fee, "code" => $paymentCode, "method" => $method_id, "mode" => "Automatic", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $paymentCode));
-        
-     
+
+
      if($currency['name'] == 'NPR'){
              $amount = $_REQUEST['payment_amount'];
                $amount_fee   = ($amount-($amount*$fee/100));
@@ -1330,9 +1275,9 @@ elseif($method_id==19):
 
 }
         $total_amount = $amount_fee + $fees;
-        
+
         $success_url = site_url('payment/esewa').'?payment_id='.$paymentCode;
-        
+
         echo'
         <div class="dimmer active" style="min-height: 400px;">
                           <div class="loader"></div>
@@ -1360,19 +1305,19 @@ elseif($method_id==19):
             <input value="'.$success_url.'" type="hidden" name="su">
             <input value="'.$success_url.'" type="hidden" name="fu">
             </form>
-            
+
               <script type="text/javascript">
             document.getElementById("form").submit();
           </script>
 ';
 
-       
+
     elseif ($method_id == 22):
-                    
+
     $amount = (double)$amount;
 
       $web_id = $extra['purse'];
-      
+
      // $users = session('user_current_info');
       $order_id = strtotime(NOW);
       $webmoney = array(
@@ -1389,13 +1334,13 @@ elseif($method_id==19):
       );
 //  var_dump($cashmaal);
 //  exit();
-  
+
   $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
         $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount, "code" => $paymentCode, "method" => $method_id, "mode" => "", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $order_id));
         $success = 1;
         $successText = "Your payment was initiated successfully, you are being redirected..";
-  
-  
+
+
 
      echo '<div class="dimmer active" style="min-height: 400px;">
       <div class="loader"></div>
@@ -1415,16 +1360,16 @@ elseif($method_id==19):
             <input type="hidden" name="LMI_PAYMENT_NO" value="'.$order_id.'">
             <input type="hidden" name="LMI_PAYEE_PURSE" value="'.$web_id.'">
             <input type="hidden" name="LMI_SIM_MODE" value="0">
-           
+
             <input type="hidden" name="LMI_RESULT_URL" value="'.$webmoney["result_url"].'">
             <input type="hidden" name="LMI_SUCCESS_URL" value="'.$webmoney["success_url"].'">
             <input type="hidden" name="LMI_SUCCESS_METHOD" value="1">
             <input type="hidden" name="LMI_FAIL_URL" value="'.$webmoney["cancel_url"].'">
             <input type="hidden" name="LMI_FAIL_METHOD" value="2">
-        
+
             <input type="hidden" name="FIELD_1" value="'.$user["client_id"].'">
             <input type="hidden" name="FIELD_2" value="'. $order_id.'">
-            
+
 
           <script type="text/javascript">
             document.getElementById("pay").submit();
@@ -1436,19 +1381,19 @@ elseif($method_id==19):
 
 
 elseif($method_id == 23):
-       
+
         $api_key = $extra["api_key"];
         $merchant_id = $extra["merchant_id"];
         $is_demo = $extra["is_demo"];
         $data_mode =  $is_demo ? 'test' : 'live';
-                
+
     $currency = "EGP";
-    
+
     $paid_amount = $amount;
     $amount = $amount * ($extra['dollar_rate'] ?? 1);
-    
+
     $path = "/?payment=".$merchant_id.".".$paymentCode.".".$amount.".".$currency;
-    $hash = hash_hmac( 'sha256' , $path , $api_key ,false);       
+    $hash = hash_hmac( 'sha256' , $path , $api_key ,false);
 
 $test =  $is_demo ? 'test-' : '';
 $response =  '<script id="kashier-iFrame" src="https://'.$test.'iframe.kashier.io/js/kashier-checkout.js" data-amount="'.$amount.'" data-hash="'.$hash.'" data-currency="'.$currency.'" data-orderId="'.$paymentCode.'" data-merchantId="'.$merchant_id.'" data-merchantRedirect="'.urlencode(site_url('payment/kashier')).'" data-serverWebhook="'.urlencode(site_url('payment/kashier')).'"  data-store="Wixout" data-type="external" data-mode="'.$data_mode.'"  data-display="ar"><\/script>';
@@ -1466,13 +1411,13 @@ exit;
 elseif($method_id == 30):
        $dollar_rate = $extra["dollar_rate"];
        $public_key = $extra["public_key"];
- 
+
     $amount_fee   = $amount-($amount*$fee/100);
-    
-   
-    
+
+
+
     $amount = $amount * $dollar_rate * 100;
-    
+
      if($currency['name'] == 'RS'){
        $amount   = htmlentities($_POST["payment_amount"]) *100;
     }
@@ -1512,9 +1457,9 @@ $callback_url = site_url('payment/khalti').'?payment_id='.$paymentCode.'&amount=
 
         var checkout = new KhaltiCheckout(config);
         checkout.show({amount: '.$amount.'});
-        
+
     </script>';
-      
+
                $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
         $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount_fee, "code" => $paymentCode, "method" => $method_id, "mode" => "Automatic", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $paymentCode));
 
@@ -1523,10 +1468,10 @@ $_SESSION['khalti_code'] = $response;
 
 header("Location: ".site_url('addfunds'));
 exit;
-       
-       
+
+
     elseif($method_id == 24):
-        
+
 
 include 'coinbase.php';
 $amount = (double)$amount;
@@ -1534,24 +1479,24 @@ $amount = (double)$amount;
  $key=$extra['api_key'];
 
  $data = (object)array(
-				"uid" 		    => $user['client_id'],
-				"key" 		    => $key,
-				"email" 		=> $user['email'],
-				"amount" 		=> $amount,
-				"name" 		    => 'Add Funds In Finalsmmpanel',
-				"currency" 		=> 'USD',
-				"description" 	=> 'Add Funds In Bitcoin',
-				"redirect_url" 	=>site_url('cbase'),
-				"cancel" 	=>site_url('addfunds'),
-			);	
+                "uid" 		    => $user['client_id'],
+                "key" 		    => $key,
+                "email" 		=> $user['email'],
+                "amount" 		=> $amount,
+                "name" 		    => 'Add Funds In Finalsmmpanel',
+                "currency" 		=> 'USD',
+                "description" 	=> 'Add Funds In Bitcoin',
+                "redirect_url" 	=>site_url('cbase'),
+                "cancel" 	=>site_url('addfunds'),
+            );
 $result = create($data);
       $insert                       = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
         $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount, "code" => $paymentCode, "method" => $method_id, "mode" => "", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $result->txn_id));
 $_SESSION['TID'] = $result->txn_id;
 $pay_url=$result->redirect_url;
-header("location: $pay_url"); 
+header("location: $pay_url");
 exit;
-       
+
 
 
 elseif ($method_id == 26):
@@ -1563,24 +1508,24 @@ $currency = $extra['currency'];
 
 require_once('lib/stripe/stripe-php/init.php');
 
-\Stripe\Stripe::setApiKey($stripe_secret_key); 
+\Stripe\Stripe::setApiKey($stripe_secret_key);
 
 
  $amount_fee   = $amount-($amount*$fee/100);
 
 try{
-    $checkout_session = \Stripe\Checkout\Session::create([ 
-            'line_items' => [[ 
-              'price_data' => [ 
-                    'product_data' => [ 
+    $checkout_session = \Stripe\Checkout\Session::create([
+            'line_items' => [[
+              'price_data' => [
+                    'product_data' => [
                         'name' => "Charge balance"
-                    ], 
-                    'unit_amount' =>$amount * 100, 
-                    'currency' => $currency, 
-                ], 
+                    ],
+                    'unit_amount' =>$amount * 100,
+                    'currency' => $currency,
+                ],
                 'quantity' => 1
-            ]], 
-            'mode' => 'payment', 
+            ]],
+            'mode' => 'payment',
           'success_url' => site_url('payment/stripe').'?session_id={CHECKOUT_SESSION_ID}',
           'cancel_url' => site_url('addfunds'),
 ]);
@@ -1592,7 +1537,7 @@ try{
 $redirect_url = $checkout_session->url;
     $success = 1;
                             $successText = "Your payment was initiated successfully, you are being redirected..";
-                			
+
                          echo '<div class="dimmer active" style="min-height: 400px;">
                           <div class="loader"></div>
                           <div class="dimmer-content">
@@ -1605,27 +1550,27 @@ $redirect_url = $checkout_session->url;
                                 <animateTransform attributeName="transform" type="rotate" dur="1s" repeatCount="indefinite" keyTimes="0;1" values="0 50 50;-360 50 50"></animateTransform>
                               </circle>
                             </svg>
-                       
+
                               <script type="text/javascript">
                               window.location.replace("'.$redirect_url.'");
                               </script>
                           </div>
                         </div>';
-                        
+
 }
 catch (\Exception $e){
     echo $e;
 }
 
     exit;
-    
+
 
 elseif( $method_id == 16 ):
     if(in_array($amount, array(1,5,10,15,20,25,30,40,50,60,70,80,90,100))) {
         $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, papara_amount=:p_amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip ");
         $insert-> execute(array("c_id"=>$user['client_id'],"amount"=>$amount,"p_amount"=>$amount_fee,"code"=>$paymentCode,"method"=>$method_id,"mode"=>"Otomatik","date"=>date("Y.m.d H:i:s"),"ip"=>GetIP() ));
-    	
-    	if( $insert ):
+
+        if( $insert ):
             $success = 1;
             $successText= $languageArray["error.addfunds.online.success"];
             $arr = array(
@@ -1641,9 +1586,9 @@ elseif( $method_id == 16 ):
         $error = 1;
         $errorText= "error number";
     }
-            
+
            endif;
-        
+
 }
 
 endif;
@@ -1653,4 +1598,3 @@ endif;
 if( $payment_url ):
     echo '<script>setTimeout(function(){window.location="'.$payment_url.'"},1000)</script>';
 endif;
- 

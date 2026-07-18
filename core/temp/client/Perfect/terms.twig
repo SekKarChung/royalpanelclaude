@@ -1,10 +1,9 @@
 {% include 'header.twig' %}
-{% if contentText %}
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
+		<link rel="stylesheet" type="text/css" href="assets/Perfect/css/terms.css?v=5">
 
-
-{% else %}
-	<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/terms.css"> 
-	
     <div class="main-top">
         <div class="main-top-bg"></div>
 	</div>
@@ -12,20 +11,85 @@
 
 
 	<div class="container-fluid">
-     
+
           <div class="container">
-     
-               <section class="app-childs">
+
+               <section data-bld-node="terms.root" class="app-childs">
                   <div class="row">
                      <div class="col-lg-12 col-12 mb-lg-0">
-						<div class="d-card h-100">
-                            <div class="d-card-head">
+						<div data-bld-node="terms.card" class="d-card terms-card h-100">
+                            <div class="d-card-head" aria-hidden="true" style="display:none;">
                                <div class="dch-icon">
-                                  <i class="fal fa-book-open"></i>
+                                  <i class="fas fa-book-open"></i>
                                </div>
-                               {% if user['lang'] == "ar" %}شروط الخدمة{% else %}Terms of service{% endif %}
+                               <span data-bld-node="terms.title">{{ builder_node_overrides['terms.title']['content']|default( (user['lang'] == "ar" ? 'Ø´Ø±ÙˆØ· Ø§Ù„Ø®Ø¯Ù…Ø©' : 'Terms of service') ) }}</span>
                             </div>
-								<div class="d-card-body">	
+								<div class="d-card-body" data-bld-node="terms.content">
+									<div class="terms-page-shell">
+										<header class="terms-hero">
+											<div class="terms-kicker"><i class="fas fa-scale-balanced" aria-hidden="true"></i> Legal &amp; policies</div>
+											<h1 data-bld-node="terms.title">{{ builder_node_overrides['terms.title']['content']|default('Terms of service') }}</h1>
+											<p>Please read these guidelines before placing an order or using {{ site["site_name"] }} services.</p>
+											<div class="terms-meta" aria-label="Terms information">
+												<span><i class="fas fa-circle-check" aria-hidden="true"></i> Clear service guidelines</span>
+												<span><i class="fas fa-clock" aria-hidden="true"></i> Quick to review</span>
+											</div>
+										</header>
+						<div class="terms-notice" role="note">
+							<i class="fas fa-circle-info" aria-hidden="true"></i>
+							<div><strong>Important:</strong> By registering or placing an order, you confirm that you understand and accept these terms.</div>
+						</div>
+						<div class="terms-content">
+						{% if builder_node_overrides['terms.content']['content'] is defined and builder_node_overrides['terms.content']['content'] != '' %}
+{{ builder_node_overrides['terms.content']['content']|raw }}
+						{% else %}
+						<nav class="terms-jump-nav" aria-label="Jump to a section">
+							<span class="terms-jump-label">On this page</span>
+							<div class="terms-jump-links">
+							<a class="terms-jump-link" href="{{ site['url'] }}/terms#terms-general">General</a>
+							<a class="terms-jump-link" href="{{ site['url'] }}/terms#terms-service-use">Service use</a>
+							<a class="terms-jump-link" href="{{ site['url'] }}/terms#terms-orders-refunds">Orders &amp; refunds</a>
+							</div>
+						</nav>
+						<div class="terms-sections">
+							<p class="terms-lead">The use of services provided by {{ site["site_name"] }} Reseller establishes an agreement to these terms. By registering or using our services you agree that you have read and fully understood the following terms of Service and {{ site["site_name"] }} Reseller will not be held liable for loss in any way for users who have not read the below terms of service.</p>
+
+							<section id="terms-general" class="terms-section">
+										<div class="terms-section-heading"><span>01</span><h2>General</h2></div>
+										<div class="terms-section-body">
+											<p>By placing an order with {{ site["site_name"] }} Reseller, you automatically accept all the terms of service listed on this page.</p>
+											<p>We reserve the right to change these terms of service without notice. You are expected to read all terms of service before placing every order to ensure you are up to date with any changes or any future changes.</p>
+											<p>You will only use {{ site["site_name"] }} Reseller website in a manner which follows all agreements made with Twitter/Youtube/other social media site on their individual Terms of Service page.</p>
+											<p>{{ site["site_name"] }} Reseller rates are subject to change at any time without notice. The payment/refund policy stays in effect in the case of rate changes. {{ site["site_name"] }} Reseller does not guarantee a delivery time for any services. We offer our best estimation for when the order will be delivered. This is only an estimation and {{ site["site_name"] }} Reseller will not refund orders that are processing if you feel they are taking too long.</p>
+											<p>{{ site["site_name"] }} Reseller tries hard to deliver exactly what is expected from us by our re-sellers. In this case, we reserve the right to change a service type if we deem it necessary to complete an order.</p>
+											<p>All prices shown on {{ site["site_name"] }} Reseller refer to the US dollar. We will not be responsible for any losses due to the exchange rate from your domestic currency.</p>
+										</div>
+									</section>
+
+							<section id="terms-service-use" class="terms-section">
+										<div class="terms-section-heading"><span>02</span><h2>Service use</h2></div>
+										<div class="terms-section-body">
+											<p>{{ site["site_name"] }} Reseller will only be used to promote your Twitter or Social account and help boost your "Appearance" only.</p>
+											<p>We DO NOT guarantee your new followers will interact with you, we simply guarantee you to get the followers you pay for.</p>
+											<p>We DO NOT guarantee 100% of our accounts will have a profile picture, full bio, and uploaded pictures, although we strive to make this the reality for all accounts.</p>
+											<p>You will not upload anything into the {{ site["site_name"] }} Reseller site including nudity or any material that is not accepted or suitable for the Social Media community.</p>
+											<p>You shall not knowingly exploit the system including gaining an advantage, exploit speed, or any other bug in a manner other than purchasing them from the website or use the regular features, and others.</p>
+											<p>If you change your username, password, email, or any other mandatory field the script will stop automatically until you re-login and re-launch it. Should it happen, the time of script inactivity will not be added to your license.</p>
+											<p>Private accounts would not get a refund! Please ensure that your account is public before ordering.</p>
+											<p>We are not responsible for your actions and their consequences, including accounts or pages, banned or photos removed, we will not issue any refund or compensation in this case.</p>
+											<p>We are not to blame if your accounts are banned for any reason.</p>
+										</div>
+									</section>
+
+							<section id="terms-orders-refunds" class="terms-section terms-section-warning">
+										<div class="terms-section-heading"><span>03</span><h2>Orders &amp; refunds</h2></div>
+										<div class="terms-section-body">
+											<p>{{ site["site_name"] }} Reseller is brought to you to make your life easier with automated processes. We discourage spam and violation of the law. We will block without warning any adult content or content that goes against the law.</p>
+											<p>Once orders are submitted we cannot refund them. We will guarantee that you get what you purchased.</p>
+										</div>
+									</section>
+								</div>
+								<div class="terms-legacy-copy" hidden>
 
 								The use of services provided by &nbsp;{{ site["site_name"] }} Reseller establishes an agreement to these terms. By registering or using our services you agree that you have read and fully understood the following terms of Service and &nbsp;{{ site["site_name"] }} Reseller will not be held liable for loss in any way for users who have not read the below terms of service.
 
@@ -95,17 +159,22 @@ We are not to blame if your accounts are banned for any reason.
 
 
 
-Once orders are submitted we cannot refund them. We will guarantee that you get what you purchased.
+								Once orders are submitted we cannot refund them. We will guarantee that you get what you purchased.
+								</div>
 
-
+														{% endif %}
+										</div>
+									</div>
 								</div>
 							</div>
 						</div>
 					</div>
-               </section>
-            </div>
-         </div>
-      </div>
-  
-{% endif %}
+			               </section>
+			            </div>
+			         </div>
+			      </div>
+
+			{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}

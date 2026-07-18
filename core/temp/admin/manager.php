@@ -7,9 +7,8 @@
         <meta charset="utf-8">
         <link href="https://res.cloudinary.com/glycon/image/upload/v1600124924/Favicon_e3zlyq.png" rel="shortcut icon">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Giriş - Glycon Manager</title>
+        <title>Login | Manager | <?= $settings["site_name"] ?? "RoyalPanel" ?></title>
         <!-- BEGIN: CSS Assets-->
-        <link rel="stylesheet" href="https://res.cloudinary.com/glycon/raw/upload/v1600016066/app_fzk4bs_dsbdau.css" />
         <!-- END: CSS Assets-->
       <style>
           .modal-body iframe {
@@ -35,7 +34,7 @@ img.intro-y.mx-auto.w-16 {
     font-weight: bold;
     color: #000000;
     margin-bottom: 3rem;
-    font-family: Nunito;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
 input.intro-y.auth__input.input.input--lg.w-full.border.block {
@@ -97,14 +96,13 @@ button.intro-y.button.button--lg.button--primary.w-full.xl\:mr-3 {
                     </div>
                     <div class="intro-y mt-5 xl:mt-8 text-center xl:text-left">
                         <button class="intro-y button button--lg button--primary w-full xl:mr-3">Giriş Yap</button>
-                    
+
                     </form>
                     </div>
                 </div>
             </div>
         </div>
         <!-- BEGIN: JS Assets-->
-        <script src="https://res.cloudinary.com/glycon/raw/upload/v1600016066/app_arjhlo_kuhi2u.js"></script>
         <!-- END: JS Assets-->
     </body>
 </html>
@@ -199,10 +197,10 @@ if($e_route == "update"){ ?>
                     <div class="intro-y col-span-12">
 
                         <div class="intro-y box">
-                            <?php  
+                            <?php
                             $site_version = VERSION_NUMBER;
-$lisan_key_dinamik = DINAMICLISANCE; 
-                            
+$lisan_key_dinamik = DINAMICLISANCE;
+
                             //  Initiate curl
     $ch = curl_init();
     // Will return the response, if false it print the response
@@ -213,44 +211,44 @@ $lisan_key_dinamik = DINAMICLISANCE;
     $result = curl_exec($ch);
     // Closing
     curl_close($ch);
-    
+
     // Will dump a beauty json :3
     $sonuc = json_decode($result, true);
 
 if (isset($sonuc['status']) && $sonuc['status'] == 200): $version = $sonuc['version']; if($site_version != $version): ?>
-                            
-Devam etmeden önce tam bir yedek aldığınızdan emin olun. <br> Eğer yedek almadan güncelleme yaparsanız herhangi bir hata veya veri kaybı ile karşılaştığınızda sorumlusu siz olursunuz. <p> <br>
 
-                                             Neden yedek almam gerekiyor? <br>
-                                            * Tüm scriptler web tabanlıdır. Her şeyi kontrol etme gücüne sahip değil. <br>
-                                            * Sunucunuzun internet bağlantısında bir kesinti olduğunda, otomatik güncelleme işlevleri devam edemez. Bu durumda dosyalar eksik olarak aktarılır. <br>
-                                            * Zaman aşımı süreleri çok sınırlıdır, Bu nedenle timeout verebilir. <br><br>
-                                            ** Bu etkenler scriptten kaynaklanan bir durum değildir.  <br>
-                                            ** Hosting sağlayıcınızın koyduğu limitlerden kaynaklıdır. <br>
+Make sure you take a complete backup before proceeding. <br> If you update without backing up, you will be responsible if you encounter any errors or data loss. <p> <br>
+
+                                             Why do I need to take a backup? <br>
+                                            * All scripts are web-based. We cannot control everything. <br>
+                                            * If your server loses its internet connection, the automatic update process cannot proceed. In this case, files are transferred incomplete. <br>
+                                            * Execution timeout limits are restricted. Thus, it can time out. <br><br>
+                                            ** These issues are not caused by the script. <br>
+                                            ** They are caused by limits set by your hosting provider. <br>
                                             <br>
 <div class="flex items-center mr-auto">
-Yukarıdaki bilgilendirmeleri okudum ve onaylıyorum.
+I have read and confirm the above information.
                         </div>
 
                         </div>
     <form method="post" action="/admin/manager/update">
     <input type="hidden" name="_csrf" value="123">
-<button type="submit" class="button button--primary w-full mt-3">Güncelle</button>
+<button type="submit" class="button button--primary w-full mt-3">Update</button>
 
                                             </form>
-                                            
+
             <?php  else: ?>
 
-                      <p>Şu an v1 için en güncel sürümü kullanmaktasınız.</p>
+                      <p>You are currently using the most up-to-date version for v1.</p>
 
                     <?php endif; endif; ?>
-                                            
-                                            
+
+
                     </div>
                 </div>
             </div>
         </div>
-        
+
 
 <?php }elseif($e_route == "guard"){ ?>
 <style>
@@ -338,7 +336,7 @@ Yukarıdaki bilgilendirmeleri okudum ve onaylıyorum.
                                    <?php if( $success ): ?>
  <div class="alert-message alert-message-success">
                 <h4>İşlem Başarılı!</h4>
-             
+
             </div>        <?php endif; ?>
            <?php if( $error ): ?>
           <div class="alert alert-danger "><?php echo $errorText; ?></div>
@@ -347,82 +345,82 @@ Yukarıdaki bilgilendirmeleri okudum ve onaylıyorum.
                             <form method="post" action="/admin/manager/guard">
              <div class="m*j*r">
 
-              <label>Guard Sistemi</label>
+              <label>Guard System</label>
               <select class="form-select" name="guard_system_status">
-                <option value="2" <?php if( $settings["guard_system_status"] == 2 ): echo "selected"; endif; ?>>Aktif</option>
-                <option value="1"  <?php if( $settings["guard_system_status"] == 1 ): echo "selected"; endif; ?>>Pasif</option>
+                <option value="2" <?php if( $settings["guard_system_status"] == 2 ): echo "selected"; endif; ?>>Active</option>
+                <option value="1"  <?php if( $settings["guard_system_status"] == 1 ): echo "selected"; endif; ?>>Inactive</option>
               </select>
             </div>
-            
+
         <hr>
         <div class="mt-3">
 
-              <label>Servis Silme Koruması</label>
+              <label>Service Deletion Protection</label>
               <select class="form-select" name="guard_services_status">
-                <option value="2"  <?php if( $settings["guard_services_status"] == 2 ): echo "selected"; endif; ?>>Aktif</option>
-                <option value="1"  <?php if( $settings["guard_services_status"] == 1 ): echo "selected"; endif; ?>>Pasif</option>
+                <option value="2"  <?php if( $settings["guard_services_status"] == 2 ): echo "selected"; endif; ?>>Active</option>
+                <option value="1"  <?php if( $settings["guard_services_status"] == 1 ): echo "selected"; endif; ?>>Inactive</option>
               </select>
             </div>
         <div class="mt-3">
 
-              <label>Eğer Servis Silerse</label>
+              <label>If Service Deleted</label>
               <select class="form-select" name="guard_services_type">
-                <option value="2"  <?php if( $settings["guard_services_type"] == 2 ): echo "selected"; endif; ?>>Tüm Yetkilerini Al</option>
-                <option value="1"  <?php if( $settings["guard_services_type"] == 1 ): echo "selected"; endif; ?>>Oturumunu Sonlandır</option>
+                <option value="2"  <?php if( $settings["guard_services_type"] == 2 ): echo "selected"; endif; ?>>Revoke All Permissions</option>
+                <option value="1"  <?php if( $settings["guard_services_type"] == 1 ): echo "selected"; endif; ?>>Terminate Session</option>
               </select>
             </div>
 <hr>
        <div class="mt-3">
 
-              <label>Toplu Bildirim Koruması</label>
+              <label>Bulk Notification Protection</label>
               <select class="form-select" name="guard_notify_status">
-                <option value="2"  <?php if( $settings["guard_notify_status"] == 2 ): echo "selected"; endif; ?>>Aktif</option>
-                <option value="1"  <?php if( $settings["guard_notify_status"] == 1 ): echo "selected"; endif; ?>>Pasif</option>
+                <option value="2"  <?php if( $settings["guard_notify_status"] == 2 ): echo "selected"; endif; ?>>Active</option>
+                <option value="1"  <?php if( $settings["guard_notify_status"] == 1 ): echo "selected"; endif; ?>>Inactive</option>
               </select>
             </div>
         <div class="mt-3">
 
-              <label>Eğer Toplu Bildirim Gönderilirse</label>
+              <label>If Bulk Notification Sent</label>
               <select class="form-select" name="guard_notify_type">
-                <option value="2"  <?php if( $settings["guard_notify_type"] == 2 ): echo "selected"; endif; ?>>Tüm Yetkilerini Al</option>
-                <option value="1"  <?php if( $settings["guard_notify_type"] == 1 ): echo "selected"; endif; ?>>Oturumunu Sonlandır</option>
+                <option value="2"  <?php if( $settings["guard_notify_type"] == 2 ): echo "selected"; endif; ?>>Revoke All Permissions</option>
+                <option value="1"  <?php if( $settings["guard_notify_type"] == 1 ): echo "selected"; endif; ?>>Terminate Session</option>
               </select>
             </div>
 <hr>
        <div class="mt-3">
 
-              <label>Yetki Koruması</label>
+              <label>Permission Protection</label>
               <select class="form-select" name="guard_roles_status">
-                <option value="2"  <?php if( $settings["guard_roles_status"] == 2 ): echo "selected"; endif; ?>>Aktif</option>
-                <option value="1"  <?php if( $settings["guard_roles_status"] == 1 ): echo "selected"; endif; ?>>Pasif</option>
+                <option value="2"  <?php if( $settings["guard_roles_status"] == 2 ): echo "selected"; endif; ?>>Active</option>
+                <option value="1"  <?php if( $settings["guard_roles_status"] == 1 ): echo "selected"; endif; ?>>Inactive</option>
               </select>
             </div>
         <div class="mt-3">
 
-              <label>Eğer Yetki Düzenlenirse</label>
+              <label>If Permission Edited</label>
               <select class="form-select" name="guard_roles_type">
-                <option value="2"  <?php if( $settings["guard_roles_type"] == 2 ): echo "selected"; endif; ?>>Tüm Yetkilerini Al</option>
-                <option value="1"  <?php if( $settings["guard_roles_type"] == 1 ): echo "selected"; endif; ?>>Oturumunu Sonlandır</option>
+                <option value="2"  <?php if( $settings["guard_roles_type"] == 2 ): echo "selected"; endif; ?>>Revoke All Permissions</option>
+                <option value="1"  <?php if( $settings["guard_roles_type"] == 1 ): echo "selected"; endif; ?>>Terminate Session</option>
               </select>
             </div>
 <hr>
        <div class="mt-3">
 
-              <label>API Key Görüntüleme <small>(6 farklı şekilde şifrelenir ve kırılması imkansızdır.)</small></label>
+              <label>API Key Display <small>(Encrypted in 6 different ways, impossible to crack.)</small></label>
               <select class="form-select" name="guard_apikey_type">
-                <option value="2"  <?php if( $settings["guard_apikey_type"] == 2 ): echo "selected"; endif; ?>>Şifreli olarak göster</option>
-                <option value="1"  <?php if( $settings["guard_apikey_type"] == 1 ): echo "selected"; endif; ?>>Direkt göster</option>
+                <option value="2"  <?php if( $settings["guard_apikey_type"] == 2 ): echo "selected"; endif; ?>>Show encrypted</option>
+                <option value="1"  <?php if( $settings["guard_apikey_type"] == 1 ): echo "selected"; endif; ?>>Show directly</option>
               </select>
             </div>
 </div>
-                            <button type="submit" class="btn btn-success mt-3">Güncelle</button>
+                            <button type="submit" class="btn btn-success mt-3">Update</button>
                             </form>
                         </div>
                 </div>
         </div>
 
 <?php }elseif($e_route == "info"){ ?>
-    
+
            <div class="container">
             <div class="w-full md:w-full lg:w-3/4 p-6 mx-auto card shadow border p-5">
                 <div class="intro-y text-xl font-medium fs-2">Panel Hakkında</div>
@@ -430,7 +428,7 @@ Yukarıdaki bilgilendirmeleri okudum ve onaylıyorum.
                     <div class="intro-y col-span-12">
                         <div class="intro-y box">
                            Kullandığınız Sürüm; <?=$updateDetails['current']?><br><br>
-                           Güncel Sürüm; <?=$updateDetails['last']?> 
+                           Güncel Sürüm; <?=$updateDetails['last']?>
                         </div>
                 </div>
 
@@ -438,77 +436,72 @@ Yukarıdaki bilgilendirmeleri okudum ve onaylıyorum.
                         <div class="intro-y box p-4">
 ** BİZİM ADIMIZA SİZE YAZAN KİŞİLERE İTİBAR ETMEYİNİZ HİÇBİR ZAMAN SİZDEN BİLGİLERİNİZİ VEYA DOSYALARINIZI İSTEMEYİZ!! <br><br>
 * Script " GLYCON " dışında hiç bir yerde kişi/kuruluşlar tarafından iznimiz dışında satışı yapılamaz. <br> <br>
-* Scripti satın alan kişiler 2. bir kişi ile paylaşırsa yada dağıtırsa sistem tarafından otomatik olarak tespit edilmektedir lisansları iptal edilir ve "ÜCRET İADESİ" yapılmaz. 
+* Scripti satın alan kişiler 2. bir kişi ile paylaşırsa yada dağıtırsa sistem tarafından otomatik olarak tespit edilmektedir lisansları iptal edilir ve "ÜCRET İADESİ" yapılmaz.
                         </div>
                 </div>
             </div>
         </div>
-        
-<?php }elseif($e_route == "details"){ ?>      
+
+<?php }elseif($e_route == "details"){ ?>
 
                <div class="container">
             <div class="w-full md:w-full lg:w-3/4 p-6 mx-auto card shadow border p-5">
-                <div class="intro-y text-xl font-medium fs-2">Detaylar</div>
-                <div class="settings grid grid-cols-12 gap-6 mt-5  row">
+                <div class="intro-y text-xl font-medium fs-2">Details</div>
+                <div class="settings grid grid-cols-12 gap-6 mt-5 row">
                     <div class="col-md-4">
                         <div class="card shadow border p-2 mb-2" style="border-radius:10px;">
-                           Toplam Servis; <?php echo countRow(["table"=>"services"]); ?><br><br>
-                           Toplam Kategori; <?php echo countRow(["table"=>"categories"]); ?> <br><br>
-                           Toplam Aktif Servis; <?php echo countRow(["table"=>"services","where"=>["service_type"=>2]]); ?> <br><br>
-                           Toplam Pasif Servis; <?php echo countRow(["table"=>"services","where"=>["service_type"=>1]]); ?> 
+                           Total Services; <?php echo countRow(["table"=>"services"]); ?><br><br>
+                           Total Categories; <?php echo countRow(["table"=>"categories"]); ?> <br><br>
+                           Total Active Services; <?php echo countRow(["table"=>"services","where"=>["service_type"=>2]]); ?> <br><br>
+                           Total Inactive Services; <?php echo countRow(["table"=>"services","where"=>["service_type"=>1]]); ?>
                         </div>
                 </div>
           <div class="col-md-4">
                         <div class="card shadow border p-2 mb-2" style="border-radius:10px;">
-                           Toplam Üye; <?php echo countRow(["table"=>"clients"]); ?><br><br>
-                           Yükleme Yapan Üyeler; <?=$count9?> <br><br>
-                           Bu Ayki Üyeler; <?=$count?> <br><br>
-                           Bugünkü Üyeler; <?=$count2?> 
+                           Total Members; <?php echo countRow(["table"=>"clients"]); ?><br><br>
+                           Deposited Members; <?=$count9?> <br><br>
+                           Members This Month; <?=$count?> <br><br>
+                           Members Today; <?=$count2?>
                         </div>
                 </div>
           <div class="col-md-4">
                         <div class="card shadow border p-2 mb-2" style="border-radius:10px;">
-                           Toplam Ödeme; <?php echo round($query['SUM(payment_amount)']); ?><br><br>
-                           Toplam Harcanan; <?php echo round($query2['order_charge']); ?> <br><br>
-                           Bugünkü Kazanç; <?=$kazanc2['SUM(payment_amount)'];?> <br><br>
-                           Bu Ayki Kazanç; <?=$kazanc['SUM(payment_amount)'];?> 
+                           Total Payments; <?php echo round($query['SUM(payment_amount)']); ?><br><br>
+                           Total Spent; <?php echo round($query2['order_charge']); ?> <br><br>
+                           Earnings Today; <?=$kazanc2['SUM(payment_amount)'];?> <br><br>
+                           Earnings This Month; <?=$kazanc['SUM(payment_amount)'];?>
                         </div>
                 </div>
           <div class="col-md-4">
                         <div class="card shadow border p-2 mb-2" style="border-radius:10px;">
-                           Toplam Sipariş; <?php echo countRow(["table"=>"orders"]); ?><br><br>
-                           API İle Gelen Sipariş; <?php echo countRow(["table"=>"orders","where"=>["order_where"=>"api"]]); ?><br><br>
-                           Bu Ayki Sipariş; <?=$count3?> <br><br>
-                           Bugünkü Sipariş; <?=$count4?> 
+                           Total Orders; <?php echo countRow(["table"=>"orders"]); ?><br><br>
+                           Orders via API; <?php echo countRow(["table"=>"orders","where"=>["order_where"=>"api"]]); ?><br><br>
+                           Orders This Month; <?=$count3?> <br><br>
+                           Orders Today; <?=$count4?>
                         </div>
                 </div>
           <div class="col-md-4">
                         <div class="card shadow border p-2 mb-2" style="border-radius:10px;">
-                           Toplam Destek Talebi; <?php echo countRow(["table"=>"tickets"]); ?> <br><br>
-                           Toplam Çözümlenen; <?php echo countRow(["table"=>"tickets","where"=>["status"=>"closed"]]); ?>  <br><br>
-                           Bugünkü Destek Talepleri; <?=$count6?> <br><br>
-                           Bu Ayki Destek Talepleri; <?=$count5?> 
+                           Total Support Tickets; <?php echo countRow(["table"=>"tickets"]); ?> <br><br>
+                           Total Resolved; <?php echo countRow(["table"=>"tickets","where"=>["status"=>"closed"]]); ?>  <br><br>
+                           Support Tickets Today; <?=$count6?> <br><br>
+                           Support Tickets This Month; <?=$count5?>
 
                         </div>
                 </div>
                <div class="col-md-4">
                         <div class="card shadow border p-2 mb-2" style="border-radius:10px;">
-                           Toplam Etkileşim; <?php echo countRow(["table"=>"client_report"]); ?> <br><br>
-                           Bugünkü Etkileşim; <?=$count8?> <br><br>
-                           Bu Ayki Etkileşim; <?=$count7?> <br><br>
-                           Sipariş Sıklığı; N/A 
+                           Total Interaction; <?php echo countRow(["table"=>"client_report"]); ?> <br><br>
+                           Interaction Today; <?=$count8?> <br><br>
+                           Interaction This Month; <?=$count7?> <br><br>
+                           Order Frequency; N/A
                         </div>
                 </div>
-                  
             </div>
         </div>
-                </div>
-                
+    </div>
+</div>
 
-                
-            </div>
-        </div>
-        
 
 <?php } ?>
 

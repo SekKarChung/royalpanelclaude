@@ -25,10 +25,10 @@
          <?php foreach($bankList as $bank): ?>
            <tr>
             <td>
-               <?php echo $bank["bank_name"]; ?>
+               <?php echo htmlspecialchars($bank["bank_name"], ENT_QUOTES, 'UTF-8'); ?>
             </td>
-            <td><?php echo $bank["bank_alici"]; ?></td>
-            <td><?php echo $bank["bank_iban"]; ?></td>
+            <td><?php echo htmlspecialchars($bank["bank_alici"], ENT_QUOTES, 'UTF-8'); ?></td>
+            <td><?php echo htmlspecialchars($bank["bank_iban"], ENT_QUOTES, 'UTF-8'); ?></td>
             <td class="p-r">
                <button type="button" class="btn btn-default btn-xs pull-right edit-payment-method" data-toggle="modal" data-target="#modalDiv" data-action="edit_bankaccount" data-id="<?php echo $bank["id"]; ?>">Edit</button>
             </td>

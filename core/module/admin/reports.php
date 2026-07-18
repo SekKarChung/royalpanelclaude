@@ -2,7 +2,7 @@
 
 $titleAdmin = "Reports";
 
-if( $user["access"]["reports"] != 1  ):
+if( empty($user["access"]["reports"]) || !$user["access"]["reports"] ):
     header("Location:".site_url("admin"));
     exit();
 endif;
@@ -21,23 +21,24 @@ function reportDayCharge($day, $ay, $year, $extra = null) {
     global $conn;
     $where = "";
     $params = [];
-    
-    // Status Filter
+
+    // Status Filter (Secured)
     if (!empty($extra["status"]) && is_array($extra["status"])) {
         $where .= " AND (";
         $orParts = [];
+        $allowed = ['pending', 'inprogress', 'completed', 'partial', 'processing', 'canceled'];
         if (in_array("cron", $extra["status"])) $orParts[] = "order_detail = 'cronpending'";
         if (in_array("fail", $extra["status"])) $orParts[] = "order_error != '-'";
         foreach ($extra["status"] as $statu) {
-            if ($statu != "cron" && $statu != "fail") {
+            if (in_array($statu, $allowed)) {
                 $orParts[] = "order_status = '" . $statu . "'";
             }
         }
         if(!empty($orParts)) $where .= implode(" OR ", $orParts);
-        else $where .= "1=1"; 
+        else $where .= "1=1";
         $where .= ")";
     }
-    
+
     // Service Filter
     if (!empty($extra["services"]) && is_array($extra["services"])) {
         $where .= " AND service_id IN (" . implode(',', array_map('intval', $extra["services"])) . ")";
@@ -58,7 +59,7 @@ function reportDayCharge($day, $ay, $year, $extra = null) {
     $params['first'] = $first;
     $params['last'] = $last;
 
-    $query = "SELECT SUM(order_charge) FROM orders WHERE order_create <= :last AND order_create >= :first AND dripfeed = '1' AND subscriptions_type = '1'" . $where;
+    $query = "SELECT SUM(order_charge) FROM orders WHERE order_create <= :last AND order_create >= :first" . $where;
     $stmt  = $conn->prepare($query);
     $stmt->execute($params);
     $row    = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -73,10 +74,11 @@ function reportMonthCharge($month, $year, $extra = null) {
     if (!empty($extra["status"]) && is_array($extra["status"])) {
         $where .= " AND (";
         $orParts = [];
+        $allowed = ['pending', 'inprogress', 'completed', 'partial', 'processing', 'canceled'];
         if (in_array("cron", $extra["status"])) $orParts[] = "order_detail = 'cronpending'";
         if (in_array("fail", $extra["status"])) $orParts[] = "order_error != '-'";
         foreach ($extra["status"] as $statu) {
-            if ($statu != "cron" && $statu != "fail") {
+            if (in_array($statu, $allowed)) {
                 $orParts[] = "order_status = '" . $statu . "'";
             }
         }
@@ -99,11 +101,12 @@ function reportMonthCharge($month, $year, $extra = null) {
     }
 
     $first = $year . "-" . $month . "-1 00:00:00";
-    $last  = $year . "-" . $month . "-31 23:59:59";
+    $last_month_day = date('t', strtotime($first));
+    $last  = $year . "-" . $month . "-" . $last_month_day . " 23:59:59";
     $params['first'] = $first;
     $params['last'] = $last;
 
-    $query = "SELECT SUM(order_charge) FROM orders WHERE order_create <= :last AND order_create >= :first AND dripfeed = '1' AND subscriptions_type = '1'" . $where;
+    $query = "SELECT SUM(order_charge) FROM orders WHERE order_create <= :last AND order_create >= :first" . $where;
     $stmt  = $conn->prepare($query);
     $stmt->execute($params);
     $row    = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -118,10 +121,11 @@ function reportMonthChargeNet($month, $year, $extra = null) {
     if (!empty($extra["status"]) && is_array($extra["status"])) {
         $where .= " AND (";
         $orParts = [];
+        $allowed = ['pending', 'inprogress', 'completed', 'partial', 'processing', 'canceled'];
         if (in_array("cron", $extra["status"])) $orParts[] = "order_detail = 'cronpending'";
         if (in_array("fail", $extra["status"])) $orParts[] = "order_error != '-'";
         foreach ($extra["status"] as $statu) {
-            if ($statu != "cron" && $statu != "fail") {
+            if (in_array($statu, $allowed)) {
                 $orParts[] = "order_status = '" . $statu . "'";
             }
         }
@@ -144,16 +148,17 @@ function reportMonthChargeNet($month, $year, $extra = null) {
     }
 
     $first = $year . "-" . $month . "-1 00:00:00";
-    $last  = $year . "-" . $month . "-31 23:59:59";
+    $last_month_day = date('t', strtotime($first));
+    $last  = $year . "-" . $month . "-" . $last_month_day . " 23:59:59";
     $params['first'] = $first;
     $params['last'] = $last;
 
-    $query1 = "SELECT SUM(order_profit) FROM orders WHERE order_create <= :last AND order_create >= :first AND dripfeed = '1' AND subscriptions_type = '1' AND order_api != '0'" . $where;
+    $query1 = "SELECT SUM(order_profit) FROM orders WHERE order_create <= :last AND order_create >= :first AND order_api != '0'" . $where;
     $stmt1  = $conn->prepare($query1);
     $stmt1->execute($params);
     $row1   = $stmt1->fetch(PDO::FETCH_ASSOC);
 
-    $query2 = "SELECT SUM(order_charge) FROM orders WHERE order_create <= :last AND order_create >= :first AND dripfeed = '1' AND subscriptions_type = '1'" . $where;
+    $query2 = "SELECT SUM(order_charge) FROM orders WHERE order_create <= :last AND order_create >= :first" . $where;
     $stmt2  = $conn->prepare($query2);
     $stmt2->execute($params);
     $row2   = $stmt2->fetch(PDO::FETCH_ASSOC);
@@ -211,7 +216,8 @@ function reportMonthPayments($ay, $year, $extra = null) {
     }
 
     $first = $year . "-" . $ay . "-1 00:00:00";
-    $last  = $year . "-" . $ay . "-31 23:59:59";
+    $last_month_day = date('t', strtotime($first));
+    $last  = $year . "-" . $ay . "-" . $last_month_day . " 23:59:59";
     $params['first'] = $first;
     $params['last'] = $last;
 
@@ -230,10 +236,11 @@ function reportDayOrders($day, $month, $year, $extra = null) {
     if (!empty($extra["status"]) && is_array($extra["status"])) {
         $where .= " AND (";
         $orParts = [];
+        $allowed = ['pending', 'inprogress', 'completed', 'partial', 'processing', 'canceled'];
         if (in_array("cron", $extra["status"])) $orParts[] = "order_detail = 'cronpending'";
         if (in_array("fail", $extra["status"])) $orParts[] = "order_error != '-'";
         foreach ($extra["status"] as $statu) {
-            if ($statu != "cron" && $statu != "fail") {
+            if (in_array($statu, $allowed)) {
                 $orParts[] = "order_status = '" . $statu . "'";
             }
         }
@@ -274,10 +281,11 @@ function reportMonthOrders($month, $year, $extra = null) {
     if (!empty($extra["status"]) && is_array($extra["status"])) {
         $where .= " AND (";
         $orParts = [];
+        $allowed = ['pending', 'inprogress', 'completed', 'partial', 'processing', 'canceled'];
         if (in_array("cron", $extra["status"])) $orParts[] = "order_detail = 'cronpending'";
         if (in_array("fail", $extra["status"])) $orParts[] = "order_error != '-'";
         foreach ($extra["status"] as $statu) {
-            if ($statu != "cron" && $statu != "fail") {
+            if (in_array($statu, $allowed)) {
                 $orParts[] = "order_status = '" . $statu . "'";
             }
         }
@@ -300,7 +308,8 @@ function reportMonthOrders($month, $year, $extra = null) {
     }
 
     $first = $year . "-" . $month . "-1 00:00:00";
-    $last  = $year . "-" . $month . "-31 23:59:59";
+    $last_month_day = date('t', strtotime($first));
+    $last  = $year . "-" . $month . "-" . $last_month_day . " 23:59:59";
     $params['first'] = $first;
     $params['last'] = $last;
 
@@ -352,35 +361,95 @@ foreach ($years as $key) {
 if( count($yearList) == 0 ): $yearList[0] = date("Y"); endif;
 
 if( isset($_GET["year"]) ):
-    $year = $_GET["year"];
+    $year = (int)$_GET["year"];
+    // Validate: must be within reasonable range
+    $currentYear = (int)date("Y");
+    if ($year < 2000 || $year > $currentYear + 1):
+        $year = $currentYear;
+    endif;
 else:
     $year = date("Y");
 endif;
 
 // --- Extended Analytics Data Fetching ---
 
-// 1. Top 5 Services by Order Volume (for Widget)
-$topServicesOrders = $conn->prepare("SELECT service_id, COUNT(*) as count FROM orders WHERE YEAR(order_create) = :year GROUP BY service_id ORDER BY count DESC LIMIT 5");
-$topServicesOrders->execute(['year' => $year]);
+// Build shared filter WHERE clause from submitted POST filters
+$filterWhere = "";
+$filterParams = [];
+
+$submittedServices = $_POST["services"] ?? [];
+$submittedStatuses = $_POST["statuses"] ?? [];
+$submittedUserFilter = $_POST["user_filter"] ?? [];
+$submittedMethods = $_POST["methods"] ?? [];
+
+// Replace YEAR() with date-range for index-friendly queries
+$dateStart = $year . "-01-01 00:00:00";
+$dateEnd   = $year . "-12-31 23:59:59";
+$filterParams['date_start'] = $dateStart;
+$filterParams['date_end']   = $dateEnd;
+
+if (!empty($submittedServices) && is_array($submittedServices)) {
+    $filterWhere .= " AND o.service_id IN (" . implode(',', array_map('intval', $submittedServices)) . ")";
+}
+if (!empty($submittedStatuses) && is_array($submittedStatuses)) {
+    $allowed = ['pending', 'inprogress', 'completed', 'partial', 'processing', 'canceled'];
+    $orParts = [];
+    // Handle cron and fail same as the helpers do
+    if (in_array("cron", $submittedStatuses)) $orParts[] = "order_detail = 'cronpending'";
+    if (in_array("fail", $submittedStatuses)) $orParts[] = "order_error != '-'";
+    foreach ($submittedStatuses as $statu) {
+        if (in_array($statu, $allowed)) {
+            $orParts[] = "order_status = '" . $statu . "'";
+        }
+    }
+    if (!empty($orParts)) {
+        $filterWhere .= " AND (" . implode(" OR ", $orParts) . ")";
+    }
+}
+if (!empty($submittedUserFilter)) {
+    if (is_array($submittedUserFilter)) {
+        $filterWhere .= " AND o.client_id IN (" . implode(',', array_map('intval', $submittedUserFilter)) . ")";
+    } else {
+        $filterWhere .= " AND o.client_id = :user_filter";
+        $filterParams['user_filter'] = (int)$submittedUserFilter;
+    }
+}
+
+// Date-range predicate (used for orders queries)
+$orderDateClause = "order_create >= :date_start AND order_create <= :date_end";
+
+// 1. Top 5 Services by Order Volume (for Widget) - using JOIN to avoid N+1
+$topServicesOrders = $conn->prepare("
+    SELECT o.service_id, s.service_name, COUNT(*) as count
+    FROM orders o
+    LEFT JOIN services s ON o.service_id = s.service_id
+    WHERE $orderDateClause $filterWhere
+    GROUP BY o.service_id
+    ORDER BY count DESC
+    LIMIT 5
+");
+$topServicesOrders->execute($filterParams);
 $topServicesOrders = $topServicesOrders->fetchAll(PDO::FETCH_ASSOC);
 
 if(is_array($topServicesOrders)){
     foreach($topServicesOrders as &$item){
-        // Normalize keys to lowercase to handle PDO case sensitivity issues
         $item = array_change_key_case($item, CASE_LOWER);
-        
-        $s = $conn->prepare("SELECT service_name FROM services WHERE service_id=:id");
-        $s->execute(['id'=>$item['service_id']]);
-        $sName = $s->fetch(PDO::FETCH_ASSOC);
-        $item['service_name'] = $sName ? $sName['service_name'] : 'Deleted/Unknown Service';
+        if (empty($item['service_name'])) {
+            $item['service_name'] = 'Deleted/Unknown Service';
+        }
     }
 } else {
     $topServicesOrders = [];
 }
 
 // 2. Order Status Distribution
-$orderStatusDist = $conn->prepare("SELECT order_status, COUNT(*) as count FROM orders WHERE YEAR(order_create) = :year GROUP BY order_status");
-$orderStatusDist->execute(['year' => $year]);
+$orderStatusDist = $conn->prepare("
+    SELECT order_status, COUNT(*) as count
+    FROM orders o
+    WHERE $orderDateClause $filterWhere
+    GROUP BY order_status
+");
+$orderStatusDist->execute($filterParams);
 $orderStatusDist = $orderStatusDist->fetchAll(PDO::FETCH_ASSOC);
 // Map status keys to readable English
 $statusMap = [
@@ -402,41 +471,61 @@ if(is_array($orderStatusDist)){
     $orderStatusDist = [];
 }
 
-// 3. Payment Method Distribution
-$paymentDist = $conn->prepare("SELECT payment_method, SUM(payment_amount) as total FROM payments WHERE YEAR(payment_create_date) = :year AND payment_status=3 GROUP BY payment_method");
-$paymentDist->execute(['year' => $year]);
+// 3. Payment Method Distribution - using JOIN to avoid N+1
+// Build payment-specific filter (methods, user_filter)
+$payFilterWhere = "";
+$payFilterParams = ['date_start' => $dateStart, 'date_end' => $dateEnd];
+if (!empty($submittedMethods) && is_array($submittedMethods)) {
+    $payFilterWhere .= " AND p.payment_method IN (" . implode(',', array_map('intval', $submittedMethods)) . ")";
+}
+if (!empty($submittedUserFilter)) {
+    if (is_array($submittedUserFilter)) {
+        $payFilterWhere .= " AND p.client_id IN (" . implode(',', array_map('intval', $submittedUserFilter)) . ")";
+    } else {
+        $payFilterWhere .= " AND p.client_id = :user_filter";
+        $payFilterParams['user_filter'] = (int)$submittedUserFilter;
+    }
+}
+$paymentDist = $conn->prepare("
+    SELECT p.payment_method, pm.method_name, SUM(p.payment_amount) as total
+    FROM payments p
+    LEFT JOIN payment_methods pm ON p.payment_method = pm.id
+    WHERE p.payment_create_date >= :date_start AND p.payment_create_date <= :date_end
+    AND p.payment_status = 3 $payFilterWhere
+    GROUP BY p.payment_method
+");
+$paymentDist->execute($payFilterParams);
 $paymentDist = $paymentDist->fetchAll(PDO::FETCH_ASSOC);
 
 if(is_array($paymentDist)){
     foreach($paymentDist as &$pItem){
         $pItem = array_change_key_case($pItem, CASE_LOWER);
-        $p = $conn->prepare("SELECT method_name FROM payment_methods WHERE id=:id");
-        $p->execute(['id'=>$pItem['payment_method']]);
-        $pName = $p->fetch(PDO::FETCH_ASSOC);
-        $pItem['method_name'] = $pName ? $pName['method_name'] : 'Method #'.$pItem['payment_method'];
+        if (empty($pItem['method_name'])) {
+            $pItem['method_name'] = 'Method #'.$pItem['payment_method'];
+        }
     }
 } else {
     $paymentDist = [];
 }
 
-// 4. All Services Performance (for Table)
+// 4. All Services Performance (for Table) - using JOIN to avoid N+1
 $allServicesStats = $conn->prepare("
-    SELECT service_id, COUNT(*) as count, SUM(order_charge) as total_earnings 
-    FROM orders 
-    WHERE YEAR(order_create) = :year 
-    GROUP BY service_id 
-    ORDER BY total_earnings DESC 
+    SELECT o.service_id, s.service_name, COUNT(*) as count, SUM(o.order_charge) as total_earnings
+    FROM orders o
+    LEFT JOIN services s ON o.service_id = s.service_id
+    WHERE $orderDateClause $filterWhere
+    GROUP BY o.service_id
+    ORDER BY total_earnings DESC
     LIMIT 200
 ");
-$allServicesStats->execute(['year' => $year]);
+$allServicesStats->execute($filterParams);
 $allServicesStats = $allServicesStats->fetchAll(PDO::FETCH_ASSOC);
 if(is_array($allServicesStats)){
     foreach($allServicesStats as &$item){
          $item = array_change_key_case($item, CASE_LOWER);
-         $s = $conn->prepare("SELECT service_name FROM services WHERE service_id=:id");
-         $s->execute(['id'=>$item['service_id']]);
-         $sName = $s->fetch(PDO::FETCH_ASSOC);
-         $item['service_name'] = $sName ? $sName['service_name'] : 'Unknown Service';
+         if (empty($item['service_name'])) {
+             $item['service_name'] = 'Unknown Service';
+         }
     }
 } else {
     $allServicesStats = [];
@@ -444,15 +533,15 @@ if(is_array($allServicesStats)){
 
 // 5. Top Users
 $topUsers = $conn->prepare("
-    SELECT o.client_id, c.username, COUNT(*) as order_count, SUM(o.order_charge) as total_spend 
-    FROM orders o 
-    LEFT JOIN clients c ON o.client_id = c.client_id 
-    WHERE YEAR(o.order_create) = :year 
-    GROUP BY o.client_id 
-    ORDER BY total_spend DESC 
+    SELECT o.client_id, c.username, COUNT(*) as order_count, SUM(o.order_charge) as total_spend
+    FROM orders o
+    LEFT JOIN clients c ON o.client_id = c.client_id
+    WHERE $orderDateClause $filterWhere
+    GROUP BY o.client_id
+    ORDER BY total_spend DESC
     LIMIT 50
 ");
-$topUsers->execute(['year' => $year]);
+$topUsers->execute($filterParams);
 $topUsers = $topUsers->fetchAll(PDO::FETCH_ASSOC);
 if(is_array($topUsers)){
     foreach($topUsers as &$uItem){
@@ -461,17 +550,16 @@ if(is_array($topUsers)){
 }
 
 // 6. Provider Stats
-// Only if service_api exists in services table
 $providerStats = $conn->prepare("
     SELECT sa.api_name, COUNT(o.order_id) as order_count, SUM(o.order_charge) as total_charge
-    FROM orders o 
+    FROM orders o
     JOIN services s ON o.service_id = s.service_id
     JOIN service_api sa ON s.service_api = sa.id
-    WHERE YEAR(o.order_create) = :year
+    WHERE $orderDateClause $filterWhere
     GROUP BY sa.id
     ORDER BY total_charge DESC
 ");
-$providerStats->execute(['year' => $year]);
+$providerStats->execute($filterParams);
 $providerStats = $providerStats->fetchAll(PDO::FETCH_ASSOC);
 if(is_array($providerStats)){
     foreach($providerStats as &$pItem){
@@ -485,9 +573,9 @@ try {
     // Check if column exists (or just try query)
     // 'last_update' is standard in this panel for tickets
     $ticketStats = $conn->prepare("
-        SELECT status, COUNT(*) as count 
-        FROM tickets 
-        WHERE YEAR(last_update) = :year 
+        SELECT status, COUNT(*) as count
+        FROM tickets
+        WHERE YEAR(last_update) = :year
         GROUP BY status
     ");
     $ticketStats->execute(['year' => $year]);

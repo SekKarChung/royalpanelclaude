@@ -1,0 +1,57 @@
+/* Announcement Banner Image */
+.neworder .announcement-banner-img {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: 200px;
+  object-fit: cover;
+  border-radius: 0;
+  border: 1px solid var(--highlight, #FCEE0A);
+  margin-bottom: 10px;
+  display: block;
+}
+
+/* Remove yellow border/padding from icon when it's a banner */
+.neworder .announcement-title .announcement-banner-img {
+  padding: 0;
+  background-color: transparent;
+  width: 100%;
+  height: auto;
+}
+
+/* Ensure container handles the full width image */
+.neworder .announcement-title {
+  display: block; /* Changed from flex to block to allow full width image */
+  margin-bottom: 0.85rem;
+}
+
+/* Style the title text separately when below banner */
+.neworder .announcement-text {
+  display: block;
+  margin-top: 0.5rem;
+  font-weight: 600;
+  color: var(--highlight);
+  font-size: 1.05rem;
+  font-family: 'Courier New', monospace;
+  text-transform: uppercase;
+}
+
+/* Keep original flex layout for standard icons */
+.neworder .announcement-title.has-icon {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Standard icon styling */
+.neworder .announcement-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 0;
+  object-fit: contain;
+  /* Removed padding and border to remove yellow box */
+  padding: 0;
+  background-color: transparent;
+  border: none;
+  transition: none;
+}

@@ -1,0 +1,161 @@
+/* Transfer Funds Page - Cyberpunk Theme */
+
+/* Card */
+.d-card {
+  background-color: var(--card-bg);
+  border-radius: 0;
+  box-shadow: 0 0 10px var(--highlight-light);
+  overflow: hidden;
+  height: 100%;
+  border: 1px solid var(--highlight);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 20px),
+    calc(100% - 20px) 100%,
+    0 100%
+  );
+  margin-bottom: 1.5rem;
+}
+
+.d-card-head {
+  background-color: rgba(252, 238, 10, 0.05);
+  color: var(--highlight);
+  padding: 1.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border-light);
+  gap: 0.75rem;
+  font-family: 'Courier New', monospace;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.dch-icon {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  background-color: transparent;
+  border: 1px solid var(--highlight);
+  border-radius: 0;
+  color: var(--highlight);
+  margin-inline-end: 1rem;
+}
+
+.dch-icon i { font-size: 1.25rem; }
+
+.d-card-body {
+  padding: 2rem;
+}
+
+.d-card-body h4 {
+  color: var(--text-primary);
+  margin-bottom: 1.5rem;
+  font-family: 'Courier New', monospace;
+}
+
+/* Form Elements */
+.form-group {
+  margin-bottom: 1.5rem;
+}
+
+.control-label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-family: 'Courier New', monospace;
+}
+
+.form-control {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background-color: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--border-color);
+  border-radius: 0;
+  color: var(--text-primary);
+  font-size: 1rem;
+  transition: none;
+  font-family: 'Courier New', monospace;
+}
+
+.form-control:focus {
+  outline: none;
+  border-color: var(--highlight);
+  box-shadow: 0 0 5px var(--highlight-light);
+}
+
+/* Buttons */
+.btn-primary {
+  background-color: transparent;
+  border: 1px solid var(--highlight);
+  color: var(--highlight);
+  padding: 0.75rem 1.5rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: none;
+  text-transform: uppercase;
+  border-radius: 0;
+  font-family: 'Courier New', monospace;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  display: block;
+  width: 100%;
+}
+
+.btn-primary:hover {
+  background-color: var(--highlight);
+  color: #000;
+  box-shadow: 0 0 15px var(--highlight);
+}
+
+/* Alerts */
+.alert {
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+  border-radius: 0;
+  position: relative;
+  border: 1px solid;
+}
+
+.alert-danger {
+  background-color: rgba(239, 68, 68, 0.1);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.alert-success {
+  background-color: rgba(16, 185, 129, 0.1);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.alert .close {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  background: none;
+  border: none;
+  color: currentColor;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+/* Layout */
+.app-childs {
+  padding: 2rem 0;
+}
+
+@media (max-width: 991.98px) {
+  .main-top {padding: 70px 0 40px 0!important}
+}
+    .lgn-btn {display: none!important}
+
+    @media (min-width: 1199.98px) {
+      .main-top { padding: 400px 0 40px 0}
+      .app-content { margin-top: -300px }
+    }

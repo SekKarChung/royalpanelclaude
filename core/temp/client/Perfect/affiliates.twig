@@ -1,35 +1,53 @@
 {% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
 
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/affiliates.css">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/affiliates.css?v=20260715-affiliates">
 <div class="container-fluid">
-	<section class="app-affiliates">
+	<section data-bld-node="affiliates.root" class="app-affiliates">
 		<div class="page-head">
-			<h1>{{ lang['affiliates.title'] }}</h1>
-			<p>{{ lang['affiliates.subtitle']|default('Invite friends and earn commission on their payments.') }}</p>
+			<div>
+				<p class="eyebrow">{{ lang['affiliates.eyebrow']|default('Partner program') }}</p>
+				<h1 data-bld-node="affiliates.title">{{ builder_node_overrides['affiliates.title']['content']|default( lang['affiliates.title'] ) }}</h1>
+				<p>{{ lang['affiliates.subtitle']|default('Invite friends and earn commission on their payments.') }}</p>
+			</div>
+			<div class="page-head-mark" aria-hidden="true"><i class="fas fa-share-nodes"></i></div>
 		</div>
 
 		<div class="row">
 			<div class="col-lg-7 col-12 mb-3 mb-lg-0">
-				<div class="d-card">
-					<div class="d-card-body">
-						<h3 class="card-title">{{ lang['affiliates.url'] }}</h3>
+				<div data-bld-node="affiliates.stats-card" class="d-card">
+						<div class="d-card-body">
+							<div class="card-heading">
+								<div>
+									<p class="card-kicker">{{ lang['affiliates.link.kicker']|default('Your unique link') }}</p>
+									<h2 class="card-title">{{ lang['affiliates.url'] }}</h2>
+								</div>
+								<span class="card-icon" aria-hidden="true"><i class="fas fa-link"></i></span>
+							</div>
 						<div class="ref-url">
-							<input type="text" id="refLink" value="{{ site['url'] }}/ref/{{ user['referral_code'] }}" readonly>
-							<button type="button" id="copyRef" class="btn btn-primary">{{ lang['button.copy']|default('Copy') }}</button>
+							<label class="sr-only" for="refLink">{{ lang['affiliates.url']|default('Referral link') }}</label>
+							<input type="text" id="refLink" value="{{ site['url'] }}/ref/{{ user['referral_code'] }}" readonly aria-describedby="copyStatus">
+							<button type="button" id="copyRef" class="btn btn-primary" data-copy-label="{{ lang['button.copy']|default('Copy')|e('html_attr') }}" data-copied-label="{{ lang['button.copied']|default('Copied')|e('html_attr') }}" data-copy-error-label="{{ lang['button.copy.error']|default('Copy failed')|e('html_attr') }}">
+								<i class="fas fa-copy" aria-hidden="true"></i>
+								<span data-bld-node="affiliates.copy-button">{{ builder_node_overrides['affiliates.copy-button']['content']|default( lang['button.copy']|default('Copy') ) }}</span>
+							</button>
 						</div>
+						<p id="copyStatus" class="sr-only" aria-live="polite"></p>
 
 						<div class="ref-grid">
-							<div class="ref-tile">
-								<div class="label">{{ lang['affiliates.bonus'] }}</div>
+							<div data-bld-node="affiliates.url-card" class="ref-tile">
+									<div class="label">{{ lang['affiliates.bonus'] }}</div>
 								<div class="value">{{ settings['ref_bonus'] }}%</div>
 							</div>
-							<div class="ref-tile">
-								<div class="label">{{ lang['affiliates.type'] }}</div>
+							<div data-bld-node="affiliates.url-card" class="ref-tile">
+									<div class="label">{{ lang['affiliates.type'] }}</div>
 								<div class="value">{% if settings['ref_type'] == 1 %}{{ lang['affiliates.type.first'] }}{% else %}{{ lang['affiliates.type.all'] }}{% endif %}</div>
 							</div>
-							<div class="ref-tile">
+							<div data-bld-node="affiliates.url-card" class="ref-tile">
 								<div class="label">{{ lang['affiliates.min'] }}</div>
-								<div class="value">{{ settings['ref_min'] }}{{ site['currency'] }}</div>
+								<div class="value">{{ minimumPayoutDisplay }} {{ site['currency'] }}</div>
 							</div>
 						</div>
 					</div>
@@ -37,9 +55,15 @@
 			</div>
 
 			<div class="col-lg-5 col-12">
-				<div class="d-card">
-					<div class="d-card-body">
-						<h3 class="card-title">{{ lang['affiliates.stats']|default('Your stats') }}</h3>
+				<div data-bld-node="affiliates.stats-card" class="d-card">
+						<div class="d-card-body">
+							<div class="card-heading">
+								<div>
+									<p class="card-kicker">{{ lang['affiliates.stats.kicker']|default('Performance overview') }}</p>
+									<h2 class="card-title">{{ lang['affiliates.stats']|default('Your stats') }}</h2>
+								</div>
+								<span class="card-icon" aria-hidden="true"><i class="fas fa-chart-line"></i></span>
+							</div>
 						<div class="stats-grid">
 							<div class="stat-tile">
 								<div class="kpi">{{ user['total_click'] }}</div>
@@ -50,13 +74,113 @@
 								<div class="caption">{{ lang['affiliates.total.user'] }}</div>
 							</div>
 							<div class="stat-tile">
-								<div class="kpi">{{ user['reforder'] }}{{ site['currency'] }}</div>
-								<div class="caption">{{ lang['affiliates.total.payment'] }}</div>
+								<div class="kpi">{{ user['reforder'] }}</div>
+								<div class="caption">{{ lang['affiliates.total.orders']|default('Referred orders') }}</div>
 							</div>
 							<div class="stat-tile">
-								<div class="kpi">{{ user['refchar'] }}{{ site['currency'] }}</div>
+								<div class="kpi">{{ totalEarningsDisplay }} {{ site['currency'] }}</div>
 								<div class="caption">{{ lang['affiliates.total.win'] }}</div>
 							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- Payout Request & History -->
+		<div class="row mt-4">
+			<div class="col-lg-6 col-12 mb-3 mb-lg-0">
+				<div class="d-card">
+					<div class="d-card-body">
+						<div class="card-heading">
+							<div>
+								<p class="card-kicker">{{ lang['affiliates.request.kicker']|default('Withdraw your rewards') }}</p>
+								<h2 class="card-title">{{ lang['affiliates.request.title']|default('Request Payout') }}</h2>
+							</div>
+							<span class="card-icon" aria-hidden="true"><i class="fas fa-wallet"></i></span>
+						</div>
+
+						{% if success %}
+							<div class="alert alert-success" role="status"><i class="fas fa-circle-check" aria-hidden="true"></i> {{ successText }}</div>
+						{% endif %}
+						{% if error %}
+							<div class="alert alert-danger" role="alert"><i class="fas fa-circle-exclamation" aria-hidden="true"></i> {{ errorText }}</div>
+						{% endif %}
+
+						<div class="available-balance">
+							<span>{{ lang['affiliates.request.available']|default('Available commission for payout') }}</span>
+							<strong>{{ availableCommissionDisplay }} {{ site['currency'] }}</strong>
+						</div>
+
+						<form action="{{ site['url'] }}/affiliates" method="post">
+							<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+							<div class="form-group">
+								<label for="payment_details" class="control-label">{{ lang['affiliates.request.details']|default('Payment method details') }}</label>
+								<textarea class="form-control" id="payment_details" name="payment_details" rows="4" required maxlength="2000" placeholder="{{ lang['affiliates.request.placeholder']|default('For example: PayPal email or bank details') }}" aria-describedby="paymentDetailsHelp">{{ paymentDetails }}</textarea>
+								<small id="paymentDetailsHelp" class="form-help">{{ lang['affiliates.request.details.help']|default('Use the details needed to send your payout. Keep them accurate and up to date.') }}</small>
+							</div>
+
+							<button type="submit" class="btn btn-primary btn-block" {% if availableCommission < settings['ref_min'] or pendingAmount > 0 %}disabled{% endif %}>
+								{{ lang['affiliates.request.submit']|default('Submit Request') }}
+							</button>
+
+							{% if pendingAmount > 0 %}
+								<p class="form-note"><i class="fas fa-clock" aria-hidden="true"></i> {{ lang['affiliates.request.pending']|default('Your payout request is being reviewed. You can submit another request after it is completed or rejected.') }}</p>
+							{% elseif availableCommission < settings['ref_min'] %}
+								<p class="form-note"><i class="fas fa-circle-info" aria-hidden="true"></i> {{ lang['affiliates.request.minimum']|default('You need at least') }} <strong>{{ minimumPayoutDisplay }} {{ site['currency'] }}</strong> {{ lang['affiliates.request.minimum.suffix']|default('to request a payout.') }}</p>
+							{% endif %}
+						</form>
+					</div>
+				</div>
+			</div>
+
+			<div class="col-lg-6 col-12">
+				<div class="d-card">
+					<div class="d-card-body">
+						<div class="card-heading">
+							<div>
+								<p class="card-kicker">{{ lang['affiliates.history.kicker']|default('Track your withdrawals') }}</p>
+								<h2 class="card-title">{{ lang['affiliates.history.title']|default('Payout Requests History') }}</h2>
+							</div>
+							<span class="card-icon" aria-hidden="true"><i class="fas fa-receipt"></i></span>
+						</div>
+						<div class="table-responsive">
+							<table class="table payout-table">
+								<caption class="sr-only">{{ lang['affiliates.history.title']|default('Payout Requests History') }}</caption>
+								<thead>
+									<tr>
+										<th scope="col">{{ lang['affiliates.history.amount']|default('Amount') }}</th>
+										<th scope="col">{{ lang['affiliates.history.status']|default('Status') }}</th>
+										<th scope="col">{{ lang['affiliates.history.details']|default('Payment details') }}</th>
+										<th scope="col">{{ lang['affiliates.history.requested']|default('Requested') }}</th>
+									</tr>
+								</thead>
+								<tbody>
+									{% if payoutsList is not empty %}
+										{% for payout in payoutsList %}
+											<tr>
+												<td data-label="{{ lang['affiliates.history.amount']|default('Amount') }}">{{ payout.amount_display }} {{ site['currency'] }}</td>
+												<td data-label="{{ lang['affiliates.history.status']|default('Status') }}">
+													{% if payout.status == 'pending' %}
+														<span class="status-badge status-pending">{{ lang['affiliates.status.pending']|default('Pending') }}</span>
+													{% elseif payout.status == 'completed' %}
+														<span class="status-badge status-completed">{{ lang['affiliates.status.completed']|default('Completed') }}</span>
+													{% else %}
+														<span class="status-badge status-rejected">{{ lang['affiliates.status.rejected']|default('Rejected') }}</span>
+													{% endif %}
+												</td>
+												<td data-label="{{ lang['affiliates.history.details']|default('Payment details') }}" class="payment-detail-cell">{{ payout.payment_details|default('â€”')|e }}</td>
+												<td data-label="{{ lang['affiliates.history.requested']|default('Requested') }}">{{ payout.created_at|date("Y-m-d H:i") }}</td>
+											</tr>
+										{% endfor %}
+									{% else %}
+										<tr>
+													<td colspan="4" class="empty-state"><i class="fas fa-inbox" aria-hidden="true"></i><span>{{ lang['affiliates.history.empty']|default('No payout requests yet.') }}</span></td>
+										</tr>
+									{% endif %}
+								</tbody>
+							</table>
 						</div>
 					</div>
 				</div>
@@ -67,7 +191,7 @@
 			<div class="col-12">
 				<div class="info-list">
 					<div class="info-card">
-						<h4>{{ lang['affiliates.how']|default('How it works') }}</h4>
+						<h4 data-bld-node="affiliates.how-title">{{ builder_node_overrides['affiliates.how-title']['content']|default( lang['affiliates.how']|default('How it works') ) }}</h4>
 						<ul>
 							<li>{{ lang['affiliates.how.1']|default('Share your unique referral link with friends and communities.') }}</li>
 							<li>{{ lang['affiliates.how.2']|default('When they sign up and pay, you earn a commission.') }}</li>
@@ -75,7 +199,7 @@
 						</ul>
 					</div>
 					<div class="info-card">
-						<h4>{{ lang['affiliates.tips']|default('Tips') }}</h4>
+						<h4 data-bld-node="affiliates.tips-title">{{ builder_node_overrides['affiliates.tips-title']['content']|default( lang['affiliates.tips']|default('Tips') ) }}</h4>
 						<p>{{ lang['affiliates.tips.text']|default('Use social channels, blogs, and communities that match your audience.') }}</p>
 					</div>
 				</div>
@@ -85,22 +209,63 @@
 </div>
 
 <script>
- document.addEventListener('DOMContentLoaded', function () {
-	var copyBtn = document.getElementById('copyRef');
-	var input = document.getElementById('refLink');
-	if (copyBtn && input) {
-		copyBtn.addEventListener('click', function () {
-			try {
-				if (navigator.clipboard && navigator.clipboard.writeText) {
-					navigator.clipboard.writeText(input.value);
-				} else {
-					input.select();
-					document.execCommand('copy');
-				}
-			} catch (e) {}
-		});
-	}
- });
+document.addEventListener('DOMContentLoaded', function () {
+    var copyBtn = document.getElementById('copyRef');
+    var input = document.getElementById('refLink');
+    var status = document.getElementById('copyStatus');
+    if (!copyBtn || !input) return;
+
+    var label = copyBtn.querySelector('span');
+    var icon = copyBtn.querySelector('i');
+    var resetTimer;
+
+    function setCopyState(message, success) {
+        if (label) label.textContent = success ? copyBtn.dataset.copiedLabel : copyBtn.dataset.copyErrorLabel;
+        if (status) status.textContent = message;
+        if (icon) {
+            icon.classList.toggle('fa-copy', !success);
+            icon.classList.toggle('fa-check', success);
+        }
+        window.clearTimeout(resetTimer);
+        resetTimer = window.setTimeout(function () {
+            if (label) label.textContent = copyBtn.dataset.copyLabel;
+            if (icon) {
+                icon.classList.remove('fa-check');
+                icon.classList.add('fa-copy');
+            }
+        }, 2200);
+    }
+
+    function fallbackCopy() {
+        input.focus();
+        input.select();
+        input.setSelectionRange(0, input.value.length);
+        try {
+            return document.execCommand('copy');
+        } catch (error) {
+            return false;
+        }
+    }
+
+    copyBtn.addEventListener('click', function () {
+        var copied = false;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(input.value).then(function () {
+                setCopyState('Referral link copied to your clipboard.', true);
+            }).catch(function () {
+                copied = fallbackCopy();
+                setCopyState(copied ? 'Referral link copied to your clipboard.' : 'Unable to copy the referral link.', copied);
+            });
+            return;
+        }
+
+        copied = fallbackCopy();
+        setCopyState(copied ? 'Referral link copied to your clipboard.' : 'Unable to copy the referral link.', copied);
+    });
+});
 </script>
 
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}

@@ -1,0 +1,5 @@
+<div class="builder-stat-card" style="{{ styles.inline|default('') }}">
+  <span class="stat-label">Total Spent</span>
+  <span class="stat-value">{{ user.total_spent|default('0.00') }}</span>
+  {{ children|raw }}
+</div>

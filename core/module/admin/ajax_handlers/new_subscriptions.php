@@ -9,13 +9,19 @@ if (!isset($smmapi)) {
     $smmapi = new SMMApi();
 }
 
-// Fetch categories
-$categories = $conn->query("SELECT * FROM categories ORDER BY category_line")->fetchAll(PDO::FETCH_ASSOC);
+try {
+    // Fetch categories
+    $categories = $conn->query("SELECT * FROM categories ORDER BY category_line")->fetchAll(PDO::FETCH_ASSOC);
 
-// Default currency
-$currencyRow = $conn->prepare("SELECT * FROM currency WHERE `default` = '1'");
-$currencyRow->execute();
-$defaultCurrency = $currencyRow->fetch(PDO::FETCH_ASSOC);
+    // Default currency
+    $currencyRow = $conn->prepare("SELECT * FROM currency WHERE `default` = '1'");
+    $currencyRow->execute();
+    $defaultCurrency = $currencyRow->fetch(PDO::FETCH_ASSOC);
+} catch (Exception $e) {
+    $categories = [];
+    $defaultCurrency = [];
+    error_log("new_subscriptions.php: " . $e->getMessage());
+}
 if (!$defaultCurrency && isset($settings['site_currency'])) {
     $defaultCurrency = [
     'name'   => abcus('id', $settings['site_currency'], 'name'),
@@ -50,21 +56,22 @@ $actionUrl = site_url("admin/services/new-subscription");
 
 // Build the form HTML
 $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"newSubscriptionForm\" novalidate>
+    <input type=\"hidden\" name=\"csrf_token\" value=\"" . htmlspecialchars($_SESSION["csrf_token"], ENT_QUOTES, 'UTF-8') . "\">
     <input type=\"hidden\" name=\"secret\" value=\"2\">
     <input type=\"hidden\" name=\"want_username\" value=\"1\">
     <input type=\"hidden\" name=\"speed\" value=\"1\">
     <input type=\"hidden\" name=\"start_count\" value=\"none\">
     <input type=\"hidden\" name=\"instagram_private\" value=\"2\">
     <input type=\"hidden\" name=\"refill_time\" value=\"0\">
-    <input type=\"hidden\" name=\"mode\" value=\"2\"> <!-- Force Auto Mode -->
+    <input type=\"hidden\" name=\"mode\" id=\"modeField\" value=\"2\">
     <input type=\"hidden\" name=\"dripfeed\" value=\"1\">
     <input type=\"hidden\" name=\"cancel_type\" value=\"1\">
     <input type=\"hidden\" name=\"refill_type\" value=\"1\">
     <input type=\"hidden\" name=\"name[{$defaultLangCode}]\" id=\"hiddenNameField\" value=\"\">
-    
+
     <div class=\"modal-body edit-service-modal\">
         <div id=\"clientError\" class=\"alert alert-danger\" role=\"alert\" style=\"display:none;\"></div>
-        
+
         <!-- Section: Basic Info -->
         <div class=\"form-section\">
             <div class=\"section-header\">
@@ -90,13 +97,15 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
                     <label>Subscription Type</label>
                     <select class=\"form-control\" id=\"package\" name=\"package\" required>
                         <option value=\"11\">Instagram Auto (Likes, Comments, Saves, Impressions)</option>
-                        <option value=\"12\">Instagram Auto (Views)</option>
-                        <option value=\"13\">Threads Auto (Likes, Comments, Shares, Reshares) Beta</option>
+                        <option value=\"12\">Instagram Auto (Reel Views)</option>
                         <option value=\"14\">Telegram Auto (Views, Reactions, Comments, Shares)</option>
+                        <option value=\"19\">Tiktok Auto (Likes, Shares, Comments, Views)</option>
                         <option value=\"15\">Youtube Auto (Views, Likes. Dislikes, Comments)</option>
                         <option value=\"16\">Youtube Shorts Auto (Views, Likes, Dislikes, Comments)</option>
-                        <option value=\"17\">YouTube Streams Auto (Views, Likes, Dislikes. Comments)</option>
-                        <option value=\"18\">VK Posts Auto (Likes, Comments, Shares, Views)</option>
+                        <!-- <option value=\"13\">Threads Auto (Likes, Comments, Shares, Reshares) Beta</option> -->
+                        <!-- <option value=\"17\">YouTube Streams Auto (Views, Likes, Dislikes. Comments)</option> -->
+                        <!-- <option value=\"18\">VK Posts Auto (Likes, Comments, Shares, Views)</option> -->
+
                     </select>
                 </div>
             </div>
@@ -120,7 +129,7 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
                             foreach ($providers as $provider) {
                                 $return .= "<option value=\"{$provider['id']}\">" . htmlspecialchars($provider['api_name']) . "</option>";
                             }
-                            // $return .= "<option value=\"0\">Manual (Local Service)</option>"; // Removed
+                            $return .= "<option value=\"0\">Manual (Local Service)</option>";
     $return .= "</select>
                     </div>
                     </div>
@@ -231,7 +240,7 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
                 </div>
             </div>
         </div>
-        
+
         <!-- Section: Timed/Limited Settings -->
         <div class=\"form-section\" id=\"limited\" style=\"display:none\">
             <div class=\"section-header\">
@@ -323,14 +332,14 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
     width: 8px;
 }
 .edit-service-modal::-webkit-scrollbar-track {
-    background: #f1f1f1; 
+    background: #f1f1f1;
 }
 .edit-service-modal::-webkit-scrollbar-thumb {
-    background: #c1c1c1; 
+    background: #c1c1c1;
     border-radius: 4px;
 }
 .edit-service-modal::-webkit-scrollbar-thumb:hover {
-    background: #a8a8a8; 
+    background: #a8a8a8;
 }
 
 .form-section {
@@ -386,15 +395,15 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
     transform: rotate(-90deg);
 }
 
-.form-group {
+.edit-service-modal .form-group {
     margin-bottom: 20px;
 }
 
-.form-group:last-child {
+.edit-service-modal .form-group:last-child {
     margin-bottom: 0;
 }
 
-.form-group label {
+.edit-service-modal .form-group label {
     display: block;
     font-weight: 600;
     color: #374151;
@@ -402,12 +411,12 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
     font-size: 14px;
 }
 
-.form-group label .required {
+.edit-service-modal .form-group label .required {
     color: #dc2626;
     margin-left: 2px;
 }
 
-.form-control {
+.edit-service-modal .form-control {
     display: block;
     width: 100%;
     border: 1px solid #d1d5db;
@@ -422,17 +431,17 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
     height: 42px; /* Consistent height */
 }
 
-.form-control:focus {
+.edit-service-modal .form-control:focus {
     border-color: #4f46e5;
     outline: 0;
     box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
 }
 
-.form-control::placeholder {
+.edit-service-modal .form-control::placeholder {
     color: #9ca3af;
 }
 
-.form-control:disabled, .form-control[readonly] {
+.edit-service-modal .form-control:disabled, .edit-service-modal .form-control[readonly] {
     background-color: #f9fafb;
     color: #6b7280;
     border-color: #e5e7eb;
@@ -440,7 +449,7 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
 }
 
 /* Input Groups */
-.input-group {
+.edit-service-modal .input-group {
     position: relative;
     display: flex;
     flex-wrap: wrap;
@@ -448,7 +457,7 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
     width: 100%;
 }
 
-.input-group-addon {
+.edit-service-modal .input-group-addon {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -467,7 +476,7 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
     flex-shrink: 0;
 }
 
-.input-group .form-control {
+.edit-service-modal .input-group .form-control {
     position: relative;
     flex: 1 1 auto;
     width: 1%;
@@ -476,17 +485,17 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
     border-bottom-left-radius: 0;
 }
 
-.input-group .form-control:focus {
+.edit-service-modal .input-group .form-control:focus {
     z-index: 3;
 }
 
-.input-group .input-group-addon:last-child {
+.edit-service-modal .input-group .input-group-addon:last-child {
     border-left: 0;
     border-right: 1px solid #d1d5db;
     border-radius: 0 8px 8px 0;
 }
 
-.input-group .form-control:first-child {
+.edit-service-modal .input-group .form-control:first-child {
     border-radius: 8px 0 0 8px;
 }
 
@@ -747,16 +756,16 @@ $return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"new
         padding: 16px;
         margin: 15px;
     }
-    
+
     .provider-price-info {
         flex-direction: column;
         align-items: flex-start;
     }
-    
+
     .col-sm-4 {
         margin-bottom: 15px;
     }
-    
+
     .col-sm-4:last-child {
         margin-bottom: 0;
     }
@@ -787,66 +796,70 @@ $return .= <<<JS
 <script>
 (function(){
     'use strict';
-    
+
     // State
     var providerMinMax = { min: null, max: null };
     var isInitialized = false;
-    
+
     // Helpers
     function toFloat(x) { var n = parseFloat(x); return isNaN(n) ? 0 : n; }
     function isAutoMode() { return true; } // Always auto for subs
+    function isManualMode() {
+        return $('#provider').val() === '0';
+    }
     function hasValidSelection() {
-        return $('#provider').val() && $('#provider').val() !== '0' && 
+        if (isManualMode()) return true;
+        return $('#provider').val() && $('#provider').val() !== '0' &&
                $('[name="service"]').length && $('[name="service"]').val();
     }
-    
+
     // Sync hidden name field with visible input
     function syncNameField() {
         $('#hiddenNameField').val($('#svcName').val().trim());
     }
-    
+
     // Calculate auto price
     function calculatePrice() {
         if (!$('#priceCheckbox').is(':checked')) return;
-        
+
         var basePrice = toFloat($('#priceApiInput').val());
         var fixedAmount = toFloat($('#fixedAmountInput').val());
         var percentValue = toFloat($('#percentInput').val());
             var percentAmount = basePrice * (percentValue / 100);
             var totalPrice = basePrice + fixedAmount + percentAmount;
-        
+
         if (totalPrice < 0.01) totalPrice = 0.01;
-        
+
             $('#calculatedPrice').val(totalPrice.toFixed(4));
             $('#calculatedPriceDisplay').text(totalPrice.toFixed(2));
         }
-    
+
     // Convert provider rate to default currency
     function convertToDefault(rate, providerCurrency) {
         var map = window.CURRENCY_MAP || {};
         var def = window.DEFAULT_CURRENCY || { name: '', symbol: '' };
         var r = toFloat(rate);
         var cur = (providerCurrency || '').trim();
-        
+
         if (!cur || !map[cur]) return { converted: r, label: '' };
         if (cur === def.name) return { converted: r, label: '' };
-        
+
         var inv = toFloat(map[cur].inv) || 1;
         var converted = r * inv;
         return { converted: converted, label: (def.symbol || '') + converted.toFixed(4) };
     }
-    
+
     // Update provider price display
     function updateProviderPriceUI(rate, currency) {
         var res = convertToDefault(rate, currency);
         $('#priceApiInput').val(res.converted.toFixed(4));
-        
+
         var \$info = $('#providerPriceInfo');
         if (rate !== null && rate !== undefined) {
             var map = window.CURRENCY_MAP || {};
             var providerSymbol = map[currency] ? map[currency].symbol : '';
             var html = '<span class="label">Provider rate:</span>' +
-                       '<span class="value">' + providerSymbol + toFloat(rate).toFixed(4) + 
+                       '<span class="value">' + providerSymbol + toFloat(rate).toFixed(4) +
                        ' <span class="ccode">' + (currency || '') + '</span></span>';
             if (currency && currency !== (window.DEFAULT_CURRENCY.name || '')) {
                 html += '<span class="converted">≈ ' + (window.DEFAULT_CURRENCY.symbol || '') + res.converted.toFixed(4) + '</span>';
@@ -855,18 +868,18 @@ $return .= <<<JS
         } else {
             \$info.hide();
         }
-        
+
         calculatePrice();
     }
-    
+
     // Update from selected service
     function updateFromSelectedService() {
         var \$sel = $('[name="service"]');
         if (!\$sel.length) return;
-        
+
         var \$opt = \$sel.find('option:selected');
         if (!\$opt.length || !\$opt.val()) return;
-        
+
         var rate = \$opt.data('rate');
         var currency = \$opt.data('currency') || '';
         var pmin = \$opt.data('min');
@@ -878,25 +891,38 @@ $return .= <<<JS
             apiType = 'Subscription reselling';
         }
         $('#apiServiceType').val(apiType);
-        
+
         providerMinMax.min = pmin;
         providerMinMax.max = pmax;
-        
+
         $('#providerMin').text('Provider: ' + (pmin ? Number(pmin).toLocaleString() : '-'));
         $('#providerMax').text('Provider: ' + (pmax ? Number(pmax).toLocaleString() : '-'));
-        
+
         // Update min/max if synced (only if checkbox exists and is checked)
         if ($('#minPriceCheckbox').length && $('#minPriceCheckbox').is(':checked')) $('#minPriceInput').val(pmin);
         if ($('#maxPriceCheckbox').length && $('#maxPriceCheckbox').is(':checked')) $('#maxPriceInput').val(pmax);
-        
+
         updateProviderPriceUI(rate, currency);
         applyModeVisibility();
     }
-    
+
     // Apply mode visibility
     function applyModeVisibility() {
-        if (hasValidSelection()) {
+        if (isManualMode()) {
+            // Manual mode: show manual price, hide auto-price toggle and provider info
+            $('#autoPriceToggleWrap').hide();
+            $('.auto-switch, .auto-provider').hide();
+            $('#providerPriceInfo').hide();
+            $('#priceAutoWrap').hide();
+            $('#priceManualWrap').show();
+            $('#minPriceInput').prop('readonly', false);
+            $('#maxPriceInput').prop('readonly', false);
+        } else if (hasValidSelection()) {
             $('#autoPriceToggleWrap').show();
+            $('#priceManualWrap').hide();
+            if ($('#priceCheckbox').is(':checked')) {
+                $('#priceAutoWrap').show();
+            }
             // Show sync toggles if in unlimited mode
             if ($('#unlimited').is(':visible')) {
                 $('.auto-switch, .auto-provider').show();
@@ -906,11 +932,11 @@ $return .= <<<JS
             $('.auto-switch, .auto-provider').hide();
         }
     }
-    
+
     // Fetch provider services (fallback if not pre-loaded)
     function fetchProviderServices(providerId, callback) {
         $('#provider_service').html('<div class="form-group"><label>Provider Service</label><select class="form-control is-loading" disabled><option>Loading...</option></select></div>');
-        
+
         $.ajax({
             url: '{$baseUrl}admin/ajax_data',
             type: 'POST',
@@ -931,25 +957,25 @@ $return .= <<<JS
     function initSelect2OnService() {
         var \$sel = $('[name="service"]');
         if (\$sel.length && !\$sel.hasClass('select2-hidden-accessible')) {
-            \$sel.select2({ 
-                placeholder: 'Choose a service', 
+            \$sel.select2({
+                placeholder: 'Choose a service',
          width: '100%',
                 dropdownParent: $('#newSubscriptionForm'),
                 templateResult: function(state) {
                     if (!state.id) return state.text;
                     var \$el = $(state.element);
-                    return $('<span>' + state.text + ' <small class="text-muted">(' + 
+                    return $('<span>' + state.text + ' <small class="text-muted">(' +
                              (\$el.data('min') || 0) + ' - ' + (\$el.data('max') || 0) + ')</small></span>');
                 }
             });
         }
     }
-    
+
     // Subscription Type Logic
     function toggleSubscriptionType() {
        var type = parseInt($("#package").val(), 10);
-       // All currently defined packages (11-18) are unlimited
-       if (type >= 11 && type <= 18) {
+       // All subscription packages (11-19) are unlimited (use price/min/max)
+       if (type >= 11 && type <= 19) {
            $("#unlimited").show();
            $("#limited").hide();
        } else {
@@ -957,23 +983,23 @@ $return .= <<<JS
            $("#limited").show();
        }
    }
-   
+
    // Check if current package is unlimited type
    function isUnlimitedPackage() {
        var type = parseInt($("#package").val(), 10);
-       return (type >= 11 && type <= 18);
+       return (type >= 11 && type <= 19);
    }
-    
+
     // Form validation
     function validateForm() {
         var errors = [];
         var svcName = $('#svcName').val().trim();
-        
+
         if (!svcName) errors.push('Subscription name is required.');
         if (!$('#category').val()) errors.push('Category is required.');
-        if (!$('#provider').val()) errors.push('Provider is required.');
-        if (!$('[name="service"]').val()) errors.push('Provider service is required.');
-        
+        if (!isManualMode() && !$('#provider').val()) errors.push('Provider is required.');
+        if (!isManualMode() && !$('[name="service"]').val()) errors.push('Provider service is required.');
+
         if (isUnlimitedPackage()) {
             // Unlimited packages use price, min, max fields
             var priceVal = toFloat($('#priceInput').val());
@@ -987,7 +1013,7 @@ $return .= <<<JS
             } else if (priceVal <= 0) {
                 errors.push('Price must be positive.');
             }
-            
+
             var minVal = toFloat($('#minPriceInput').val());
             var maxVal = toFloat($('#maxPriceInput').val());
             if (minVal <= 0) errors.push('Minimum order is required.');
@@ -999,35 +1025,35 @@ $return .= <<<JS
             var autoTime = toFloat($('[name="autotime"]').val());
             var autoPost = toFloat($('[name="autopost"]').val());
             var limitedMin = toFloat($('[name="limited_min"]').val());
-            
+
             if (limitedPrice <= 0) errors.push('Package price is required.');
             if (autoTime <= 0) errors.push('Package time (days) is required.');
             if (autoPost <= 0) errors.push('Posts amount is required.');
             if (limitedMin <= 0) errors.push('Order amount is required.');
         }
-        
+
         return errors;
     }
-    
+
     // Event bindings
     $(document).ready(function() {
         // Initialize Select2
-        $('#category, #provider').select2({ 
-            width: '100%', 
-            dropdownParent: $('#newSubscriptionForm') 
+        $('#category, #provider').select2({
+            width: '100%',
+            dropdownParent: $('#newSubscriptionForm')
         });
-        
+
         applyModeVisibility();
         toggleSubscriptionType();
-        
+
         // Sync name field
         $('#svcName').on('input', syncNameField);
-        
+
         // Price checkbox toggle
         $('#priceCheckbox').on('change', function() {
             var \$manual = $('#priceManualWrap');
             var \$auto = $('#priceAutoWrap');
-            
+
             if (this.checked) {
                 \$manual.hide();
                 \$auto.show();
@@ -1037,10 +1063,10 @@ $return .= <<<JS
                 \$manual.show();
             }
         });
-        
+
         // Auto-calculate on input
         $('#fixedAmountInput, #percentInput').on('input', calculatePrice);
-        
+
         // Min/Max sync toggles
         $('#minPriceCheckbox').on('change', function() {
             $('#minPriceInput').prop('readonly', this.checked);
@@ -1048,62 +1074,69 @@ $return .= <<<JS
                 $('#minPriceInput').val(providerMinMax.min);
             }
         });
-        
+
         $('#maxPriceCheckbox').on('change', function() {
             $('#maxPriceInput').prop('readonly', this.checked);
             if (this.checked && providerMinMax.max !== null) {
                 $('#maxPriceInput').val(providerMinMax.max);
             }
         });
-        
+
         // Package change
         $('#package').on('change', toggleSubscriptionType);
-        
+
         // Provider change
         $('#provider').on('change', function() {
             var providerId = $(this).val();
-            if (providerId) {
-                // Fetch services for both API providers and Manual (ID 0)
+            if (providerId === '0') {
+                // Manual / Local scraping mode
+                $('#modeField').val('1');
+                $('#provider_service').empty();
+                $('#apiServiceType').val('Default');
+            } else if (providerId) {
+                // API provider mode
+                $('#modeField').val('2');
                 fetchProviderServices(providerId);
             } else {
+                $('#modeField').val('2');
                 $('#provider_service').empty();
             }
             applyModeVisibility();
         });
-        
+
         // Service selection change
         $(document).on('change', '[name="service"]', updateFromSelectedService);
-        
+
         // Advanced section toggle
         $('.section-header.collapsible').on('click', function() {
             $(this).toggleClass('collapsed');
         });
-        
+
         // Form submission - Manual AJAX to prevent duplication
         $('#newSubscriptionForm').off('submit.newsubscription').on('submit.newsubscription', function(e) {
             e.preventDefault();
             e.stopImmediatePropagation();
-            
+
             var \$form = $(this);
             if (\$form.data('submitting')) return false;
-            
+
             syncNameField();
-            
+
             var errors = validateForm();
             if (errors.length > 0) {
                 $('#clientError').html(errors.join('<br>')).show();
                 $('.edit-service-modal').scrollTop(0);
                 return false;
             }
-            
+
             $('#clientError').hide();
-            
+
             // UI Loading State
             var \$btn = \$form.find('button[type="submit"]');
             var originalBtnText = \$btn.html();
             \$btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Processing...');
             \$form.data('submitting', true);
-            
+
             $.ajax({
                 url: \$form.attr('action'),
                 type: 'POST',
@@ -1136,7 +1169,7 @@ $return .= <<<JS
                 }
             });
         });
-        
+
         isInitialized = true;
     });
  })();

@@ -15,11 +15,14 @@
 {% endif %}
 
 {% include 'header.twig' %}
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/blog-post.css">
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/blog-post.css">
 
-<div class="blog-post-page">
+<div data-bld-node="blogpost.root" class="blog-post-page">
     {% if post['blog_image'] %}
-        <section class="post-hero">
+        <section data-bld-node="blogpost.hero" class="post-hero">
             <div class="post-hero-media">
                 <img src="{{ post['blog_image'] }}" alt="{{ post['blog_title']|e }}" class="post-hero-image" loading="eager">
                 <div class="post-hero-overlay"></div>
@@ -89,15 +92,19 @@
                             </header>
                         {% endif %}
 
-                        <article class="post-content-body">
+                        <article data-bld-node="blogpost.content" class="post-content-body">
                             <div class="content-wrapper">
-                                {{ post['blog_content']|raw }}
+                                {% if builder_node_overrides['blogpost.content']['content'] is defined and builder_node_overrides['blogpost.content']['content'] != '' %}
+{{ builder_node_overrides['blogpost.content']['content']|raw }}
+                                {% else %}
+{{ post['blog_content']|raw }}
+                                {% endif %}
                             </div>
                         </article>
 
                         {% if post.faqs is not empty %}
                         <section class="post-faqs">
-                            <h2 class="faq-title">Frequently Asked Questions</h2>
+                            <h2 data-bld-node="blogpost.faq-title" class="faq-title">{{ builder_node_overrides['blogpost.faq-title']['content']|default('Frequently Asked Questions') }}</h2>
                             <div class="faq-accordion" id="postFaqAccordion">
                                 {% for faq in post.faqs %}
                                 <article class="faq-card">
@@ -121,28 +128,28 @@
 
                         <footer class="post-footer">
                             <div class="post-actions">
-                                <a href="{{ site['url'] }}/blog" class="back-to-blog-btn">
+                                <a data-bld-node="blogpost.back-button" href="{{ builder_node_overrides['blogpost.back-button']['href']|default(site['url'] ~ '/blog') }}" class="back-to-blog-btn" title="{{ builder_node_overrides['blogpost.back-button']['title']|default('') }}">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                         <path d="m15 18-6-6 6-6"/>
                                     </svg>
-                                    <span>Back to Blog</span>
+                                    <span>{{ builder_node_overrides['blogpost.back-button']['content']|default('Back to Blog') }}</span>
                                 </a>
                                 <div class="post-share">
                                     <span class="share-label">Share:</span>
                                     <div class="share-buttons">
-                                        <a href="https://twitter.com/intent/tweet?url={{ site['url'] }}/blog/{{ post['url']|default(post['id']) }}&text={{ post['blog_title']|url_encode }}" 
+                                        <a data-bld-node="blogpost.share-buttons" href="https://twitter.com/intent/tweet?url={{ site['url'] }}/blog/{{ post['url']|default(post['id']) }}&text={{ post['blog_title']|url_encode }}"
                                            target="_blank" rel="noopener" class="share-btn share-twitter" aria-label="Share on Twitter">
                                             <i class="ri-twitter-line"></i>
                                         </a>
-                                        <a href="https://www.facebook.com/sharer/sharer.php?u={{ site['url'] }}/blog/{{ post['url']|default(post['id']) }}" 
+                                        <a data-bld-node="blogpost.share-buttons" href="https://www.facebook.com/sharer/sharer.php?u={{ site['url'] }}/blog/{{ post['url']|default(post['id']) }}"
                                            target="_blank" rel="noopener" class="share-btn share-facebook" aria-label="Share on Facebook">
                                             <i class="ri-facebook-line"></i>
                                         </a>
-                                        <a href="https://www.linkedin.com/sharing/share-offsite/?url={{ site['url'] }}/blog/{{ post['url']|default(post['id']) }}" 
+                                        <a data-bld-node="blogpost.share-buttons" href="https://www.linkedin.com/sharing/share-offsite/?url={{ site['url'] }}/blog/{{ post['url']|default(post['id']) }}"
                                            target="_blank" rel="noopener" class="share-btn share-linkedin" aria-label="Share on LinkedIn">
                                             <i class="ri-linkedin-line"></i>
                                         </a>
-                                        <button class="share-btn share-copy" onclick="copyToClipboard('{{ site['url'] }}/blog/{{ post['url']|default(post['id']) }}')" aria-label="Copy link">
+                                        <button data-bld-node="blogpost.share-buttons" class="share-btn share-copy" onclick="copyToClipboard('{{ site['url'] }}/blog/{{ post['url']|default(post['id']) }}')" aria-label="Copy link">
                                             <i class="ri-link"></i>
                                         </button>
                                     </div>
@@ -155,7 +162,7 @@
                 <div class="col-xl-4 col-lg-4">
                     <aside class="post-sidebar">
                         {% if blogList %}
-                            <section class="sidebar-widget recent-posts-widget">
+                            <section data-bld-node="blogpost.sidebar" class="sidebar-widget recent-posts-widget">
                                 <h3 class="widget-title">
                                     <i class="ri-article-line"></i>
                                     Recent Articles
@@ -195,7 +202,7 @@
                         {% endif %}
 
                         <!-- Additional Widget: Table of Contents (if needed) -->
-                        <section class="sidebar-widget toc-widget" id="tableOfContents" style="display: none;">
+                        <section data-bld-node="blogpost.sidebar" class="sidebar-widget toc-widget" id="tableOfContents" style="display: none;">
                             <h3 class="widget-title">
                                 <i class="ri-list-unordered"></i>
                                 Table of Contents
@@ -266,12 +273,12 @@ document.addEventListener('DOMContentLoaded', function() {
         var contentBody = document.querySelector('.post-content-body');
         var tocContainer = document.getElementById('tableOfContents');
         var tocNav = document.getElementById('tocNav');
-        
+
         if (!contentBody || !tocContainer || !tocNav) return;
-        
+
         var headings = contentBody.querySelectorAll('h1, h2, h3, h4');
         if (headings.length < 2) return;
-        
+
         var tocHTML = '<ul class="toc-list">';
         headings.forEach(function(heading, index) {
             var id = 'heading-' + index;
@@ -282,10 +289,10 @@ document.addEventListener('DOMContentLoaded', function() {
             tocHTML += '</li>';
         });
         tocHTML += '</ul>';
-        
+
         tocNav.innerHTML = tocHTML;
         tocContainer.style.display = 'block';
-        
+
         // Smooth scroll for TOC links
         tocNav.addEventListener('click', function(e) {
             if (e.target.classList.contains('toc-link')) {
@@ -298,28 +305,28 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
-    
+
     // Initialize TOC
     generateTOC();
-    
+
     // Reading progress indicator
     function updateReadingProgress() {
         var article = document.querySelector('.post-content-body');
         if (!article) return;
-        
+
         var scrollTop = window.pageYOffset;
         var articleTop = article.offsetTop;
         var articleHeight = article.offsetHeight;
         var windowHeight = window.innerHeight;
-        
-        var progress = Math.max(0, Math.min(100, 
+
+        var progress = Math.max(0, Math.min(100,
             ((scrollTop - articleTop + windowHeight/3) / articleHeight) * 100
         ));
-        
+
         // You can use this progress value to show a reading progress bar
         document.documentElement.style.setProperty('--reading-progress', progress + '%');
     }
-    
+
     window.addEventListener('scroll', updateReadingProgress);
     updateReadingProgress();
 
@@ -372,4 +379,7 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}

@@ -7,30 +7,30 @@
   --card-bg: #121212;
   --surface-bg: rgba(18, 18, 18, 0.95);
   --glass-bg: rgba(5, 5, 5, 0.95);
-  
+
   /* Brand Colors - Cyberpunk Neon */
   --highlight: #FCEE0A;        /* Neon Yellow */
-  --highlight-hover: #E6D805;
-  --highlight-light: rgba(252, 238, 10, 0.1);
-  --highlight-border: rgba(252, 238, 10, 0.5);
-  
+  --highlight-hover: color-mix(in srgb, var(--highlight) 85%, black);
+  --highlight-light: color-mix(in srgb, var(--highlight) 10%, transparent);
+  --highlight-border: color-mix(in srgb, var(--highlight) 50%, transparent);
+
   /* Text Colors */
   --text-primary: #F0F0F0;
   --text-secondary: #A0A0A0;
   --text-muted: #606060;
   --text-inverse: #000000;
-  
+
   /* Status Colors - Neon Variants */
   --success: #00FF9F;          /* Neon Green */
   --warning: #FFB800;
   --danger: #FF0055;           /* Neon Red/Pink */
   --info: #00F0FF;             /* Neon Cyan */
-  
+
   /* Border & Divider */
   --border-color: #333333;
-  --border-light: rgba(252, 238, 10, 0.2);
+  --border-light: color-mix(in srgb, var(--highlight) 20%, transparent);
   --divider: rgba(255, 255, 255, 0.1);
-  
+
   /* Typography */
   --font-family-base: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-family-headings: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -39,34 +39,34 @@
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
-  
+
   /* Spacing */
   --space-xs: 0.25rem;
   --space-sm: 0.5rem;
   --space-md: 1rem;
   --space-lg: 1.5rem;
   --space-xl: 2rem;
-  
+
   /* Border Radius */
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
   --radius-full: 9999px;
-  
+
   /* Shadows */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.1);
   --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.15);
   --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.2);
   --shadow-glow: 0 0 20px rgba(59, 130, 246, 0.2);
-  
+
   /* Layout */
   --header-height: 72px;
   --sidebar-width: 280px;
   --sidebar-collapsed-width: 72px;
   --container-max-width: 1400px;
-  
+
   /* Z-Index Scale */
   --z-dropdown: 1000;
   --z-sticky: 1010;
@@ -75,7 +75,7 @@
   --z-modal: 1040;
   --z-popover: 1050;
   --z-tooltip: 1060;
-  
+
   /* Transitions */
   --transition-fast: 150ms ease;
   --transition-base: 250ms ease;
@@ -87,7 +87,7 @@
 .cp-container {
   position: relative;
   background-color: var(--primary-bg);
-  background-image: 
+  background-image:
     linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%),
     linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
   background-size: 100% 2px, 3px 100%;
@@ -98,10 +98,10 @@
   border: 1px solid var(--highlight);
   box-shadow: 0 0 10px var(--highlight-light);
   clip-path: polygon(
-    0 0, 
-    100% 0, 
-    100% calc(100% - 20px), 
-    calc(100% - 20px) 100%, 
+    0 0,
+    100% 0,
+    100% calc(100% - 20px),
+    calc(100% - 20px) 100%,
     0 100%
   );
   padding: 2rem;
@@ -134,11 +134,11 @@
   position: relative;
   transition: all 0.3s;
   clip-path: polygon(
-    10px 0, 
-    100% 0, 
-    100% calc(100% - 10px), 
-    calc(100% - 10px) 100%, 
-    0 100%, 
+    10px 0,
+    100% 0,
+    100% calc(100% - 10px),
+    calc(100% - 10px) 100%,
+    0 100%,
     0 10px
   );
   text-decoration: none;
@@ -638,7 +638,7 @@ body {
     margin: 0 !important;
     z-index: calc(var(--z-dropdown) + 100) !important;
   }
-  
+
   .dropdown-menu-right {
     left: var(--space-sm) !important;
     right: var(--space-sm) !important;
@@ -720,7 +720,7 @@ body {
     align-items: center;
     justify-content: center;
   }
-  
+
   .dropdown-item,
   .dropdown-menu li a {
     min-height: 48px;
@@ -744,7 +744,7 @@ body {
     --highlight-hover: #004499;
     --border-light: #666666;
   }
-  
+
   .btn, .dropdown-toggle {
     border-width: 2px;
   }
@@ -758,7 +758,7 @@ body {
   .btn {
     display: none !important;
   }
-  
+
   body {
     font-size: 12pt;
     line-height: 1.4;

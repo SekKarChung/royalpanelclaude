@@ -75,7 +75,7 @@
 .service-block__action { white-space: nowrap; }
 
 /* Monospace for numeric IDs for legibility */
-.cell--mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.cell--mono { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
 
 /* Bottom subtext inside a cell, neatly anchored */
 .table.order-table td.td-has-sub { position: relative; padding-bottom: 28px; }
@@ -85,14 +85,14 @@
 }
 
 /* Long links wrap & show an "open" icon on hover */
-.cell--link { 
+.cell--link {
   position: relative;
   max-width: 0;
   width: 100%;
 }
 .cell--link .link-wrap {
-  display: flex; 
-  align-items: center; 
+  display: flex;
+  align-items: center;
   gap: 6px;
   word-wrap: break-word;
   word-break: break-all;
@@ -100,7 +100,7 @@
   white-space: normal;
   line-height: 1.3;
 }
-.cell--link .link-text { 
+.cell--link .link-text {
   word-wrap: break-word;
   word-break: break-all;
   overflow-wrap: break-word;
@@ -109,21 +109,21 @@
   min-width: 0;
 }
 .cell--link .link-open-icon {
-  opacity: 0; 
-  pointer-events: none; 
+  opacity: 0;
+  pointer-events: none;
   transition: opacity .15s ease-in-out;
-  display: inline-flex; 
-  margin-left: 6px; 
+  display: inline-flex;
+  margin-left: 6px;
   line-height: 1;
   flex-shrink: 0;
 }
 .table.order-table tbody tr:hover td.cell--link .link-open-icon {
-  opacity: 1; 
+  opacity: 1;
   pointer-events: auto;
 }
 
 /* Service cell layout */
-.service-cell { 
+.service-cell {
   line-height: 1.3;
   word-wrap: break-word;
   overflow-wrap: break-word;
@@ -135,7 +135,7 @@
   font-size: 12px; color: #555;
   flex-shrink: 0;
 }
-.service-cell .title { 
+.service-cell .title {
   font-weight: 500;
   word-wrap: break-word;
   overflow-wrap: break-word;
@@ -145,7 +145,9 @@
 /* ======= TOOLBAR small tidy ======= */
 .orders-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .orders-toolbar__left { display: flex; flex-wrap: wrap; gap: 6px; }
+.orders-toolbar__right { display: flex; align-items: center; gap: 12px; }
 .orders-toolbar__right .orders-search-form { display: flex; align-items: center; gap: 0; font-size: 14px; }
+#exportCsvLink:hover { text-decoration: underline !important; }
 .orders-toolbar .input-group > .form-control { min-width: 220px; }
 .orders-search__select, .orders-search__input, .orders-search__btn { height: 34px; margin: 0; }
 .orders-search__select { border-radius: 0; }
@@ -230,13 +232,13 @@
 
 /* Sticky footer actions - Flex item */
 #serviceDropdown .svc-footer {
-  position: relative; 
-  z-index: 10; 
+  position: relative;
+  z-index: 10;
   background: #fff;
-  border-top: 1px solid #eee; 
+  border-top: 1px solid #eee;
   padding: 10px 12px;
-  display: grid; 
-  grid-template-columns: 1fr 1fr; 
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
   flex-shrink: 0;
   bottom: auto;
@@ -251,26 +253,7 @@
   overflow: visible !important; text-overflow: clip !important; display: block;
 }
 
-/* ===========================
-   BULK & ROW SUBMENUS (hover)
-   =========================== */
-
-.action-block .dropdown,
-.action-block .dropdown .dropdown-menu { overflow: visible !important; }
-
-.bulk-actions .dropdown-menu > li.dropdown-submenu,
-.service-block__action .dropdown-menu > li.dropdown-submenu,
-.action-block .dropdown-menu > li.dropdown-submenu { position: relative; }
-
-.bulk-actions .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
-  position: absolute; top: 0; left: 100%; margin: 0; display: none; min-width: 220px; z-index: 2000;
-}
-.bulk-actions .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu { display: block; }
-
-.service-block__action .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
-  position: absolute; top: 0; right: 100%; left: auto; margin: 0; display: none; min-width: 220px; z-index: 2000;
-}
-.service-block__action .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu { display: block; }
+/* Submenu handling consolidated below */
 
 /* Nudge the "Copy to clipboard" submenu a bit further right when needed */
 .bulk-actions .dropdown-menu > li.submenu-right > .dropdown-menu { left: 94%; right: auto; }
@@ -379,8 +362,8 @@
 }
 
 /* When any rows are checked, show the panel */
-.bulk-actions-visible .bulkbar__panel { 
-  display: inline-flex; 
+.bulk-actions-visible .bulkbar__panel {
+  display: inline-flex;
 }
 
 /* Ensure checkbox input aligns properly */
@@ -416,8 +399,8 @@
 .checkAll-flex-container .dropdown-menu {
   z-index: 3000;
 }
-    
-    
+
+
       .input-group-btn .btn {
     height: 100%;
     border-radius: 0;
@@ -447,88 +430,31 @@
   overflow: visible !important;
 }
 
-/* ------------- BULK HEADER (open to the RIGHT) ------------- */
-.bulk-actions .dropdown-menu > li.dropdown-submenu { 
-  position: relative;              /* parent becomes positioning context */
-}
-.bulk-actions .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
-  position: absolute;
-  top: 0;                          /* remove gap on hover */
-  left: 100%;                      /* open to the right */
-  margin-top: 0;                   /* no vertical gap */
-  display: none;
-  min-width: 220px;
-  z-index: 2000;
-}
-.bulk-actions .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu {
-  display: block;
-}
-
-/* Fine tune the "Copy to clipboard" to ensure it nudges right a bit more */
-.bulk-actions .dropdown-menu > li.submenu-right > .dropdown-menu {
-  left: calc(90%);
-  right: auto;
-}
+/* Legacy submenu right nudges removed */
 
 /* ------------- PER-ROW OPTIONS (open to the LEFT) ------------- */
 .service-block__action .dropdown-menu > li.dropdown-submenu {
-  position: relative;              /* parent becomes positioning context */
+  position: relative !important;
 }
-.service-block__action .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
-  position: absolute;
-  top: 0;                          /* align to parent; remove hover gap */
-  right: 100%;                     /* open to the left */
-  left: auto;
-  margin-top: 0;
+.service-block__action .dropdown-menu > li.dropdown-submenu > .dropdown-menu,
+.service-block__action .dropdown-menu > li.dropdown-submenu > .submenu_drop {
+  position: absolute !important;
+  top: 0 !important;
+  right: 100% !important;  /* Force open to the LEFT to avoid overlapping */
+  left: auto !important;
+  margin-top: -1px !important;
+  margin-right: -1px !important;
   display: none;
   min-width: 220px;
-  z-index: 2000;
+  z-index: 4000 !important;
+  box-shadow: -2px 2px 10px rgba(0,0,0,0.1) !important;
 }
-.service-block__action .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu {
-  display: block;
-}
-
-/* (duplicate removed) */
-
-/* Make sure submenu parent is the positioning context */
-.action-block .dropdown-menu > li.dropdown-submenu { 
-  position: relative; 
+.service-block__action .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu,
+.service-block__action .dropdown-menu > li.dropdown-submenu:hover > .submenu_drop {
+  display: block !important;
 }
 
-/* Default nested submenu = open to right */
-.action-block .dropdown-menu > li.dropdown-submenu > .dropdown-menu {
-  position: absolute;
-}
-
-/* Show on hover */
-.action-block .dropdown-menu > li.dropdown-submenu:hover > .dropdown-menu {
-  display: block;
-}
-
-/* Extra assurance for the copy submenu */
-.action-block .dropdown-menu > li.submenu-right > .dropdown-menu {
-  left: calc(94%); /* push a bit farther to the right */
-}
-
-
-/* Target only the bulk actions version of the Change Status dropdown */
-.bulk-actions .dropdown-submenu {
-  position: relative;
-}
-
-.bulk-actions .dropdown-submenu > .submenu_drop {
-  position: absolute;
-  top: 0;                     /* align tops exactly */
-  left: 100%;                 /* stick directly to the right edge */
-  margin: 0;                  /* kill vertical/horizontal gap */
-  border-top-left-radius: 0;  /* optional: seamless corner */
-  display: none;
-  min-width: 180px;
-}
-
-.bulk-actions .dropdown-submenu:hover > .submenu_drop {
-  display: block;
-}
+/* Consolidated submenu styles remain below */
 
 
 /* Basic table styling */
@@ -536,6 +462,7 @@
   width: 100%;
   border-collapse: collapse; /* Removes double borders */
   margin-bottom: 1rem;
+  margin-top: 1rem;
   color: #212529;
 }
 
@@ -765,7 +692,7 @@
   right: 12px !important;                  /* at the right edge */
   top: 50% !important;                     /* vertical center */
   transform: translateY(-50%) !important;  /* vertical center */
-  width: 0 !important; 
+  width: 0 !important;
   height: 0 !important;
   border-top: 4px solid transparent !important;
   border-bottom: 4px solid transparent !important;
@@ -808,7 +735,39 @@
 
 
 
-<?php include 'header.php'; ?>
+<?php include "header.php"; ?>
+<div id="loading-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.7); z-index:9999; justify-content:center; align-items:center;">
+  <i class="fa fa-spinner fa-spin" style="font-size:40px; color:#337ab7;"></i>
+  <span style="margin-left:12px; font-size:16px; color:#337ab7;">Processing…</span>
+</div>
+<script>var csrfToken = '<?php echo isset($_SESSION["csrf_token"]) ? $_SESSION["csrf_token"] : ""; ?>';</script>
+<style>
+.toast-notification {
+  position: fixed; top: 20px; right: 20px; z-index: 99999;
+  padding: 12px 24px; border-radius: 6px; color: #fff; font-size: 14px;
+  opacity: 0; transition: opacity 0.3s ease;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+.toast-notification.show { opacity: 1; }
+.toast-notification.toast-success { background: #28a745; }
+.toast-notification.toast-error { background: #dc3545; }
+.toast-notification.toast-info { background: #17a2b8; }
+</style>
+<script>
+function showToast(message, type, duration) {
+    type = type || 'info';
+    duration = duration || 3000;
+    var toast = document.createElement('div');
+    toast.className = 'toast-notification toast-' + type;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(function() { toast.classList.add('show'); }, 10);
+    setTimeout(function() {
+        toast.classList.remove('show');
+        setTimeout(function() { toast.remove(); }, 300);
+    }, duration);
+}
+</script>
 <!--//My code orders.php-->
 <!--<php-->
 
@@ -820,10 +779,10 @@
 
 
 <div class="container-fluid">
-            <?php if( $success ): ?>
+            <?php if ($success): ?>
           <div class="alert alert-success "><?php echo $successText; ?></div>
         <?php endif; ?>
-           <?php if( $error ): ?>
+           <?php if ($error): ?>
           <div class="alert alert-danger "><?php echo $errorText; ?></div>
         <?php endif; ?>
 
@@ -837,7 +796,7 @@
           gap: 12px;
         }
         .orders-toolbar__left { display: flex; flex-wrap: wrap; gap: 6px; }
-        .orders-toolbar__right { margin-left: auto; }
+        .orders-toolbar__right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
         .orders-toolbar .input-group > .form-control {
           min-width: 220px;
         }
@@ -870,16 +829,36 @@
         }
 
         /* Remove rounded corners between neighbors to look like one piece */
+        .orders-search__select-wrapper {
+          position: relative;
+          display: inline-block;
+          vertical-align: middle;
+        }
+        .orders-search__select-wrapper::after {
+          content: '\f0d7';
+          font-family: "Font Awesome 5 Pro", "FontAwesome", sans-serif;
+          font-weight: 900;
+          position: absolute;
+          right: 12px;
+          top: 50%;
+          transform: translateY(-50%);
+          pointer-events: none;
+          color: #555;
+        }
+
         .orders-search__select {
           border-radius:0px;
-         
+          -webkit-appearance: none;
+          -moz-appearance: none;
+          appearance: none;
+          padding-right: 28px;
         }
 
         .orders-search__input {
           border-radius: 0;
           min-width: 260px;        /* your previous width */
            border-top-left-radius: 6px;
-          border-bottom-left-radius: 6px;  
+          border-bottom-left-radius: 6px;
           border-right: 0;         /* avoid double border between input & button */
         }
 
@@ -951,59 +930,101 @@
 
         <div class="orders-toolbar">
           <div class="orders-toolbar__left">
-            <div class="btn-group mb-3" role="group" aria-label="Status filter" style="margin-bottom:15px;">
+            <div class="btn-group mb-3" role="group" aria-label="Status filter">
             <?php
             // Keep this list in sync with controller's $statusList
             $opts = [
-              ''            => 'All',
-              'cronpending' => 'Awaiting',
-              'pending'     => 'Pending',
-              'processing'  => 'Processing',
-              'inprogress'  => 'In Progress',
-              'partial'     => 'Partial',
-              'completed'   => 'Completed',
-              'canceled'    => 'Canceled',
-              'error'       => 'Error',
-              'fail'        => 'Fail',
+                "" => "All",
+                "cronpending" => "Awaiting",
+                "pending" => "Pending",
+                "processing" => "Processing",
+                "inprogress" => "In Progress",
+                "partial" => "Partial",
+                "completed" => "Completed",
+                "canceled" => "Canceled",
+                "error" => "Error",
+                "fail" => "Fail",
             ];
 
-            $current = strtolower($status ?? '');
+            $current = strtolower($status ?? "");
 
             // Preserve current query params when switching status
             $qs = $_GET;
             foreach ($opts as $val => $label) {
-                $statusPath = ($val === '' ? 'all' : $val);
+                $statusPath = $val === "" ? "all" : $val;
                 $qsCopy = $qs;
                 // keep existing filters
-                $qsCopy['order_type'] = $_GET['order_type'] ?? null;
-                $qsCopy['date_range_select'] = $_GET['date_range_select'] ?? null;
-                $qsCopy['custom_date_range'] = $_GET['custom_date_range'] ?? null;
-                $qsCopy['mode'] = $_GET['mode'] ?? null;
-                $qsCopy['service_id'] = $_GET['service_id'] ?? null;
-                $qsCopy['search'] = $_GET['search'] ?? null;
-                $qsCopy['search_type'] = $_GET['search_type'] ?? null;
-                $query = http_build_query(array_filter($qsCopy, function($v){ return $v !== null && $v !== ''; }));
-                $url = site_url('admin/orders/1/' . $statusPath) . ($query ? '?' . $query : '');
+                $qsCopy["order_type"] = $_GET["order_type"] ?? null;
+                $qsCopy["date_range_select"] =
+                    $_GET["date_range_select"] ?? null;
+                $qsCopy["custom_date_range"] =
+                    $_GET["custom_date_range"] ?? null;
+                $qsCopy["mode"] = $_GET["mode"] ?? null;
+                $qsCopy["service_id"] = $_GET["service_id"] ?? null;
+                $qsCopy["search"] = $_GET["search"] ?? null;
+                $qsCopy["search_type"] = $_GET["search_type"] ?? null;
+                $query = http_build_query(
+                    array_filter($qsCopy, function ($v) {
+                        return $v !== null && $v !== "";
+                    }),
+                );
+                $url =
+                    site_url("admin/orders/1/" . $statusPath) .
+                    ($query ? "?" . $query : "");
                 // Fix active state for the "All" button
-                $isActive = ($val === '' ? $current === 'all' : $current === $val);
-                $active = $isActive ? 'btn btn-primary' : 'btn btn-outline-primary';
+                $isActive =
+                    $val === "" ? $current === "all" : $current === $val;
+                $active = $isActive
+                    ? "btn btn-primary"
+                    : "btn btn-outline-primary";
 
-                // Get count for Error and Fail statuses
-                $countDisplay = '';
-                if ($val === 'error' && isset($errorCount) && (int)$errorCount > 0) {
-                    $countDisplay = ' <span class="status-badge status-badge-error">(' . (int)$errorCount . ')</span>';
-                } elseif ($val === 'fail' && isset($failCount) && (int)$failCount > 0) {
-                    $countDisplay = ' <span class="status-badge status-badge-fail">(' . (int)$failCount . ')</span>';
+                // Get count for Error, Fail, and Awaiting statuses
+                $countDisplay = "";
+                if (
+                    $val === "error" &&
+                    isset($errorCount) &&
+                    (int) $errorCount > 0
+                ) {
+                    $countDisplay =
+                        ' <span class="status-badge status-badge-error">(' .
+                        (int) $errorCount .
+                        ")</span>";
+                } elseif (
+                    $val === "fail" &&
+                    isset($failCount) &&
+                    (int) $failCount > 0
+                ) {
+                    $countDisplay =
+                        ' <span class="status-badge status-badge-fail">(' .
+                        (int) $failCount .
+                        ")</span>";
+                } elseif (
+                    $val === "cronpending" &&
+                    isset($cronpendingcount) &&
+                    (int) $cronpendingcount > 0
+                ) {
+                    $countDisplay =
+                        ' <span class="status-badge status-badge-error">(' .
+                        (int) $cronpendingcount .
+                        ")</span>";
                 }
 
-                echo '<a href="'.$url.'" class="'.$active.'" style="margin-right:5px">'.htmlspecialchars($label).$countDisplay.'</a>';
+                echo '<a href="' .
+                    $url .
+                    '" class="' .
+                    $active .
+                    '" style="margin-right:5px">' .
+                    htmlspecialchars($label) .
+                    $countDisplay .
+                    "</a>";
             }
             ?>
             </div>
           </div>
           <div class="orders-toolbar__right">
+      <a id="exportCsvLink" data-toggle="modal" data-target="#modalDiv" style="color: #337ab7; cursor: pointer;margin-right: 12px; text-decoration: none; font-size: 16px; font-weight: 530; line-height: 34px; display: inline-block;">Export</a>
   <form id="ordersSearchForm" method="get"
-        action="<?= site_url('admin/orders/1/'.$status) ?>"
+        action="<?= site_url("admin/orders/1/" . $status) ?>"
         class="form-inline orders-search-form">
 
         <div class="form-group search-input-wrapper">
@@ -1011,20 +1032,44 @@
         <i class="fa fa-search"></i>
       </span>
       <input type="text" name="search" class="form-control orders-search__input"
-             value="<?= htmlspecialchars(urldecode($_GET['search'] ?? ''), ENT_QUOTES) ?>"
+             value="<?= htmlspecialchars(
+                 $_GET["search"] ?? "",
+                 ENT_QUOTES,
+             ) ?>"
              placeholder="Search">
     </div>
 
 
-    <div class="form-group">
+    <div class="form-group orders-search__select-wrapper">
       <select name="search_type" class="form-control orders-search__select">
-        <option value="order_id"     <?= (($_GET['search_type'] ?? '')=='order_id') ? 'selected' : '' ?>>Order ID</option>
-        <option value="api_orderid"  <?= (($_GET['search_type'] ?? '')=='api_orderid') ? 'selected' : '' ?>>External ID</option>
-        <option value="username"     <?= (($_GET['search_type'] ?? '')=='username') ? 'selected' : '' ?>>User</option>
-        <option value="order_url"    <?= (($_GET['search_type'] ?? '')=='order_url') ? 'selected' : '' ?>>Link</option>
-        <option value="service_id"   <?= (($_GET['search_type'] ?? '')=='service_id') ? 'selected' : '' ?>>Service ID</option>
-        <option value="provider"     <?= (($_GET['search_type'] ?? '')=='provider') ? 'selected' : '' ?>>Provider</option>
-        <option value="ip_address"   <?= (($_GET['search_type'] ?? '')=='ip_address') ? 'selected' : '' ?>>IP Address</option>
+        <option value="order_id"     <?= ($_GET["search_type"] ?? "") ==
+        "order_id"
+            ? "selected"
+            : "" ?>>Order ID</option>
+        <option value="api_orderid"  <?= ($_GET["search_type"] ?? "") ==
+        "api_orderid"
+            ? "selected"
+            : "" ?>>External ID</option>
+        <option value="username"     <?= ($_GET["search_type"] ?? "") ==
+        "username"
+            ? "selected"
+            : "" ?>>User</option>
+        <option value="order_url"    <?= ($_GET["search_type"] ?? "") ==
+        "order_url"
+            ? "selected"
+            : "" ?>>Link</option>
+        <option value="service_id"   <?= ($_GET["search_type"] ?? "") ==
+        "service_id"
+            ? "selected"
+            : "" ?>>Service ID</option>
+        <option value="provider"     <?= ($_GET["search_type"] ?? "") ==
+        "provider"
+            ? "selected"
+            : "" ?>>Provider</option>
+        <option value="ip_address"   <?= ($_GET["search_type"] ?? "") ==
+        "ip_address"
+            ? "selected"
+            : "" ?>>IP Address</option>
       </select>
     </div>
 
@@ -1036,19 +1081,36 @@
 
     <?php
     // Preserve other filters
-    foreach (['mode','date_range_select','custom_date_range','order_type','user_type'] as $k) {
-      if (isset($_GET[$k]) && $_GET[$k] !== '') {
-        echo '<input type="hidden" name="'.htmlspecialchars($k).'" value="'.htmlspecialchars($_GET[$k]).'">';
-      }
-    }
-    if (isset($_GET['service_id'])) {
-      if (is_array($_GET['service_id'])) {
-        foreach ($_GET['service_id'] as $sid) {
-          echo '<input type="hidden" name="service_id[]" value="'.htmlspecialchars($sid).'">';
+    foreach (
+        [
+            "mode",
+            "date_range_select",
+            "custom_date_range",
+            "order_type",
+            "user_type",
+        ]
+        as $k
+    ) {
+        if (isset($_GET[$k]) && $_GET[$k] !== "") {
+            echo '<input type="hidden" name="' .
+                htmlspecialchars($k) .
+                '" value="' .
+                htmlspecialchars($_GET[$k]) .
+                '">';
         }
-      } else {
-        echo '<input type="hidden" name="service_id" value="'.htmlspecialchars($_GET['service_id']).'">';
-      }
+    }
+    if (isset($_GET["service_id"])) {
+        if (is_array($_GET["service_id"])) {
+            foreach ($_GET["service_id"] as $sid) {
+                echo '<input type="hidden" name="service_id[]" value="' .
+                    htmlspecialchars($sid) .
+                    '">';
+            }
+        } else {
+            echo '<input type="hidden" name="service_id" value="' .
+                htmlspecialchars($_GET["service_id"]) .
+                '">';
+        }
     }
     ?>
   </form>
@@ -1063,12 +1125,12 @@
             <col style="width:110px;">     <!-- User -->
             <col style="width:110px;">     <!-- Charge -->
             <col style="width:auto; max-width:200px; min-width:150px;"> <!-- Link -->
-            <col style="width:88px;">      <!-- Start count -->
-            <col style="width:80px;">      <!-- Quantity -->
+            <col style="width:123px;">      <!-- Start count -->
+            <col style="width:85px;">      <!-- Quantity -->
             <col style="width:260px; max-width:260px; min-width:200px;">     <!-- Service -->
             <col style="width:110px;">     <!-- Status -->
             <col style="width:90px;">      <!-- Remains -->
-            <col style="width:150px;">     <!-- Created -->
+            <col style="width:110px;">     <!-- Created -->
             <col style="width:110px;">     <!-- Mode -->
             <col style="width:90px;">      <!-- Actions -->
           </colgroup>
@@ -1088,7 +1150,7 @@
                       Actions <span class="caret"></span>
                     </button>
                     <ul class="dropdown-menu">
-                      <?php if( $status != "canceled" ): ?>
+                      <?php if ($status != "canceled"): ?>
                       <li class="dropdown-submenu">
                         <a class="dropdown_menu">Change status</a>
                         <ul class="dropdown-menu submenu_drop">
@@ -1100,7 +1162,7 @@
                       </li>
                       <?php endif; ?>
                       <li id="bulk-resend-item" style="display: none;"><a href="#" class="bulk-resend">Resend</a></li>
-                      <?php if( $status != "canceled" ): ?>
+                      <?php if ($status != "canceled"): ?>
                       <li>
                         <a href="#" class="bulk-cancel-refund">Cancel and refund</a>
                       </li>
@@ -1133,21 +1195,29 @@
             <th class="dropdown-th">
           <div id="serviceDropdown" class="dropdown">
             <!-- Button that toggles the dropdown -->
-            <?php $qs = $_SERVER['QUERY_STRING'] ?? ''; ?>
+            <?php
+            $qsParams = $_GET;
+            // Ensure search is decoded if it was double-encoded by index.php
+            // (Though controller handles this, it's safer to use the cleaned $_GET)
+            $qs = http_build_query($qsParams);
+            ?>
             <?php
             $active = 0;
-            if (isset($_GET['service_id'])) {
-                $active = is_array($_GET['service_id']) ? (int)reset($_GET['service_id']) : (int)$_GET['service_id'];
+            if (isset($_GET["service_id"])) {
+                $active = is_array($_GET["service_id"])
+                    ? (int) reset($_GET["service_id"])
+                    : (int) $_GET["service_id"];
             }
             ?>
             <button id="serviceList"
                     aria-controls="serviceListMenu"
-                    data-href="<?= site_url('admin/orders/counter') . ($qs ? ('?' . $qs) : '') ?>"
+                    data-href="<?= site_url("admin/orders/counter") .
+                        ($qs ? "?" . $qs : "") ?>"
                     data-active="<?= $active ?>"
                     class="btn btn-default dropdown-toggle" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
               Service <span class="caret"></span>
             </button>
-            
+
             <!-- Dropdown menu container -->
             <div class="dropdown-menu p-0" id="serviceListMenu" role="menu" aria-labelledby="serviceList">
               <!-- Fixed search input wrapped in a container with a gap cover -->
@@ -1157,11 +1227,16 @@
                   <input type="text" class="form-control search-input" placeholder="Search" id="serviceSearch">
               </div>
               </div>
-              
+
               <!-- Service list container where AJAX data is loaded -->
               <div id="serviceListContent" class="service-list-wrapper">
                 <!-- AJAX loaded content will appear here -->
-              
+
+              </div>
+              <!-- BUG 8 FIX: Add footer buttons that CSS already styles -->
+              <div class="svc-footer">
+                  <button type="button" id="svc-clear" class="btn btn-sm btn-default">Clear</button>
+                  <button type="button" id="svc-apply" class="btn btn-sm btn-primary">Apply</button>
               </div>
             </div>
           </div>
@@ -1175,14 +1250,38 @@
                   Mode <span class="caret"></span>
                 </button>
                 <ul class="dropdown-menu" aria-labelledby="dropdownMenu1">
-                  <li class="<?php echo (!isset($_GET["mode"]) || $_GET["mode"] == '') ? 'active' : ''; ?>">
-                    <a href="<?=site_url("admin/orders/1/".$status)?>">All</a>
+                  <li class="<?php echo !isset($_GET["mode"]) ||
+                  $_GET["mode"] == ""
+                      ? "active"
+                      : ""; ?>">
+                    <?php
+                    $qAll = $_GET;
+                    unset($qAll["mode"]);
+                    $qAllStr = http_build_query($qAll);
+                    ?>
+                    <a href="<?= site_url("admin/orders/1/" . $status) . ($qAllStr ? "?" . $qAllStr : "") ?>">All</a>
                   </li>
-                  <li class="<?php echo (isset($_GET["mode"]) && $_GET["mode"] == "manuel") ? 'active' : ''; ?>">
-                    <a href="<?=site_url("admin/orders/1/".$status)?>?mode=manuel">Manual</a>
+                  <li class="<?php echo isset($_GET["mode"]) &&
+                  $_GET["mode"] == "manuel"
+                      ? "active"
+                      : ""; ?>">
+                    <?php
+                    $qMan = $_GET;
+                    $qMan["mode"] = "manuel";
+                    $qManStr = http_build_query($qMan);
+                    ?>
+                    <a href="<?= site_url("admin/orders/1/" . $status) . "?" . $qManStr ?>">Manual</a>
                   </li>
-                  <li class="<?php echo (isset($_GET["mode"]) && $_GET["mode"] == "auto") ? 'active' : ''; ?>">
-                    <a href="<?=site_url("admin/orders/1/".$status)?>?mode=auto">Automatic</a>
+                  <li class="<?php echo isset($_GET["mode"]) &&
+                  $_GET["mode"] == "auto"
+                      ? "active"
+                      : ""; ?>">
+                    <?php
+                    $qAuto = $_GET;
+                    $qAuto["mode"] = "auto";
+                    $qAutoStr = http_build_query($qAuto);
+                    ?>
+                    <a href="<?= site_url("admin/orders/1/" . $status) . "?" . $qAutoStr ?>">Automatic</a>
                   </li>
                 </ul>
               </div>
@@ -1191,48 +1290,87 @@
             <th></th>
          </tr>
       </thead>
-      <form id="changebulkForm" action="<?php echo site_url("admin/orders/multi-action") ?>" method="post">
-        <input type="hidden" name="redirect_url" value="<?= htmlspecialchars($_SERVER['REQUEST_URI']) ?>">
+      <form id="changebulkForm" action="<?php echo site_url(
+          "admin/orders/multi-action",
+      ); ?>" method="post">
+        <input type="hidden" name="redirect_url" value="<?= htmlspecialchars(
+            $_SERVER["REQUEST_URI"],
+        ) ?>">
         <tbody>
-          <?php foreach( $orders as $order ): ?>
+          <?php foreach ($orders as $order): ?>
               <tr
-                data-order-id="<?= (int)$order['order_id'] ?>"
-                data-external-id="<?= htmlspecialchars($order['api_orderid']) ?>"
-                data-link="<?= htmlspecialchars($order['order_url']) ?>"
-                data-user="<?= htmlspecialchars($order['username']) ?>"
-                data-charge="<?= htmlspecialchars(conrate($order['order_charge'])) ?>"
-                data-start="<?= htmlspecialchars($order['order_start']) ?>"
-                data-qty="<?= htmlspecialchars($order['order_quantity']) ?>"
-                data-service-id="<?= (int)$order['service_id'] ?>"
-                data-service-name="<?= htmlspecialchars($order['service_name']) ?>"
-                data-status="<?= htmlspecialchars(strtolower($order['effective_status'] ?? $order['order_status'])) ?>"
-                data-remains="<?= htmlspecialchars($order['order_remains']) ?>"
-                data-created="<?= htmlspecialchars($order['order_create']) ?>"
-                data-mode="<?= ($order['api_service'] == 0 ? 'Manual' : 'Automatic') ?>"
-                data-provider="<?= ($order['service_api'] != 0 ? htmlspecialchars($order['api_name']) : '') ?>"
+                data-order-id="<?= (int) $order["order_id"] ?>"
+                data-external-id="<?= htmlspecialchars(
+                    $order["api_orderid"],
+                ) ?>"
+                data-link="<?= htmlspecialchars($order["order_url"]) ?>"
+                data-user="<?= htmlspecialchars($order["username"]) ?>"
+                data-charge="<?= htmlspecialchars(
+                    conrate($order["order_charge"]),
+                ) ?>"
+                data-start="<?= htmlspecialchars($order["order_start"]) ?>"
+                data-qty="<?= htmlspecialchars($order["order_quantity"]) ?>"
+                data-service-id="<?= (int) $order["service_id"] ?>"
+                data-service-name="<?= htmlspecialchars(
+                    $order["service_name"],
+                ) ?>"
+                data-status="<?= htmlspecialchars(
+                    strtolower(
+                        $order["effective_status"] ?? $order["order_status"],
+                    ),
+                ) ?>"
+                data-remains="<?= htmlspecialchars($order["order_remains"]) ?>"
+                data-created="<?= htmlspecialchars($order["order_create"]) ?>"
+                data-mode="<?= ($order["order_api"] == 0 && $order["api_serviceid"] == 0)
+                    ? "Manual"
+                    : "Automatic" ?>"
+                data-provider="<?= $order["service_api"] != 0
+                    ? htmlspecialchars($order["api_name"])
+                    : "" ?>"
               >
-                 <td><input type="checkbox" <?php if( $status != "canceled" && $order["order_status"] == "canceled" ): echo "disabled"; else: echo 'class="selectOrder"'; endif; ?> name="order[<?php echo $order["order_id"] ?>]" value="1" style="border:1px solid #fff"></td>
-                 <td class="cell--mono td-has-sub">
+                 <!-- BUG 11 NOTE: When viewing a non-canceled status filter, canceled orders have checkbox disabled.
+                      When viewing the "canceled" filter, canceled orders CAN be selected (for bulk resend or re-processing).
+                      This is intentional business logic. -->
+                 <td><input type="checkbox" <?php if (
+                     $status != "canceled" &&
+                     $order["order_status"] == "canceled"
+                 ):
+                     echo "disabled";
+                 else:
+                     echo 'class="selectOrder"';
+                 endif; ?> name="order[<?php echo $order[
+     "order_id"
+ ]; ?>]" value="1" style="border:1px solid #fff"></td>
+                 <td class="td-has-sub">
                     <div><?php echo $order["order_id"]; ?></div>
                     <?php if ($order["api_orderid"] != 0): ?>
-                      <small class="sub"><?php echo htmlspecialchars($order["api_orderid"]); ?></small>
+                      <small class="sub"><?php echo htmlspecialchars(
+                          $order["api_orderid"],
+                      ); ?></small>
                     <?php endif; ?>
                   </td>
-                
-                
-                 <td><?php echo htmlspecialchars($order["username"]); if( $order["order_where"] == "api" ): echo ' <span class="label label-api">API</span>'; endif; ?> </td>
+
+
+                 <td><?php
+                 echo htmlspecialchars($order["username"]);
+                 if ($order["order_where"] == "api"):
+                     echo ' <span class="label label-api">API</span>';
+                 endif;
+                 ?> </td>
                  <td class="td-has-sub">
                     <div><?php echo conrate($order["order_charge"]); ?></div>
                     <?php if ($order["service_api"] != 0): ?>
-                      <small class="sub">≈ <?php echo $order["order_profit"]; ?></small>
+                      <small class="sub">≈ <?php echo $order[
+                          "order_profit"
+                      ]; ?></small>
                     <?php endif; ?>
                   </td>
                   <td class="cell--link">
                     <?php
-                      // Avoid percent-encoding the displayed link: decode any encoded characters
-                      $urlRaw  = $order["order_url"] ?? '';
-                      $urlText = htmlspecialchars(urldecode($urlRaw), ENT_QUOTES);
-                      $isHttp  = preg_match('#^https?://#i', $urlRaw);
+                    // Avoid percent-encoding the displayed link: decode any encoded characters
+                    $urlRaw = $order["order_url"] ?? "";
+                    $urlText = htmlspecialchars(urldecode($urlRaw), ENT_QUOTES);
+                    $isHttp = preg_match("#^https?://#i", $urlRaw);
                     ?>
 
                     <div class="link-wrap">
@@ -1251,24 +1389,31 @@
                       <?php endif; ?>
                     </div>
 
-                    <?php
-                      if (!empty($order["order_extras"]) && $order["order_extras"] != "[]") {
-                        echo ' <a href="#" class="btn btn-default btn-xs" data-toggle="modal" data-target="#modalDiv" data-action="order_comment" data-id="'.$order["order_id"].'">Comments</a>';
-                      }
-                    ?>
+                    <?php if (
+                        !empty($order["order_extras"]) &&
+                        $order["order_extras"] != "[]"
+                    ) {
+                        echo ' <a href="#" class="btn btn-default btn-xs" data-toggle="modal" data-target="#modalDiv" data-action="order_comment" data-id="' .
+                            $order["order_id"] .
+                            '">Comments</a>';
+                    } ?>
                   </td>
-                 
 
-                                                   
+
+
 <td class="start-count-cell"><?php echo $order["order_start"]; ?></td>
 <td class="quantity-cell"><?php echo $order["order_quantity"]; ?></td>
 <td class="service-cell td-has-sub">
-  <?php if ($order["service_id"]) : ?> 
-    <span class="id-badge"><?php echo (int)$order["service_id"]; ?></span>
+  <?php if ($order["service_id"]): ?>
+    <span class="id-badge"><?php echo (int) $order["service_id"]; ?></span>
   <?php endif; ?>
-  <span class="title"><?php echo htmlspecialchars($order["service_name"]); ?></span>
+  <span class="title"><?php echo htmlspecialchars(
+      $order["service_name"],
+  ); ?></span>
   <?php if ($order["service_api"] != 0): ?>
-    <small class="sub"><?php echo htmlspecialchars($order["api_name"]); ?></small>
+    <small class="sub"><?php echo htmlspecialchars(
+        $order["api_name"],
+    ); ?></small>
   <?php endif; ?>
 </td>
 
@@ -1277,65 +1422,96 @@
 
                   <td class="status-cell">
                     <?php
-                    $eff = isset($order['effective_status']) && $order['effective_status']
-                      ? strtolower($order['effective_status'])
-                      : strtolower(orderStatu($order["order_status"], $order["order_error"], $order["order_detail"]));
+                    $eff =
+                        isset($order["effective_status"]) &&
+                        $order["effective_status"]
+                            ? strtolower($order["effective_status"])
+                            : strtolower(
+                                orderStatu(
+                                    $order["order_status"],
+                                    $order["order_error"],
+                                    $order["order_detail"],
+                                ),
+                            );
 
-                    $isDanger = in_array($eff, ['error', 'fail'], true);
+                    $isDanger = in_array($eff, ["error", "fail"], true);
 
                     // Only color red for error/fail. Everything else is plain text.
                     if ($isDanger) {
-                        echo '<span class="label label-danger">' . ucfirst(htmlspecialchars($eff)) . '</span>';
+                        echo '<span class="label label-danger">' .
+                            ucfirst(htmlspecialchars($eff)) .
+                            "</span>";
                     } else {
                         echo ucfirst(htmlspecialchars($eff)); // no label wrapper = no color
                     }
                     ?>
                   </td>
-                 <td class="remains-cell"><?php if( $order["order_status"] == "completed" && substr($order["order_remains"], 0,1) == "-" ): echo "+".substr($order["order_remains"], 1);  else: echo $order["order_remains"]; endif; ?></td>
-                 <td><?php echo $order["order_create"]; ?></td>
-                 <td class="mode-cell"><?php if( $order["api_service"] == 0 ): echo "Manual"; else: echo "Automatic"; endif; ?></td>
+                 <td class="remains-cell"><?php if (
+                     $order["order_status"] == "completed" &&
+                     substr($order["order_remains"], 0, 1) == "-"
+                 ):
+                     echo "+" . substr($order["order_remains"], 1);
+                 else:
+                     echo $order["order_remains"];
+                 endif; ?></td>
+                 <td><?php $oc_parts = explode(' ', $order["order_create"]); echo $oc_parts[0]; ?><br><small style="font-size:12px;"><?php echo $oc_parts[1] ?? ''; ?></small></td>
+                 <td class="mode-cell"><?php if ($order["order_api"] == 0 && $order["api_serviceid"] == 0):
+                     echo "Manual";
+                 else:
+                     echo "Automatic";
+                 endif; ?></td>
                  <td class="service-block__action">
                    <div class="dropdown pull-right">
-                     <button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>
+                     <button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Actions <span class="caret"></span></button>
                      <ul class="dropdown-menu">
-   <?php if( $order["order_error"] != "-" && $order["service_api"] != 0 ): ?>
-     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_errors" data-id="<?php echo $order["order_id"] ?>">Error:</a></li>
-     <li><a href="#" class="individual-resend" data-order-id="<?php echo $order["order_id"]; ?>">Resend</a></li>
+   <?php if ($order["order_error"] != "-" && $order["service_api"] != 0): ?>
+     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_errors" data-id="<?php echo $order[
+         "order_id"
+     ]; ?>">Error:</a></li>
+     <li><a href="#" class="individual-resend" data-order-id="<?php echo $order[
+         "order_id"
+     ]; ?>">Resend</a></li>
    <?php endif; ?>
-   <?php if( $order["order_error"] == "-" && $order["service_api"] != 0 ): ?>
-     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_details" data-id="<?php echo $order["order_id"] ?>">Detail</a></li>
+   <?php if ($order["order_error"] == "-" && $order["service_api"] != 0): ?>
+     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_details" data-id="<?php echo $order[
+         "order_id"
+     ]; ?>">Detail</a></li>
    <?php endif; ?>
-   <?php if( $order["service_api"] == 0 || $order["order_error"] != "-"  ): ?>
-     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_orderurl" data-id="<?php echo $order["order_id"] ?>">Edit Link</a></li>
-   <?php endif; ?>
-
-     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_startcount" data-id="<?php echo $order["order_id"] ?>">Set Start Count</a></li>
- <?php if( $order["order_status"] == "partial" ): ?>
-    <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_partial" data-id="<?php echo $order["order_id"] ?>">Update remains</a></li>
+ <?php if ($order["order_status"] == "partial"): ?>
+    <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_partial" data-id="<?php echo $order[
+        "order_id"
+    ]; ?>">Update remains</a></li>
   <?php endif; ?>
-   <?php if( $order["order_status"] != "canceled" && $order["order_status"] != "partial" ): ?>
-     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_partial" data-id="<?php echo $order["order_id"] ?>">Set Partial</a></li>
+   <?php if (
+       $order["order_status"] != "canceled" &&
+       $order["order_status"] != "partial"
+   ): ?>
+     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_partial" data-id="<?php echo $order[
+         "order_id"
+     ]; ?>">Set Partial</a></li>
    <?php endif; ?>
-   <?php if( $order["order_status"] != "canceled" && $order["order_status"] != "partial" && $order["order_status"] != "completed" ): ?>
+   <?php /* BUG 10 FIX: Reuse $eff computed above at line 1387 instead of recalculating inconsistently */ ?>
+   <?php if ($eff != "canceled" && $eff != "partial" && $eff != "completed"): ?>
      <li class="dropdown dropdown-submenu">
         <a class="dropdown_menu">Change Order Status</a>
         <ul class="dropdown-menu submenu_drop">
-            <?php if( $order["order_status"]  ==  "pending"  || $order["order_status"]  ==  "processing"  ): ?>
-            <li><a href="#" class="ajax-action" data-action-url="<?=site_url("admin/orders/order_inprogress/".$order["order_id"])?>">In progress</a></li>
-          <?php endif; ?>
-          <?php if( $order["order_status"]  ==  "pending" || $order["order_status"]  ==  "inprogress"  || $order["order_status"]  ==  "fail"  ): ?>
-            <li><a href="#" class="ajax-action" data-action-url="<?=site_url("admin/orders/order_processing/".$order["order_id"])?>">Processing</a></li>
-          <?php endif; ?>
-          
-          <?php if( $order["order_status"]  ==  "pending" || $order["order_status"]  ==  "inprogress"  || $order["order_status"]  ==  "processing" || $order["order_status"]  ==  "fail" ): ?>
-            <li><a href="#" class="ajax-action" data-action-url="<?=site_url("admin/orders/order_complete/".$order["order_id"])?>">Completed</a></li>
-          <?php endif; ?>
+            <li><a href="#" class="ajax-action" data-action-url="<?= site_url(
+                "admin/orders/order_inprogress/" . $order["order_id"],
+            ) ?>">In progress</a></li>
+            <li><a href="#" class="ajax-action" data-action-url="<?= site_url(
+                "admin/orders/order_processing/" . $order["order_id"],
+            ) ?>">Processing</a></li>
+            <li><a href="#" class="ajax-action" data-action-url="<?= site_url(
+                "admin/orders/order_complete/" . $order["order_id"],
+            ) ?>">Completed</a></li>
         </ul>
       </li>
    <?php endif; ?>
-   <?php if( $order["order_status"]  ==  "pending" || $order["order_status"]  ==  "inprogress" || $order["order_status"]  ==  "completed"  || $order["order_status"]  ==  "processing" || $order["order_status"]  ==  "partial" || $order["order_status"]  ==  "fail" ): ?>
-            <li><a href="#" class="ajax-action" data-action-url="<?=site_url("admin/orders/order_cancel/".$order["order_id"])?>">Cancel and refund</a></li>
-          <?php endif; ?>
+   <?php if ($eff != "canceled"): ?>
+            <li><a href="#" class="ajax-action" data-action-url="<?= site_url(
+                "admin/orders/order_cancel/" . $order["order_id"],
+            ) ?>">Cancel and refund</a></li>
+   <?php endif; ?>
 </ul>
                    </div>
                  </td>
@@ -1346,35 +1522,62 @@
       </form>
    </table>
 </div>
-   <?php 
-$search_link .= isset($_GET["user_type"]) ? "&user_type=".$_GET["user_type"] : "";
-?>
-   <?php if( $paginationArr["count"] > 1 ): ?>
+   <?php $search_link .= isset($_GET["user_type"])
+       ? "&user_type=" . $_GET["user_type"]
+       : ""; ?>
+   <?php if ($paginationArr["count"] > 1): ?>
      <div class="row">
         <div class="col-sm-8">
            <nav>
               <ul class="pagination">
-                <?php if( $paginationArr["current"] != 1 ): ?>
-                 <li class="prev"><a href="<?php echo site_url("admin/orders/1/".$status.$search_link) ?>">&laquo;</a></li>
-                 <li class="prev"><a href="<?php echo site_url("admin/orders/".$paginationArr["previous"]."/".$status.$search_link) ?>">&lsaquo;</a></li>
-                 <?php
-                     endif;
-                     for ($page=1; $page<=$pageCount; $page++):
-                       if( $page >= ($paginationArr['current']-9) and $page <= ($paginationArr['current']+9) ):
-                 ?>
-                 <li class="<?php if( $page == $paginationArr["current"] ): echo "active"; endif; ?> "><a href="<?php echo site_url("admin/orders/".$page."/".$status.$search_link) ?>"><?=$page?></a></li>
-                 <?php endif; endfor;
-                       if( $paginationArr["current"] != $paginationArr["count"] ):
-                 ?>
-                 <li class="next"><a href="<?php echo site_url("admin/orders/".$paginationArr["next"]."/".$status.$search_link) ?>" data-page="1">&rsaquo;</a></li>
-                 <li class="next"><a href="<?php echo site_url("admin/orders/".$paginationArr["count"]."/".$status.$search_link) ?>" data-page="1">&raquo;</a></li>
-                 <?php endif; ?>
+                <?php
+                if ($paginationArr["current"] != 1): ?>
+                 <li class="prev"><a href="<?php echo site_url(
+                     "admin/orders/1/" . $status . $search_link,
+                 ); ?>">&laquo;</a></li>
+                 <li class="prev"><a href="<?php echo site_url(
+                     "admin/orders/" .
+                         $paginationArr["previous"] .
+                         "/" .
+                         $status .
+                         $search_link,
+                 ); ?>">&lsaquo;</a></li>
+                 <?php endif;
+                for ($page = 1; $page <= $pageCount; $page++):
+                    if (
+                        $page >= $paginationArr["current"] - 9 and
+                        $page <= $paginationArr["current"] + 9
+                    ): ?>
+                 <li class="<?php if ($page == $paginationArr["current"]):
+                     echo "active";
+                 endif; ?> "><a href="<?php echo site_url(
+     "admin/orders/" . $page . "/" . $status . $search_link,
+ ); ?>"><?= $page ?></a></li>
+                 <?php endif;
+                endfor;
+                if ($paginationArr["current"] != $paginationArr["count"]): ?>
+                 <li class="next"><a href="<?php echo site_url(
+                     "admin/orders/" .
+                         $paginationArr["next"] .
+                         "/" .
+                         $status .
+                         $search_link,
+                 ); ?>" data-page="1">&rsaquo;</a></li>
+                 <li class="next"><a href="<?php echo site_url(
+                     "admin/orders/" .
+                         $paginationArr["count"] .
+                         "/" .
+                         $status .
+                         $search_link,
+                 ); ?>" data-page="1">&raquo;</a></li>
+                 <?php endif;
+                ?>
               </ul>
            </nav>
         </div>
         <div class="col-sm-4 pagination-counters">
           <?php
-          $from = $count ? ($where + 1) : 0;
+          $from = $count ? $where + 1 : 0;
           $toNum = min($where + $to, $count);
           ?>
           Showing <?php echo $from; ?>–<?php echo $toNum; ?> of <?php echo $count; ?> orders
@@ -1382,7 +1585,13 @@ $search_link .= isset($_GET["user_type"]) ? "&user_type=".$_GET["user_type"] : "
      </div>
    <?php endif; ?>
 </div>
-<?php if (!empty($_GET['search']) && isset($isSearchActive) && $isSearchActive && isset($count) && $count === 0): ?>
+<?php if (
+    !empty($_GET["search"]) &&
+    isset($isSearchActive) &&
+    $isSearchActive &&
+    isset($count) &&
+    $count === 0
+): ?>
   <div class="container-fluid">
     <div class="alert alert-info" style="margin-top:10px">
       No results. (Tip: search ignores dripfeed/subscription defaults, but other filters like date or service may still narrow results.)
@@ -1474,7 +1683,7 @@ $search_link .= isset($_GET["user_type"]) ? "&user_type=".$_GET["user_type"] : "
 </div>
 
 
-<?php include 'footer.php'; ?>
+<?php include "footer.php"; ?>
 
 <script>
 (function () {
@@ -1500,7 +1709,7 @@ $(document).ready(function() {
   function updateBulkActions() {
     var checkedCount = $('.selectOrder:checked').length;
     var $container = $('.bulkbar').closest('th');
-    
+
     if (checkedCount > 0) {
       $container.addClass('bulk-actions-visible');
       $('.countOrders').text(checkedCount);
@@ -1525,16 +1734,16 @@ $(document).ready(function() {
       $('#bulk-resend-item').hide();
     }
   }
-  
+
   // Update on individual checkbox change
   $(document).on('change', '.selectOrder', updateBulkActions);
-  
+
   // Update on check all
   $(document).on('change', '#checkAll', function() {
     $('.selectOrder').prop('checked', this.checked);
     updateBulkActions();
   });
-  
+
   // Initial update
   updateBulkActions();
 
@@ -1546,10 +1755,7 @@ $(document).ready(function() {
       var $row = $(this).closest('tr');
       var status = $row.data('status');
       if (status === 'error' || status === 'fail') {
-          var order_status = '<?= $order["order_status"] ?>';
-          if( order_status !== 'canceled' ) {
-            resendOrderIds.push($row.data('order-id'));
-          }
+          resendOrderIds.push($row.data('order-id'));
       }
     });
 
@@ -1557,7 +1763,7 @@ $(document).ready(function() {
         $('#resendOrderCount').text(resendOrderIds.length);
         $('#resendConfirmModal').modal('show');
     } else {
-      alert('No orders with Error or Fail status are selected for resend.');
+      showToast('No orders with Error or Fail status are selected for resend.', 'error');
     }
   });
 
@@ -1572,13 +1778,24 @@ $(document).ready(function() {
         url: '<?= site_url("admin/orders/bulk_resend") ?>',
         type: 'POST',
         data: {
-          ids: resendOrderIds
+          ids: resendOrderIds,
+          csrf_token: csrfToken
         },
         dataType: 'json'
-      }).always(function() {
-        // Always reload the page, regardless of success or error, and hide the modal.
+      }).done(function(response) {
+        if (response.success) {
+          $('#resendConfirmModal').modal('hide');
+          location.reload();
+        } else {
+          alert(response.message || 'Resend failed for some orders.');
+          $('#resendConfirmModal').modal('hide');
+          location.reload();
+        }
+      }).fail(function(xhr) {
+        alert('Server error: ' + (xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'Unknown error'));
         $('#resendConfirmModal').modal('hide');
-        location.reload();
+      }).always(function() {
+        $('#loading-overlay').hide();
       });
   });
 
@@ -1590,10 +1807,12 @@ $(document).ready(function() {
       $('#cancelResendBtn').prop('disabled', false);
   });
 
-  var actionUrlToConfirm;
-  var $rowToUpdate;
+  var actionUrlToConfirm = null;
+  var $rowToUpdate = null;
   $(document).on('click', '.ajax-action', function(e) {
       e.preventDefault();
+      // BUG 7 FIX: Clear both state vars before setting the correct one
+      individualResendOrderId = null;
       actionUrlToConfirm = $(this).data('action-url');
       $rowToUpdate = $(this).closest('tr');
       var orderId = $rowToUpdate.data('order-id');
@@ -1601,43 +1820,82 @@ $(document).ready(function() {
 
       $('#actionConfirmLabel').text('Change Order Status');
       $('#actionConfirmText').html('Order ID: <strong>' + orderId + '</strong><br><br>Are you sure you want to change the status to <strong>' + newStatus + '</strong>?');
-      
+
       $('#actionConfirmModal').modal('show');
   });
 
-  $('#confirmActionBtn').on('click', function() {
+  // UNIFIED handler for both status-change and individual-resend
+  $('#confirmActionBtn').off('click').on('click', function() {
       var $btn = $(this);
       $btn.prop('disabled', true).find('.btn-text').hide();
       $btn.find('.fa-spinner').show();
-      
+
       $('#actionConfirmModal').modal('hide');
       $('#loading-overlay').css('display', 'flex');
 
-      var orderId = $rowToUpdate.data('order-id');
-
-      $.ajax({
-          url: actionUrlToConfirm,
-          type: 'GET',
-          dataType: 'json',
-          success: function(response) {
-              if (response.success && response.order_id == orderId) {
-                  var statusText = response.new_status;
-                  var statusHtml = (statusText.toLowerCase() === 'error' || statusText.toLowerCase() === 'fail') 
-                      ? '<span class="label label-danger">' + statusText + '</span>' 
-                      : statusText;
-                  $rowToUpdate.find('.status-cell').html(statusHtml);
-                  $rowToUpdate.find('.mode-cell').text(response.new_mode);
-                  if (response.new_dropdown_html) {
-                      $rowToUpdate.find('.service-block__action .dropdown').html('<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>' + response.new_dropdown_html);
+      // Determine which action to perform
+      if (individualResendOrderId) {
+          // --- Individual Resend ---
+          $.ajax({
+              url: '<?= site_url("admin/orders/order_resend") ?>/' + individualResendOrderId + '?csrf_token=' + encodeURIComponent(csrfToken),
+              type: 'GET',
+              dataType: 'json',
+              success: function(response) {
+                  if (response.success) {
+                      location.reload();
+                  } else {
+                      alert('An error occurred during resend.');
                   }
+              },
+              error: function() {
+                  alert('A server error occurred while attempting to resend.');
+              },
+              complete: function() {
+                  $('#loading-overlay').hide();
+                  $btn.prop('disabled', false).find('.btn-text').show();
+                  $btn.find('.fa-spinner').hide();
+                  individualResendOrderId = null;
               }
-          },
-          complete: function() {
-              $('#loading-overlay').hide();
-              $btn.prop('disabled', false).find('.btn-text').show();
-              $btn.find('.fa-spinner').hide();
-          }
-      });
+          });
+      } else if (actionUrlToConfirm) {
+          // --- Status Change ---
+          var orderId = $rowToUpdate ? $rowToUpdate.data('order-id') : null;
+          $.ajax({
+              url: actionUrlToConfirm + (actionUrlToConfirm.indexOf('?') > -1 ? '&' : '?') + 'csrf_token=' + encodeURIComponent(csrfToken),
+              type: 'GET',
+              dataType: 'json',
+              success: function(response) {
+                  if (response && response.success && response.order_id == orderId) {
+                      // BUG 5 FIX: Check each property before using
+                      if (response.new_status !== undefined) {
+                          var statusText = response.new_status;
+                          var statusHtml = (statusText.toLowerCase() === 'error' || statusText.toLowerCase() === 'fail')
+                              ? '<span class="label label-danger">' + statusText + '</span>'
+                              : statusText;
+                          $rowToUpdate.find('.status-cell').html(statusHtml);
+                      }
+                      if (response.new_mode !== undefined) {
+                          $rowToUpdate.find('.mode-cell').text(response.new_mode);
+                      }
+                      if (response.new_dropdown_html) {
+                          // BUG 4 NOTE: new_dropdown_html is server-generated trusted HTML
+                          $rowToUpdate.find('.service-block__action .dropdown').html('<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>' + response.new_dropdown_html);
+                      }
+                  } else if (response && response.message) {
+                      alert(response.message);
+                  }
+              },
+              error: function(xhr) {
+                  alert('Error: ' + (xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'Server error'));
+              },
+              complete: function() {
+                  $('#loading-overlay').hide();
+                  $btn.prop('disabled', false).find('.btn-text').show();
+                  $btn.find('.fa-spinner').hide();
+                  actionUrlToConfirm = null;
+              }
+          });
+      }
   });
 
   $('#actionConfirmModal').on('hidden.bs.modal', function () {
@@ -1659,7 +1917,7 @@ $(document).ready(function() {
       $.ajax({
           url: actionUrl,
           type: 'POST',
-          data: $form.serialize(),
+          data: $form.serialize() + '&csrf_token=' + encodeURIComponent(csrfToken),
           dataType: 'json',
           success: function(response) {
               if (response.success && response.order_id) {
@@ -1673,8 +1931,8 @@ $(document).ready(function() {
                   }
                   if (response.new_status) {
                       var statusText = response.new_status;
-                      var statusHtml = (statusText.toLowerCase() === 'error' || statusText.toLowerCase() === 'fail') 
-                          ? '<span class="label label-danger">' + statusText + '</span>' 
+                      var statusHtml = (statusText.toLowerCase() === 'error' || statusText.toLowerCase() === 'fail')
+                          ? '<span class="label label-danger">' + statusText + '</span>'
                           : statusText;
                       $row.find('.status-cell').html(statusHtml);
                   }
@@ -1706,9 +1964,12 @@ $(document).ready(function() {
 });
 
   // Individual resend handler
-  var individualResendOrderId;
+  var individualResendOrderId = null;
   $(document).on('click', '.individual-resend', function(e) {
       e.preventDefault();
+      // BUG 7 FIX: Clear status-change state before setting resend state
+      actionUrlToConfirm = null;
+      $rowToUpdate = null;
       individualResendOrderId = $(this).data('order-id');
 
       $('#actionConfirmLabel').text('Resend Order');
@@ -1717,35 +1978,7 @@ $(document).ready(function() {
       $('#actionConfirmModal').modal('show');
   });
 
-  $('#confirmActionBtn').on('click', function() {
-      var $btn = $(this);
-      $btn.prop('disabled', true).find('.btn-text').hide();
-      $btn.find('.fa-spinner').show();
 
-      $('#actionConfirmModal').modal('hide');
-      $('#loading-overlay').css('display', 'flex');
-
-      $.ajax({
-          url: '<?= site_url("admin/orders/order_resend") ?>/' + individualResendOrderId,
-          type: 'GET',
-          dataType: 'json',
-          success: function(response) {
-              if (response.success) {
-                  location.reload(); // Reload to see changes
-              } else {
-                  alert('An error occurred during resend.');
-              }
-          },
-          error: function() {
-              alert('A server error occurred while attempting to resend.');
-          },
-          complete: function() {
-              $('#loading-overlay').hide();
-              $btn.prop('disabled', false).find('.btn-text').show();
-              $btn.find('.fa-spinner').hide();
-          }
-      });
-  });
 
   var bulkStatusToSet;
   var bulkOrderIds = [];
@@ -1761,7 +1994,7 @@ $(document).ready(function() {
       $('#bulkStatusConfirmText').html('Are you sure you want to change the status of <strong>' + bulkOrderIds.length + '</strong> selected orders to <strong>' + bulkStatusToSet + '</strong>?');
       $('#bulkStatusConfirmModal').modal('show');
     } else {
-      alert('Please select at least one order.');
+      showToast('Please select at least one order.', 'error');
     }
   });
 
@@ -1774,11 +2007,12 @@ $(document).ready(function() {
     $('#loading-overlay').css('display', 'flex');
 
     $.ajax({
-      url: '<?= site_url("admin/orders/bulk_change_status") ?>',
+      url: '<?= site_url("admin/orders/bulk_status") ?>',
       type: 'POST',
       data: {
         ids: bulkOrderIds,
-        status: bulkStatusToSet
+        status: bulkStatusToSet,
+        csrf_token: csrfToken
       },
       dataType: 'json',
       success: function(response) {
@@ -1800,6 +2034,15 @@ $(document).ready(function() {
     });
   });
 
+  // BUG 2 FIX: Clear stale bulk status variables when modal is dismissed
+  $('#bulkStatusConfirmModal').on('hidden.bs.modal', function () {
+      bulkStatusToSet = null;
+      bulkOrderIds = [];
+      var $btn = $('#confirmBulkStatusBtn');
+      $btn.prop('disabled', false).find('.btn-text').show();
+      $btn.find('.fa-spinner').hide();
+  });
+
   // Bulk Cancel & Refund Handler
   var bulkCancelOrderIds = [];
   $(document).on('click', '.bulk-cancel-refund', function(e) {
@@ -1813,7 +2056,7 @@ $(document).ready(function() {
       $('#bulkCancelConfirmText').html('Are you sure you want to CANCEL and REFUND <strong>' + bulkCancelOrderIds.length + '</strong> selected orders?');
       $('#bulkCancelConfirmModal').modal('show');
     } else {
-      alert('Please select at least one order.');
+      showToast('Please select at least one order.', 'error');
     }
   });
 
@@ -1828,7 +2071,7 @@ $(document).ready(function() {
     $.ajax({
       url: '<?= site_url("admin/orders/bulk_cancel") ?>',
       type: 'POST',
-      data: { ids: bulkCancelOrderIds },
+      data: { ids: bulkCancelOrderIds, csrf_token: csrfToken },
       dataType: 'json',
       success: function(response) {
         if (response.success) {
@@ -1849,63 +2092,6 @@ $(document).ready(function() {
   });
 
 
-  // Universal handler for modal form submissions
-  $(document).on('submit', '#modalDiv form', function(e) {
-      e.preventDefault();
-      var $form = $(this);
-      var actionUrl = $form.attr('action');
-      var orderId = $form.find('input[name="id"]').val() || actionUrl.split('/').pop();
-
-      $('#loading-overlay').css('display', 'flex');
-      $('#modalDiv').modal('hide');
-
-      $.ajax({
-          url: actionUrl,
-          type: 'POST',
-          data: $form.serialize(),
-          dataType: 'json',
-          success: function(response) {
-              if (response.success && response.order_id) {
-                  var $row = $('tr[data-order-id="' + response.order_id + '"]');
-
-                  if (response.new_link) {
-                      $row.find('.link-text').text(response.new_link);
-                  }
-                  if (response.new_start_count) {
-                      $row.find('.start-count-cell').text(response.new_start_count);
-                  }
-                  if (response.new_status) {
-                      var statusText = response.new_status;
-                      var statusHtml = (statusText.toLowerCase() === 'error' || statusText.toLowerCase() === 'fail') 
-                          ? '<span class="label label-danger">' + statusText + '</span>' 
-                          : statusText;
-                      $row.find('.status-cell').html(statusHtml);
-                  }
-                  if (response.new_remains) {
-                      $row.find('.remains-cell').text(response.new_remains);
-                  }
-                  if (response.new_quantity) {
-                      $row.find('.quantity-cell').text(response.new_quantity);
-                  }
-                  if (response.new_mode) {
-                      $row.find('.mode-cell').text(response.new_mode);
-                  }
-                  if (response.new_dropdown_html) {
-                      $row.find('.service-block__action .dropdown').html('<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>' + response.new_dropdown_html);
-                  }
-              } else if (response.m) {
-                  // Fallback for generic error messages from backend
-                  alert(response.m);
-              }
-          },
-          error: function() {
-              alert('An unexpected error occurred. Please try again.');
-          },
-          complete: function() {
-              $('#loading-overlay').hide();
-          }
-      });
-  });
 </script>
 
 
@@ -1961,7 +2147,7 @@ $(function () {
 
     // Calculate geometry
     var rect = $btn[0].getBoundingClientRect();
-    
+
     // Measure menu width (must be visible to measure)
     // We use a temporary class or style to measure without keeping display:block
     $menu.css({ visibility: 'hidden', display: 'block' });
@@ -1972,7 +2158,7 @@ $(function () {
     // Calculate alignment (Right aligned to button)
     var top = rect.bottom;
     var left = rect.right - menuWidth;
-    
+
     // Apply fixed positioning
     $menu.css({
         'position': 'fixed',
@@ -1996,10 +2182,59 @@ $(function () {
      });
   });
 
-  // Close fixed dropdowns when scrolling (prevents menu floating away from button)
+  // IMPROVEMENT 2: Close fixed dropdowns only on vertical scroll
+  var lastScrollTop = 0;
   $(window).add('.orders-table-wrap').on('scroll', function() {
-      $('.service-block__action .dropdown.open .dropdown-toggle').dropdown('toggle');
+      var currentScrollTop = $(this).scrollTop();
+      if (currentScrollTop !== lastScrollTop) {
+          $('.service-block__action .dropdown.open .dropdown-toggle').dropdown('toggle');
+          lastScrollTop = currentScrollTop;
+      }
+  });
+
+  // === EXPORT CSV ===
+  function csvEscape(val) {
+    val = String(val == null ? '' : val);
+    // If value contains comma, double-quote, or newline, wrap in quotes and escape internal quotes
+    if (val.indexOf(',') !== -1 || val.indexOf('"') !== -1 || val.indexOf('\n') !== -1 || val.indexOf('\r') !== -1) {
+      return '"' + val.replace(/"/g, '""') + '"';
+    }
+    return val;
+  }
+
+  $('#exportCsvLink').on('click', function() {
+    var rows = [];
+    var headers = ['Order ID','External ID','User','Charge','Link','Start','Qty','Service ID','Service Name','Status','Remains','Created','Mode','Provider'];
+    rows.push(headers.join(','));
+
+    $('.table.order-table tbody tr').each(function() {
+      var $tr = $(this);
+      var cols = [
+        csvEscape($tr.data('order-id')),
+        csvEscape($tr.data('external-id')),
+        csvEscape($tr.data('user')),
+        csvEscape($tr.data('charge')),
+        csvEscape($tr.data('link')),
+        csvEscape($tr.data('start')),
+        csvEscape($tr.data('qty')),
+        csvEscape($tr.data('service-id')),
+        csvEscape($tr.data('service-name')),
+        csvEscape($tr.data('status')),
+        csvEscape($tr.data('remains')),
+        csvEscape($tr.data('created')),
+        csvEscape($tr.data('mode')),
+        csvEscape($tr.data('provider'))
+      ];
+      rows.push(cols.join(','));
+    });
+
+    var csvContent = rows.join('\n');
+    var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'orders_export_' + new Date().toISOString().slice(0,10) + '.csv';
+    link.click();
+    showToast('CSV exported successfully (' + (rows.length - 1) + ' orders)', 'success');
   });
 });
 </script>
-

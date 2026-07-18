@@ -1,146 +1,369 @@
 <?php
 
+// --- Reverse-proxy trust: only accept proxy headers from trusted sources ---
+function royalpanel_is_trusted_proxy(): bool {
+    $remoteAddr = $_SERVER["REMOTE_ADDR"] ?? "";
+    if ($remoteAddr === "" || $remoteAddr === "127.0.0.1" || $remoteAddr === "::1") {
+        return true; // localhost is always trusted
+    }
+    $trusted = getenv("TRUSTED_PROXIES");
+    if ($trusted === false || $trusted === "") {
+        return false;
+    }
+    $trustedIps = explode(",", $trusted);
+    foreach ($trustedIps as $cidr) {
+        $cidr = trim($cidr);
+        if ($cidr === "") continue;
+        // Simple IP or CIDR match
+        if (strpos($cidr, "/") === false) {
+            if ($remoteAddr === $cidr) return true;
+        } else {
+            // CIDR notation check
+            [$subnet, $bits] = explode("/", $cidr);
+            $bits = (int) $bits;
+            if ($bits > 0 && ip2long($remoteAddr) !== false && ip2long($subnet) !== false) {
+                $mask = -1 << (32 - $bits);
+                if ((ip2long($remoteAddr) & $mask) === (ip2long($subnet) & $mask)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// Determine HTTPS only from trusted sources
+$isTrustedProxy = royalpanel_is_trusted_proxy();
+$isHttps = (isset($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] === "on") ||
+           ($isTrustedProxy && isset($_SERVER["HTTP_X_FORWARDED_PROTO"]) && $_SERVER["HTTP_X_FORWARDED_PROTO"] === "https");
+
+function royalpanel_setcookie(string $name, string $value, int $expiry = 0): void {
+    global $isHttps;
+    if (PHP_VERSION_ID >= 70300) {
+        setcookie($name, $value, [
+            'expires' => $expiry,
+            'path' => '/',
+            'domain' => '',
+            'secure' => $isHttps,
+            'httponly' => true,
+            'samesite' => 'Strict'
+        ]);
+    } else {
+        $secureFlag = $isHttps ? "; Secure" : "";
+        setcookie($name, $value, $expiry, '/; HttpOnly; SameSite=Strict' . $secureFlag, '', false, true);
+    }
+}
+
+function royalpanel_get_client_ip(): string {
+    // Only trust proxy headers when REMOTE_ADDR is a trusted reverse proxy
+    if (royalpanel_is_trusted_proxy()) {
+        if (isset($_SERVER['HTTP_CF_CONNECTING_IP'])) {
+            return $_SERVER['HTTP_CF_CONNECTING_IP'];
+        }
+        if (isset($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+            $ips = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
+            return trim($ips[0]);
+        }
+        if (isset($_SERVER['HTTP_X_REAL_IP'])) {
+            return $_SERVER['HTTP_X_REAL_IP'];
+        }
+    }
+    return $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+}
+
 if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_set_cookie_params(10800); // 3 hours
+    session_set_cookie_params([
+        "lifetime" => 10800, // 3 hours
+        "path" => "/",
+        "domain" => "",
+        "secure" => $isHttps,
+        "httponly" => true,
+        "samesite" => "Lax",
+    ]);
     session_start();
 }
 
 // Implement session timeout mechanism (3 hours of inactivity)
-if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY'] > 10800)) {
+if (
+    isset($_SESSION["LAST_ACTIVITY"]) &&
+    time() - $_SESSION["LAST_ACTIVITY"] > 10800
+) {
     // last request was more than 3 hours ago
     session_unset();
     session_destroy();
 
     // Clear cookies to prevent auto-login via "Remember Me"
-    if (isset($_COOKIE['u_id'])) {
-        setcookie('u_id', '', time() - 3600, '/', null, null, true);
-        unset($_COOKIE['u_id']);
+    if (isset($_COOKIE["u_id"])) {
+        royalpanel_setcookie("u_id", "", time() - 3600);
+        unset($_COOKIE["u_id"]);
     }
-    if (isset($_COOKIE['u_password'])) {
-        setcookie('u_password', '', time() - 3600, '/', null, null, true);
-        unset($_COOKIE['u_password']);
+    if (isset($_COOKIE["u_remember"])) {
+        royalpanel_setcookie("u_remember", "", time() - 3600);
+        unset($_COOKIE["u_remember"]);
     }
-    if (isset($_COOKIE['u_login'])) {
-        setcookie('u_login', '', time() - 3600, '/', null, null, true);
-        unset($_COOKIE['u_login']);
+    if (isset($_COOKIE["u_password"])) {
+        royalpanel_setcookie("u_password", "", time() - 3600);
+        unset($_COOKIE["u_password"]);
+    }
+    if (isset($_COOKIE["u_login"])) {
+        royalpanel_setcookie("u_login", "", time() - 3600);
+        unset($_COOKIE["u_login"]);
     }
 }
-$_SESSION['LAST_ACTIVITY'] = time();
+$_SESSION["LAST_ACTIVITY"] = time();
+
+// --- Global CSRF token initialization ---
+if (empty($_SESSION["csrf_token"])) {
+    $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
+}
 
 ob_start();
- 
 
-foreach ( glob(__DIR__.'/include/*.php') as $include ) {
-  require $include;
+// --- Security Response Headers ---
+if (!headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('X-XSS-Protection: 1; mode=block');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
 }
- 
-$config = require __DIR__.'/config.php';
+
+foreach (glob(__DIR__ . "/include/*.php") as $include) {
+    require $include;
+}
+
+$config = require __DIR__ . "/config.php";
+
+// ------------------------------------------------------------------
+// Initialize Centralized Logger & apply debug config
+// ------------------------------------------------------------------
+$debugConfig = $config["debug"] ?? [];
+Logger::init($debugConfig);
+
+if ($debugConfig["enabled"] ?? false) {
+    if ($debugConfig["display_errors"] ?? false) {
+        error_reporting(E_ALL);
+        ini_set("display_errors", 1);
+        ini_set("display_startup_errors", 1);
+    } else {
+        error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
+        ini_set("display_errors", 1);
+        ini_set("display_startup_errors", 1);
+    }
+} else {
+    // Production: suppress all errors
+    error_reporting(0);
+    ini_set("display_errors", 0);
+    ini_set("display_startup_errors", 0);
+}
+
+// Still log errors to file as a fallback
+ini_set("log_errors", 1);
+ini_set("error_log", __DIR__ . "/../logs/php_errors.log");
+
+// ------------------------------------------------------------------
+// Database connection with query logging wrapper
+// ------------------------------------------------------------------
+require_once __DIR__ . "/../core/lib/Database.php";
 
 try {
-    $conn = new PDO("mysql:host=" . $config["db"]["host"] . ";dbname=" . $config["db"]["name"] . ";charset=" . $config["db"]["charset"], $config["db"]["user"], $config["db"]["pass"]);
+    $conn = new LoggedPDO(
+        "mysql:host=" .
+            $config["db"]["host"] .
+            ";dbname=" .
+            $config["db"]["name"] .
+            ";charset=" .
+            $config["db"]["charset"],
+        $config["db"]["user"],
+        $config["db"]["pass"],
+    );
     $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    // PHP 8 compatible settings
     $conn->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
     $conn->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-} catch(PDOException $e) {
-    die("Database connection failed: " . (ini_get('display_errors') ? $e->getMessage() : "Please check your database configuration"));
+} catch (Exception $e) {
+    Logger::error(
+        "Database connection failed",
+        ["error" => $e->getMessage()],
+        "db",
+    );
+    die(
+        "Database connection failed: " .
+        ($debugConfig["display_errors"] ?? false)
+            ? $e->getMessage()
+            : "Please check your database configuration"
+    );
 }
 
- ini_set('log_errors',0);
-  
-if (!isset($_SESSION['neira_userlogin']) && isset($_COOKIE['u_id'], $_COOKIE['u_login'], $_COOKIE['u_password'])):
+if (
+    !isset($_SESSION["neira_userlogin"]) &&
+    isset($_COOKIE["u_id"], $_COOKIE["u_remember"], $_COOKIE["u_login"])
+):
+    // SECURITY: Use remember token instead of password hash for auto-login
+    $rememberToken = $_COOKIE["u_remember"];
+    $sessionToken = $_SESSION["remember_token"] ?? null;
 
-  $row      = $conn->prepare('SELECT * FROM clients WHERE client_id=:id');
-  $row      ->execute(array('id'=>$_COOKIE['u_id'] ));
-  $row      = $row->fetch(PDO::FETCH_ASSOC);
-  $access   = json_decode($row['access'],true);
-  $password = $row['password'];
-
-  if( isset($_COOKIE['u_password']) && $_COOKIE['u_password'] == $password ):
-    $_SESSION['neira_userlogin']      = 1;
-    $_SESSION['neira_userid']         = $row['client_id'];
-    $_SESSION['neira_userpass']       = $row['password'];
-    //   if( $access['admin_access'] ):
-    //     $_SESSION['neira_adminlogin'] = 1;
-    //   endif;
-  else:
-    unset($_SESSION['neira_userlogin']);
-    unset($_SESSION['neira_userid']);
-    unset($_SESSION['neira_userpass']);
-    unset($_SESSION['neira_adminlogin']);
-    unset($_SESSION);
-    setcookie('u_id', $row['client_id'], time()-(60*60*24*7), '/', null, null, true );
-    setcookie('u_password', $row['password'], time()-(60*60*24*7), '/', null, null, true );
-    setcookie('u_login', 'ok', time()-(60*60*24*7), '/', null, null, true );
-    session_destroy();
-  endif;
-
+    if ($sessionToken !== null && hash_equals($sessionToken, $rememberToken)) {
+        $row = $conn->prepare("SELECT * FROM clients WHERE client_id=:id");
+        $row->execute(["id" => $_COOKIE["u_id"]]);
+        $row = $row->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            $access = json_decode($row["access"], true);
+            $_SESSION["neira_userlogin"] = 1;
+            $_SESSION["neira_userid"] = $row["client_id"];
+            // SECURITY: Never store password hash in session
+        }
+    }
 endif;
 
-$settings = $conn->prepare('SELECT * FROM settings WHERE id=:id');
-$settings->execute(array('id'=>1));
+$settings = $conn->prepare("SELECT * FROM settings WHERE id=:id");
+$settings->execute(["id" => 1]);
 $settings = $settings->fetch(PDO::FETCH_ASSOC);
 
+if (isset($_GET["preview_theme"])) {
+    // SECURITY: Validate theme against database to prevent path traversal
+    $requestedTheme = preg_replace('/[^a-zA-Z0-9_-]/', '', $_GET["preview_theme"]);
+    $themeCheck = $conn->prepare("SELECT COUNT(*) FROM themes WHERE theme_dirname = :t");
+    $themeCheck->execute(["t" => $requestedTheme]);
+    if ((int)$themeCheck->fetchColumn() > 0) {
+        $settings["site_theme"] = $requestedTheme;
+    }
+} elseif (isset($_SESSION["theme"])) {
+    $sessionTheme = preg_replace('/[^a-zA-Z0-9_-]/', '', $_SESSION["theme"]);
+    $themeCheck = $conn->prepare("SELECT COUNT(*) FROM themes WHERE theme_dirname = :t");
+    $themeCheck->execute(["t" => $sessionTheme]);
+    if ((int)$themeCheck->fetchColumn() > 0) {
+        $settings["site_theme"] = $sessionTheme;
+    }
+}
 
-if(isset($_GET['preview_theme'])):
-   $settings['site_theme'] = $_GET['preview_theme'];
-elseif(isset($_SESSION['theme'])):
-   $settings['site_theme'] = $_SESSION['theme'];
-endif;
+define("THEME", $settings["site_theme"]);
 
-define('THEME', $settings['site_theme']);
-
-$loader   = new \Twig\Loader\FilesystemLoader('core/temp/client/'.THEME);
-$twig     = new \Twig\Environment($loader, ['autoescape' => false, 'debug' => true]);
-if (!isset($twig->getExtensions()['Twig\Extension\DebugExtension'])) {
+$loader = new \Twig\Loader\FilesystemLoader(__DIR__ . "/../core/temp/client/" . THEME);
+$twig = new \Twig\Environment($loader, [
+    "debug" => false,
+    "cache" => __DIR__ . "/../core/temp/cache",
+    "auto_reload" => true,
+]);
+if (!isset($twig->getExtensions()["Twig\Extension\DebugExtension"])) {
     $twig->addExtension(new \Twig\Extension\DebugExtension());
 }
 
 // Decoration Settings
 try {
-    $decorationSettings = $conn->query("SELECT * FROM decoration WHERE id=1")->fetch(PDO::FETCH_ASSOC);
-    if($decorationSettings) {
+    $decorationSettings = $conn
+        ->query("SELECT * FROM decoration WHERE id=1")
+        ->fetch(PDO::FETCH_ASSOC);
+    if ($decorationSettings) {
         // Ensure is_active is an integer to avoid Twig/JS falsy issues with "0"
-        $decorationSettings['is_active'] = (int)$decorationSettings['is_active'];
-        $twig->addGlobal('decoration', $decorationSettings);
+        $decorationSettings["is_active"] =
+            (int) $decorationSettings["is_active"];
+        $twig->addGlobal("decoration", $decorationSettings);
     }
 } catch (Exception $e) {
     // Ignore if table doesn't exist yet
 }
 
-
-
-$user = $conn->prepare('SELECT * FROM clients WHERE client_id=:id');
-$user->execute(array('id'=>$_SESSION['neira_userid'] ));
-$user = $user->fetch(PDO::FETCH_ASSOC);
-$user['auth']     = $_SESSION['neira_userlogin'];
-$user['access']   = json_decode($user['access'],true);
+// Guard against undefined session keys and missing user record
+if (!isset($_SESSION["neira_userid"]) || !isset($_SESSION["neira_userlogin"])) {
+    $user = false;
+} else {
+    $user = $conn->prepare("SELECT * FROM clients WHERE client_id=:id");
+    $user->execute(["id" => $_SESSION["neira_userid"]]);
+    $user = $user->fetch(PDO::FETCH_ASSOC);
+    if ($user !== false) {
+        $user["auth"] = $_SESSION["neira_userlogin"];
+        $user["access"] = json_decode($user["access"] ?? "[]", true);
+    }
+}
 
 // Admins should never be forced through frontend mail/sms verification
-if (!empty($user['access']['admin_access'])) {
-    $user['mail_verify'] = 2;
-    $user['sms_verify']  = 2;
+if ($user !== false && !empty($user["access"]["admin_access"])) {
+    $user["mail_verify"] = 2;
+    $user["sms_verify"] = 2;
+}
+
+// IP-Based Token-bucket rate limiting (Skipped for logged-in Administrators)
+$isAdmin = ($user !== false && !empty($user["access"]["admin_access"]));
+$clientIp = royalpanel_get_client_ip();
+$driver = getenv('RATE_LIMIT_DRIVER') ?: ($config['rate_limit_driver'] ?? 'database');
+
+if (!$isAdmin && $clientIp !== "unknown" && $driver !== 'none' && $driver !== 'proxy') {
+    if ($driver === 'redis' && class_exists('Redis')) {
+        try {
+            $redis = new Redis();
+            $redis->connect('127.0.0.1', 6379, 0.5); // 0.5s timeout
+            $key = "rate_limit:" . $clientIp;
+            $current = $redis->get($key);
+            if ($current === false) {
+                $redis->set($key, 1, 60); // TTL 60s
+            } else {
+                $newCount = (int)$current + 1;
+                if ($newCount > 60) {
+                    @file_put_contents(__DIR__ . "/../logs/rate_limit_debug.log", date('[Y-m-d H:i:s]') . " RATE-LIMIT (REDIS): BLOCKED ip={$clientIp} count={$newCount}\n", FILE_APPEND);
+                    http_response_code(429);
+                    die("Too many requests. Please slow down.");
+                }
+                $redis->incr($key);
+            }
+        } catch (Exception $e) {
+            // Fail silently on Redis connection issues
+        }
+    } else {
+        // Fallback to database
+        if (!empty($conn)) {
+            try {
+                $checkLimit = $conn->prepare("
+                    SELECT request_count, TIMESTAMPDIFF(SECOND, last_request, NOW()) as secs
+                    FROM rate_limits
+                    WHERE ip_address = :ip
+                ");
+                $checkLimit->execute(["ip" => $clientIp]);
+                $rl = $checkLimit->fetch(PDO::FETCH_ASSOC);
+
+                if ($rl) {
+                    $secs = max(0, (int)$rl["secs"]);
+                    $newCount = max(0, (int)$rl["request_count"] - ($secs * 2)); // Regenerate 2 tokens/sec
+                    $newCount += 1;
+
+                    if ($newCount > 60) { // Limit burst capacity to 60 requests
+                        @file_put_contents(__DIR__ . "/../logs/rate_limit_debug.log", date('[Y-m-d H:i:s]') . " RATE-LIMIT (DB): BLOCKED ip={$clientIp} count={$newCount}\n", FILE_APPEND);
+                        http_response_code(429);
+                        die("Too many requests. Please slow down.");
+                    }
+
+                    $updLimit = $conn->prepare("UPDATE rate_limits SET request_count = :cnt, last_request = NOW() WHERE ip_address = :ip");
+                    $updLimit->execute(["cnt" => $newCount, "ip" => $clientIp]);
+                } else {
+                    $insLimit = $conn->prepare("INSERT INTO rate_limits (ip_address, request_count) VALUES (:ip, 1)");
+                    $insLimit->execute(["ip" => $clientIp]);
+                    @file_put_contents(__DIR__ . "/../logs/rate_limit_debug.log", date('[Y-m-d H:i:s]') . " RATE-LIMIT (DB): FIRST request from ip={$clientIp}\n", FILE_APPEND);
+                }
+            } catch (Exception $e) {
+                // Fail silently on database failure
+            }
+        }
+    }
 }
 
 // --- Timezone priority: User > Site > Default ---
 $final_timezone_offset = null;
-if (isset($user['timezone'])) {
+if ($user !== false && isset($user["timezone"])) {
     // User timezone is stored as an offset string in the database (e.g. "-18000" for EST)
-    $final_timezone_offset = $user['timezone'];
-} elseif (!empty($settings['site_timezone'])) {
-    $final_timezone_offset = $settings['site_timezone'];
+    $final_timezone_offset = $user["timezone"];
+} elseif (!empty($settings["site_timezone"])) {
+    $final_timezone_offset = $settings["site_timezone"];
 }
 
 if ($final_timezone_offset !== null) {
     // Attempt to find a timezone name that matches the offset
     $timezone_identifiers = DateTimeZone::listIdentifiers();
     $timezone_set = false;
-    
+
     // Optimization: Check if offset matches common timezones directly if possible or just iterate
     foreach ($timezone_identifiers as $identifier) {
         $date_time_zone = new DateTimeZone($identifier);
-        $date_time = new DateTime('now', $date_time_zone);
-        
+        $date_time = new DateTime("now", $date_time_zone);
+
         // Check if the offset matches
         if ($date_time_zone->getOffset($date_time) == $final_timezone_offset) {
             date_default_timezone_set($identifier);
@@ -148,97 +371,59 @@ if ($final_timezone_offset !== null) {
             break;
         }
     }
-    
+
     if (!$timezone_set) {
-        date_default_timezone_set('Asia/Kolkata'); // Fallback if offset not found
+        date_default_timezone_set("Asia/Kolkata"); // Fallback if offset not found
     }
 } else {
-    date_default_timezone_set('Asia/Kolkata'); // Fallback if no timezone is set
+    date_default_timezone_set("Asia/Kolkata"); // Fallback if no timezone is set
 }
 // --- End Timezone ---
 
-$user['u_balance'] = $user['balance'];
-$currencySuffix = is_array($currency ?? null) ? ($currency['symbol'] ?? '') : ((string)($currency ?? ''));
-$user['balance'] = $user['balance'] . $currencySuffix;
-
+if ($user !== false) {
+    $user["u_balance"] = $user["balance"] ?? 0;
+}
 
 $currency = [];
-    
-    
-   
-    $define =$_SESSION["curid"];
 
-    
-    if($define){
-        $currency = $conn->prepare("SELECT * FROM currency WHERE id=:id");
-    $currency->execute(array("id"=>$_SESSION["curid"]));
-    $currency = $currency->fetch(PDO::FETCH_ASSOC);
-  
-    }else{
-      $currency = $conn->prepare("SELECT * FROM currency WHERE id=:id");
-    $currency->execute(array("id"=>$settings['site_currency']));
-    $currency = $currency->fetch(PDO::FETCH_ASSOC);
-     
-    }
-     
-     
-    
-     
-$currencies = $conn->prepare('SELECT * FROM currency WHERE status=:status ORDER BY CASE WHEN id="'.$settings['site_currency'].'" THEN 0 ELSE 1 END, name ASC');
-$currencies->execute(array(
-    'status' => 1
-));
+$selectedCurrencyId = filter_var($_SESSION["curid"] ?? null, FILTER_VALIDATE_INT);
+$currencyStmt = $conn->prepare("SELECT * FROM currency WHERE id=:id AND status='1' AND nouse='2' AND value>0 LIMIT 1");
+if ($selectedCurrencyId) {
+    $currencyStmt->execute(["id" => $selectedCurrencyId]);
+    $currency = $currencyStmt->fetch(PDO::FETCH_ASSOC);
+}
+if (empty($currency)) {
+    unset($_SESSION["curid"]);
+    $currencyStmt->execute(["id" => (int) $settings["site_currency"]]);
+    $currency = $currencyStmt->fetch(PDO::FETCH_ASSOC);
+}
+if (empty($currency)) {
+    $currency = $conn->query("SELECT * FROM currency WHERE status='1' AND nouse='2' AND value>0 ORDER BY CASE WHEN `default`='1' THEN 0 ELSE 1 END, id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+}
+if (empty($currency)) {
+    $currency = ['id'=>0, 'name'=>'USD', 'symbol'=>'$', 'value'=>1.0, 'inverse_value'=>1.0];
+}
+
+$currencies = $conn->prepare(
+    'SELECT * FROM currency WHERE status=:status AND nouse=\'2\' AND value>0 ORDER BY CASE WHEN id=' . (int)$settings["site_currency"] . ' THEN 0 ELSE 1 END, sort_order ASC, name ASC',
+);
+$currencies->execute([
+    "status" => 1,
+]);
 $currencies = $currencies->fetchAll(PDO::FETCH_ASSOC);
 
-foreach ( glob(__DIR__.'/scriptFunc/*.php') as $helper ) {
-  require $helper;
+foreach (glob(__DIR__ . "/scriptFunc/*.php") as $helper) {
+    require $helper;
 }
 
-foreach ( glob(__DIR__.'/classes/*.php') as $class ) {
-  require $class;
+if ($user !== false) {
+    $user["balance_display"] = balanceFormat(
+        (float)($user["u_balance"] ?? 0) * (float)($currency["value"] ?? 1),
+    );
 }
 
- 
-$timezones = [
-  ['label'=>'(UTC -12:00) Baker/Howland Island','timezone'=>'-43200'],
-  ['label'=>'(UTC -11:00) Niue','timezone'=>'-39600'],
-  ['label'=>'(UTC -10:00) Hawaii-Aleutian Standard Time, Cook Islands, Tahiti','timezone'=>'-36000'],
-  ['label'=>'(UTC -9:30) Marquesas Islands','timezone'=>'-34200'],
-  ['label'=>'(UTC -9:00) Alaska Standard Time, Gambier Islands','timezone'=>'-32400'],
-  ['label'=>'(UTC -8:00) Pacific Standard Time, Clipperton Island','timezone'=>'-28800'],
-  ['label'=>'(UTC -7:00) Mountain Standard Time','timezone'=>'-25200'],
-  ['label'=>'(UTC -6:00) Central Standard Time','timezone'=>'-21600'],
-  ['label'=>'(UTC -5:00) Eastern Standard Time, Western Caribbean Standard Time','timezone'=>'-18000'],
-  ['label'=>'(UTC -4:30) Venezuelan Standard Time','timezone'=>'-16200'],
-  ['label'=>'(UTC -4:00) Atlantic Standard Time, Eastern Caribbean Standard Time','timezone'=>'-14400'],
-  ['label'=>'(UTC -3:30) Newfoundland Standard Time','timezone'=>'-12600'],
-  ['label'=>'(UTC -3:00) Argentina, Brazil, French Guiana, Uruguay','timezone'=>'-10800'],
-  ['label'=>'(UTC -2:00) South Georgia/South Sandwich Islands','timezone'=>'-7200'],
-  ['label'=>'(UTC -1:00) Azores, Cape Verde Islands','timezone'=>'-3600'],
-  ['label'=>'(UTC) Greenwich Mean Time, Western European Time','timezone'=>'0'],
-  ['label'=>'(UTC +1:00) Central European Time, West Africa Time','timezone'=>'3600'],
-  ['label'=>'(UTC +2:00) Central Africa Time, Eastern European Time, Kaliningrad Time','timezone'=>'7200'],
-  ['label'=>'(UTC +3:00) Moscow Time, East Africa Time, Arabia Standard Time','timezone'=>'10800'],
-  ['label'=>'(UTC +3:30) Iran Standard Time','timezone'=>'12600'],
-  ['label'=>'(UTC +4:00) Azerbaijan Standard Time, Samara Time','timezone'=>'14400'],
-  ['label'=>'(UTC +4:30) Afghanistan','timezone'=>'16200'],
-  ['label'=>'(UTC +5:00) Pakistan Standard Time, Yekaterinburg Time','timezone'=>'18000'],
-  ['label'=>'(UTC +5:30) Indian Standard Time, Sri Lanka Time','timezone'=>'19800'],
-  ['label'=>'(UTC +5:45) Nepal Time','timezone'=>'20700'],
-  ['label'=>'(UTC +6:00) Bangladesh Standard Time, Bhutan Time, Omsk Time','timezone'=>'21600'],
-  ['label'=>'(UTC +6:30) Cocos Islands, Myanmar','timezone'=>'23400'],
-  ['label'=>'(UTC +7:00) Krasnoyarsk Time, Cambodia, Laos, Thailand, Vietnam','timezone'=>'25200'],
-  ['label'=>'(UTC +8:00) Australian Western Standard Time, Beijing Time, Irkutsk Time','timezone'=>'28800'],
-  ['label'=>'(UTC +8:45) Australian Central Western Standard Time','timezone'=>'31500'],
-  ['label'=>'(UTC +9:00) Japan Standard Time, Korea Standard Time, Yakutsk Time','timezone'=>'32400'],
-  ['label'=>'(UTC +9:30) Australian Central Standard Time','timezone'=>'34200'],
-  ['label'=>'(UTC +10:00) Australian Eastern Standard Time, Vladivostok Time','timezone'=>'36000'],
-  ['label'=>'(UTC +10:30) Lord Howe Island','timezone'=>'37800'],
-  ['label'=>'(UTC +11:00) Srednekolymsk Time, Solomon Islands, Vanuatu','timezone'=>'39600'],
-  ['label'=>'(UTC +11:30) Norfolk Island','timezone'=>'41400'],
-  ['label'=>'(UTC +12:00) Fiji, Gilbert Islands, Kamchatka Time, New Zealand Standard Time','timezone'=>'43200'],
-  ['label'=>'(UTC +12:45) Chatham Islands Standard Time','timezone'=>'45900'],
-  ['label'=>'(UTC +13:00) Samoa Time Zone, Phoenix Islands Time, Tonga','timezone'=>'46800'],
-  ['label'=>'(UTC +14:00) Line Islands','timezone'=>'50400']
-];
+foreach (glob(__DIR__ . "/classes/*.php") as $class) {
+    require $class;
+}
 
+$timezones = require __DIR__ . "/../core/lib/timezones.php";

@@ -77,6 +77,22 @@ if (!function_exists('blog_filter_meta_array')) {
     }
 }
 
+// Menu access check — block direct URL access when menu visibility is disabled
+$menuStmt = $conn->prepare("SELECT * FROM menu WHERE tag = :tag ORDER BY menu_order ASC LIMIT 1");
+$menuStmt->execute(["tag" => "blog"]);
+$menuCheck = $menuStmt->fetch(PDO::FETCH_ASSOC);
+if ($_SESSION["neira_userlogin"] != 1) {
+    if (!(isset($menuCheck["status"]) && $menuCheck["status"] == 2)) {
+        header("Location:" . site_url(''));
+        exit();
+    }
+} else {
+    if (!(isset($menuCheck["public"]) && $menuCheck["public"] == 2)) {
+        header("Location:" . site_url(''));
+        exit();
+    }
+}
+
 // Redirect if no blogs exist
 if (countRow(["table" => "blogs"]) < 1) {
     header("Location:" . site_url(''));
@@ -120,12 +136,12 @@ if (!route(1)) {
     }
 
     // Count total unique published blogs matching criteria
-    $countQuery = "SELECT COUNT(DISTINCT b.id) 
-                   FROM blogs b 
-                   LEFT JOIN blog_post_categories bpc ON b.id = bpc.post_id 
-                   LEFT JOIN blog_categories bc ON bpc.category_id = bc.id 
+    $countQuery = "SELECT COUNT(DISTINCT b.id)
+                   FROM blogs b
+                   LEFT JOIN blog_post_categories bpc ON b.id = bpc.post_id
+                   LEFT JOIN blog_categories bc ON bpc.category_id = bc.id
                    $whereClause";
-    
+
     try {
         $totalBlogsStmt = $conn->prepare($countQuery);
         $totalBlogsStmt->execute($params);
@@ -144,7 +160,7 @@ if (!route(1)) {
     // Sort Filter
     $sort = $_GET['sort'] ?? 'newest';
     $orderBy = "b.blog_created DESC";
-    
+
     switch($sort) {
         case 'oldest':
             $orderBy = "b.blog_created ASC";
@@ -160,13 +176,13 @@ if (!route(1)) {
 
     // Fetch paginated blog posts with categories
     // We use GROUP_CONCAT to get categories in one row per post
-    $query = "SELECT b.*, GROUP_CONCAT(bc.name SEPARATOR ',') as category_names 
-              FROM blogs b 
-              LEFT JOIN blog_post_categories bpc ON b.id = bpc.post_id 
-              LEFT JOIN blog_categories bc ON bpc.category_id = bc.id 
-              $whereClause 
-              GROUP BY b.id 
-              ORDER BY $orderBy 
+    $query = "SELECT b.*, GROUP_CONCAT(bc.name SEPARATOR ',') as category_names
+              FROM blogs b
+              LEFT JOIN blog_post_categories bpc ON b.id = bpc.post_id
+              LEFT JOIN blog_categories bc ON bpc.category_id = bc.id
+              $whereClause
+              GROUP BY b.id
+              ORDER BY $orderBy
               LIMIT :limit OFFSET :offset";
 
     $blogList = [];
@@ -192,14 +208,14 @@ if (!route(1)) {
     $allCategories = [];
     try {
         // Use LEFT JOINs to prevent empty result if strict INNER JOIN fails unexpectedly
-        $catQuery = "SELECT bc.*, COUNT(DISTINCT b.id) as post_count 
+        $catQuery = "SELECT bc.*, COUNT(DISTINCT b.id) as post_count
                      FROM blog_categories bc
                      LEFT JOIN blog_post_categories bpc ON bc.id = bpc.category_id
                      LEFT JOIN blogs b ON bpc.post_id = b.id
                      WHERE b.blog_status = 'published'
                      GROUP BY bc.id
                      ORDER BY bc.name ASC";
-                     
+
         $allCategoriesQuery = $conn->query($catQuery);
         if ($allCategoriesQuery) {
             $allCategories = $allCategoriesQuery->fetchAll(PDO::FETCH_ASSOC);
@@ -223,7 +239,7 @@ if (!route(1)) {
             // Both failed
         }
     }
-    
+
     $canonicalUrl = site_url('blog');
     if ($currentPage > 1) {
         $canonicalUrl = site_url('blog?page=' . $currentPage);
@@ -393,10 +409,10 @@ elseif (route(1)) {
 
     // Prepare query based on identifier type (ID or Slug)
     // Use GROUP_CONCAT to get categories
-    $query = "SELECT b.*, GROUP_CONCAT(bc.name SEPARATOR ',') as category_names 
-              FROM blogs b 
-              LEFT JOIN blog_post_categories bpc ON b.id = bpc.post_id 
-              LEFT JOIN blog_categories bc ON bpc.category_id = bc.id 
+    $query = "SELECT b.*, GROUP_CONCAT(bc.name SEPARATOR ',') as category_names
+              FROM blogs b
+              LEFT JOIN blog_post_categories bpc ON b.id = bpc.post_id
+              LEFT JOIN blog_categories bc ON bpc.category_id = bc.id
               WHERE b.blog_status='published' AND ";
 
     if (is_numeric($blogIdentifier)) {
@@ -408,7 +424,7 @@ elseif (route(1)) {
         $blogQuery = $conn->prepare($query);
         $blogQuery->execute(["url" => $blogIdentifier]);
     }
-    
+
     $blogPost = $blogQuery->fetch(PDO::FETCH_ASSOC);
 
     if ($blogPost) {
@@ -425,7 +441,7 @@ elseif (route(1)) {
         header("Location:" . site_url('blog'));
         exit();
     }
-    
+
     $postTitleBase = $blogPost['meta_title'] ? $blogPost['meta_title'] : $blogPost['blog_title'];
     $pageTitle = $postTitleBase;
     if (!empty($settings['site_name'])) {
@@ -518,7 +534,7 @@ elseif (route(1)) {
             $breadcrumbs,
         ],
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
- 
+
     // Fetch recent posts for sidebar, etc.
     $recentBlogsQuery = $conn->prepare("SELECT * FROM blogs WHERE blog_status='published' AND id != :current_id ORDER BY blog_created DESC LIMIT 5");
     $recentBlogsQuery->execute(["current_id" => $blogPost['id']]);
@@ -531,15 +547,15 @@ elseif (route(1)) {
         // We use LEFT JOIN here to be safer, but filtering WHERE blog_status='published' makes it effectively an INNER join for posts
         // If you want to show empty categories too, remove the WHERE or change logic.
         // But the user wants valid categories.
-        
-        $catQuery = "SELECT bc.*, COUNT(DISTINCT b.id) as post_count 
+
+        $catQuery = "SELECT bc.*, COUNT(DISTINCT b.id) as post_count
                      FROM blog_categories bc
                      LEFT JOIN blog_post_categories bpc ON bc.id = bpc.category_id
                      LEFT JOIN blogs b ON bpc.post_id = b.id
                      WHERE b.blog_status = 'published'
                      GROUP BY bc.id
                      ORDER BY bc.name ASC";
-        
+
         $allCategoriesQuery = $conn->query($catQuery);
         if ($allCategoriesQuery) {
             $allCategories = $allCategoriesQuery->fetchAll(PDO::FETCH_ASSOC);
@@ -564,7 +580,7 @@ elseif (route(1)) {
             // Both failed
         }
     }
- 
+
     // Expose the post and recent list to Twig via controllerData
     $GLOBALS['controllerData'] = array_merge(
         $GLOBALS['controllerData'] ?? [],
@@ -592,4 +608,3 @@ elseif (route(1)) {
         ]
     );
 }
-

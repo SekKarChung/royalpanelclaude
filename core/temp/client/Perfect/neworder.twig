@@ -1,113 +1,92 @@
 {% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
 {# Neworder.twig  #}
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/neworder.css">
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/neworder_announcement.css">
+{# Expose favorite services and CSRF token for functioning.js #}
+<script>
+window.favoriteServices = {{ favorite_services|default([])|json_encode|raw }};
+window.favoriteServiceDetails = {{ favorite_service_details|default([])|json_encode|raw }};
+window.csrfTokenVal = "{{ csrf_token }}";
+</script>
+{{ builder_sections['page-header']['before']|default('')|raw }}
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/neworder.css?v=20260610-4">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/neworder_announcement.css?v=20260610-1">
 <style>
-  .flatpickr-calendar .flatpickr-day.past-disabled-day {
-    color: #9aa0a6 !important;
-    background-color: transparent !important;
-    border-color: transparent !important;
-    cursor: not-allowed !important;
-  }
-  
-  /* Fix for inconsistent input styling */
-  .neworder .form-control {
-      background: #000 !important; /* Solid black to fix "gray" look */
-      color: #b0b0b0 !important;
-      border: 1px solid rgba(252, 238, 10, 0.5) !important;
-  }
-  
-  .neworder .form-control:focus {
-      background: #000 !important; /* Keep solid black on focus */
-      border-color: #fcee0a !important;
-      color: #fff !important;
-  }
-  
-  /* Fix alignment issue for New Posts / Old Posts row */
-  #neworder_fields .row {
-      margin-left: 0 !important;
-      margin-right: 0 !important;
-  }
-  
-  #neworder_fields .col-md-6 {
-      padding-left: 5px !important; /* Reduce gap slightly if needed, or keep standard */
-      padding-right: 5px !important;
-  }
-
-  /* Fix browser autofill white background */
-  .neworder input:-webkit-autofill,
-  .neworder input:-webkit-autofill:hover, 
-  .neworder input:-webkit-autofill:focus, 
-  .neworder input:-webkit-autofill:active {
-      -webkit-box-shadow: 0 0 0 30px #000 inset !important; /* Solid black match */
-      -webkit-text-fill-color: #b0b0b0 !important;
-      transition: background-color 5000s ease-in-out 0s;
-  }
-  
-  /* Ensure number inputs match text inputs */
-  .neworder input[type="number"] {
-      appearance: none;
-      -moz-appearance: textfield;
+  /* Hide PHP-echoed error container before JS relocates it */
+  #neworder_error_html {
+    display: none !important;
   }
 </style>
-<!-- Then Popper.js (required for Bootstrap dropdowns) -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js"></script>
+<div data-bld-type="section" data-bld-key="page-header" data-bld-label="Page Header" class="bld-section-wrapper" data-bld-node="neworder.header-root">
 
 
 
 
-<section class="neworder container-fluid">
+{{ builder_sections['page-header']['after']|default('')|raw }}
+</div>
+
+{{ builder_sections['order-form']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="order-form" data-bld-label="Order Form" class="bld-section-wrapper" data-bld-node="neworder.form-root">
+<section
+  id="neworder-page"
+  class="neworder neworder-page container-fluid"
+  data-endpoint="{{ site['url'] }}/ajax_data"
+  data-currency-symbol="{{ currency['symbol']|e('html_attr') }}"
+  data-currency-value="{{ currency['value']|default(1)|e('html_attr') }}"
+  data-rate-precision="{{ site['rate_rounding_precision']|default(4)|e('html_attr') }}"
+  data-minimum-dripfeed-interval="{{ site['minimum_dripfeed_interval']|default(1)|e('html_attr') }}"
+  data-terms-required="{{ neworderTerms ? '1' : '0' }}"
+>
   <div class="row">
     <!-- Categories Navigation -->
     <div class="col-12 mb-4">
-      <div class="category-nav">
+      <div class="category-nav" data-bld-node="neworder.category-nav">
         <div class="category-buttons" id="categories-container">
-          <button class="category-btn services-list-filter" data-category="">
+          <button class="category-btn services-list-filter" data-category="" data-bld-node="neworder.category-buttons">
             <i class="fas fa-th"></i>
             <span>All Categories</span>
           </button>
-          <button class="category-btn services-list-filter" data-category="Instagram">
+          <button class="category-btn services-list-filter" data-category="Instagram" data-bld-node="neworder.category-buttons">
             <i class="fab fa-instagram"></i>
             <span>Instagram</span>
           </button>
 
-          <button class="category-btn services-list-filter" data-category="Twitter">
+          <button class="category-btn services-list-filter" data-category="Twitter" data-bld-node="neworder.category-buttons">
             <i class="fab fa-twitter"></i>
             <span>Twitter</span>
           </button>
-          <button class="category-btn services-list-filter" data-category="TikTok">
+          <button class="category-btn services-list-filter" data-category="TikTok" data-bld-node="neworder.category-buttons">
             <i class="fab fa-tiktok"></i>
             <span>TikTok</span>
           </button>
-          <button class="category-btn services-list-filter" data-category="Youtube">
+          <button class="category-btn services-list-filter" data-category="Youtube" data-bld-node="neworder.category-buttons">
             <i class="fab fa-youtube"></i>
             <span>Youtube</span>
           </button>
-          <button class="category-btn services-list-filter" data-category="Facebook">
+          <button class="category-btn services-list-filter" data-category="Facebook" data-bld-node="neworder.category-buttons">
             <i class="fab fa-facebook-f"></i>
             <span>Facebook</span>
           </button>
-          <button class="category-btn services-list-filter" data-category="Telegram">
+          <button class="category-btn services-list-filter" data-category="Telegram" data-bld-node="neworder.category-buttons">
             <i class="fab fa-telegram-plane"></i>
             <span>Telegram</span>
           </button>
-          <button class="category-btn services-list-filter" data-category="Twitch">
+          <button class="category-btn services-list-filter" data-category="Twitch" data-bld-node="neworder.category-buttons">
             <i class="fab fa-twitch"></i>
             <span>Twitch</span>
           </button>
-          <button class="category-btn services-list-filter" data-category="Snapchat">
+          <button class="category-btn services-list-filter" data-category="Snapchat" data-bld-node="neworder.category-buttons">
             <i class="fab fa-snapchat-ghost"></i>
             <span>Snapchat</span>
           </button>
-          <button class="category-btn services-list-filter" data-category="Spotify">
+          <button class="category-btn services-list-filter" data-category="Spotify" data-bld-node="neworder.category-buttons">
             <i class="fab fa-spotify"></i>
             <span>Spotify</span>
           </button>
-          <button class="category-btn services-list-filter" data-category="Linkedin">
+          <button class="category-btn services-list-filter" data-category="Linkedin" data-bld-node="neworder.category-buttons">
             <i class="fab fa-linkedin"></i>
             <span>Linkedin</span>
           </button>
-          <button class="category-btn services-list-filter" data-category="Pinterest">
+          <button class="category-btn services-list-filter" data-category="Pinterest" data-bld-node="neworder.category-buttons">
             <i class="fab fa-pinterest-p"></i>
             <span>Pinterest</span>
           </button>
@@ -119,24 +98,33 @@
           <button class="nav-btn nav-next">
             <i class="fas fa-chevron-right"></i>
           </button>
+
         </div>
       </div>
     </div>
-    
-    
+
+
 
     <div class="neworder-content-grid">
       <!-- Order Form Column -->
       <div class="neworder-main-col">
-        <div class="card order-card">
+        <div class="card order-card" data-bld-node="neworder.form-card">
           <div class="card-header">
             <div class="card-header-icon">
               <i class="fas fa-shopping-cart"></i>
             </div>
-            <h3 class="card-title">Make Order Now</h3>
+            <h3 class="card-title" data-bld-node="neworder.form-title">{{ builder_node_overrides['neworder.form-title']['content']|default('Make Order Now') }}</h3>
           </div>
           <div class="card-body">
-            <form id="orderForm" method="post" action="neworder">
+            {% if builder_preview|default(false) %}
+              <form id="orderForm" data-bld-preview-inert="1">
+            {% else %}
+              <form id="orderForm" method="post" action="{{ site['url'] }}">
+            {% endif %}
+              <input type="hidden" name="csrf_token" value="{% if builder_preview|default(false) %}{% else %}{{ csrf_token }}{% endif %}">
+              {% if not builder_preview|default(false) %}
+                <input type="hidden" name="order_request_key" value="{{ orderRequestKey|e('html_attr') }}">
+              {% endif %}
               {% if error %}
                 <div class="alert alert-danger alert-dismissible fade show" role="alert">
                   <i class="fas fa-exclamation-circle alert-icon"></i>
@@ -150,7 +138,7 @@
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                   <div class="order-success-details">
                     <strong>Your order received</strong><br><br>
-                    
+
                     {% if data['order']['username'] %}
                         Subscription ID: {{ data['order']['id'] }}<br>
                         Service: {{ data['order']['service'] }}<br>
@@ -158,7 +146,7 @@
                         Quantity: {{ data['order']['quantity'] }}<br>
                         New posts: {{ data['order']['posts'] }}<br>
                         Old posts: {{ data['order']['old_posts']|default(0) }}<br>
-                        Delay: {% if data['order']['delay'] == 0 %}No delay{% else %}{{ data['order']['delay'] / 60 }} minutes{% endif %}<br>
+                        Delay: {% if data['order']['delay'] is defined %}{% if data['order']['delay'] == 0 %}No delay{% else %}{{ data['order']['delay'] / 60 }} minutes{% endif %}{% else %}N/A{% endif %}<br>
                     {% else %}
                         ID: {{ data['order']['id'] }}<br>
                         Service: {{ data['order']['service'] }}<br>
@@ -167,7 +155,7 @@
                         {% if data['order']['price']|trim %}
                           Charge: {{ currency["symbol"] }}{{ data['order']['price'] }}<br>
                         {% endif %}
-                        Balance: {{ currency["symbol"] }}{{ (user["balance"] * currency["value"]) | round(4, 'floor') }}
+                        Balance: {{ currency["symbol"] }}{{ user["balance_display"]|default('0.00') }}
                     {% endif %}
                   </div>
                   <button type="button" class="close" data-dismiss="alert" aria-label="Close">
@@ -176,18 +164,29 @@
                 </div>
               {% endif %}
 
+              <div
+                id="neworder-client-errors"
+                class="neworder-client-errors"
+                role="alert"
+                aria-live="assertive"
+                aria-atomic="true"
+                hidden
+              ></div>
               {% if categories %}
                 <div class="form-group">
                   <!-- Service Search: positioned above Select Category label -->
                   <div class="service-search-group">
                     <div class="input-group">
                       <div class="input-group-text"><i class="fas fa-search"></i></div>
-                      <input id="serviceSearchInput" type="text" class="form-control" placeholder="Search services by ID or name..." autocomplete="off" aria-label="Search services by ID or name">
+                      <input id="serviceSearchInput" type="text" class="form-control" data-bld-node="neworder.fields" placeholder="Search services by ID or name..." autocomplete="off" aria-label="Search services by ID or name">
                     </div>
                     <div id="serviceSearchResults" role="listbox" aria-label="Service search results"></div>
                   </div>
                   <label class="form-label" for="neworder_category">Select Category</label>
-                  <select class="form-control" id="neworder_category" name="categories" style="display: none">
+                  <select class="form-control" id="neworder_category" name="categories" style="display: none" data-bld-node="neworder.fields" data-selected-category="{{ data['categories']|default('')|e('html_attr') }}" required>
+                    {% if user['auth'] and favorite_service_details is not empty %}
+                      <option value="__favorites__" data-icon="fa fa-star text-warning">â­ Favourite Services</option>
+                    {% endif %}
                     {% for category in categories %}
                       <option {% if category['category_id'] == data["categories"] %} selected {% endif %} value="{{ category['category_id'] }}" data-icon="{{ category['category_icon']|e }}">
                         {{ category["category_name"] }}
@@ -195,8 +194,34 @@
                     {% endfor %}
                   </select>
                   <div class="dropdown">
-                    <button type="button" class="dropdown-toggle" id="categoryDropdown" aria-haspopup="true" aria-expanded="false" aria-controls="category-drop">
-                      <span id="categoryTitle"><i class="fas fa-tags icon"></i>Select a category</span>
+                    <button type="button" class="dropdown-toggle" id="categoryDropdown" data-order-dropdown-toggle aria-haspopup="true" aria-expanded="false" aria-controls="category-drop">
+                      <span id="categoryTitle">
+                        {% if builder_preview|default(false) %}
+                          Instagram Services
+                        {% else %}
+                          Select a category
+                        {% endif %}
+                      </span>
+                    </button>
+                    <div class="dropdown-menu" id="category-drop" aria-labelledby="categoryDropdown">
+                      {% if builder_preview|default(false) %}
+                        {% for category in categories %}
+                          <button type="button" class="custom-select-option" data-value="{{ category.category_id }}">
+                            {{ category.category_name }}
+                          </button>
+                        {% endfor %}
+                      {% endif %}
+                    </div>
+                  </div>
+                </div>
+              {% else %}
+                <!-- No categories available: render minimal UI so JS doesn't bail -->
+                <div class="form-group">
+                  <label class="form-label" for="neworder_category">Select Category</label>
+                  <select class="form-control" id="neworder_category" name="categories" style="display: none" data-bld-node="neworder.fields" required></select>
+                  <div class="dropdown">
+                    <button type="button" class="dropdown-toggle" id="categoryDropdown" data-order-dropdown-toggle aria-haspopup="true" aria-expanded="false" aria-controls="category-drop">
+                      <span id="categoryTitle">No categories available</span>
                     </button>
                     <div class="dropdown-menu" id="category-drop" aria-labelledby="categoryDropdown"></div>
                   </div>
@@ -205,28 +230,133 @@
 
               <div class="form-group">
                 <label class="form-label" for="neworder_services">Select Service</label>
-                <select class="form-control" id="neworder_services" name="services" style="display: none"></select>
+                <select class="form-control" id="neworder_services" name="services" style="display: none" data-bld-node="neworder.fields" data-selected-service="{{ data['services']|default('')|e('html_attr') }}" required></select>
                 <div class="dropdown">
-                  <button type="button" class="dropdown-toggle" id="serviceDropdown" aria-haspopup="true" aria-expanded="false" aria-controls="orders-drop">
-                    <span id="serviceTitle"><i class="fas fa-cogs icon"></i>Select a service</span>
+                  <button type="button" class="dropdown-toggle" id="serviceDropdown" data-order-dropdown-toggle aria-haspopup="true" aria-expanded="false" aria-controls="orders-drop">
+                    <span id="serviceTitle">
+                      {% if builder_preview|default(false) %}
+                        101 - Instagram Followers [Real]
+                      {% else %}
+                        Select a service
+                      {% endif %}
+                    </span>
                   </button>
-                  <div class="dropdown-menu" id="orders-drop" aria-labelledby="serviceDropdown"></div>
+                  <div class="dropdown-menu" id="orders-drop" aria-labelledby="serviceDropdown">
+                      {% if builder_preview|default(false) %}
+                        {% for category in serviceCategory %}
+                          {% for service in category.services %}
+                            <button type="button" class="custom-select-option" data-value="{{ service.service_id }}">
+                              {{ service.service_id }} - {{ service.service_name }}
+                            </button>
+                          {% endfor %}
+                        {% endfor %}
+                      {% endif %}
+                    </div>
                 </div>
               </div>
 
-              <div class="service-features-box" id="service-features" style="display: none;">
-                  <div class="feature-item" id="feature-dripfeed">
-                      <i class="fas fa-history"></i> Drip-feed: <span class="status"></span>
+              {% if levelSystemActive %}
+              <div class="user-tier-badge-container mt-2 mb-3" style="
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                padding: 12px 18px;
+                border-radius: 12px;
+                background: linear-gradient(135deg, rgba(22, 163, 74, 0.12) 0%, rgba(22, 163, 74, 0.03) 100%);
+                border: 1px solid rgba(22, 163, 74, 0.3);
+                color: #22c55e;
+                font-family: inherit;
+                font-size: 14px;
+                font-weight: 500;
+                letter-spacing: 0.2px;
+                box-shadow: 0 4px 20px -2px rgba(22, 163, 74, 0.2);
+                backdrop-filter: blur(8px);
+                transition: all 0.3s ease;
+              ">
+                <div class="icon-circle" style="
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                  width: 28px;
+                  height: 28px;
+                  border-radius: 50%;
+                  background-color: rgba(34, 197, 94, 0.2);
+                  box-shadow: 0 0 10px rgba(34, 197, 94, 0.35);
+                  color: #22c55e;
+                  flex-shrink: 0;
+                ">
+                  <i class="fas fa-award" style="font-size: 14px;"></i>
+                </div>
+                <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;">
+                  <span style="color: rgba(255, 255, 255, 0.85); font-weight: 500;">Active Tier:</span>
+                  <span style="color: #22c55e; font-weight: 700; text-transform: capitalize;">{{ userLevelName }}</span>
+                  <span style="color: rgba(255, 255, 255, 0.3); margin: 0 2px;">|</span>
+                  <span style="color: rgba(255, 255, 255, 0.7);">{{ userDiscountPercent }}% discount auto-applied to all prices</span>
+                </div>
+              </div>
+              {% endif %}
+
+              <div class="service-features-box" id="service-features" style="{% if not builder_preview|default(false) %}display: none;{% endif %}" role="group" aria-label="Service features">
+                  <div class="feature-item" id="feature-dripfeed" role="status" aria-live="polite" aria-label="Drip-feed availability">
+                      <i class="fas fa-history" aria-hidden="true"></i>
+                      <span class="feature-label">Drip-feed:</span>
+                      <span class="status" role="status">
+                        {% if builder_preview|default(false) %}
+                          <span style="color: var(--danger);">&#10006;</span>
+                        {% endif %}
+                      </span>
                   </div>
-                  <div class="feature-item" id="feature-refill">
-                      <i class="fas fa-sync-alt"></i> Refill: <span class="status"></span>
+                  <div class="feature-item" id="feature-refill" role="status" aria-live="polite" aria-label="Refill availability">
+                      <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                      <span class="feature-label">Refill:</span>
+                      <span class="status" role="status">
+                        {% if builder_preview|default(false) %}
+                          <span style="color: var(--success);">&#10004;</span>
+                        {% endif %}
+                      </span>
                   </div>
-                  <div class="feature-item" id="feature-cancel">
-                      <i class="fas fa-ban"></i> Cancel: <span class="status"></span>
+                  <div class="feature-item" id="feature-cancel" role="status" aria-live="polite" aria-label="Cancel availability">
+                      <i class="fas fa-ban" aria-hidden="true"></i>
+                      <span class="feature-label">Cancel:</span>
+                      <span class="status" role="status">
+                        {% if builder_preview|default(false) %}
+                          <span style="color: var(--danger);">&#10006;</span>
+                        {% endif %}
+                      </span>
                   </div>
               </div>
 
-              <div id="neworder_fields"></div>
+              <div id="neworder_fields">
+                {% if builder_preview|default(false) %}
+                  <div class="form-group">
+                    <label class="form-label" for="builder_preview_link">Link</label>
+                    <input
+                      class="form-control"
+                      id="builder_preview_link"
+                      type="text"
+                      value="https://instagram.com/example"
+                      readonly
+                      data-bld-node="neworder.fields"
+                    >
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="builder_preview_quantity">Quantity</label>
+                    <input
+                      class="form-control"
+                      id="builder_preview_quantity"
+                      type="number"
+                      value="1000"
+                      readonly
+                      data-bld-node="neworder.fields"
+                    >
+                    <small>Min: 100 - Max: 10000</small>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Average Time</label>
+                    <div class="form-control" data-bld-node="neworder.fields">10 minutes</div>
+                  </div>
+                {% endif %}
+              </div>
 
               <div class="service-details-box" id="service-details" style="display: none;">
                   <div class="detail-item">
@@ -256,7 +386,11 @@
                   <div class="input-group-text">
                     <i class="fas fa-coins"></i>
                   </div>
-                  <input type="text" class="form-control" id="chargeField" value="0.00" readonly>
+                  <input type="text" class="form-control" id="chargeField" value="{% if builder_preview|default(false) %}0.85{% else %}0.00{% endif %}" readonly data-bld-node="neworder.fields">
+                </div>
+                <!-- Dynamic level discount feedback -->
+                <div id="levelDiscountFeedback" style="display: none; margin-top: 8px; font-size: 13px; color: #16a34a; font-weight: 500; padding: 6px 12px; border-radius: 6px; background-color: rgba(22, 163, 74, 0.1); border: 1px solid rgba(22, 163, 74, 0.2);">
+                  <i class="fas fa-gift"></i> <span id="discountText"></span>
                 </div>
               </div>
 
@@ -269,8 +403,24 @@
                 </div>
               {% endif %}
 
-              <button type="submit" class="btn btn-primary btn-block place-order-btn">
-                <i class="fas fa-rocket"></i> Place Order
+              {% if builder_preview|default(false) %}
+                <button
+                  type="button"
+                  class="btn btn-primary btn-block place-order-btn"
+                  data-bld-preview-inert="1"
+                  data-bld-node="neworder.submit-button"
+                >
+              {% else %}
+                <button
+                  type="submit"
+                  class="btn btn-primary btn-block place-order-btn"
+                  data-bld-node="neworder.submit-button"
+                >
+              {% endif %}
+                <i class="fas fa-rocket" aria-hidden="true"></i>
+                <span class="place-order-btn__label">
+                  {{ builder_node_overrides['neworder.submit-button']['content']|default('Place Order') }}
+                </span>
               </button>
             </form>
           </div>
@@ -284,10 +434,10 @@
             <div class="card-header-icon">
               <i class="fas fa-bullhorn"></i>
             </div>
-            <h3 class="card-title">Announcements</h3>
+            <h3 class="card-title" data-bld-node="neworder.announcement-title">{{ builder_node_overrides['neworder.announcement-title']['content']|default('Announcements') }}</h3>
           </div>
           <div class="card-body" style="max-height: 600px; overflow-y: auto;">
-            <ul class="nav-tabs">
+            <div class="nav-tabs">
               <button class="nav-tab-btn active" data-toggle="tab" data-target="#announcements">
                 <i class="fas fa-bell"></i>
                 <span>Announcements</span>
@@ -296,7 +446,7 @@
                 <i class="fas fa-sync"></i>
                 <span>Updates</span>
               </button>
-            </ul>
+            </div>
             <div class="tab-content">
               <div class="tab-pane fade show active" id="announcements">
                 {% for new in newsList %}
@@ -314,7 +464,7 @@
                       </div>
                     {% elseif iconValue matches '/^[a-z0-9]+$/i' and iconValue|length > 4 %}
                       <div class="announcement-title has-icon">
-                        <img width="24" src="/img/icons/{{ iconValue }}.png" alt="Icon" class="announcement-icon">
+                        <img width="24" src="img/icons/{{ iconValue }}.png" alt="Icon" class="announcement-icon">
                         <span class="announcement-text" style="margin-top: 0;">{{ new['news_title'] }}</span>
                       </div>
                     {% else %}
@@ -324,10 +474,18 @@
                       </div>
                     {% endif %}
                     <div class="announcement-content">
-                      {{ new['news_content'] }}
-                      {% if new['action_text'] and new['action_link'] %}
+                      {# Content is pre-sanitized server-side by newsSanitizeHtml() before DB storage #}
+                      {{ new['news_content']|raw }}
+                      {% if new['action_text'] and new['action_link'] and
+                            (new['action_link'] starts with 'https://' or
+                             new['action_link'] starts with 'http://') %}
                         <br>
-                        <a href="{{ new['action_link'] }}" class="btn btn-sm btn-{{ new['action_style']|default('primary') }}" style="margin-top: 10px;">
+                        <a
+                          href="{{ new['action_link']|e('html_attr') }}"
+                          class="btn btn-sm btn-{{ new['action_style']|default('primary')|e('html_attr') }}"
+                          rel="noopener noreferrer"
+                          style="margin-top: 10px;"
+                        >
                           {{ new['action_text'] }}
                         </a>
                       {% endif %}
@@ -358,7 +516,17 @@
         </button>
       </div>
       <div class="modal-body">
-        {{ neworderTerms }}
+        <p>
+          Review the full Terms of Service before placing an order.
+        </p>
+        <a
+          href="{{ site['url'] }}/terms"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-link"
+        >
+          Open Terms of Service
+        </a>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
@@ -369,257 +537,7 @@
 </div>
 
 
-<script>
-  var allServicesInfo = {};
-  {% if data is defined and data.service_features is defined %}
-    allServicesInfo = {{ data.service_features|json_encode|raw }};
-  {% endif %}
-</script>
-
+{{ builder_sections['order-form']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}
-
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  function setupDropdownObserver(dropdownButtonId, dropdownMenuId, isServiceDropdown) {
-    const dropdownButton = document.getElementById(dropdownButtonId);
-    const dropdownMenu = document.getElementById(dropdownMenuId);
-
-    if (!dropdownButton || !dropdownMenu) return;
-
-    const observer = new MutationObserver(function(mutations) {
-      mutations.forEach(function(mutation) {
-        if (mutation.type === 'childList' && mutation.addedNodes.length > 0) {
-          updateActiveState();
-        }
-      });
-    });
-
-    function updateActiveState() {
-      if (isServiceDropdown) {
-        // For service dropdown, use the selected value from the hidden select
-        const selectedServiceId = $('#neworder_services').val();
-        const items = dropdownMenu.querySelectorAll('.dropdown-item');
-        
-        items.forEach(item => {
-          if (item.getAttribute('data-service-id') === selectedServiceId) {
-            item.classList.add('active');
-          } else {
-            item.classList.remove('active');
-          }
-        });
-      } else {
-        // For category dropdown, use text matching
-        const selectedText = dropdownButton.querySelector('span').textContent.trim();
-        const items = dropdownMenu.querySelectorAll('.dropdown-item');
-        
-        items.forEach(item => {
-          if (item.textContent.trim() === selectedText) {
-            item.classList.add('active');
-          } else {
-            item.classList.remove('active');
-          }
-        });
-      }
-    }
-
-    observer.observe(dropdownMenu, { childList: true });
-
-    dropdownButton.addEventListener('click', function() {
-      setTimeout(updateActiveState, 50);
-    });
-    
-    updateActiveState();
-  }
-
-  setupDropdownObserver('categoryDropdown', 'category-drop', false);
-  setupDropdownObserver('serviceDropdown', 'orders-drop', true);
-  
-  // Agree button in modal checks the checkbox
-  $('#agree-btn').on('click', function() {
-    $('#terms_check').prop('checked', true);
-    $('#termsModal').modal('hide');
-  });
-
-  // Initialize Datepicker and Clear Button
-  // Using a simple delegation because #expiryDate is dynamic
-  // Get user's timezone offset in seconds (from account settings)
-  var userTimezoneOffset = parseInt({{ user['timezone']|default(0) }}, 10) || 0; // in seconds
-
-  // Calculate today's date in user's timezone
-  function getTodayInUserTimezone() {
-      var now = new Date();
-      // Get UTC time in milliseconds
-      var utcTime = now.getTime();
-      // Apply user's timezone offset (convert seconds to milliseconds)
-      var userTime = new Date(utcTime + (userTimezoneOffset * 1000));
-      // Return date string in YYYY-MM-DD format for flatpickr minDate
-      return userTime.toISOString().split('T')[0];
-  }
-
-  function padNumber(num) {
-      return num < 10 ? '0' + num : '' + num;
-  }
-
-  function formatIsoForDisplay(isoDate) {
-      var parts = (isoDate || '').split('-');
-      if (parts.length !== 3) {
-          return isoDate;
-      }
-      return parts[2] + '/' + parts[1] + '/' + parts[0].slice(-2);
-  }
-
-  function parseDisplayDateToIso(displayDate) {
-      if (!displayDate) {
-          return null;
-      }
-      var parts = displayDate.split('/');
-      if (parts.length !== 3) {
-          return null;
-      }
-      var day = parseInt(parts[0], 10);
-      var month = parseInt(parts[1], 10);
-      var year = parseInt(parts[2], 10);
-      if (isNaN(day) || isNaN(month) || isNaN(year)) {
-          return null;
-      }
-      if (year < 100) {
-          year += 2000;
-      }
-      if (month < 1 || month > 12 || day < 1 || day > 31) {
-          return null;
-      }
-      var testDate = new Date(Date.UTC(year, month - 1, day));
-      if (testDate.getUTCFullYear() !== year || (testDate.getUTCMonth() + 1) !== month || testDate.getUTCDate() !== day) {
-          return null;
-      }
-      return year + '-' + padNumber(month) + '-' + padNumber(day);
-  }
-
-  function getMinExpiryMeta() {
-      var iso = getTodayInUserTimezone();
-      return {
-          iso: iso,
-          numeric: parseInt(iso.replace(/-/g, ''), 10),
-          display: formatIsoForDisplay(iso)
-      };
-  }
-
-  function decorateIfPastDay(instance, dayElem, dateObj) {
-      if (!instance || !dayElem || !dateObj) {
-          return;
-      }
-      var meta = $(instance.input).data('minDateMeta') || getMinExpiryMeta();
-      var isoValue = instance.formatDate(dateObj, "Y-m-d");
-      if (!isoValue) {
-          return;
-      }
-      var numericValue = parseInt(isoValue.replace(/-/g, ''), 10);
-      if (numericValue < meta.numeric) {
-          dayElem.classList.add('past-disabled-day');
-      } else {
-          dayElem.classList.remove('past-disabled-day');
-      }
-  }
-
-  function enforceExpiryMin($input) {
-      var value = ($input.val() || '').trim();
-      if (!value) {
-          return;
-      }
-      var meta = $input.data('minDateMeta') || getMinExpiryMeta();
-      var isoValue = parseDisplayDateToIso(value);
-      if (!isoValue) {
-          $input.val('');
-          return;
-      }
-      var numericValue = parseInt(isoValue.replace(/-/g, ''), 10);
-      if (numericValue < meta.numeric) {
-          if ($input[0]._flatpickr) {
-              $input[0]._flatpickr.setDate(meta.iso, true, "Y-m-d");
-          } else {
-              $input.val(meta.display);
-          }
-      } else if ($input[0]._flatpickr) {
-          var fpInstance = $input[0]._flatpickr;
-          var selectedDate = fpInstance.selectedDates[0] ? fpInstance.formatDate(fpInstance.selectedDates[0], "Y-m-d") : null;
-          if (selectedDate !== isoValue) {
-              fpInstance.setDate(isoValue, true, "Y-m-d");
-          }
-      }
-  }
-
-  function initExpiryDatepicker($input) {
-      var configurePicker = function() {
-          var meta = getMinExpiryMeta();
-          $input.data('minDateMeta', meta);
-          $input.data('datepicker-init', true);
-          $input.data('datepicker-loading', false);
-
-          var picker = flatpickr($input[0], {
-              dateFormat: "d/m/y",
-              disableMobile: true,
-              allowInput: true,
-              minDate: meta.iso,
-              onOpen: function(selectedDates, dateStr, instance) {
-                  var refreshedMeta = getMinExpiryMeta();
-                  instance.set('minDate', refreshedMeta.iso);
-                  $(instance.input).data('minDateMeta', refreshedMeta);
-                  if (typeof instance.redraw === 'function') {
-                      instance.redraw();
-                  }
-              },
-              onClose: function(selectedDates, dateStr, instance) {
-                  enforceExpiryMin($(instance.input));
-              },
-              onDayCreate: function(selectedDates, dateStr, instance, dayElem) {
-                  decorateIfPastDay(instance, dayElem, dayElem.dateObj);
-              }
-          });
-
-          enforceExpiryMin($input);
-          if (picker && typeof picker.redraw === 'function') {
-              picker.redraw();
-          }
-      };
-
-      if (typeof flatpickr !== 'undefined') {
-          configurePicker();
-      } else {
-          if (!$('#flatpickr-css').length) {
-              $('head').append('<link id="flatpickr-css" rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">');
-          }
-          $input.data('datepicker-loading', true);
-          $.getScript("https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.js")
-              .done(function() {
-                  configurePicker();
-              })
-              .fail(function() {
-                  $input.data('datepicker-loading', false);
-              });
-      }
-  }
-
-  $('body').on('focus', '#expiryDate', function() {
-      var $input = $(this);
-      if ($input.data('datepicker-init') || $input.data('datepicker-loading')) {
-          return;
-      }
-      initExpiryDatepicker($input);
-  });
-
-  $('body').on('change blur', '#expiryDate', function() {
-      enforceExpiryMin($(this));
-  });
-
-  $('body').on('click', '#clearExpiry', function() {
-      var input = document.getElementById('expiryDate');
-      if (!input) {
-          return;
-      }
-      $('#expiryDate').val('').trigger('change');
-      if (input._flatpickr) {
-          input._flatpickr.clear();
-      }
-  });
-});
-</script>

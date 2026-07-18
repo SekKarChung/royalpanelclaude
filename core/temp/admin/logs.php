@@ -1,39 +1,140 @@
 <?php include 'header.php'; ?>
 <div class="container-fluid">
 
- <ul class="nav nav-tabs p-b">
-        
-     <li class="active"><a href="/admin/logs">System Logs</a></li>
-     <li ><a href="/admin/provider_logs">Provider Logs</a></li>
-          <li ><a href="/admin/guard_logs">Protection Logs <?php if(countRow(['table'=>'guard_log'])): ?>
-<span class='badge' style='background-color: #6d47bb'><?=countRow(['table'=>'guard_log']);?></span>
-<?php endif; ?></a></li>        
+        <!-- Logs toolbar: page nav (left) + search form (right) -->
+        <style>
+        .orders-toolbar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+        .orders-toolbar__left { display: flex; flex-wrap: wrap; gap: 6px; }
+        .orders-toolbar__right { margin-left: auto; }
+        .orders-toolbar .input-group > .form-control { min-width: 220px; }
+        .orders-toolbar__right .orders-search-form .form-group {
+          display: inline-block;
+          vertical-align: middle;
+        }
+        .orders-search-form .form-group { margin: 0; }
+        .orders-search-form {
+          display: flex;
+          align-items: center;
+          gap: 0;
+          font-size: 14px;
+        }
+        .orders-search__select,
+        .orders-search__input,
+        .orders-search__btn {
+          height: 34px;
+          vertical-align: middle;
+          margin: 0;
+        }
+        .orders-search__select-wrapper {
+          position: relative;
+          display: inline-block;
+          vertical-align: middle;
+        }
+        .orders-search__select-wrapper::after {
+          content: '\f0d7';
+          font-family: "Font Awesome 5 Pro", "FontAwesome", sans-serif;
+          font-weight: 900;
+          position: absolute;
+          right: 12px;
+          top: 50%;
+          transform: translateY(-50%);
+          pointer-events: none;
+          color: #555;
+        }
+        .orders-search__select {
+          border-radius: 0px;
+          -webkit-appearance: none;
+          -moz-appearance: none;
+          appearance: none;
+          padding-right: 28px;
+        }
+        .orders-search__input {
+          border-radius: 0;
+          min-width: 260px;
+          border-top-left-radius: 6px;
+          border-bottom-left-radius: 6px;
+          border-right: 0;
+        }
+        .orders-search__btn {
+          border-top-left-radius: 0;
+          border-bottom-left-radius: 0;
+          line-height: 1.42857143;
+          padding: 6px 12px;
+        }
+        .search-input-wrapper {
+          position: relative;
+          display: inline-block;
+        }
+        .search-input-wrapper .search-icon {
+          position: absolute;
+          top: 50%;
+          left: 10px;
+          transform: translateY(-50%);
+          color: #aaa;
+          pointer-events: none;
+          font-size: 14px;
+        }
+        .orders-search__input {
+          padding-left: 32px;
+        }
+        </style>
 
-    
-     <li class="pull-right custom-search">
-        <form class="form-inline" action="<?=site_url("admin/logs")?>" method="get">
-           <div class="input-group">
-              <input type="text" name="search" class="form-control" value="<?=$search_word?>" placeholder="Word">
-              <span class="input-group-btn search-select-wrap">
-                 <select class="form-control search-select" name="search_type">
-                    <option value="username" <?php if( $search_where == "username" ): echo 'selected'; endif; ?> >Username</option>
-                    <option value="action" <?php if( $search_where == "action" ): echo 'selected'; endif; ?> >Event</option>
-                 </select>
-                 <button type="submit" class="btn btn-default"><span class="fa fa-search" aria-hidden="true"></span></button>
-              </span>
-           </div>
-        </form>
-     </li>
-  </ul>
+        <div class="orders-toolbar">
+          <div class="orders-toolbar__left">
+            <a href="/admin/logs" class="btn btn-primary" style="margin-right:5px">System Logs</a>
+            <a href="/admin/provider_logs" class="btn btn-outline-primary" style="margin-right:5px">Provider Logs</a>
+            <a href="/admin/guard_logs" class="btn btn-outline-primary" style="margin-right:5px">
+              Protection Logs
+              <?php $guardCount = countRow(['table'=>'guard_log']); ?>
+              <?php if($guardCount): ?>
+                <span class="badge" style="background-color:#6d47bb; margin-left:4px;"><?= (int)$guardCount; ?></span>
+              <?php endif; ?>
+            </a>
+          </div>
+          <div class="orders-toolbar__right">
+            <form id="ordersSearchForm" method="get"
+                  action="<?= site_url("admin/logs") ?>"
+                  class="form-inline orders-search-form">
+
+              <div class="form-group search-input-wrapper">
+                <span class="search-icon">
+                  <i class="fa fa-search"></i>
+                </span>
+                <input type="text" name="search" class="form-control orders-search__input"
+                       value="<?= htmlspecialchars($search_word ?? "", ENT_QUOTES) ?>"
+                       placeholder="Search...">
+              </div>
+
+              <div class="form-group orders-search__select-wrapper">
+                <select name="search_type" class="form-control orders-search__select">
+                  <option value="username" <?= ($search_where ?? "") == "username" ? "selected" : "" ?>>Username</option>
+                  <option value="action"   <?= ($search_where ?? "") == "action"   ? "selected" : "" ?>>Event</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <button class="btn btn-primary orders-search__btn" type="submit"><i class="fa fa-search"></i></button>
+              </div>
+            </form>
+          </div>
+        </div>
 
    <div class="row">
       <div class="col-lg-12">
-         <div class="panel panel-default">         
+         <div class="panel panel-default">
 
             <!-- /.panel-heading -->
             <div class="panel-body">
                  <h4>Loglar</h4>
                <div class="table-responsive">
+                 <form id="changebulkForm" action="<?php echo site_url("admin/logs/multi-action") ?>" method="post">
+                  <input type="hidden" name="csrf_token" value="<?php echo $_SESSION["csrf_token"] ?? ''; ?>">
                   <table class="table">
                      <thead>
                         <tr>
@@ -64,7 +165,6 @@
                            <th>Date</th>
                         </tr>
                      </thead>
-                     <form id="changebulkForm" action="<?php echo site_url("admin/logs/multi-action") ?>" method="post">
                        <tbody>
                          <?php if( !$logs ): ?>
                            <tr>
@@ -74,16 +174,16 @@
                          <?php foreach($logs as $log): ?>
                           <tr>
                             <td><input type="checkbox" class="selectOrder" name="log[<?php echo $log["id"] ?>]" value="1" style="border:1px solid #fff"></td>
-                             <td><?php echo $log["username"] ?></td>
-                             <td><?php echo $log["action"] ?></td>
-                             <td><a href="https://dnschecker.org/ip-location.php?ip=<?php echo $log["report_ip"] ?>"  target="_blank"><?php echo $log["report_ip"] ?></a></td>
+                             <td><?php echo htmlspecialchars($log["username"], ENT_QUOTES, 'UTF-8') ?></td>
+                             <td><?php echo htmlspecialchars($log["action"], ENT_QUOTES, 'UTF-8') ?></td>
+                             <td><a href="https://dnschecker.org/ip-location.php?ip=<?php echo urlencode($log["report_ip"]) ?>"  target="_blank"><?php echo htmlspecialchars($log["report_ip"], ENT_QUOTES, 'UTF-8') ?></a></td>
                              <td><?php echo $log["report_date"] ?></td>
                           </tr>
                         <?php endforeach; ?>
                        </tbody>
                        <input type="hidden" name="bulkStatus" id="bulkStatus" value="0">
-                     </form>
                   </table>
+                 </form>
                </div>
             </div>
          </div>
@@ -100,7 +200,7 @@
                            for ($page=1; $page<=$pageCount; $page++):
                              if( $page >= ($paginationArr['current']-9) and $page <= ($paginationArr['current']+9) ):
                        ?>
-                       <li class="<?php if( $page == $paginationArr["current"] ): echo "active"; endif; ?> "><a href="<?php echo site_url("admin/logs/".$page."/".$status.$search_link) ?>"><?=$page?></a></li>
+                       <li class="<?php if( $page == $paginationArr["current"] ): echo "active"; endif; ?> "><a href="<?php echo site_url("admin/logs/".$page.$search_link) ?>"><?=$page?></a></li>
                        <?php endif; endfor;
                              if( $paginationArr["current"] != $paginationArr["count"] ):
                        ?>

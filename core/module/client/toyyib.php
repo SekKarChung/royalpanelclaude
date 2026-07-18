@@ -40,13 +40,7 @@ $callbackSnapshot = [
 ];
 
 if ($statusId !== '1') {
-    $update = $conn->prepare('UPDATE payments SET payment_status=:status, payment_delivery=:delivery, payment_note=:note WHERE payment_id=:id');
-    $update->execute([
-        'status' => 2,
-        'delivery' => 1,
-        'note' => json_encode($callbackSnapshot, JSON_UNESCAPED_SLASHES),
-        'id' => $payment['payment_id'],
-    ]);
+    paymentFail($conn, (int) $payment['payment_id'], 'gateway_failed', $callbackSnapshot);
     header('location:' . site_url('addfunds'));
     exit();
 }
@@ -87,81 +81,40 @@ if (!empty($secretKey) && !empty($billCode)) {
     }
 }
 
-$callbackSnapshot['verified'] = $verified;
-
-$baseAmount = (float) $payment['payment_amount'];
-if ($verified && isset($verificationData['billpaymentAmount']) && $exchangeRate > 0) {
-    $gatewayPaid = (float) $verificationData['billpaymentAmount'];
-    $calculated = $exchangeRate ? round($gatewayPaid / $exchangeRate, 2) : $baseAmount;
-    if ($calculated > 0) {
-        $baseAmount = $calculated;
-    }
+if (!$verified || !$verificationData) {
+    error_log('ToyyibPay verification failed for ' . $orderId);
+    header('Location:' . site_url('addfunds'));
+    exit();
 }
 
-$netAmount = $baseAmount;
-if ($feePercent > 0) {
-    $netAmount -= ($baseAmount * $feePercent / 100);
+$gatewayTransactionId = (string) (
+    $verificationData['billpaymentInvoiceNo'] ??
+    $verificationData['billpaymentTransactionId'] ??
+    $callbackSnapshot['transaction_id'] ??
+    ''
+);
+
+if ($gatewayTransactionId === '') {
+    error_log('ToyyibPay transaction ID missing for ' . $orderId);
+    header('Location:' . site_url('addfunds'));
+    exit();
 }
 
-if ($netAmount < 0) {
-    $netAmount = 0;
-}
+paymentComplete(
+    $conn,
+    (int) $payment['payment_id'],
+    $gatewayTransactionId,
+    (float) $verificationData['billpaymentAmount'],
+    'MYR',
+    [
+        'gateway' => 'toyyibpay',
+        'bill_code' => $billCode,
+        'order_id' => $orderId,
+        'verification' => $verificationData,
+    ],
+    $settings
+);
 
-$payment_bonus = $conn->prepare('SELECT * FROM payments_bonus WHERE bonus_method=:method && bonus_from<=:from ORDER BY bonus_from DESC LIMIT 1');
-$payment_bonus->execute(['method' => $payment['payment_method'], 'from' => $baseAmount]);
-$paymentBonusRow = $payment_bonus->fetch(PDO::FETCH_ASSOC);
-
-if ($paymentBonusRow) {
-    $netAmount += ($netAmount * $paymentBonusRow['bonus_amount'] / 100);
-}
-
-$callbackSnapshot['net_amount'] = $netAmount;
-
-$clientBalanceBefore = isset($payment['client_balance_current']) ? (float) $payment['client_balance_current'] : 0;
-$payment['balance'] = $clientBalanceBefore;
-
-$conn->beginTransaction();
-
-$update = $conn->prepare('UPDATE payments SET client_balance=:balance, payment_amount=:amount, payment_status=:status, payment_delivery=:delivery, payment_note=:note, payment_gateway_txn_id=:txn_id, payment_mode=:mode WHERE payment_id=:id');
-$updateResult = $update->execute([
-    'balance' => $clientBalanceBefore,
-    'amount' => $netAmount,
-    'status' => 3,
-    'delivery' => 2,
-    'note' => json_encode($callbackSnapshot, JSON_UNESCAPED_SLASHES),
-    'txn_id' => $callbackSnapshot['transaction_id'],
-    'mode' => 'Otomatik',
-    'id' => $payment['payment_id'],
-]);
-
-$balanceUpdate = $conn->prepare('UPDATE clients SET balance=:balance WHERE client_id=:id');
-$balanceResult = $balanceUpdate->execute([
-    'balance' => $clientBalanceBefore + $netAmount,
-    'id' => $payment['client_id'],
-]);
-
-$report = $conn->prepare('INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date');
-$reportMessage = 'New ' . $netAmount . ' ' . $settings["currency"] . ' payment has been made with ' . $payment['method_name'];
-if ($paymentBonusRow) {
-    $reportMessage .= ' and included %' . $paymentBonusRow['bonus_amount'] . ' bonus.';
-}
-$reportResult = $report->execute([
-    'c_id' => $payment['client_id'],
-    'action' => $reportMessage,
-    'ip' => GetIP(),
-    'date' => date('Y-m-d H:i:s'),
-]);
-
-if ($updateResult && $balanceResult && $reportResult) {
-    $conn->commit();
-    referralCommission($payment, $baseAmount, $payment['payment_method']);
-    header('location:' . site_url('addfunds'));
-    echo 'OK';
-} else {
-    $conn->rollBack();
-    header('location:' . site_url('addfunds'));
-    echo 'NO';
-}
-
-session_unset();
+header('Location:' . site_url('addfunds'));
+exit();
 ?>

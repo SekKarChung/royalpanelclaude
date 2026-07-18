@@ -1,0 +1,343 @@
+/* Completed Orders Page - Cyberpunk Theme */
+.co-page {
+    width: 100%;
+    position: relative;
+    padding: 2rem 0 6rem;
+}
+.co-header {
+    background: var(--card-bg);
+    border: 1px solid var(--highlight);
+    box-shadow: 0 0 10px var(--highlight-light);
+    padding: 2rem;
+    margin-bottom: 2rem;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+}
+.co-header h3 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin: 0;
+    font-family: "Courier New", monospace;
+    color: var(--highlight);
+    text-shadow: 0 0 10px var(--highlight-light);
+    letter-spacing: 1px;
+}
+.co-header .co-subtitle {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    margin-top: 0.25rem;
+    font-family: "Courier New", monospace;
+}
+.co-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+.co-stat-card {
+    flex: 1;
+    min-width: 140px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    padding: 1.25rem 1rem;
+    text-align: center;
+    box-shadow: 0 0 5px var(--highlight-light);
+}
+.co-stat-card .stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--highlight);
+    font-family: "Courier New", monospace;
+}
+.co-stat-card .stat-label {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-top: 0.25rem;
+}
+/* Search - matching orders page pattern */
+.co-search-section {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 2rem;
+}
+.co-search-group {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    width: 100%;
+    max-width: 720px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 0 5px var(--highlight-light);
+}
+.co-search-filter-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+.co-search-select {
+    appearance: none;
+    background: transparent;
+    border: none;
+    border-right: 1px solid var(--border-color);
+    color: var(--text-primary);
+    padding: 0.75rem 2.25rem 0.75rem 1.25rem;
+    font-size: 0.875rem;
+    font-family: "Courier New", monospace;
+    cursor: pointer;
+    min-height: 44px;
+    outline: none;
+}
+.co-search-select:focus {
+    color: var(--highlight);
+}
+.co-chevron {
+    position: absolute;
+    right: 0.5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 16px;
+    height: 16px;
+    color: var(--text-secondary);
+    pointer-events: none;
+}
+.co-search-input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    font-family: "Courier New", monospace;
+    outline: none;
+    min-height: 44px;
+}
+.co-search-input::placeholder {
+    color: var(--text-muted);
+}
+.co-search-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--highlight);
+    color: #000;
+    border: none;
+    padding: 0.75rem 1.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-family: "Courier New", monospace;
+    cursor: pointer;
+    min-height: 44px;
+    white-space: nowrap;
+}
+.co-search-btn:hover {
+    box-shadow: 0 0 15px var(--highlight);
+}
+.co-clear-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    text-decoration: none;
+    font-family: "Courier New", monospace;
+    margin-top: 0.75rem;
+}
+.co-clear-link:hover {
+    color: var(--highlight);
+}
+/* Table */
+.co-table-container {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 0 10px var(--highlight-light);
+    overflow-x: auto;
+}
+.co-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: "Courier New", monospace;
+    font-size: 0.85rem;
+}
+.co-table thead th {
+    background: rgba(255,255,255,0.03);
+    color: var(--highlight);
+    font-weight: 600;
+    letter-spacing: 1px;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    padding: 1rem;
+    border-bottom: 1px solid var(--highlight);
+    text-align: left;
+    white-space: nowrap;
+}
+.co-table thead th.co-th-center {
+    text-align: center;
+}
+.co-table tbody td {
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    color: var(--text-primary);
+    vertical-align: middle;
+}
+.co-table tbody tr:hover td {
+    background: rgba(255,255,255,0.02);
+}
+.co-table tbody tr:last-child td {
+    border-bottom: none;
+}
+/* Copyable Service ID */
+.co-copy-id {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    position: relative;
+    color: var(--highlight);
+    font-weight: 600;
+    font-family: "Courier New", monospace;
+    padding: 2px 6px;
+    border-radius: 0;
+    transition: none;
+    user-select: none;
+}
+.co-copy-id:hover {
+    background: rgba(252, 238, 10, 0.1);
+}
+.co-copy-id:focus {
+    outline: 2px solid var(--highlight);
+    outline-offset: 2px;
+}
+.co-copy-id .co-copy-icon {
+    font-size: 0.7rem;
+    opacity: 0.5;
+    transition: none;
+}
+.co-copy-id:hover .co-copy-icon {
+    opacity: 1;
+}
+.co-copy-id.copied::after {
+    content: attr(data-copy-feedback);
+    position: absolute;
+    left: 50%;
+    transform: translate(-50%, calc(-100% - 6px));
+    background: rgba(17, 24, 39, 0.95);
+    color: #10b981;
+    font-size: 0.7rem;
+    padding: 3px 8px;
+    white-space: nowrap;
+    z-index: 20;
+    pointer-events: none;
+    font-family: "Courier New", monospace;
+}
+/* Status badge */
+.co-status-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    background: rgba(16, 185, 129, 0.12);
+    color: #10b981;
+    border: 1px solid rgba(16, 185, 129, 0.25);
+}
+/* Time colors */
+.co-time-fast { color: #10b981; font-weight: 600; }
+.co-time-mid { color: #f59e0b; font-weight: 600; }
+.co-time-slow { color: var(--text-primary); }
+.co-time-na { color: var(--text-muted); opacity: 0.5; }
+/* Pagination */
+.co-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.25rem 1rem;
+    flex-wrap: wrap;
+    gap: 1rem;
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-top: none;
+    box-shadow: 0 0 5px var(--highlight-light);
+}
+.co-pagination-info {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-family: "Courier New", monospace;
+}
+.co-pagination-btns {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+.co-page-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 1rem;
+    font-size: 0.8rem;
+    font-family: "Courier New", monospace;
+    color: var(--text-primary);
+    background: transparent;
+    border: 1px solid var(--border-color);
+    text-decoration: none;
+    min-height: 38px;
+}
+.co-page-btn:hover {
+    border-color: var(--highlight);
+    color: var(--highlight);
+    box-shadow: 0 0 8px var(--highlight-light);
+}
+.co-page-current {
+    padding: 0.5rem 1rem;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-family: "Courier New", monospace;
+}
+/* Empty state */
+.co-empty {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: var(--text-secondary);
+}
+.co-empty i {
+    font-size: 2.5rem;
+    display: block;
+    margin-bottom: 1rem;
+    color: var(--highlight);
+}
+.co-empty p {
+    font-size: 0.95rem;
+    margin: 0;
+}
+.co-empty small {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+@media (max-width: 767.98px) {
+    .co-page {
+        padding: 1rem 0 7rem;
+    }
+    .co-header {
+        padding: 1.25rem;
+    }
+    .co-search-group {
+        grid-template-columns: 1fr;
+    }
+    .co-search-filter-wrap {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .co-search-select {
+        width: 100%;
+    }
+    .co-search-btn {
+        justify-content: center;
+    }
+    .co-table thead th,
+    .co-table tbody td {
+        padding: 0.6rem 0.5rem;
+        font-size: 0.75rem;
+    }
+}

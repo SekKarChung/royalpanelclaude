@@ -1,0 +1,478 @@
+/* Card Designs */
+.app-child-panels .cp-card {
+    background-color: var(--card-bg);
+    border-radius: 0; /* Cyberpunk style */
+    box-shadow: 0 0 10px var(--highlight-light);
+    overflow: hidden;
+    height: auto;
+    border: 1px solid var(--highlight);
+    clip-path: polygon(
+        0 0,
+        100% 0,
+        100% calc(100% - 20px),
+        calc(100% - 20px) 100%,
+        0 100%
+    );
+    position: relative;
+    margin-bottom: 1.5rem;
+}
+
+.app-child-panels .cp-card:hover {
+    box-shadow: 0 0 15px var(--highlight-light);
+    border-color: var(--highlight);
+}
+
+.app-child-panels .d-card-head {
+    display: flex;
+    align-items: center;
+    padding: 1.25rem 1.5rem;
+    background-color: rgba(252, 238, 10, 0.05);
+    border-bottom: 1px solid var(--border-light);
+    font-weight: 600;
+    font-size: 1.1rem;
+    font-family: "Courier New", monospace;
+    letter-spacing: 1px;
+    color: var(--highlight);
+}
+
+.app-child-panels .dch-icon {
+    margin-right: 0.75rem !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 40px !important;
+    height: 40px !important;
+    border: 1px solid var(--highlight) !important;
+    background-color: transparent !important;
+    color: var(--highlight) !important;
+}
+
+.app-child-panels .dch-icon i {
+    font-size: 1.25rem !important;
+    line-height: 1 !important;
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+/* Styled labels */
+.app-child-panels .cp-label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    font-family: "Courier New", monospace;
+    font-size: 0.95rem;
+    letter-spacing: 0.5px;
+}
+
+.app-child-panels .d-card-body {
+    padding: 1.5rem;
+}
+
+/* Form Styles */
+.app-child-panels .form-group {
+    margin-bottom: 1.5rem;
+}
+
+.app-child-panels .form-group label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    font-family: "Courier New", monospace;
+}
+
+.app-child-panels .input-group {
+    position: relative;
+}
+
+.app-child-panels .form-control {
+    width: 100%;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--border-color);
+    background-color: rgba(0, 0, 0, 0.3);
+    color: var(--text-primary);
+    font-size: 1rem;
+    font-family: "Courier New", monospace;
+    border-radius: 0;
+}
+
+.app-child-panels .form-control:focus {
+    outline: none;
+    border-color: var(--highlight);
+    box-shadow: 0 0 5px var(--highlight-light);
+}
+
+.app-child-panels .form-control:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.app-child-panels select.form-control {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23FCEE0A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 1rem center;
+    background-size: 1.25rem;
+    padding-right: 2.5rem;
+}
+
+/* Button Styles */
+.app-child-panels button[class="btn btn-primary btn-block mb-4 mt-4"],
+.app-child-panels .btn-primary {
+    display: inline-block;
+    padding: 0.75rem 1.5rem;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+    border: 1px solid var(--highlight);
+    font-size: 1rem;
+    background-color: transparent;
+    color: var(--highlight);
+    font-family: "Courier New", monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    border-radius: 0;
+    clip-path: polygon(
+        10px 0,
+        100% 0,
+        100% calc(100% - 10px),
+        calc(100% - 10px) 100%,
+        0 100%,
+        0 10px
+    );
+}
+
+.app-child-panels .btn-primary:hover {
+    background-color: var(--highlight);
+    color: #000;
+    box-shadow: 0 0 15px var(--highlight);
+}
+
+.app-child-panels .btn-block {
+    display: block;
+    width: 100%;
+}
+
+/* Alert Styles */
+.app-child-panels .alert {
+    padding: 1rem;
+    border-radius: 0;
+    margin-bottom: 1.5rem;
+    position: relative;
+    border-left: 4px solid;
+    background: rgba(0, 0, 0, 0.5);
+}
+
+.app-child-panels .alert-danger {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.app-child-panels .alert-success {
+    border-color: var(--success);
+    color: var(--success);
+}
+
+.app-child-panels .alert .close {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.75rem;
+    background: none;
+    border: none;
+    color: currentColor;
+    font-size: 1.25rem;
+    cursor: pointer;
+    opacity: 0.7;
+}
+
+.app-child-panels .alert .close:hover {
+    opacity: 1;
+}
+
+/* Information Section */
+.app-child-panels .cp-card h3 {
+    margin-bottom: 1.5rem;
+    font-size: 1.25rem;
+    color: var(--highlight);
+    font-family: "Courier New", monospace;
+}
+
+.app-child-panels .cp-card img {
+    max-width: 100%;
+    filter: grayscale(100%) contrast(1.2);
+}
+
+.cp-card img:hover {
+    filter: none;
+}
+
+/* Password toggle */
+.app-child-panels .password-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.app-child-panels .password-wrapper .cp-input {
+    margin-bottom: 0;
+    padding-right: 48px;
+}
+
+.app-child-panels .toggle-password-btn {
+    position: absolute;
+    right: 1px;
+    top: 1px;
+    bottom: 1px;
+    width: 44px;
+    border: 0;
+    border-left: 1px solid var(--border-color);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.app-child-panels .toggle-password-btn:hover,
+.app-child-panels .toggle-password-btn:focus {
+    color: var(--highlight);
+}
+
+/* Native select styling */
+.app-child-panels select.cp-input {
+    appearance: none;
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--highlight) 50%),
+        linear-gradient(135deg, var(--highlight) 50%, transparent 50%);
+    background-position:
+        calc(100% - 16px) 50%,
+        calc(100% - 11px) 50%;
+    background-size:
+        5px 5px,
+        5px 5px;
+    background-repeat: no-repeat;
+    padding-right: 36px;
+}
+
+/* Nameserver styles */
+.app-child-panels .nameserver-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    border: 1px solid var(--info);
+    color: var(--info);
+    font-size: 28px;
+}
+
+.app-child-panels .nameserver-title {
+    color: var(--text-secondary);
+    font-family: "Courier New", monospace;
+}
+
+.app-child-panels .nameserver-list {
+    margin-top: 8px;
+    color: var(--highlight);
+    font-family: "Courier New", monospace;
+}
+
+.app-child-panels .nameserver-list p {
+    margin: 0 0 4px;
+}
+
+.app-child-panels .child-panel-status {
+    display: inline-block;
+    padding: 4px 8px;
+    border: 1px solid var(--highlight);
+    color: var(--highlight);
+}
+
+/* Scoped utility classes */
+.app-child-panels .mb-0 {
+    margin-bottom: 0 !important;
+}
+.app-child-panels .mb-3 {
+    margin-bottom: 1rem !important;
+}
+.app-child-panels .mb-4 {
+    margin-bottom: 1.5rem !important;
+}
+.app-child-panels .mt-2 {
+    margin-top: 0.5rem !important;
+}
+.app-child-panels .mt-4 {
+    margin-top: 1.5rem !important;
+}
+.app-child-panels .my-4 {
+    margin-top: 1.5rem !important;
+    margin-bottom: 1.5rem !important;
+}
+.app-child-panels .py-3 {
+    padding-top: 1rem !important;
+    padding-bottom: 1rem !important;
+}
+
+/* Table Styles */
+.app-child-panels .table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1rem;
+    color: var(--text-primary);
+}
+
+.app-child-panels .table th,
+.app-child-panels .table td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+    text-align: left;
+    font-family: "Courier New", monospace;
+}
+
+.app-child-panels .table th {
+    font-weight: 600;
+    color: var(--highlight);
+    background-color: rgba(252, 238, 10, 0.05);
+    text-transform: uppercase;
+}
+
+.app-child-panels .table tr:last-child td {
+    border-bottom: none;
+}
+
+.app-child-panels .nowrap {
+    white-space: nowrap;
+}
+
+/* Responsive Design */
+@media (max-width: 992px) {
+    .app-child-panels .container-fluid {
+        padding-right: 1rem;
+        padding-left: 1rem;
+    }
+
+    .app-child-panels .row {
+        display: flex;
+        flex-wrap: wrap;
+        margin-right: -0.5rem;
+        margin-left: -0.5rem;
+    }
+
+    .app-child-panels .col-lg-6 {
+        width: 100%;
+        padding-right: 0.5rem;
+        padding-left: 0.5rem;
+    }
+
+    .app-child-panels .mb-lg-0 {
+        margin-bottom: 0 !important;
+    }
+
+    .app-child-panels .cp-card {
+        margin-bottom: 1.5rem;
+    }
+}
+
+@media (max-width: 768px) {
+    .app-child-panels .app-content {
+        padding: 1rem 0;
+    }
+
+    .app-child-panels .d-card-head {
+        padding: 1rem;
+    }
+
+    .app-child-panels .d-card-body {
+        padding: 1.25rem;
+    }
+
+    .app-child-panels .form-control,
+    .app-child-panels .btn {
+        padding: 0.625rem 0.875rem;
+    }
+
+    .app-child-panels .table th,
+    .app-child-panels .table td {
+        padding: 0.625rem 0.75rem;
+    }
+
+    .app-child-panels .table {
+        display: block;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
+@media (max-width: 576px) {
+    .app-child-panels .col-auto,
+    .app-child-panels .panel-body {
+        width: 100%;
+        text-align: center;
+    }
+
+    .app-child-panels .col-auto {
+        margin-bottom: 1rem;
+    }
+
+    .app-child-panels .cp-card img {
+        max-width: 60px;
+    }
+}
+
+/* Enhanced Grid System */
+.app-child-panels .row {
+    display: flex;
+    flex-wrap: wrap;
+    margin-right: -0.75rem;
+    margin-left: -0.75rem;
+}
+
+.app-child-panels .col-12 {
+    flex: 0 0 100%;
+    max-width: 100%;
+    padding-right: 0.75rem;
+    padding-left: 0.75rem;
+}
+
+.app-child-panels .col-lg-6 {
+    padding-right: 0.75rem;
+    padding-left: 0.75rem;
+    position: relative;
+    width: 100%;
+}
+
+@media (min-width: 992px) {
+    .app-child-panels .col-lg-6 {
+        flex: 0 0 50%;
+        max-width: 50%;
+    }
+}
+
+.app-child-panels .col-auto {
+    flex: 0 0 auto;
+    width: auto;
+    padding-right: 0.75rem;
+    padding-left: 0.75rem;
+}
+
+.app-child-panels .col {
+    flex-basis: 0;
+    flex-grow: 1;
+    max-width: 100%;
+    padding-right: 0.75rem;
+    padding-left: 0.75rem;
+}
+
+.app-child-panels .align-self-center {
+    align-self: center !important;
+}
+
+/* Focus states for accessibility */
+.app-child-panels button:focus,
+.app-child-panels a:focus,
+.app-child-panels input:focus,
+.app-child-panels select:focus {
+    outline: 2px solid var(--highlight);
+    outline-offset: 2px;
+}

@@ -1,0 +1,44 @@
+RewriteEngine On
+
+# ------------------------------------------------------------------
+# Production .htaccess for public/ document root
+# ------------------------------------------------------------------
+
+# 1. SECURITY: Block access to sensitive file types and dotfiles
+<FilesMatch "^\.|\~$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "\.(bak|backup|old|orig|dist|sql|log|env|md|lock|phps|phtml|pht|inc)$">
+    Require all denied
+</FilesMatch>
+
+# 2. SECURITY: Deny all PHP files except the front controller
+<FilesMatch "\.php$">
+    Require all denied
+</FilesMatch>
+<Files "index.php">
+    Require all granted
+</Files>
+
+# 3. SECURITY: Disable directory listings
+Options -Indexes
+
+# 4. ROUTING: If the requested file/directory exists, serve it directly
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# 5. FRONT CONTROLLER: All other requests go through index.php
+RewriteRule ^ index.php [QSA,L]
+
+# ------------------------------------------------------------------
+# SECURITY HEADERS
+# ------------------------------------------------------------------
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header always set X-Content-Type-Options nosniff
+    Header always set X-Frame-Options SAMEORIGIN
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+</IfModule>

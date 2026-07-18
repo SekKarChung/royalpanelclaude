@@ -1,7 +1,44 @@
 <?php
+/**
+ * DEPRECATED: Legacy initialization file for cron/CLI contexts only.
+ * The main web initialization is handled by int/int.php.
+ * Do NOT add new features here — consolidate into int/int.php when possible.
+ */
+
+// Fallback cookie helper for CLI/cron contexts where int/int.php is not loaded
+if (!function_exists("royalpanel_setcookie")) {
+    function royalpanel_setcookie(string $name, string $value, int $expiry = 0): void {
+        $isHttps = (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off");
+        if (PHP_VERSION_ID >= 70300) {
+            setcookie($name, $value, [
+                'expires' => $expiry,
+                'path' => '/',
+                'domain' => '',
+                'secure' => $isHttps,
+                'httponly' => true,
+                'samesite' => 'Strict'
+            ]);
+        } else {
+            $secureFlag = $isHttps ? "; Secure" : "";
+            header('Set-Cookie: ' . rawurlencode($name) . '=' . rawurlencode($value) . '; expires=' . gmdate('D, d M Y H:i:s T', $expiry) . '; path=/; HttpOnly; SameSite=Strict' . $secureFlag, false);
+        }
+    }
+}
+
+// Determine HTTPS for session cookie security
+$initIsHttps = (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off")
+    || ((!empty($_SERVER["HTTP_X_FORWARDED_PROTO"]) && $_SERVER["HTTP_X_FORWARDED_PROTO"] === "https")
+        && function_exists("royalpanel_is_trusted_proxy") && royalpanel_is_trusted_proxy());
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_set_cookie_params(10800); // 3 hours
+    session_set_cookie_params([
+        'lifetime' => 10800,        // 3 hours
+        'path' => '/',
+        'domain' => '',
+        'secure' => $initIsHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
     session_start();
 }
 
@@ -13,69 +50,57 @@ if (isset($_SESSION['LAST_ACTIVITY']) && (time() - $_SESSION['LAST_ACTIVITY'] > 
 
     // Clear cookies to prevent auto-login via "Remember Me"
     if (isset($_COOKIE['u_id'])) {
-        setcookie('u_id', '', time() - 3600, '/', null, null, true);
+        royalpanel_setcookie('u_id', '', time() - 3600);
         unset($_COOKIE['u_id']);
     }
     if (isset($_COOKIE['u_password'])) {
-        setcookie('u_password', '', time() - 3600, '/', null, null, true);
+        royalpanel_setcookie('u_password', '', time() - 3600);
         unset($_COOKIE['u_password']);
     }
     if (isset($_COOKIE['u_login'])) {
-        setcookie('u_login', '', time() - 3600, '/', null, null, true);
+        royalpanel_setcookie('u_login', '', time() - 3600);
         unset($_COOKIE['u_login']);
     }
 }
 $_SESSION['LAST_ACTIVITY'] = time();
 
 ob_start();
- 
+
 
 foreach ( glob(__DIR__.'/include/*.php') as $include ) {
   require $include;
 }
- 
+
 $config = require __DIR__.'/config.php';
 
-try {
-    $conn = new PDO("mysql:host=" . $config["db"]["host"] . ";dbname=" . $config["db"]["name"] . ";charset=" . $config["db"]["charset"], $config["db"]["user"], $config["db"]["pass"]);
-    $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    // PHP 8 compatible settings
-    $conn->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
-    $conn->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-} catch(PDOException $e) {
-    die("Database connection failed: " . (ini_get('display_errors') ? $e->getMessage() : "Please check your database configuration"));
+// Initialize Logger for cron/CLI context with default config
+if (!class_exists('Logger', false)) {
+    require_once __DIR__ . '/../../lib/debug.php';
+}
+if (!Logger::elapsed()) {
+    Logger::init($config['debug'] ?? []);
 }
 
- ini_set('log_errors',0);
-  
-if (!isset($_SESSION['neira_userlogin']) && isset($_COOKIE['u_id'], $_COOKIE['u_login'], $_COOKIE['u_password'])):
+// Use LoggedPDO wrapper for query logging
+require_once __DIR__ . '/../../lib/Database.php';
 
-  $row      = $conn->prepare('SELECT * FROM clients WHERE client_id=:id');
-  $row      ->execute(array('id'=>$_COOKIE['u_id'] ));
-  $row      = $row->fetch(PDO::FETCH_ASSOC);
-  $access   = json_decode($row['access'],true);
-  $password = $row['password'];
+try {
+    $conn = new LoggedPDO("mysql:host=" . $config["db"]["host"] . ";dbname=" . $config["db"]["name"] . ";charset=" . $config["db"]["charset"], $config["db"]["user"], $config["db"]["pass"]);
+    $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $conn->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+    $conn->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+} catch(Exception $e) {
+    Logger::error("Database connection failed (client init)", ["error" => $e->getMessage()], "db");
+    die("Database connection failed: " . ($config['debug']['display_errors'] ?? false ? $e->getMessage() : "Please check your database configuration"));
+}
 
-  if( isset($_COOKIE['u_password']) && $_COOKIE['u_password'] == $password ):
-    $_SESSION['neira_userlogin']      = 1;
-    $_SESSION['neira_userid']         = $row['client_id'];
-    $_SESSION['neira_userpass']       = $row['password'];
-    //   if( $access['admin_access'] ):
-    //     $_SESSION['neira_adminlogin'] = 1;
-    //   endif;
-  else:
-    unset($_SESSION['neira_userlogin']);
-    unset($_SESSION['neira_userid']);
-    unset($_SESSION['neira_userpass']);
-    unset($_SESSION['neira_adminlogin']);
-    unset($_SESSION);
-    setcookie('u_id', $row['client_id'], time()-(60*60*24*7), '/', null, null, true );
-    setcookie('u_password', $row['password'], time()-(60*60*24*7), '/', null, null, true );
-    setcookie('u_login', 'ok', time()-(60*60*24*7), '/', null, null, true );
-    session_destroy();
-  endif;
-
-endif;
+// SECURITY: Legacy password-cookie auto-login removed.
+// Password hashes must NEVER be stored in cookies.
+// The secure token-based remember-me in int/int.php handles auto-login safely.
+// If a stale u_password cookie exists, clear it.
+if (isset($_COOKIE['u_password'])) {
+    royalpanel_setcookie('u_password', '', time() - 3600);
+}
 
 $settings = $conn->prepare('SELECT * FROM settings WHERE id=:id');
 $settings->execute(array('id'=>1));
@@ -92,7 +117,8 @@ endif;
 define('THEME', $settings['site_theme']);
 
 $loader   = new \Twig\Loader\FilesystemLoader('core/temp/client/'.THEME);
-$twig     = new \Twig\Environment($loader, ['autoescape' => false]);
+// SECURITY: Twig autoescape defaults to 'html' — never disable for client-facing templates
+$twig     = new \Twig\Environment($loader);
 
 
 
@@ -102,33 +128,40 @@ $user = $user->fetch(PDO::FETCH_ASSOC);
 $user['auth']     = $_SESSION['neira_userlogin'];
 $user['access']   = json_decode($user['access'],true);
 $user['u_balance'] = $user['balance'];
-$currencySuffix = is_array($currency ?? null) ? ($currency['symbol'] ?? '') : ((string)($currency ?? ''));
-$user['balance'] = $user['balance'] . $currencySuffix;
 
 
 $currency = [];
-    
-    
-   
-    $define =$_SESSION["curid"];
 
-    
+
+
+    $define = filter_var($_SESSION["curid"] ?? null, FILTER_VALIDATE_INT);
+
+
     if($define){
-        $currency = $conn->prepare("SELECT * FROM currency WHERE id=:id");
-    $currency->execute(array("id"=>$_SESSION["curid"]));
+        $currency = $conn->prepare("SELECT * FROM currency WHERE id=:id AND status='1' AND nouse='2' AND value>0");
+    $currency->execute(array("id"=>$define));
     $currency = $currency->fetch(PDO::FETCH_ASSOC);
-  
+
     }else{
-      $currency = $conn->prepare("SELECT * FROM currency WHERE id=:id");
+      $currency = $conn->prepare("SELECT * FROM currency WHERE id=:id AND status='1' AND nouse='2' AND value>0");
     $currency->execute(array("id"=>$settings['site_currency']));
     $currency = $currency->fetch(PDO::FETCH_ASSOC);
-     
+
     }
-     
-     
-    
-     
-$currencies = $conn->prepare('SELECT * FROM currency WHERE status=:status ORDER BY CASE WHEN id="'.$settings['site_currency'].'" THEN 0 ELSE 1 END, name ASC');
+    if (!$currency) {
+      unset($_SESSION['curid']);
+      $fallbackCurrency = $conn->prepare("SELECT * FROM currency WHERE id=:id AND status='1' AND nouse='2' AND value>0");
+      $fallbackCurrency->execute(['id'=>(int)$settings['site_currency']]);
+      $currency = $fallbackCurrency->fetch(PDO::FETCH_ASSOC);
+    }
+    if (!$currency) {
+      $currency = ['id'=>0, 'name'=>'USD', 'symbol'=>'$', 'value'=>1.0, 'inverse_value'=>1.0];
+    }
+
+
+
+
+$currencies = $conn->prepare('SELECT * FROM currency WHERE status=:status AND nouse=\'2\' AND value>0 ORDER BY CASE WHEN id=' . (int)$settings['site_currency'] . ' THEN 0 ELSE 1 END, sort_order ASC, name ASC');
 $currencies->execute(array(
     'status' => 1
 ));
@@ -138,50 +171,16 @@ foreach ( glob(__DIR__.'/scriptFunc/*.php') as $helper ) {
   require $helper;
 }
 
+if ($user !== false) {
+  $convertedBalance = (float)($user['u_balance'] ?? 0) * (float)($currency['value'] ?? 1);
+  $user['balance_display'] = function_exists('balanceFormat')
+    ? balanceFormat($convertedBalance)
+    : number_format($convertedBalance, 2, '.', '');
+}
+
 foreach ( glob(__DIR__.'/classes/*.php') as $class ) {
   require $class;
 }
 
- 
-$timezones  = [
-  ['label'=>'(UTC -12:00) Baker/Howland Island','timezone'=>'-54000'],
-  ['label'=>'(UTC -11:00) Niue','timezone'=>'-50400'],
-  ['label'=>'(UTC -10:00) Hawaii-Aleutian Standard Time, Cook Islands, Tahiti','timezone'=>'-46800'],
-  ['label'=>'(UTC -9:30) Marquesas Islands','timezone'=>'-45000'],
-  ['label'=>'(UTC -9:00) Alaska Standard Time, Gambier Islands','timezone'=>'-43200'],
-  ['label'=>'(UTC -8:00) Pacific Standard Time, Clipperton Island','timezone'=>'-39600'],
-  ['label'=>'(UTC -7:00) Mountain Standard Time','timezone'=>'-36000'],
-  ['label'=>'(UTC -6:00) Central Standard Time','timezone'=>'-32400'],
-  ['label'=>'(UTC -5:00) Eastern Standard Time, Western Caribbean Standard Time','timezone'=>'-28800'],
-  ['label'=>'(UTC -4:30) Venezuelan Standard Time','timezone'=>'-27000'],
-  ['label'=>'(UTC -4:00) Atlantic Standard Time, Eastern Caribbean Standard Time','timezone'=>'-25200'],
-  ['label'=>'(UTC -3:30) Newfoundland Standard Time','timezone'=>'-23400'],
-  ['label'=>'(UTC -3:00) Argentina, Brazil, French Guiana, Uruguay','timezone'=>'-21600'],
-  ['label'=>'(UTC -2:00) South Georgia/South Sandwich Islands','timezone'=>'-18000'],
-  ['label'=>'(UTC -1:00) Azores, Cape Verde Islands','timezone'=>'-14400'],
-  ['label'=>'(UTC) Greenwich Mean Time, Western European Time','timezone'=>'-10800'],
-  ['label'=>'(UTC +1:00) Central European Time, West Africa Time','timezone'=>'-7200'],
-  ['label'=>'(UTC +2:00) Central Africa Time, Eastern European Time, Kaliningrad Time','timezone'=>'-3600'],
-  ['label'=>'(UTC +3:00) Moscow Time, East Africa Time, Arabia Standard Time','timezone'=>'0'],
-  ['label'=>'(UTC +3:30) Iran Standard Time','timezone'=>'1800'],
-  ['label'=>'(UTC +4:00) Azerbaijan Standard Time, Samara Time','timezone'=>'3600'],
-  ['label'=>'(UTC +4:30) Afghanistan','timezone'=>'5400'],
-  ['label'=>'(UTC +5:00) Pakistan Standard Time, Yekaterinburg Time','timezone'=>'7200'],
-  ['label'=>'(UTC +5:30) Indian Standard Time, Sri Lanka Time','timezone'=>'9000'],
-  ['label'=>'(UTC +5:45) Nepal Time','timezone'=>'9900'],
-  ['label'=>'(UTC +6:00) Bangladesh Standard Time, Bhutan Time, Omsk Time','timezone'=>'10800'],
-  ['label'=>'(UTC +6:30) Cocos Islands, Myanmar','timezone'=>'12600'],
-  ['label'=>'(UTC +7:00) Krasnoyarsk Time, Cambodia, Laos, Thailand, Vietnam','timezone'=>'14400'],
-  ['label'=>'(UTC +8:00) Australian Western Standard Time, Beijing Time, Irkutsk Time','timezone'=>'18000'],
-  ['label'=>'(UTC +8:45) Australian Central Western Standard Time','timezone'=>'20700'],
-  ['label'=>'(UTC +9:00) Japan Standard Time, Korea Standard Time, Yakutsk Time','timezone'=>'21600'],
-  ['label'=>'(UTC +9:30) Australian Central Standard Time','timezone'=>'23400'],
-  ['label'=>'(UTC +10:00) Australian Eastern Standard Time, Vladivostok Time','timezone'=>'25200'],
-  ['label'=>'(UTC +10:30) Lord Howe Island','timezone'=>'27000'],
-  ['label'=>'(UTC +11:00) Srednekolymsk Time, Solomon Islands, Vanuatu','timezone'=>'28800'],
-  ['label'=>'(UTC +11:30) Norfolk Island','timezone'=>'30600'],
-  ['label'=>'(UTC +12:00) Fiji, Gilbert Islands, Kamchatka Time, New Zealand Standard Time','timezone'=>'32400'],
-  ['label'=>'(UTC +12:45) Chatham Islands Standard Time','timezone'=>'35100'],
-  ['label'=>'(UTC +13:00) Samoa Time Zone, Phoenix Islands Time, Tonga','timezone'=>'36000'],
-  ['label'=>'(UTC +14:00) Line Islands','timezone'=>'39600']
-];
+
+$timezones  = require __DIR__ . '/../../lib/timezones.php';

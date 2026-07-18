@@ -1,0 +1,16 @@
+{% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
+    {% if builder_node_overrides['custom.content']['content'] is defined and builder_node_overrides['custom.content']['content'] != '' %}
+        {{ builder_node_overrides['custom.content']['content']|raw }}
+    {% else %}
+        <div class="container" style="padding: 120px 0; text-align: center;">
+            <h2>{{ title }}</h2>
+            <p style="color:#777; margin-top: 10px;">This custom page is empty. Start customizing it in the visual builder!</p>
+        </div>
+    {% endif %}
+</div>
+{{ builder_sections['page-main']['after']|default('')|raw }}
+<!-- BLD:CONTENT:END -->
+{% include 'footer.twig' %}

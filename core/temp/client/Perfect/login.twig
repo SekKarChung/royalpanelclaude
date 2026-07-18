@@ -1,86 +1,94 @@
 {% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
 
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/login.css?v=7">
 
-<div class="home-head cp-container">
+{{ builder_sections['hero-banner']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="hero-banner" data-bld-label="Hero Banner" class="bld-section-wrapper">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/login.css?v=9">
+
+<div class="home-head cp-container" data-bld-node="login.hero-root">
   <div class="home-head-content">
     <div class="container">
       <div class="row align-items-center">
         <div class="col-lg-6 col-12 order-1 order-lg-1">
           <div class="hero-highlight">
-            <span class="hero-tag" style="border-color: var(--highlight); color: var(--highlight);"><i class="fa-solid fa-sparkles"></i> Leading SMM dashboard</span>
+            <span class="hero-tag"><i class="fa-solid fa-sparkles"></i> Leading SMM dashboard <span class="terminal-cursor"></span></span>
             <div class="hh-title">
-              <h1>No.1 Social Media Service Provider in Malaysia</h1>
+              <h1 data-bld-node="login.hero-title">{{ builder_node_overrides['login.hero-title']['content']|default('No.1 Social Media Service Provider in Malaysia') }}</h1>
             </div>
-            <div class="hero-divider" style="background: var(--highlight); box-shadow: 0 0 10px var(--highlight);"></div>
-            <p class="hh-text" style="font-family: 'Courier New', monospace;">
-              Buy Instagram, TikTok, Facebook followers, likes, views, shares, saves and many more.
-            </p>
+            <div class="hero-divider"></div>
+            <p class="hh-text" data-bld-node="login.hero-copy">
+                          {{ builder_node_overrides['login.hero-copy']['content']|default('Buy Instagram, TikTok, Facebook followers, likes, views, shares, saves and many more.') }}
+                        </p>
             <div class="hero-metrics">
-              <div class="hero-metric cp-card" style="padding: 1rem;">
-                <span class="metric-icon" style="background: transparent; border: 1px solid var(--highlight); color: var(--highlight);"><i class="fa-solid fa-chart-line"></i></span>
+              <div class="hero-metric">
+                <span class="metric-icon"><i class="fa-solid fa-chart-line"></i></span>
                 <div class="metric-copy">
                   <span class="hero-metric-value" style="color: var(--highlight);">{{ ordersCount }}+</span>
                   <span class="hero-metric-label">Orders fulfilled</span>
                 </div>
               </div>
-              <div class="hero-metric cp-card" style="padding: 1rem;">
-                <span class="metric-icon" style="background: transparent; border: 1px solid var(--info); color: var(--info);"><i class="fa-solid fa-bolt"></i></span>
+              <div class="hero-metric">
+                <span class="metric-icon" style="border-color: var(--info); color: var(--info);"><i class="fa-solid fa-bolt"></i></span>
                 <div class="metric-copy">
                   <span class="hero-metric-value" style="color: var(--info);">5000+</span>
                   <span class="hero-metric-label">Live services</span>
                 </div>
               </div>
             </div>
-            
+
             <div class="hh-buttons">
-              <a href="/services" class="cp-btn">Explore services</a>
-              <a href="/signup" class="cp-btn" style="border-color: var(--info); color: var(--info);">Create account</a>
+              <a href="{{ builder_node_overrides['login.services-cta']['href']|default(site['url'] ~ '/services') }}" class="cp-btn" data-bld-node="login.services-cta" title="{{ builder_node_overrides['login.services-cta']['title']|default('') }}">{{ builder_node_overrides['login.services-cta']['content']|default('Explore services') }}</a>
+              <a href="{{ builder_node_overrides['login.signup-cta']['href']|default(site['url'] ~ '/signup') }}" class="cp-btn" style="border-color: var(--info); color: var(--info);" data-bld-node="login.signup-cta" title="{{ builder_node_overrides['login.signup-cta']['title']|default('') }}">{{ builder_node_overrides['login.signup-cta']['content']|default('Create account') }}</a>
             </div>
           </div>
         </div>
 
         <div class="col-lg-5 offset-lg-1 col-12 order-2 order-lg-2">
-          <div class="login-box cp-card">
+          <div class="login-box">
+            <span class="corner-tl"></span>
+            <span class="corner-br"></span>
+            <div class="scanline-overlay"></div>
             <div class="login-card-head">
-              <h3 class="cp-title" style="margin-bottom: 0;">Welcome back</h3>
+              <h3 data-bld-node="login.form-title">{{ builder_node_overrides['login.form-title']['content']|default('Welcome back') }}</h3>
             </div>
-            <div class="login-form">
+            <div class="login-form" data-bld-node="login.form-card">
               <form method="post" action="">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 {% if errorText %}
-                  <div class="alert alert-danger" style="border: 1px solid var(--danger); background: rgba(255,0,85,0.1); color: var(--danger);">
-                    <button type="button" class="close" data-dismiss="alert" style="color: var(--danger);">×</button>
+                  <div class="alert alert-danger">
+                    <button type="button" class="close" data-dismiss="alert">&times;</button>
                     {{ errorText }}
                   </div>
                 {% endif %}
 
                 {% if successText %}
-                  <div class="alert alert-success" style="border: 1px solid var(--success); background: rgba(0,255,159,0.1); color: var(--success);">
-                    <button type="button" class="close" data-dismiss="alert" style="color: var(--success);">×</button>
+                  <div class="alert alert-success">
+                    <button type="button" class="close" data-dismiss="alert">&times;</button>
                     {{ successText }}
                   </div>
                 {% endif %}
 
                 <div class="form-group">
-                  <label class="fla" style="color: var(--highlight);">Username</label>
+                  <label class="fla" for="login-username">Username</label>
                   <div class="fg">
-                    <input type="text" class="cp-input" name="username" placeholder="Enter your username" required>
+                    <input type="text" class="cp-input" id="login-username" name="username" placeholder="Enter your username" autocomplete="username" required>
                   </div>
                 </div>
 
                 <div class="form-group">
-                  <label class="fla" style="color: var(--highlight);">Password</label>
+                  <label class="fla" for="login-password">Password</label>
                   <div class="fg">
-                    <input type="password" class="cp-input" name="password" placeholder="Enter your password" required>
+                    <input type="password" class="cp-input" id="login-password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
                   </div>
                 </div>
 
-                <div class="form-utils d-flex justify-content-between align-items-center mb-3">
-                  <label class="form-check align-items-center">
-                    <input type="checkbox" class="form-check-input" name="remember" id="remember" style="border-color: var(--highlight);">
-                    <span style="font-family: 'Courier New'; font-size: 0.8rem;">Remember me</span>
+                <div class="form-utils">
+                  <label class="form-check">
+                    <input type="checkbox" class="form-check-input" name="remember" id="remember">
+                    <span class="form-check-label">Remember me</span>
                   </label>
-                  <a href="/resetpassword" class="frgpass" style="color: var(--info); font-family: 'Courier New';">Forgot password?</a>
+                  <a href="{{ site['url'] }}/resetpassword" class="frgpass">Forgot password?</a>
                 </div>
 
                 {% if captcha %}
@@ -89,17 +97,17 @@
                   </div>
                 {% endif %}
 
-                <button type="submit" class="cp-btn w-100" style="width: 100%; text-align: center;">Sign in</button>
+                <button type="submit" class="cp-btn w-100" data-bld-node="login.signin-button">{{ builder_node_overrides['login.signin-button']['content']|default('Sign in') }}</button>
               </form>
 
-              <div class="form-footer" style="border-top: 1px dashed var(--text-secondary);">
-                <span style="font-family: 'Courier New';">Don't have an account?</span>
-                <a href="/signup" class="btn btn-secondary mt-2 w-100" style="border: 1px solid var(--text-secondary); color: var(--text-secondary); background: transparent;">Create a free account</a>
+              <div class="form-footer">
+                <span>Don't have an account?</span>
+                <a href="{{ site['url'] }}/signup" class="btn btn-secondary">Create a free account</a>
               </div>
 
               {% if google == 2 %}
-                <div class="form-divider"><span style="background: var(--card-bg); color: var(--text-secondary);">Or continue with</span></div>
-                <a href="/google" class="cp-btn mt-2 w-100" style="border-color: #DB4437; color: #DB4437; width: 100%; text-align: center;">
+                <div class="form-divider"><span>Or continue with</span></div>
+                <a href="{{ site['url'] }}/google" class="cp-btn mt-2 w-100" style="border-color: #DB4437; color: #DB4437;">
                   <i class="fa-brands fa-google"></i>
                   Sign in with Google
                 </a>
@@ -111,32 +119,36 @@
     </div>
   </div>
 </div>
+{{ builder_sections['hero-banner']['after']|default('')|raw }}
+</div>
 
+{{ builder_sections['info-sections']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="info-sections" data-bld-label="Info Sections" class="bld-section-wrapper" data-bld-node="login.info-root">
 <section class="home-section cp-container" style="border-top: 1px solid var(--border-color);">
   <div class="container">
     <div class="hfs-content">
       <div class="row">
         <div class="col-lg-3 col-md-6 col-sm-6">
-          <div class="hfs-item cp-card" style="text-align: center;">
+          <div class="hfs-item">
             <div class="hfs-count" style="color: var(--highlight);">{{ ordersCount }}<span class="plus">+</span></div>
             <div class="hfs-title">Total orders</div>
           </div>
         </div>
         <div class="col-lg-3 col-md-6 col-sm-6">
-          <div class="hfs-item cp-card" style="text-align: center;">
+          <div class="hfs-item">
             <div class="hfs-count" style="color: var(--info);">RM 0.0001<span class="plus">/1K</span></div>
             <div class="hfs-title">Starting price</div>
           </div>
         </div>
         <div class="col-lg-3 col-md-6 col-sm-6">
-          <div class="hfs-item cp-card" style="text-align: center;">
+          <div class="hfs-item">
             <div class="hfs-count" style="color: var(--success);">5000<span class="plus">+</span></div>
             <div class="hfs-title">Fast services</div>
           </div>
         </div>
         <div class="col-lg-3 col-md-6 col-sm-6">
-          <div class="hfs-item callout cp-card" style="display: flex; justify-content: center; align-items: center;">
-            <a href="/signup" class="cp-btn" style="border-color: var(--danger); color: var(--danger);">Sign Up!</a>
+          <div class="hfs-item callout">
+            <a href="{{ site['url'] }}/signup" class="cp-btn" style="border-color: var(--danger); color: var(--danger);">Sign Up!</a>
           </div>
         </div>
       </div>
@@ -147,14 +159,14 @@
 <section class="home-section" style="background: var(--secondary-bg);">
   <div class="container">
     <div class="home-title">
-      <h2 class="cp-title" style="display: inline-block; color: var(--highlight);">How does our panel work?</h2>
+      <h2 class="cp-title" data-bld-node="login.info-titles">How does our panel work?</h2>
     </div>
     <div class="stepbox">
       <div class="row">
         <div class="col-lg-3 col-md-6 col-12">
           <div class="sboxes">
-            <div class="barea cp-card">
-              <div class="sbicon" style="background: transparent; color: var(--highlight); border: 1px solid var(--highlight);"><i class="fa-solid fa-user-plus"></i></div>
+            <div class="barea">
+              <div class="sbicon"><i class="fa-solid fa-user-plus"></i></div>
               <div class="sbtitle">1. Create a free account</div>
               <p class="sbtext">Join the platform in seconds and start managing orders effortlessly.</p>
             </div>
@@ -162,8 +174,8 @@
         </div>
         <div class="col-lg-3 col-md-6 col-12">
           <div class="sboxes">
-            <div class="barea cp-card">
-              <div class="sbicon" style="background: transparent; color: var(--info); border: 1px solid var(--info);"><i class="fa-solid fa-wallet"></i></div>
+            <div class="barea">
+              <div class="sbicon" style="border-color: var(--info); color: var(--info);"><i class="fa-solid fa-wallet"></i></div>
               <div class="sbtitle">2. Top up your balance</div>
               <p class="sbtext">Choose a payment option that fits and enjoy quick, secure deposits.</p>
             </div>
@@ -171,8 +183,8 @@
         </div>
         <div class="col-lg-3 col-md-6 col-12">
           <div class="sboxes">
-            <div class="barea cp-card">
-              <div class="sbicon" style="background: transparent; color: var(--success); border: 1px solid var(--success);"><i class="fas fa-shopping-bag"></i></div>
+            <div class="barea">
+              <div class="sbicon" style="border-color: var(--success); color: var(--success);"><i class="fas fa-shopping-bag"></i></div>
               <div class="sbtitle">3. Place targeted orders</div>
               <p class="sbtext">Pick the service that fits, add precise inputs, and submit with confidence.</p>
             </div>
@@ -180,8 +192,8 @@
         </div>
         <div class="col-lg-3 col-md-6 col-12">
           <div class="sboxes">
-            <div class="barea cp-card">
-              <div class="sbicon" style="background: transparent; color: var(--danger); border: 1px solid var(--danger);"><i class="fa-solid fa-check"></i></div>
+            <div class="barea">
+              <div class="sbicon" style="border-color: var(--danger); color: var(--danger);"><i class="fa-solid fa-check"></i></div>
               <div class="sbtitle">4. Track & scale</div>
               <p class="sbtext">Monitor order progress and scale your growth with transparent reporting.</p>
             </div>
@@ -195,33 +207,33 @@
 <section class="home-section cp-container">
   <div class="container">
     <div class="home-title">
-      <h2 class="cp-title" style="display: inline-block; border-color: var(--info);">Why choose us?</h2>
+      <h2 class="cp-title" style="border-color: var(--info);" data-bld-node="login.info-titles">Why choose us?</h2>
     </div>
     <div class="row">
       <div class="col-lg-3 col-md-6 mb-4">
-        <div class="feature-box cp-card">
-          <div class="feature-icon" style="color: var(--highlight); border: 1px solid var(--highlight); background: transparent;"><i class="fa-solid fa-bolt"></i></div>
+        <div class="feature-box">
+          <div class="feature-icon"><i class="fa-solid fa-bolt"></i></div>
           <div class="feature-title">Rapid launch</div>
           <p class="feature-text">Services start delivering as soon as your order is confirmed for minimal wait times.</p>
         </div>
       </div>
       <div class="col-lg-3 col-md-6 mb-4">
-        <div class="feature-box cp-card">
-          <div class="feature-icon" style="color: var(--info); border: 1px solid var(--info); background: transparent;"><i class="fa-solid fa-shield-halved"></i></div>
+        <div class="feature-box">
+          <div class="feature-icon" style="border-color: var(--info); color: var(--info);"><i class="fa-solid fa-shield-halved"></i></div>
           <div class="feature-title">Quality assured</div>
           <p class="feature-text">A vetted provider network keeps service quality consistent and trustworthy.</p>
         </div>
       </div>
       <div class="col-lg-3 col-md-6 mb-4">
-        <div class="feature-box cp-card">
-          <div class="feature-icon" style="color: var(--success); border: 1px solid var(--success); background: transparent;"><i class="fa-solid fa-headset"></i></div>
+        <div class="feature-box">
+          <div class="feature-icon" style="border-color: var(--success); color: var(--success);"><i class="fa-solid fa-headset"></i></div>
           <div class="feature-title">Human support</div>
           <p class="feature-text">Our team stays available around the clock to guide every campaign with care.</p>
         </div>
       </div>
       <div class="col-lg-3 col-md-6 mb-4">
-        <div class="feature-box cp-card">
-          <div class="feature-icon" style="color: var(--danger); border: 1px solid var(--danger); background: transparent;"><i class="fa-solid fa-credit-card"></i></div>
+        <div class="feature-box">
+          <div class="feature-icon" style="border-color: var(--danger); color: var(--danger);"><i class="fa-solid fa-credit-card"></i></div>
           <div class="feature-title">Flexible payments</div>
           <p class="feature-text">Multiple payment choices with transactions secured by layered encryption.</p>
         </div>
@@ -233,32 +245,247 @@
 <section class="home-section" style="background: var(--secondary-bg);">
   <div class="container">
     <div class="home-title">
-      <h2 class="cp-title" style="display: inline-block;">Our top services</h2>
+      <h2 class="cp-title" data-bld-node="login.info-titles">Our top services</h2>
     </div>
     <div class="row">
       <div class="col-lg-4 col-md-6 mb-4">
-        <div class="service-card cp-card">
-          <div class="service-icon" style="color: #E1306C;"><i class="fab fa-instagram"></i></div>
-          <div class="service-title">Instagram followers</div>
+        <div class="service-card" data-bld-node="login.info-cards">
+                  <div class="service-icon" style="color: #E1306C;"><i class="fab fa-instagram"></i></div>
+                  <div class="service-title">Instagram followers</div>
           <p class="service-text">Unlock steady growth with authentic audiences that elevate your brand voice.</p>
-          <div class="service-price" style="color: var(--highlight);">>> FROM RM 0.50 / 1K</div>
+          <div class="service-price" style="color: var(--highlight);">&gt;&gt; FROM RM 0.50 / 1K</div>
         </div>
       </div>
       <div class="col-lg-4 col-md-6 mb-4">
-        <div class="service-card cp-card">
-          <div class="service-icon" style="color: #FF0000;"><i class="fab fa-youtube"></i></div>
-          <div class="service-title">YouTube views</div>
+        <div class="service-card" data-bld-node="login.info-cards">
+                  <div class="service-icon" style="color: #FF0000;"><i class="fab fa-youtube"></i></div>
+                  <div class="service-title">YouTube views</div>
           <p class="service-text">Earn algorithm trust and push your videos into curated recommendation feeds.</p>
-          <div class="service-price" style="color: var(--highlight);">>> FROM RM 1.20 / 1K</div>
+          <div class="service-price" style="color: var(--highlight);">&gt;&gt; FROM RM 1.20 / 1K</div>
         </div>
       </div>
       <div class="col-lg-4 col-md-6 mb-4">
-        <div class="service-card cp-card">
-          <div class="service-icon" style="color: #00F0FF;"><i class="fab fa-tiktok"></i></div>
-          <div class="service-title">TikTok likes</div>
+        <div class="service-card" data-bld-node="login.info-cards">
+                  <div class="service-icon" style="color: #00F0FF;"><i class="fab fa-tiktok"></i></div>
+                  <div class="service-title">TikTok likes</div>
           <p class="service-text">Send your content to discovery feeds with reliable, fast-moving engagement.</p>
-          <div class="service-price" style="color: var(--highlight);">>> FROM RM 0.25 / 1K</div>
+          <div class="service-price" style="color: var(--highlight);">&gt;&gt; FROM RM 0.25 / 1K</div>
         </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" style="background: var(--secondary-bg);">
+  <div class="container">
+    <div class="home-title">
+      <h2 class="cp-title" style="border-color: var(--info);" data-bld-node="login.info-titles">Supported platforms</h2>
+    </div>
+    <div class="platforms-grid">
+      <div class="platform-item">
+        <i class="fab fa-instagram" style="color: #E1306C;"></i>
+        <span class="platform-name">Instagram</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-tiktok" style="color: #00F0FF;"></i>
+        <span class="platform-name">TikTok</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-youtube" style="color: #FF0000;"></i>
+        <span class="platform-name">YouTube</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-facebook" style="color: #1877F2;"></i>
+        <span class="platform-name">Facebook</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-x-twitter" style="color: #fff;"></i>
+        <span class="platform-name">X / Twitter</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-linkedin" style="color: #0A66C2;"></i>
+        <span class="platform-name">LinkedIn</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-telegram" style="color: #26A5E4;"></i>
+        <span class="platform-name">Telegram</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-discord" style="color: #5865F2;"></i>
+        <span class="platform-name">Discord</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-twitch" style="color: #9146FF;"></i>
+        <span class="platform-name">Twitch</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-spotify" style="color: #1DB954;"></i>
+        <span class="platform-name">Spotify</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-snapchat" style="color: #FFFC00;"></i>
+        <span class="platform-name">Snapchat</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-pinterest" style="color: #E60023;"></i>
+        <span class="platform-name">Pinterest</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-threads"></i>
+        <span class="platform-name">Threads</span>
+      </div>
+      <div class="platform-item">
+        <i class="fab fa-reddit" style="color: #FF4500;"></i>
+        <span class="platform-name">Reddit</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section cp-container">
+  <div class="container">
+    <div class="home-title">
+      <h2 class="cp-title" style="border-color: var(--danger);" data-bld-node="login.info-titles">What our users say</h2>
+    </div>
+    <div class="row">
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="testimonial-card" data-bld-node="login.info-cards">
+                  <div class="testimonial-stars">
+                    <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+                  </div>
+                  <p class="testimonial-text">"Ordered 10K Instagram followers - delivery started in under 2 minutes. The quality was exceptional and retention rate exceeded expectations. My go-to panel now."</p>
+                  <div class="testimonial-author">
+                    <div class="author-avatar"><i class="fa-solid fa-user"></i></div>
+                    <div class="author-info">
+                      <span class="author-name">Ahmad R.</span>
+              <span class="author-role">Digital Marketer</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="testimonial-card" data-bld-node="login.info-cards">
+                  <div class="testimonial-stars">
+                    <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+                  </div>
+                  <p class="testimonial-text">"Best SMM panel in Malaysia hands down. TikTok views delivered lightning fast and the prices are unbeatable. Already earned back 10x my investment."</p>
+                  <div class="testimonial-author">
+                    <div class="author-avatar"><i class="fa-solid fa-user"></i></div>
+                    <div class="author-info">
+                      <span class="author-name">Siti N.</span>
+              <span class="author-role">Agency Owner</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6 mb-4">
+        <div class="testimonial-card" data-bld-node="login.info-cards">
+                  <div class="testimonial-stars">
+                    <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+                  </div>
+                  <p class="testimonial-text">"API integration saved our team hours of manual work. Reliable, fast, and their support team responds in minutes. 50K+ orders placed and zero regrets."</p>
+                  <div class="testimonial-author">
+                    <div class="author-avatar"><i class="fa-solid fa-user"></i></div>
+                    <div class="author-info">
+                      <span class="author-name">Jason L.</span>
+              <span class="author-role">Tech Founder</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" style="background: var(--secondary-bg);">
+  <div class="container">
+    <div class="home-title">
+      <h2 class="cp-title" style="border-color: var(--success);" data-bld-node="login.info-titles">Frequently asked questions</h2>
+    </div>
+    <div class="faq-list">
+      <details class="faq-item">
+        <summary>How fast do orders start delivering?</summary>
+        <div class="faq-answer">Most orders begin delivery within 1-5 minutes after confirmation. Larger orders may take up to 15 minutes to initiate. You can track real-time progress from your dashboard.</div>
+      </details>
+      <details class="faq-item">
+        <summary>What payment methods do you accept?</summary>
+        <div class="faq-answer">We support FPX online banking, Touch 'n Go eWallet, DuitNow, GrabPay, Boost, ShopeePay, and major credit/debit cards. All transactions are processed securely through encrypted gateways.</div>
+      </details>
+      <details class="faq-item">
+        <summary>Is there a refill guarantee on services?</summary>
+        <div class="faq-answer">Yes. Most services come with a 30-day refill guarantee. If your engagement drops within the guarantee period, we automatically refill at no extra charge. Drip-feed services include lifetime refill protection.</div>
+      </details>
+      <details class="faq-item">
+        <summary>Can I resell your services to my clients?</summary>
+        <div class="faq-answer">Absolutely. Our API and child panel system are built for resellers. You can white-label our services, set your own pricing, and manage sub-accounts with full control over allocations and permissions.</div>
+      </details>
+      <details class="faq-item">
+        <summary>Do you offer an affiliate program?</summary>
+        <div class="faq-answer">Yes, we offer a generous affiliate program. Earn commissions on every referral that signs up and places orders. Payouts are processed instantly to your panel balance with no minimum threshold.</div>
+      </details>
+      <details class="faq-item">
+        <summary>Is my account and data secure?</summary>
+        <div class="faq-answer">Security is our top priority. We use SSL encryption, two-factor authentication (2FA), and never share your data with third parties. Our infrastructure is regularly audited and penetration-tested.</div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="home-section cp-container">
+  <div class="container">
+    <div class="home-title">
+      <h2 class="cp-title" data-bld-node="login.info-titles">Why we're trusted</h2>
+    </div>
+    <div class="trust-badges">
+      <div class="trust-badge">
+        <i class="fa-solid fa-shield-halved" style="color: var(--highlight);"></i>
+        <span>SSL Encrypted</span>
+      </div>
+      <div class="trust-badge">
+        <i class="fa-solid fa-clock" style="color: var(--info);"></i>
+        <span>24/7 Support</span>
+      </div>
+      <div class="trust-badge">
+        <i class="fa-solid fa-rotate-left" style="color: var(--success);"></i>
+        <span>30-Day Refill</span>
+      </div>
+      <div class="trust-badge">
+        <i class="fa-solid fa-bolt" style="color: var(--warning);"></i>
+        <span>Instant Start</span>
+      </div>
+      <div class="trust-badge">
+        <i class="fa-solid fa-user-shield" style="color: var(--danger);"></i>
+        <span>2FA Protected</span>
+      </div>
+      <div class="trust-badge">
+        <i class="fa-solid fa-code" style="color: var(--info);"></i>
+        <span>API Ready</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" style="background: var(--secondary-bg);">
+  <div class="container">
+    <div class="home-title">
+      <h2 class="cp-title" style="border-color: var(--highlight);" data-bld-node="login.info-titles">Live platform stats</h2>
+    </div>
+    <div class="live-ticker">
+      <div class="ticker-stat">
+        <span class="ticker-value counter-animate" style="color: var(--highlight);">{{ ordersCount }}+</span>
+        <span class="ticker-label">Orders Completed</span>
+      </div>
+      <div class="ticker-stat">
+        <span class="ticker-value counter-animate" style="color: var(--info);">24/7</span>
+        <span class="ticker-label">Uptime</span>
+      </div>
+      <div class="ticker-stat">
+        <span class="ticker-value counter-animate" style="color: var(--success);">5000+</span>
+        <span class="ticker-label">Active Services</span>
+      </div>
+      <div class="ticker-stat">
+        <span class="ticker-value counter-animate" style="color: var(--danger);">99.9%</span>
+        <span class="ticker-label">Satisfaction</span>
       </div>
     </div>
   </div>
@@ -269,14 +496,14 @@
     <div class="row align-items-center">
       <div class="col-lg-6 mb-4 mb-lg-0">
         <div class="ds-title">
-          <h2 class="cp-title" style="border-color: var(--success);">Fast and intuitive panel</h2>
-          <p style="font-family: 'Courier New';">Built for marketers and agencies, our workspace delivers clarity with instant insights across every service line.</p>
-          <a href="/signup" class="cp-btn">Get started</a>
+          <h2 class="cp-title" style="border-color: var(--success);" data-bld-node="login.info-titles">Fast and intuitive panel</h2>
+          <p>Built for marketers and agencies, our workspace delivers clarity with instant insights across every service line.</p>
+          <a href="{{ site['url'] }}/signup" class="cp-btn">Get started</a>
         </div>
       </div>
       <div class="col-lg-6">
-        <div class="cp-card" style="padding: 10px; clip-path: none; border: 1px solid var(--text-secondary);">
-            <img src="https://cdn.mypanel.link/307z8m/t6z4ziulznbqbj5s.png" alt="Panel interface" class="img-fluid" style="filter: sepia(100%) hue-rotate(190deg) saturate(500%); opacity: 0.8;">
+        <div class="cp-card" style="padding: 10px; clip-path: none; border: 1px solid var(--text-secondary);" data-bld-node="login.info-cards">
+            <img src="{{ site['url'] }}/assets/images/panel-dashboard.svg" alt="Panel interface" class="img-fluid" style="opacity: 0.9;">
         </div>
       </div>
     </div>
@@ -284,5 +511,7 @@
 </section>
 
 <script src="https://www.google.com/recaptcha/api.js"></script>
-
+{{ builder_sections['info-sections']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}

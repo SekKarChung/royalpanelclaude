@@ -2,8 +2,8 @@
 
       if ($_POST['ORDERID']) {
           error_reporting(0);
-          ini_set("display_errors", 1);
-          require_once($_SERVER['DOCUMENT_ROOT'] . "/core/lib/paytm/encdec_paytm.php");
+          ini_set("display_errors", 0);
+          require_once dirname(__DIR__, 3) . "/core/lib/paytm/encdec_paytm.php";
 
           $responseParamList = array();
 
@@ -27,28 +27,28 @@
                       $payment = $payment->fetch(PDO::FETCH_ASSOC);
 
             $payment['payment_amount'] = $payment['payment_amount']*abcus("name","INR","inverse_value");
-                    
+
                      //referral
-                        
+
                      if($user["ref_by"]){
                         $reff = $conn->prepare("SELECT * FROM referral WHERE referral_code=:referral_code ");
                         $reff -> execute(array("referral_code"=>$user["ref_by"]));
                         $reff  = $reff->fetch(PDO::FETCH_ASSOC);
 
-                       
-                        
+
+
 
                         $newAmount = $payment['payment_amount'];
-                      
+
                         $update3= $conn->prepare("UPDATE referral SET referral_totalFunds_byReffered=:referral_totalFunds_byReffered,
                         referral_total_commision=:referral_total_commision WHERE referral_code=:referral_code ");
                         $update3= $update3->execute(array("referral_code"=>$user["ref_by"],
                         "referral_totalFunds_byReffered"=>round($reff["referral_totalFunds_byReffered"] + $newAmount , 2) ,
                         "referral_total_commision"=>round($reff["referral_total_commision"] + (($settings["referral_commision"]/100) * $newAmount) , 2)));
-                   
+
                     }
                      //referral
-               
+
 
                       $payment_bonus = $conn->prepare('SELECT * FROM payments_bonus WHERE bonus_method=:method && bonus_from<=:from ORDER BY bonus_from DESC LIMIT 1');
                       $payment_bonus->execute(['method' => $method['id'], 'from' => $payment['payment_amount']]);
@@ -74,10 +74,10 @@
 
 
 
-                      
+
                         $update = $conn->prepare('UPDATE payments SET client_balance=:balance, payment_amount=:payment_amount , payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ');
                         $update = $update->execute(['balance' => $payment['balance'], "payment_amount"=>  round($payment['payment_amount'] , 2),  'status' => 3, 'delivery' => 2, 'id' => $payment['payment_id']]);
-                       
+
                       $balance = $conn->prepare('UPDATE clients SET balance=:balance WHERE client_id=:id ');
                       $balance = $balance->execute(['id' => $payment['client_id'], 'balance' => $payment['balance'] + $amount]);
 
@@ -126,10 +126,10 @@
                             "bonus" => 1
                         ));
 
-                          $insert = $insert->execute(['c_id' => $payment['client_id'], 'action' => 'New ' . $amount . ' ' . $settings["currency"] . ' payment has been made with ' . $method['method_name'] . ' and included %' . $payment_bonus['bonus_amount'] . ' bonus , and Final balance 
+                          $insert = $insert->execute(['c_id' => $payment['client_id'], 'action' => 'New ' . $amount . ' ' . $settings["currency"] . ' payment has been made with ' . $method['method_name'] . ' and included %' . $payment_bonus['bonus_amount'] . ' bonus , and Final balance
                         is ' . $final_balance  . ' ', 'ip' => GetIP(), 'date' => date('Y-m-d H:i:s')]);
                       } else {
-                          $insert = $insert->execute(['c_id' => $payment['client_id'], 'action' => 'New ' . $amount . ' ' . $settings["currency"] . ' payment has been made with ' . $method['method_name'] . ' and Final balance 
+                          $insert = $insert->execute(['c_id' => $payment['client_id'], 'action' => 'New ' . $amount . ' ' . $settings["currency"] . ' payment has been made with ' . $method['method_name'] . ' and Final balance
                         is ' . $final_balance  . ' ', 'ip' => GetIP(), 'date' => date('Y-m-d H:i:s')]);
                       }
                       if ($update && $balance) {
@@ -151,4 +151,4 @@
           }
       }else {
         header('location:' . site_url());
-      } 
+      }

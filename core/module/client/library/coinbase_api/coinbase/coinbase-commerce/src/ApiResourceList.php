@@ -174,14 +174,16 @@ class ApiResourceList extends \ArrayObject
         }
     }
 
-    public function asort()
+    #[\ReturnTypeWillChange]
+    public function asort($flags = SORT_REGULAR)
     {
-        asort($this->items);
+        return asort($this->items, $flags);
     }
 
-    public function ksort()
+    #[\ReturnTypeWillChange]
+    public function ksort($flags = SORT_REGULAR)
     {
-        ksort($this->items);
+        return ksort($this->items, $flags);
     }
 
     public function offsetUnset($key)

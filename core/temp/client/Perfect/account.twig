@@ -1,95 +1,201 @@
 {% include 'header.twig' %}
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/account.css">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/account.css">
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['account-dashboard']['before']|default('')|raw }}
 
+<div data-bld-type="section" data-bld-key="account-dashboard" data-bld-label="Account Dashboard" class="bld-section-wrapper" data-bld-node="dashboard.root">
 <div class="container-fluid">
     <div class="account-container">
-        <div class="account-nav">
-            <a href="javascript:void(0);" data-tab="#profile" class="active"><i class="fas fa-user"></i> <span>Profile</span></a>
-            <a href="javascript:void(0);" data-tab="#security"><i class="fas fa-lock"></i> <span>Security</span></a>
+        <div class="account-nav" data-bld-node="dashboard.navigation">
+            <a href="javascript:void(0);" data-tab="#profile" class="active"><i class="fas fa-user"></i> <span data-bld-node="dashboard.nav-profile">{{ builder_node_overrides['dashboard.nav-profile']['content']|default('Profile') }}</span></a>
+            <a href="javascript:void(0);" data-tab="#security"><i class="fas fa-lock"></i> <span data-bld-node="dashboard.nav-security">{{ builder_node_overrides['dashboard.nav-security']['content']|default('Security') }}</span></a>
             <a href="javascript:void(0);" data-tab="#api"><i class="fas fa-code"></i> <span>API</span></a>
             <a href="javascript:void(0);" data-tab="#settings"><i class="fas fa-cog"></i> <span>Settings</span></a>
         </div>
         <div class="account-content">
             {% if error %}
             <div class="alert alert-dismissible alert-danger">
-                <button type="button" class="close" data-dismiss="alert">×</button>
+                <button type="button" class="close" data-dismiss="alert">Ã—</button>
                 {{ errorText }}
             </div>
             {% endif %}
             {% if success %}
             <div class="alert alert-dismissible alert-success">
-                <button type="button" class="close" data-dismiss="alert">×</button>
+                <button type="button" class="close" data-dismiss="alert">Ã—</button>
                 {{ successText }}
             </div>
             {% endif %}
 
             <div id="profile" class="account-pane active">
-                <h2>Profile Information</h2>
-                <div class="d-card">
+                <h2 data-bld-node="dashboard.profile-title">{{ builder_node_overrides['dashboard.profile-title']['content']|default('Profile Information') }}</h2>
+                <div class="d-card" data-bld-node="dashboard.cards">
                     <div class="d-card-body">
-                        <div class="form-group">
-                            <label>{{ lang['account.username'] }}</label>
-                            <input class="form-control" type="text" value="{{ user['username'] }}" readonly>
-                        </div>
-                        <div class="form-group">
-                            <label>{{ lang['account.spent'] }}</label>
-                            <input class="form-control" type="text" value="{{ user['spent'] }}{{ site['currency'] }}" readonly>
-                        </div>
+                        <form method="post" action="account/profile">
+                            <div class="form-group">
+                                <label>{{ lang['account.username'] }}</label>
+                                <input class="form-control" type="text" value="{{ user['username'] }}" readonly data-bld-node="dashboard.fields">
+                            </div>
+                            <div class="form-group">
+                                <label>Company Name (Optional)</label>
+                                <input class="form-control" type="text" name="company" value="{{ user['company'] }}" data-bld-node="dashboard.fields">
+                            </div>
+                            <div class="form-group">
+                                <label>{{ lang['account.spent'] }}</label>
+                                <input class="form-control" type="text" value="{{ user['spent'] }}{{ site['currency'] }}" readonly data-bld-node="dashboard.fields">
+                            </div>
+
+                            {% if levelSystemActive %}
+                            <div class="form-group mt-4" style="
+                                border: 1px solid rgba(22, 163, 74, 0.25);
+                                padding: 24px;
+                                border-radius: 12px;
+                                background: linear-gradient(135deg, rgba(22, 163, 74, 0.08) 0%, rgba(22, 163, 74, 0.02) 100%);
+                                box-shadow: 0 4px 20px -2px rgba(22, 163, 74, 0.15);
+                                backdrop-filter: blur(8px);
+                            ">
+                                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;">
+                                    <h4 style="margin: 0; font-size: 16px; font-weight: 600; color: #fff; display: flex; align-items: center; gap: 8px;">
+                                        <i class="fas fa-crown" style="color: #22c55e;"></i> User Level Status
+                                    </h4>
+                                    <div style="
+                                        background: rgba(34, 197, 94, 0.15);
+                                        border: 1px solid rgba(34, 197, 94, 0.3);
+                                        color: #22c55e;
+                                        padding: 4px 12px;
+                                        border-radius: 20px;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        text-transform: uppercase;
+                                        letter-spacing: 0.5px;
+                                        box-shadow: 0 0 10px rgba(34, 197, 94, 0.2);
+                                    ">
+                                        Active: {{ userLevelName }}
+                                    </div>
+                                </div>
+
+                                <div style="display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap;">
+                                    <div style="flex: 1; min-width: 140px; background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255, 255, 255, 0.05); padding: 12px 16px; border-radius: 8px;">
+                                        <span style="font-size: 12px; color: rgba(255, 255, 255, 0.5); display: block; margin-bottom: 4px;">Discount Applied</span>
+                                        <strong style="font-size: 20px; color: #22c55e; font-weight: 700;">{{ userDiscountPercent }}%</strong>
+                                    </div>
+                                    <div style="flex: 1; min-width: 140px; background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255, 255, 255, 0.05); padding: 12px 16px; border-radius: 8px;">
+                                        <span style="font-size: 12px; color: rgba(255, 255, 255, 0.5); display: block; margin-bottom: 4px;">Total Spent</span>
+                                        <strong style="font-size: 20px; color: #fff; font-weight: 700;">{{ user['spent'] }}{{ site['currency'] }}</strong>
+                                    </div>
+                                </div>
+
+                                {% if nextLevelName %}
+                                <div style="margin-bottom: 28px;">
+                                    <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; color: rgba(255, 255, 255, 0.75);">
+                                        <span>Next Level: <strong style="color: #fff;">{{ nextLevelName }}</strong></span>
+                                        <span>Spend another <strong style="color: #22c55e;">{{ neededForNextLevel }}{{ site['currency'] }}</strong></span>
+                                    </div>
+                                    <div style="height: 8px; background-color: rgba(255, 255, 255, 0.06); border-radius: 4px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.02);">
+                                        <div style="width: {{ progressPercent }}%; height: 100%; background: linear-gradient(90deg, #22c55e, #4ade80); border-radius: 4px; box-shadow: 0 0 10px rgba(34, 197, 94, 0.5);"></div>
+                                    </div>
+                                </div>
+                                {% else %}
+                                <div style="margin-bottom: 28px; background: rgba(34, 197, 94, 0.05); border: 1px solid rgba(34, 197, 94, 0.1); padding: 12px 16px; border-radius: 8px; color: #22c55e; display: flex; align-items: center; gap: 8px; font-size: 13px;">
+                                    <i class="fas fa-check-circle"></i> You have reached the maximum tier! Awesome!
+                                </div>
+                                {% endif %}
+
+                                <div style="border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 20px;">
+                                    <span style="font-size: 13px; font-weight: 600; color: #fff; display: block; margin-bottom: 12px;">Tier Requirements & Benefits</span>
+                                    <div style="display: flex; flex-direction: column; gap: 10px;">
+                                        {% for tier in allTiers %}
+                                        {% set isCurrent = (tier.name|lower == userLevelName|lower) %}
+                                        <div style="
+                                            display: flex;
+                                            align-items: center;
+                                            justify-content: space-between;
+                                            padding: 10px 14px;
+                                            border-radius: 8px;
+                                            font-size: 13px;
+                                            background: {% if isCurrent %}rgba(22, 163, 74, 0.08){% else %}rgba(255, 255, 255, 0.01){% endif %};
+                                            border: 1px solid {% if isCurrent %}rgba(22, 163, 74, 0.25){% else %}rgba(255, 255, 255, 0.03){% endif %};
+                                            color: {% if isCurrent %}#22c55e{% else %}rgba(255, 255, 255, 0.65){% endif %};
+                                            transition: all 0.2s ease;
+                                        ">
+                                            <div style="display: flex; align-items: center; gap: 10px;">
+                                                <i class="fas {% if isCurrent %}fa-check-circle{% else %}fa-circle{% endif %}" style="font-size: 12px; color: {% if isCurrent %}#22c55e{% else %}rgba(255, 255, 255, 0.25){% endif %};"></i>
+                                                <span style="font-weight: {% if isCurrent %}600{% else %}500{% endif %}; text-transform: capitalize;">{{ tier.name }}</span>
+                                            </div>
+                                            <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+                                                <span>Min Spent: <strong style="color: {% if isCurrent %}#22c55e{% else %}#fff{% endif %};">{{ tier.min_spent }}{{ site['currency'] }}</strong></span>
+                                                <span style="
+                                                    background: {% if isCurrent %}rgba(34, 197, 94, 0.2){% else %}rgba(255, 255, 255, 0.05){% endif %};
+                                                    padding: 2px 8px;
+                                                    border-radius: 4px;
+                                                    font-size: 11px;
+                                                    font-weight: 600;
+                                                    color: {% if isCurrent %}#22c55e{% else %}rgba(255, 255, 255, 0.8){% endif %};
+                                                ">{{ tier.discount_percent }}% Discount</span>
+                                            </div>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% endif %}
+
+                            <button type="submit" class="btn btn-primary btn-block">Update Profile</button>
+                        </form>
                     </div>
                 </div>
             </div>
 
             <div id="security" class="account-pane">
-                <h2>Change Password</h2>
-                <div class="d-card">
+                <h2 data-bld-node="dashboard.password-title">{{ builder_node_overrides['dashboard.password-title']['content']|default('Change Password') }}</h2>
+                <div class="d-card" data-bld-node="dashboard.cards">
                     <div class="d-card-body">
                         <form method="post" action="account">
                             <div class="form-group">
                                 <label>{{ lang['account.password.current'] }}</label>
-                                <input type="password" class="form-control" name="current_password">
+                                <input type="password" class="form-control" name="current_password" data-bld-node="dashboard.fields">
                             </div>
                             <div class="form-group">
                                 <label>{{ lang['account.password.new'] }}</label>
-                                <input type="password" class="form-control" name="password">
+                                <input type="password" class="form-control" name="password" data-bld-node="dashboard.fields">
                             </div>
                             <div class="form-group">
                                 <label>{{ lang['account.password.confirm'] }}</label>
-                                <input type="password" class="form-control" name="confirm_password">
+                                <input type="password" class="form-control" name="confirm_password" data-bld-node="dashboard.fields">
                             </div>
-                            <button type="submit" class="btn btn-primary btn-block">{{ lang['account.password.button'] }}</button>
+                            <button type="submit" class="btn btn-primary btn-block" data-bld-node="dashboard.password-button">{{ builder_node_overrides['dashboard.password-button']['content']|default(lang['account.password.button']) }}</button>
                         </form>
                     </div>
                 </div>
             </div>
 
             <div id="api" class="account-pane">
-                <h2>API Access</h2>
-                <div class="d-card">
+                <h2 data-bld-node="dashboard.api-title">{{ builder_node_overrides['dashboard.api-title']['content']|default('API Access') }}</h2>
+                <div class="d-card" data-bld-node="dashboard.cards">
                     <div class="d-card-body">
                         <form method="post" action="account/newapikey">
                             <div class="form-group">
                                 <label>API Link</label>
-                                <input type="text" class="form-control" value="{{ site['url'] }}/api/v2" readonly>
+                                <input type="text" class="form-control" value="{{ site['url'] }}/api/v2" readonly data-bld-node="dashboard.fields">
                             </div>
                             <div class="form-group">
                                 <label>API Key</label>
-                                <input type="text" class="form-control" value="{{ user['apikey'] }}" readonly>
+                                <input type="text" class="form-control" value="{{ user['apikey'] }}" readonly data-bld-node="dashboard.fields">
                             </div>
-                            <button type="submit" class="btn btn-primary">{{ lang['account.generate.key'] }}</button>
+                            <button type="submit" class="btn btn-primary" data-bld-node="dashboard.generate-key-button">{{ builder_node_overrides['dashboard.generate-key-button']['content']|default(lang['account.generate.key']) }}</button>
                         </form>
                     </div>
                 </div>
             </div>
 
             <div id="settings" class="account-pane">
-                <h2>Settings</h2>
+                <h2 data-bld-node="dashboard.settings-title">{{ builder_node_overrides['dashboard.settings-title']['content']|default('Settings') }}</h2>
                 {% if site['languages'] is defined and site['languages'] is iterable and site['languages']|length > 1 %}
-                <div class="d-card">
+                <div class="d-card" data-bld-node="dashboard.cards">
                     <div class="d-card-body">
                         <form method="post" action="account/change_lang">
                             <div class="form-group">
                                 <label>{{ lang['account.changelang.title'] }}</label>
-                                <select class="form-control" name="lang">
+                                <select class="form-control" name="lang" data-bld-node="dashboard.fields">
                                     {% for language in site['languages'] %}
                                     <option {% if language["code"] == user["lang"] %} selected {% endif %} value="{{ language["code"] }}">{{ language["name"] }}</option>
                                     {% endfor %}
@@ -100,12 +206,12 @@
                     </div>
                 </div>
                 {% endif %}
-                <div class="d-card mt-3">
+                <div class="d-card mt-3" data-bld-node="dashboard.cards">
                     <div class="d-card-body">
                         <form method="post" action="account/timezone">
                             <div class="form-group">
                                 <label>{{ lang['account.timezone.title'] }}</label>
-                                <select class="form-control" name="timezone">
+                                <select class="form-control" name="timezone" data-bld-node="dashboard.fields">
                                     {% for timezone in timezones %}
                                     <option {% if timezone["timezone"] == user['timezone'] %} selected {% endif %} value="{{ timezone["timezone"] }}">{{ timezone["label"] }}</option>
                                     {% endfor %}
@@ -118,7 +224,9 @@
             </div>
         </div>
     </div>
+{{ builder_sections['account-dashboard']['after']|default('')|raw }}
 </div>
+<!-- BLD:CONTENT:END -->
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -128,19 +236,19 @@ document.addEventListener('DOMContentLoaded', function() {
     // Function to activate tab based on hash or data-tab
     function activateTab(targetSelector) {
         if (!targetSelector) return;
-        
+
         if (!targetSelector.startsWith('#')) {
             return;
         }
 
         let targetId = targetSelector;
-        
+
         const targetLink = document.querySelector(`.account-nav a[data-tab="${targetId}"]`);
         if (targetLink) {
             // Deactivate current
             navLinks.forEach(l => l.classList.remove('active'));
             panes.forEach(p => p.classList.remove('active'));
-            
+
             // Activate target
             targetLink.classList.add('active');
             const targetPane = document.querySelector(targetId);
@@ -152,7 +260,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Activate tab from URL hash on load
     const hash = window.location.hash;
-    
+
     if (hash && hash.length > 1) {
         activateTab(hash);
     } else {
@@ -171,7 +279,7 @@ document.addEventListener('DOMContentLoaded', function() {
         link.addEventListener('click', function(e) {
             e.preventDefault();
             e.stopPropagation(); // Stop bubbling just in case
-            
+
             const targetId = this.getAttribute('data-tab');
 
             if (!targetId) {
@@ -183,10 +291,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const target = document.querySelector(targetId);
             panes.forEach(p => p.classList.remove('active'));
-            
+
             if(target){
                 target.classList.add('active');
-                
+
                 if(history.pushState) {
                     history.pushState(null, null, targetId);
                 } else {
@@ -195,7 +303,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     });
-    
+
     // Handle forms to preserve active tab
     const forms = document.querySelectorAll('form');
     forms.forEach(form => {
@@ -210,5 +318,6 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 </script>
+</div>
 
 {% include 'footer.twig' %}

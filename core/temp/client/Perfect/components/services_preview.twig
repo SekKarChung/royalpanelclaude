@@ -1,0 +1,31 @@
+<div class="builder-services" style="{{ styles.inline|default('') }}">
+  {% if services is not empty %}
+    <div class="builder-services-grid" style="display:grid;grid-template-columns:repeat({{ columns }},minmax(0,1fr));gap:16px;">
+      {% for svc in services|slice(0, max_items|default(8)) %}
+        <div style="background:var(--card-bg,#0a0a0a);border-radius:10px;padding:20px;border:1px solid var(--border-color,#1e293b);">
+          <h4 style="font-size:15px;font-weight:600;color:var(--text-primary,#e2e8f0);margin:0 0 8px;">{{ svc.service_name|default('Service') }}</h4>
+          {% if show_category and svc.category_name %}
+            <span style="display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;background:var(--accent-color,#818cf8);color:#fff;margin-bottom:8px;">{{ svc.category_name }}</span>
+          {% endif %}
+          {% if show_price %}
+            <p style="font-size:18px;font-weight:700;color:var(--highlight,#ffd700);margin:8px 0;">${{ svc.service_price|default('0') }}/1k</p>
+          {% endif %}
+          {% if show_description and svc.service_description %}
+            <p style="font-size:13px;color:var(--text-primary,#94a3b8);margin:4px 0 0;">{{ svc.service_description|slice(0,100) }}</p>
+          {% endif %}
+          <p style="font-size:12px;color:#64748b;margin:8px 0 0;">Min: {{ svc.service_min|default('-') }} — Max: {{ svc.service_max|default('-') }}</p>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p style="color:#64748b;text-align:center;padding:20px;">No services available.</p>
+  {% endif %}
+  <style>
+    @media (max-width: 768px) {
+      .builder-services-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    }
+    @media (max-width: 480px) {
+      .builder-services-grid { grid-template-columns: 1fr !important; }
+    }
+  </style>
+</div>

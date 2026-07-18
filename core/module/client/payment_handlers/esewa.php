@@ -1,20 +1,23 @@
+try {
+$error = 0; $errorText = '';
+
 $username = $extra["username"];
                 $password = $extra["password"];
                 $merchant_id = $extra["merchant_id"];
                 $is_demo = $extra["is_demo"];
                 $fee = $extra["fee"];
                 $dollar_rate = $extra["dollar_rate"];
-                
-                
+
+
                   $url = 'https://'.($is_demo ? 'uat.' : '').'esewa.com.np/epay/main';
-                
-                
+
+
                 $amount_fee   = $amount-($amount*$fee/100);
-         
+
                $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
         $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount_fee, "code" => $paymentCode, "method" => $method_id, "mode" => "Otomatik", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $paymentCode));
-        
-     
+
+
      if($currency['name'] == 'NPR'){
              $amount = $_REQUEST['payment_amount'];
                $amount_fee   = ($amount-($amount*$fee/100));
@@ -26,9 +29,9 @@ $username = $extra["username"];
 
 }
         $total_amount = $amount_fee + $fees;
-        
+
         $success_url = site_url('payment/esewa').'?payment_id='.$paymentCode;
-        
+
         echo'
         <div class="dimmer active" style="min-height: 400px;">
                           <div class="loader"></div>
@@ -56,8 +59,13 @@ $username = $extra["username"];
             <input value="'.$success_url.'" type="hidden" name="su">
             <input value="'.$success_url.'" type="hidden" name="fu">
             </form>
-            
+
               <script type="text/javascript">
             document.getElementById("form").submit();
           </script>
 ';
+} catch (Throwable $e) {
+    $error = 1;
+    $errorText = "Payment processing failed. Please try again later.";
+    error_log(date('[Y-m-d H:i:s]') . " [ESEWA] Error: " . $e->getMessage() . "\n", 3, __DIR__ . '/../../../../error_log.txt');
+}

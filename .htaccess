@@ -1,4 +1,6 @@
 RewriteEngine On
+# SECURITY: Hide server version information
+ServerSignature Off
 # mark cron requests
 SetEnvIfNoCase Request_URI "^/core/module/client/cron/" IS_CRON=1
 # short-circuit rewrites for cron path
@@ -25,8 +27,9 @@ RewriteCond %{QUERY_STRING} \.\./\.\. [OR]
 RewriteCond %{QUERY_STRING} (sp_executesql) [NC,OR]
 RewriteCond %{QUERY_STRING} ^.*(<|>|'|%0A|%0D|%27|%3C|%3E|%00).* [NC,OR]
 RewriteCond %{REQUEST_URI} (\<|%3C).*script.*(\>|%3E) [NC,OR]
-RewriteCond %{REQUEST_URI} onmouseover [NC]
-RewriteCond %{REQUEST_URI} style [NC]
+RewriteCond %{REQUEST_URI} onmouseover [NC,OR]
+RewriteCond %{REQUEST_URI} style\s*(=|%3D) [NC]
+RewriteCond %{REQUEST_METHOD} !^POST$
 RewriteRule ^ - [F]
 
 # A second set of suspicious query checks
@@ -35,10 +38,12 @@ RewriteCond %{QUERY_STRING} base64_encode.*\(.*\) [OR]
 RewriteCond %{QUERY_STRING} (\<|%3C).*script.*(\>|%3E) [NC,OR]
 RewriteCond %{QUERY_STRING} GLOBALS(=|\[|\%[0-9A-Z]{0,2}) [OR]
 RewriteCond %{QUERY_STRING} _REQUEST(=|\[|\%[0-9A-Z]{0,2})
+RewriteCond %{REQUEST_METHOD} !^POST$
 RewriteRule ^(.*)$ index.php [F,L]
 
 # BLOCK malicious user agents or suspicious characters
 RewriteCond %{ENV:IS_CRON} !1
+RewriteCond %{REQUEST_URI} !^/api/v2/?$ [NC]
 RewriteCond %{HTTP_USER_AGENT} ^$ [OR]
 RewriteCond %{HTTP_USER_AGENT} ^(-|\.|') [OR]
 RewriteCond %{HTTP_USER_AGENT} ^(.*)(<|>|%3C|%3E)(.*) [NC,OR]
@@ -47,8 +52,9 @@ RewriteCond %{HTTP_USER_AGENT} ^(.*)(libwww-perl|libwwwperl|snoopy|curl|wget|win
 RewriteCond %{REQUEST_URI} ^(/,|/;|/<|/>|/'|/`|/%2C|/%3C|/%3E|/%27|/////) [NC,OR]
 RewriteCond %{QUERY_STRING} ^(.*)(%00|%08|%09|%0A|%0B|%0C|%0D|%0E|%0F|%2C|%3C|%3E|%27|%26%23|%60)(.*) [NC,OR]
 RewriteCond %{HTTP_REFERER} ^(.*)(%00|%08|%09|%0A|%0B|%0C|%0D|%0E|%0F|%2C|<|>|'|%3C|%3E|%26%23|%27|%60)(.*) [NC,OR]
-RewriteCond %{QUERY_STRING} ^(.*)('|-|<|>|,|/|\\|\.a|\.c|\.t|\.d|\.p|\.i|\.e|\.j)(.*) [NC,OR]
-RewriteCond %{HTTP_COOKIE} ^(.*)(<|>|'|%3C|%3E|%27)(.*) [NC]
+# Disabled: overly aggressive filter that blocks legitimate URLs with periods/commas
+#RewriteCond %{QUERY_STRING} ^(.*)('|-|<|>|,|/|\\|\.a|\.c|\.t|\.d|\.p|\.i|\.e|\.j)(.*) [NC,OR]
+#RewriteCond %{HTTP_COOKIE} ^(.*)(<|>|'|%3C|%3E|%27)(.*) [NC]
 #RewriteRule ^(.*)$ index.php [NC]
 
 # FORBID TRACE or TRACK
@@ -60,12 +66,41 @@ RewriteRule .* - [F]
 # ------------------------------------------------------------------
 RewriteCond %{ENV:IS_CRON} !1
 RewriteCond %{HTTPS} off
+# Skip HTTPS redirect for local development environments
+RewriteCond %{HTTP_HOST} !^localhost [NC]
+RewriteCond %{HTTP_HOST} !^127\.0\.0\.1 [NC]
+RewriteCond %{HTTP_HOST} !\.local$ [NC]
+RewriteCond %{HTTP_HOST} !\.test$ [NC]
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
 # ------------------------------------------------------------------
-# 4. ALLOW DIRECT ACCESS TO EXISTING FILES
-#    If a file or directory actually exists, do NOT rewrite it.
-#    This is critical for letting massorder.php be accessed directly.
+# 4a. BLOCK ACCESS TO SENSITIVE DIRECTORIES AND FILES
+#     These rules MUST come before the pass-through for existing files.
+# ------------------------------------------------------------------
+
+# Block internal directories entirely
+RewriteRule ^int(/.*)?$     - [F,L]
+RewriteRule ^core(/.*)?$    - [F,L]
+RewriteRule ^logs(/.*)?$    - [F,L]
+RewriteRule ^tests(/.*)?$   - [F,L]
+RewriteRule ^\.cron_locks(/.*)?$ - [F,L]
+
+# Block uploads directory (served via authenticated /tickets/download/<id>)
+RewriteRule ^uploads(/.*)?$ - [F,L]
+
+# Block backup files, dotfiles, and cron state files
+RewriteRule \.(bak|backup|old|orig|dist|sql|env|log)$ - [F,L]
+RewriteRule \.php\.backup$ - [F,L]
+RewriteRule (^|/)\.          - [F,L]
+
+# Block composer/npm metadata
+RewriteRule ^composer\.(json|lock)$ - [F,L]
+RewriteRule ^package(-lock)?\.json$ - [F,L]
+
+# ------------------------------------------------------------------
+# 4b. ALLOW DIRECT ACCESS TO EXISTING FILES
+#     If a file or directory actually exists, do NOT rewrite it.
+#     This is critical for letting massorder.php be accessed directly.
 # ------------------------------------------------------------------
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
@@ -75,7 +110,7 @@ RewriteRule ^.*$ - [L]
 # 5. SEND OTHER REQUESTS TO index.php
 #    This matches "pretty URLs" like /about, /contact, etc.
 # ------------------------------------------------------------------
-RewriteRule ^([a-zA-Z0-9\-_\/]+)$ index.php [QSA]
+RewriteRule ^([a-zA-Z0-9\-_\/]+)$ index.php [QSA,L,NC]
 
 # ------------------------------------------------------------------
 # 6. ERROR DOCUMENT (404)
@@ -86,27 +121,31 @@ ErrorDocument 404 /themes/404.php
 # 7. GZIP COMPRESSION
 # ------------------------------------------------------------------
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/text text/html text/plain text/xml text/css application/x-javascript application/javascript
+  AddOutputFilterByType DEFLATE text/html text/plain text/css application/json text/javascript application/javascript
 </IfModule>
 
 # ------------------------------------------------------------------
-# 8. EXPIRES CACHING (currently commented out)
+# 8. EXPIRES CACHING
 # ------------------------------------------------------------------
 <IfModule mod_expires.c>
-  #ExpiresActive On
-  #ExpiresByType image/gif "access plus 1 weeks"
-  #ExpiresByType image/svg "access plus 1 weeks"
-  #ExpiresByType image/jpg "access plus 1 weeks"
-  #ExpiresByType image/jpeg "access plus 1 weeks"
-  #ExpiresByType image/png "access plus 1 weeks"
-  #ExpiresByType text/css "access plus 1 weeks"
-  #ExpiresByType application/javascript "access plus 1 weeks"
-  #ExpiresByType application/x-javascript "access plus 1 weeks"
-  #ExpiresByType text/javascript "access plus 1 weeks"
+  ExpiresActive On
+  ExpiresByType image/jpg "access plus 1 year"
+  ExpiresByType image/jpeg "access plus 1 year"
+  ExpiresByType image/gif "access plus 1 year"
+  ExpiresByType image/png "access plus 1 year"
+  ExpiresByType text/css "access plus 1 month"
+  ExpiresByType application/javascript "access plus 1 month"
 </IfModule>
 
 <IfModule mod_headers.c>
 Header set Connection keep-alive
+# SECURITY: Hide PHP version and server signature
+Header always unset X-Powered-By
+Header always set X-Content-Type-Options nosniff
+Header always set X-Frame-Options SAMEORIGIN
+Header always set X-XSS-Protection "1; mode=block"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
 </IfModule>
 
 # ------------------------------------------------------------------

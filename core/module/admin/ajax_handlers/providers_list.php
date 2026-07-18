@@ -6,7 +6,7 @@ $smmapi = new SMMApi();
     if ($provider == 0) {
         // Local/Manual Services
         $services = $conn->query("SELECT * FROM services WHERE service_api = 0 ORDER BY service_id DESC")->fetchAll(PDO::FETCH_ASSOC);
-        
+
         if ($services) {
              echo "<div class=\"service-mode__block\">\r\n\r\n          <div class=\"form-group\">\r\n\r\n          <label>Target Service ID <span class=\"required\">*</span></label>\r\n\r\n            <select class=\"form-control\" name=\"service\" id=\"localServiceSelect\">";
              echo "<option value=\"\">Select a local service...</option>";
@@ -17,7 +17,7 @@ $smmapi = new SMMApi();
                  $max = $service['service_max'];
                  $refillVal = (!in_array((int)$service['refill_type'], [0,1])) ? '1' : '0';
                  $cancelVal = (!in_array((int)$service['cancel_type'], [0,1])) ? '1' : '0';
-                 
+
                  echo "<option value=\"" . htmlspecialchars($service['service_id']) . "\""
                     . " data-rate=\"" . htmlspecialchars($rate) . "\""
                     . " data-min=\"" . htmlspecialchars($min) . "\""
@@ -46,36 +46,32 @@ $smmapi = new SMMApi();
             // call provider API and defensively handle errors or empty responses
             $providerServices = null;
             $providerError = '';
+            $errorDetails = '';
+
             try {
                 $providerServices = $smmapi->action(['key' => $api["api_key"], 'action' => 'services'], $api["api_url"]);
-            } catch (Exception $e) {
-                $providerError = $e->getMessage();
-            }
 
-            // If API returned an error message as string/array/object, try to extract it
-            if (!$providerError) {
-                if (is_string($providerServices) && trim($providerServices) !== '') {
-                    $providerError = $providerServices;
+                // Check if response indicates error
+                if (is_object($providerServices) && isset($providerServices->error)) {
+                    $providerError = $providerServices->error;
+                    $errorDetails = 'API returned error (object)';
                 } elseif (is_array($providerServices) && isset($providerServices['error'])) {
                     $providerError = $providerServices['error'];
-                } elseif (is_object($providerServices) && (isset($providerServices->error) || isset($providerServices->message))) {
-                    $providerError = isset($providerServices->error) ? $providerServices->error : $providerServices->message;
+                    $errorDetails = 'API returned error (array)';
+                } elseif (empty($providerServices)) {
+                    $providerError = 'Empty response from provider';
+                    $errorDetails = 'Empty response';
                 }
+            } catch (Exception $e) {
+                $providerError = $e->getMessage();
+                $errorDetails = 'Exception: ' . $e->getCode();
             }
 
-            // Categorize error types for better user messaging
-            $errorType = '';
+            // Log error for debugging
             if ($providerError) {
-                $errorLower = strtolower($providerError);
-                if (strpos($errorLower, 'invalid') !== false || strpos($errorLower, 'unauthorized') !== false ||
-                    strpos($errorLower, 'key') !== false || strpos($errorLower, 'auth') !== false) {
-                    $errorType = 'invalid_key';
-                } elseif (strpos($errorLower, 'timeout') !== false || strpos($errorLower, 'connection') !== false ||
-                         strpos($errorLower, 'network') !== false) {
-                    $errorType = 'network';
-                } else {
-                    $errorType = 'api_error';
-                }
+                $logFile = 'provider_errors.log';
+                $entry = date('Y-m-d H:i:s') . " - Provider ID: {$api['id']} - Error: {$providerError} - Details: {$errorDetails}\n";
+                @file_put_contents($logFile, $entry, FILE_APPEND);
             }
 
             // Get provider currency from balance endpoint
@@ -85,6 +81,8 @@ $smmapi = new SMMApi();
                     $balanceInfo = $smmapi->action(['key' => $api["api_key"], 'action' => 'balance'], $api["api_url"]);
                     if (is_object($balanceInfo) && !empty($balanceInfo->currency)) {
                         $providerCurrency = $balanceInfo->currency;
+                    } elseif (is_array($balanceInfo) && !empty($balanceInfo['currency'])) {
+                        $providerCurrency = $balanceInfo['currency'];
                     }
                 } catch (Exception $e) {
                     // Could log this, but for now we'll just proceed without currency.
@@ -93,59 +91,85 @@ $smmapi = new SMMApi();
 
             // Build HTML: if services is iterable and non-empty, render select, otherwise show friendly alert
             if (!$providerError && !empty($providerServices) && (is_array($providerServices) || is_object($providerServices))) {
-                // DEBUG LOGGING
-                $logData = [];
-                foreach($providerServices as $svc) {
-                    $logData[] = [
-                        'service' => $svc->service ?? '',
-                        'name' => $svc->name ?? '',
-                        'type' => $svc->type ?? 'missing'
-                    ];
-                }
-                // Assuming debug_subscription_log is available via services.php include scope, 
-                // but this is an ajax handler usually included separately.
-                // We'll use file_put_contents directly here to match the requested log file.
-                $logFile = 'debug_Subscription.log';
-                $entry = date('Y-m-d H:i:s') . " - [PROVIDERS_LIST] API Response Services Types:\n" . print_r($logData, true) . "\n--------------------------------------------------\n";
-                file_put_contents($logFile, $entry, FILE_APPEND);
 
-                echo "<div class=\"service-mode__block\">\r\n\r\n          <div class=\"form-group\">\r\n\r\n          <label>Service</label>\r\n\r\n            <select class=\"form-control\" name=\"service\">";
+                // Normalize to an array of stdClass objects defensively
+                if (is_object($providerServices)) {
+                    $providerServices = [$providerServices];
+                }
+
+                $normalizedServices = [];
                 foreach ($providerServices as $service) {
-                    $selected = ($serviceInfo['api_service'] == $service->service) ? "selected" : "";
-                    $name = isset($service->name) ? $service->name : '';
-                    $rate = isset($service->rate) ? $service->rate : '';
-                    $min  = isset($service->min)  ? $service->min  : '';
-                    $max  = isset($service->max)  ? $service->max  : '';
-                    $currency = !empty($service->currency) ? $service->currency : $providerCurrency;
-                    $refill = isset($service->refill) ? $service->refill : false;
-                    $cancel = isset($service->cancel) ? $service->cancel : false;
-                    
-                    // Normalize capabilities to 1/0 for data attributes
-                    $refillVal = ($refill === true || $refill === 1 || $refill === '1' || $refill === 'true') ? '1' : '0';
-                    $cancelVal = ($cancel === true || $cancel === 1 || $cancel === '1' || $cancel === 'true') ? '1' : '0';
-                    $typeVal   = isset($service->type) ? $service->type : 'Default';
-
-                    echo "<option value=\"" . htmlspecialchars($service->service) . "\" {$selected}"
-                        . " data-rate=\"" . htmlspecialchars($rate) . "\""
-                        . " data-min=\"" . htmlspecialchars($min) . "\""
-                        . " data-max=\"" . htmlspecialchars($max) . "\""
-                        . " data-type=\"" . htmlspecialchars($typeVal) . "\""
-                        . " data-currency=\"" . htmlspecialchars($currency) . "\""
-                        . " data-refill=\"" . $refillVal . "\""
-                        . " data-cancel=\"" . $cancelVal . "\">"
-                        . htmlspecialchars($service->service) . " - " . htmlspecialchars($name) . " - " . htmlspecialchars($rate)
-                        . "</option>";
+                    if (is_array($service)) {
+                        $obj = new stdClass();
+                        foreach ($service as $k => $v) {
+                            $obj->$k = $v;
+                        }
+                        $normalizedServices[] = $obj;
+                    } elseif (is_object($service)) {
+                        if (isset($service->error)) {
+                            $providerError = $service->error;
+                            $errorDetails = 'Nested service error';
+                            break;
+                        }
+                        $normalizedServices[] = $service;
+                    }
                 }
-                echo "</select>\r\n\r\n          </div>\r\n\r\n        </div>";
-            } else {
+
+                if (!$providerError) {
+                    $providerServices = $normalizedServices;
+
+                    // DEBUG LOGGING
+                    $logData = [];
+                    foreach($providerServices as $svc) {
+                        $logData[] = [
+                            'service' => $svc->service ?? '',
+                            'name' => $svc->name ?? '',
+                            'type' => $svc->type ?? 'missing'
+                        ];
+                    }
+                    $logFile = 'debug_Subscription.log';
+                    $entry = date('Y-m-d H:i:s') . " - [PROVIDERS_LIST] API Response Services Types:\n" . print_r($logData, true) . "\n--------------------------------------------------\n";
+                    file_put_contents($logFile, $entry, FILE_APPEND);
+
+                    echo "<div class=\"service-mode__block\">\r\n\r\n          <div class=\"form-group\">\r\n\r\n          <label>Service</label>\r\n\r\n            <select class=\"form-control\" name=\"service\">";
+                    foreach ($providerServices as $service) {
+                        $serviceId = $service->service ?? '';
+                        $name = $service->name ?? '';
+                        $rate = $service->rate ?? '';
+                        $min = $service->min ?? '';
+                        $max = $service->max ?? '';
+                        $currency = !empty($service->currency ?? '') ? $service->currency : $providerCurrency;
+                        $refill = $service->refill ?? false;
+                        $cancel = $service->cancel ?? false;
+                        $type = $service->type ?? 'Default';
+
+                        $selected = (isset($serviceInfo['api_service']) && $serviceInfo['api_service'] == $serviceId) ? "selected" : "";
+
+                        // Normalize capabilities to 1/0 for data attributes
+                        $refillVal = ($refill === true || $refill === 1 || $refill === '1' || $refill === 'true') ? '1' : '0';
+                        $cancelVal = ($cancel === true || $cancel === 1 || $cancel === '1' || $cancel === 'true') ? '1' : '0';
+                        $typeVal = $type;
+
+                        echo "<option value=\"" . htmlspecialchars($serviceId) . "\" {$selected}"
+                            . " data-rate=\"" . htmlspecialchars($rate) . "\""
+                            . " data-min=\"" . htmlspecialchars($min) . "\""
+                            . " data-max=\"" . htmlspecialchars($max) . "\""
+                            . " data-type=\"" . htmlspecialchars($typeVal) . "\""
+                            . " data-currency=\"" . htmlspecialchars($currency) . "\""
+                            . " data-refill=\"" . $refillVal . "\""
+                            . " data-cancel=\"" . $cancelVal . "\">"
+                            . htmlspecialchars($serviceId) . " - " . htmlspecialchars($name) . " - " . htmlspecialchars($rate)
+                            . "</option>";
+                    }
+                    echo "</select>\r\n\r\n          </div>\r\n\r\n        </div>";
+                }
+            }
+
+            if ($providerError || empty($providerServices)) {
                 // Provide a disabled select to preserve UI shape and an inline error message
                 $friendlyMessage = 'Unable to load services from provider. ';
 
-                if ($errorType === 'invalid_key') {
-                    $friendlyMessage .= 'The API key appears to be invalid or expired. Please check your provider API key settings.';
-                } elseif ($errorType === 'network') {
-                    $friendlyMessage .= 'Network connection issue. Please try again or check your internet connection.';
-                } elseif ($errorType === 'api_error' && $providerError) {
+                if ($providerError) {
                     $friendlyMessage .= 'Provider returned an error: ' . htmlspecialchars($providerError);
                 } else {
                     $friendlyMessage .= 'No services available. Please verify the provider API key and settings.';

@@ -51,7 +51,7 @@
         searchTerm = blogSearch ? blogSearch.value.toLowerCase().trim() : '';
         selectedCategory = categoryFilter ? (categoryFilter.value || '').toLowerCase().trim() : '';
         sortOption = sortFilter ? (sortFilter.value || 'newest') : 'newest';
-        
+
         // Set initial view state
         const activeViewBtn = document.querySelector('.view-btn.active');
         if (activeViewBtn) {
@@ -63,19 +63,18 @@
     }
 
     function setupEventListeners() {
-        // Search functionality
+        // Search: submit form on Enter for server-side search
         if (blogSearch) {
-            blogSearch.addEventListener('input', debounce(handleSearch, 300));
-            blogSearch.addEventListener('keydown', preventSearchSubmit);
+            blogSearch.addEventListener('keydown', handleSearchSubmit);
         }
 
-        // Filter functionality
+        // Filter functionality — navigate with query params for server-side filtering
         if (categoryFilter) {
-            categoryFilter.addEventListener('change', handleCategoryFilter);
+            categoryFilter.addEventListener('change', handleFilterNavigate);
         }
 
         if (sortFilter) {
-            sortFilter.addEventListener('change', handleSort);
+            sortFilter.addEventListener('change', handleFilterNavigate);
         }
 
         // View toggle
@@ -107,90 +106,43 @@
         document.addEventListener('keydown', handleKeyboardShortcuts);
     }
 
+    function handleSearchSubmit(event) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            navigateWithFilters();
+        }
+    }
+
+    function handleFilterNavigate() {
+        navigateWithFilters();
+    }
+
+    function navigateWithFilters() {
+        var params = new URLSearchParams();
+        var searchVal = blogSearch ? blogSearch.value.trim() : '';
+        var categoryVal = categoryFilter ? categoryFilter.value : '';
+        var sortVal = sortFilter ? sortFilter.value : '';
+
+        if (searchVal) params.set('search', searchVal);
+        if (categoryVal) params.set('category', categoryVal);
+        if (sortVal && sortVal !== 'newest') params.set('sort', sortVal);
+
+        var qs = params.toString();
+        var url = window.location.pathname + (qs ? '?' + qs : '');
+        window.location.href = url;
+    }
+
+    // Retained for no-results message and clear button compatibility
     function handleSearch() {
-        searchTerm = blogSearch.value.toLowerCase().trim();
-        applyFilters();
-    }
-
-    function handleCategoryFilter() {
-        selectedCategory = (categoryFilter.value || '').toLowerCase().trim();
-        applyFilters();
-    }
-
-    function handleSort() {
-        sortOption = sortFilter.value || 'newest';
-        applyFilters();
+        navigateWithFilters();
     }
 
     function applyFilters() {
-        filteredPosts = allPosts.filter(post => {
-            const title = (post.dataset.title || '').toLowerCase();
-            const content = post.textContent.toLowerCase();
-            const matchesSearch = !searchTerm ||
-                title.includes(searchTerm) ||
-                content.includes(searchTerm);
-
-            const categoryData = post.dataset.category || '';
-            const categories = categoryData
-                .split(',')
-                .map(cat => cat.trim())
-                .filter(Boolean);
-            const matchesCategory = !selectedCategory ||
-                categories.some(cat => cat === selectedCategory);
-
-            return matchesSearch && matchesCategory;
-        });
-
-        sortFilteredPosts();
-
-        allPosts.forEach(post => {
-            post.style.display = 'none';
-        });
-
-        if (blogPosts) {
-            filteredPosts.forEach(post => {
-                post.style.display = 'flex';
-                blogPosts.appendChild(post);
-            });
-        } else {
-            filteredPosts.forEach(post => {
-                post.style.display = 'flex';
-            });
-        }
-
-        updateResultsCount();
-        showNoResultsMessage();
+        // No-op: server handles filtering via query params
     }
 
     function sortFilteredPosts() {
-        const sorted = [...filteredPosts];
-        switch (sortOption) {
-            case 'oldest':
-                sorted.sort((a, b) => {
-                    const dateA = new Date(a.dataset.date || 0);
-                    const dateB = new Date(b.dataset.date || 0);
-                    return dateA - dateB;
-                });
-                break;
-            case 'title':
-                sorted.sort((a, b) => {
-                    const titleA = (a.dataset.title || '').toLowerCase();
-                    const titleB = (b.dataset.title || '').toLowerCase();
-                    if (titleA < titleB) return -1;
-                    if (titleA > titleB) return 1;
-                    return 0;
-                });
-                break;
-            case 'newest':
-            default:
-                sorted.sort((a, b) => {
-                    const dateA = new Date(a.dataset.date || 0);
-                    const dateB = new Date(b.dataset.date || 0);
-                    return dateB - dateA;
-                });
-                break;
-        }
-        filteredPosts = sorted;
+        // No-op: server handles sorting via query params
     }
 
     function updateResultsCount() {
@@ -198,7 +150,7 @@
             const count = filteredPosts.length;
             const label = count === 1 ? 'Article Available' : 'Articles Available';
             resultsCount.textContent = count;
-            
+
             // Update the label if it exists
             const statsLabel = document.querySelector('.stats-label');
             if (statsLabel) {
@@ -209,7 +161,7 @@
 
     function showNoResultsMessage() {
         const noPostsContainer = document.querySelector('.no-posts');
-        
+
         if (filteredPosts.length === 0) {
             if (!noPostsContainer) {
                 createNoResultsMessage();
@@ -239,7 +191,7 @@
                 </div>
             </div>
         `;
-        
+
         if (blogPosts) {
             blogPosts.insertAdjacentHTML('beforeend', noResultsHTML);
         }
@@ -248,11 +200,11 @@
     function handleViewToggle(event) {
         const clickedBtn = event.currentTarget;
         const newView = clickedBtn.dataset.view;
-        
+
         // Update button states
         viewButtons.forEach(btn => btn.classList.remove('active'));
         clickedBtn.classList.add('active');
-        
+
         // Update grid view
         currentView = newView;
         updateGridView();
@@ -260,7 +212,7 @@
 
     function updateGridView() {
         if (!blogPosts) return;
-        
+
         if (currentView === 'list') {
             blogPosts.classList.add('list-view');
         } else {
@@ -273,7 +225,7 @@
         const shareBtn = event.currentTarget;
         const url = shareBtn.dataset.url;
         const title = shareBtn.dataset.title;
-        
+
         if (navigator.share) {
             navigator.share({
                 title: title,
@@ -293,7 +245,7 @@
         tempInput.value = url;
         document.body.appendChild(tempInput);
         tempInput.select();
-        
+
         try {
             document.execCommand('copy');
             showNotification('Link copied to clipboard!');
@@ -301,7 +253,7 @@
             console.log('Failed to copy link:', err);
             showNotification('Unable to copy link');
         }
-        
+
         document.body.removeChild(tempInput);
     }
 
@@ -309,20 +261,16 @@
         if (blogSearch) {
             blogSearch.value = '';
         }
-        
+
         if (categoryFilter) {
             categoryFilter.value = '';
         }
-        
+
         if (sortFilter) {
             sortFilter.value = 'newest';
         }
 
-        searchTerm = '';
-        selectedCategory = '';
-        sortOption = 'newest';
-
-        applyFilters();
+        window.location.href = window.location.pathname;
     }
 
     function handlePageJump(event) {
@@ -340,18 +288,12 @@
                 blogSearch.focus();
             }
         }
-        
+
         // Escape to clear search
         if (event.key === 'Escape' && blogSearch === document.activeElement) {
             blogSearch.value = '';
             handleSearch();
             blogSearch.blur();
-        }
-    }
-
-    function preventSearchSubmit(event) {
-        if (event.key === 'Enter') {
-            event.preventDefault();
         }
     }
 
@@ -372,9 +314,9 @@
             z-index: 1000;
             box-shadow: var(--blog-shadow-lg);
         `;
-        
+
         document.body.appendChild(notification);
-        
+
         // Remove after 3 seconds
         setTimeout(() => {
             if (notification.parentNode) {

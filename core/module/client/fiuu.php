@@ -49,59 +49,29 @@ if (!hash_equals($computed, (string)$signature)) {
 }
 
 if ((string)$status !== '1') {
-    $conn->prepare('UPDATE payments SET payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id')
-         ->execute(['status' => 2, 'delivery' => 2, 'id' => $payment['payment_id']]);
-    header('location:' . site_url('addfunds'));
-    exit();
-}
-
-// Amount validation
-$feePercent = (isset($extras['fee']) && is_numeric($extras['fee'])) ? (float)$extras['fee'] : 0.0;
-$expectedGross = (float)$payment['payment_amount'] + ((float)$payment['payment_amount'] * $feePercent / 100);
-$expectedStr   = number_format($expectedGross, 2, '.', '');
-if ($currency !== 'MYR' || $amountStr !== $expectedStr) {
-    $conn->prepare('UPDATE payments SET fraud_risk=1, payment_status=:status WHERE payment_id=:id')
-         ->execute(['status' => 2, 'id' => $payment['payment_id']]);
-    error_log(date('[Y-m-d H:i:s]') . " Fiuu Fraud Blocked: Amount mismatch for ref=" . $refNo . " expected=" . $expectedStr . " got=" . $amountStr . "\n", 3, $log_file);
+    paymentFail($conn, (int) $payment['payment_id'], 'gateway_failed', $params);
     header('location:' . site_url('addfunds'));
     exit();
 }
 
 try {
-    $conn->beginTransaction();
-
-    $recheck = $conn->prepare('SELECT payment_status FROM payments WHERE payment_id=:id FOR UPDATE');
-    $recheck->execute(['id' => $payment['payment_id']]);
-    $current = $recheck->fetch(PDO::FETCH_ASSOC);
-    if ($current && (int)$current['payment_status'] === 3) {
-        $conn->commit();
-        header('location:' . site_url('addfunds'));
-        exit();
-    }
-
-    $clientBalanceBefore = (float)$payment['client_balance_current'];
-    $newBalance          = $clientBalanceBefore + (float)$payment['payment_amount'];
-
-    $update = $conn->prepare('UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery, payment_note=:note, payment_gateway_txn_id=:txn_id, payment_update_date=:update_date WHERE payment_id=:id');
-    $update->execute([
-        'balance'     => $clientBalanceBefore,
-        'status'      => 3,
-        'delivery'    => 2,
-        'note'        => json_encode(['gateway'=>'fiuu','payload'=>$params], JSON_UNESCAPED_SLASHES),
-        'txn_id'      => $transId,
-        'update_date' => date('Y-m-d H:i:s'),
-        'id'          => $payment['payment_id'],
-    ]);
-
-    $balanceUpdate = $conn->prepare('UPDATE clients SET balance=:balance WHERE client_id=:id');
-    $balanceUpdate->execute(['balance' => $newBalance, 'id' => $payment['client_id']]);
-
-    $conn->commit();
-} catch (Exception $e) {
-    if ($conn->inTransaction()) { $conn->rollBack(); }
-    error_log(date('[Y-m-d H:i:s]') . " Fiuu Callback Error: Exception=" . $e->getMessage() . " ref=" . $refNo . "\n", 3, $log_file);
+    paymentComplete(
+        $conn,
+        (int) $payment['payment_id'],
+        $transId,
+        (float) $amountStr,
+        $currency,
+        [
+            'gateway' => 'fiuu',
+            'reference' => $refNo,
+            'transaction_id' => $transId,
+            'status' => $status,
+        ],
+        $settings
+    );
+} catch (Throwable $e) {
+    error_log('Fiuu completion failed for ' . $refNo . ': ' . $e->getMessage());
 }
 
 header('location:' . site_url('addfunds'));
 exit();
-

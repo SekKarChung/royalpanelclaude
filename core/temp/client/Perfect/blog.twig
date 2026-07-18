@@ -15,7 +15,10 @@
 {% endif %}
 
 {% include 'header.twig' %}
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/blog.css">
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-node="blog.root" data-bld-type="section" data-bld-key="page-main" data-bld-label="Blog Content" class="bld-section-wrapper">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/blog.css">
 
 {% set latestPost = blogList|first %}
 {% set wordsPerMinute = 200 %}
@@ -42,15 +45,15 @@
 {% set currentCategoryValue = controllerData.current_category|default('')|lower %}
 
 <div class="{% if user['auth'] %}container-fluid{% else %}container{% endif %} blog-page">
-  <section class="blog-auth-hero" aria-label="Perfect blog hero">
+  <section data-bld-node="blog.hero" class="blog-auth-hero" aria-label="Perfect blog hero">
     <div class="hero-inner">
       <span class="hero-pill">Perfect Knowledge Base</span>
       <div class="hero-title-row">
-        <h1 class="hero-title">Blogs</h1>
+        <h1 data-bld-node="blog.hero-title" class="hero-title">{{ builder_node_overrides['blog.hero-title']['content']|default('Blogs') }}</h1>
          <svg xmlns="http://www.w3.org/2000/svg" height="60" width=60" viewBox="0 0 640 640"><!--!Font Awesome Pro v7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2025 Fonticons, Inc.--><path fill="#FFD43B" d="M288 88C288 74.7 298.7 64 312 64C457.8 64 576 182.2 576 328C576 341.3 565.3 352 552 352C538.7 352 528 341.3 528 328C528 208.7 431.3 112 312 112C298.7 112 288 101.3 288 88zM144 160C170.5 160 192 181.5 192 208L192 432C192 458.5 213.5 480 240 480C266.5 480 288 458.5 288 432C288 405.5 266.5 384 240 384C231.2 384 224 376.8 224 368L224 304C224 295.2 231.2 288 240 288C319.5 288 384 352.5 384 432C384 511.5 319.5 576 240 576C160.5 576 96 511.5 96 432L96 208C96 181.5 117.5 160 144 160zM312 160C404.8 160 480 235.2 480 328C480 341.3 469.3 352 456 352C442.7 352 432 341.3 432 328C432 261.7 378.3 208 312 208C298.7 208 288 197.3 288 184C288 170.7 298.7 160 312 160z"/></svg>
       </div>
-      <p class="hero-description">
-        {{ site['site_description']|default('Deep dives, playbooks, and release notes built for growth-focused teams.') }}
+      <p data-bld-node="blog.hero-copy" class="hero-description">
+        {{ builder_node_overrides['blog.hero-copy']['content']|default(site['site_description']|default('Deep dives, playbooks, and release notes built for growth-focused teams.')) }}
       </p>
 
       <div class="hero-metrics">
@@ -93,14 +96,14 @@
             <span class="blog-top-tag">Knowledge Base</span>
           </div>
 
-          <div class="blog-controls">
+          <div data-bld-node="blog.filters" class="blog-controls">
             <div class="search-wrapper">
               <form action="{{ site['url'] }}/blog" method="GET" style="width: 100%; position: relative;">
                   <i class="fas fa-search search-icon"></i>
                   <input type="text" name="search" id="blog-search" class="search-input" placeholder="Search articles..." value="{{ controllerData.current_search|default('') }}">
               </form>
             </div>
-            
+
             <div class="filters-wrapper">
               <div class="select-wrapper">
                 <select id="category-filter" class="filter-select" aria-label="Filter by category">
@@ -136,7 +139,7 @@
               <span class="stats-count" id="results-count">{{ blogList|length }}</span>
               <span class="stats-label">Articles Available</span>
             </div>
-            <div class="view-toggle">
+            <div data-bld-node="blog.view-buttons" class="view-toggle">
               <button class="view-btn active" data-view="grid" aria-label="Grid view">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <rect width="7" height="7" x="3" y="3" rx="1"/>
@@ -164,7 +167,7 @@
           <section class="blog-grid" aria-label="Blog articles" id="blog-posts">
             {% if blogList %}
               {% for post in blogList %}
-                <article class="blog-post-card" data-title="{{ post['blog_title'] }}" data-category="{{ post['category_names']|default('')|lower }}" data-date="{{ post['blog_created'] }}">
+                <article data-bld-node="blog.cards" class="blog-post-card" data-title="{{ post['blog_title'] }}" data-category="{{ post['category_names']|default('')|lower }}" data-date="{{ post['blog_created'] }}">
                   <div class="post-media">
                     {% if post['blog_image'] %}
                       <div class="post-image-container">
@@ -242,7 +245,7 @@
                     {% endif %}
 
                     <div class="post-footer">
-                      <a href="{{ site['url'] }}/blog/{{ post['url']|default(post['id']) }}" class="read-more-btn">
+                      <a data-bld-node="blog.view-buttons" href="{{ site['url'] }}/blog/{{ post['url']|default(post['id']) }}" class="read-more-btn">
                         <span>Read Article</span>
                         <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                           <path d="m9 18 6-6-6-6"/>
@@ -276,9 +279,9 @@
                       <line x1="10" y1="9" x2="8" y2="9"/>
                     </svg>
                   </div>
-                  <h3 class="no-posts-title">No articles found</h3>
+                  <h3 data-bld-node="blog.empty-title" class="no-posts-title">{{ builder_node_overrides['blog.empty-title']['content']|default('No articles found') }}</h3>
                   <p class="no-posts-text">Try adjusting your search or filter criteria to find more content.</p>
-                  <button class="clear-filters-btn">Clear All Filters</button>
+                  <button data-bld-node="blog.clear-button" class="clear-filters-btn">{{ builder_node_overrides['blog.clear-button']['content']|default('Clear All Filters') }}</button>
                 </div>
               </div>
             {% endif %}
@@ -286,15 +289,25 @@
 
         <!-- Pagination -->
         {% if totalPages > 1 %}
+        {% set filterQuery = '' %}
+        {% if controllerData.current_search|default('') != '' %}
+          {% set filterQuery = filterQuery ~ '&search=' ~ controllerData.current_search|url_encode %}
+        {% endif %}
+        {% if controllerData.current_category|default('') != '' %}
+          {% set filterQuery = filterQuery ~ '&category=' ~ controllerData.current_category|url_encode %}
+        {% endif %}
+        {% if controllerData.current_sort|default('newest') != 'newest' %}
+          {% set filterQuery = filterQuery ~ '&sort=' ~ controllerData.current_sort|url_encode %}
+        {% endif %}
         <nav class="pagination-section" aria-label="Blog pagination">
           <div class="pagination-container">
             <div class="pagination-info">
               <span class="page-info">Page {{ currentPage }} of {{ totalPages }}</span>
             </div>
-            
+
             <div class="pagination-controls">
               {% if currentPage > 1 %}
-                <a href="?page={{ currentPage - 1 }}" class="pagination-btn prev-btn" aria-label="Previous page">
+                <a href="?page={{ currentPage - 1 }}{{ filterQuery }}" class="pagination-btn prev-btn" aria-label="Previous page">
                   <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="m15 18-6-6 6-6"/>
                   </svg>
@@ -304,30 +317,30 @@
 
               <div class="pagination-numbers">
                 {% if currentPage > 3 %}
-                  <a href="?page=1" class="pagination-number" aria-label="Page 1">1</a>
+                  <a href="?page=1{{ filterQuery }}" class="pagination-number" aria-label="Page 1">1</a>
                   {% if currentPage > 4 %}
                     <span class="pagination-dots">...</span>
                   {% endif %}
                 {% endif %}
-                
+
                 {% for page in (currentPage - 2)..(currentPage + 2) %}
                   {% if page >= 1 and page <= totalPages %}
-                    <a href="?page={{ page }}" class="pagination-number {% if page == currentPage %}active{% endif %}" aria-label="Page {{ page }}">
+                    <a href="?page={{ page }}{{ filterQuery }}" class="pagination-number {% if page == currentPage %}active{% endif %}" aria-label="Page {{ page }}">
                       {{ page }}
                     </a>
                   {% endif %}
                 {% endfor %}
-                
+
                 {% if currentPage < totalPages - 2 %}
                   {% if currentPage < totalPages - 3 %}
                     <span class="pagination-dots">...</span>
                   {% endif %}
-                  <a href="?page={{ totalPages }}" class="pagination-number" aria-label="Page {{ totalPages }}">{{ totalPages }}</a>
+                  <a href="?page={{ totalPages }}{{ filterQuery }}" class="pagination-number" aria-label="Page {{ totalPages }}">{{ totalPages }}</a>
                 {% endif %}
               </div>
 
               {% if currentPage < totalPages %}
-                <a href="?page={{ currentPage + 1 }}" class="pagination-btn next-btn" aria-label="Next page">
+                <a href="?page={{ currentPage + 1 }}{{ filterQuery }}" class="pagination-btn next-btn" aria-label="Next page">
                   <span class="btn-text">Next</span>
                   <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="m9 18 6-6-6-6"/>
@@ -335,7 +348,7 @@
                 </a>
               {% endif %}
             </div>
-            
+
             <div class="pagination-jump">
               <label for="page-jump" class="jump-label">Go to page:</label>
               <select id="page-jump" class="jump-select" aria-label="Jump to page">
@@ -356,7 +369,7 @@
       <div class="section-title">Featured intel</div>
       <div class="featured-grid">
         {% for featured in featuredPosts %}
-          <article class="featured-card">
+          <article data-bld-node="blog.cards" class="featured-card">
             <div class="featured-media">
               {% if featured['blog_image'] %}
                 <img
@@ -452,6 +465,9 @@
 </div>
 
 <!-- Blog JavaScript -->
-<script src="{{ site['url'] }}/core/temp/client/Perfect/js/blog.js"></script>
+<script src="assets/Perfect/js/blog.js"></script>
 
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}

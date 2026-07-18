@@ -1,10 +1,13 @@
 {% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
 
 {% if user['auth'] %}
 
 {% else %}
-	<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/verify.css">
-	
+	<link rel="stylesheet" type="text/css" href="assets/Perfect/css/verify.css">
+
     <div class="main-top">
         <div class="main-top-bg"></div>
 	</div>
@@ -17,53 +20,53 @@
       {% else %}
           <div class="container">
       {% endif %}
-               <section class="app-childs">
+               <section data-bld-node="verify.root" class="app-childs">
                   <div class="row">
                      <div class="col-lg-12 col-12 mb-lg-0">
-								 <div class="d-card h-100">
+								<div data-bld-node="verify.cards" class="d-card h-100">
 								<div class="d-card-head">
 									 <div class="dch-icon">
 										<i class="fal fa-exchange"></i>
 									 </div>
       {% if errorText %}
         <div class="alert alert-dismissible alert-danger">
-          <button type="button" class="close" data-dismiss="alert">×</button>
+          <button type="button" class="close" data-dismiss="alert">Ã—</button>
           {{ errorText }}
         </div>
       {% endif %}
       {% if successText %}
         <div class="alert alert-dismissible alert-success">
-          <button type="button" class="close" data-dismiss="alert">×</button>
+          <button type="button" class="close" data-dismiss="alert">Ã—</button>
           {{ successText }}
         </div>
       {% endif %}
 								  </div>
-									<div class="d-card-body">	
-									
+									<div class="d-card-body">
+
     {% if verify %}
 
         <form method="post" action="/verify/mail">
 
           <div class="form-group">
-            <label for="username" class="control-label text-white">{{ lang['verify.email'] }}</label>
-            <input type="text" class="form-control"  placeholder="{{ user['email'] }}" disabled>
-          </div>
+            <label data-bld-node="verify.email-title" for="username" class="control-label text-white">{{ builder_node_overrides['verify.email-title']['content']|default(lang['verify.email']) }}</label>
+                        <input type="text" class="form-control"  placeholder="{{ user['email'] }}" disabled>
+                      </div>
 
-            <div class="form-group">
-              <div class="g-recaptcha" data-sitekey="{{ captchaKey }}"></div>
-            </div>
+                        <div class="form-group">
+                          <div class="g-recaptcha" data-sitekey="{{ captchaKey }}"></div>
+                        </div>
 
-            <button type="submit" class="btn btn-primary click">{{ lang['verify.submit'] }}</button>
+                        <button data-bld-node="verify.submit-buttons" type="submit" class="btn btn-primary click">{{ lang['verify.submit'] }}</button>
             <span class="pull-right pull-right-middle"><a href="#" data-toggle="modal" data-target="#editAccount">{{ lang['verify.edit'] }}</a></span>
         </form>
-   
+
 
       <div id="editAccount" class="modal fade" role="dialog">
         <div class="modal-dialog">
-          <div class="modal-content">
-            <div class="modal-header">
-              <button type="button" class="close" data-dismiss="modal">×</button>
-              <h4 class="modal-title text-dark">{{ lang['verify.edit.title'] }}</h4>
+          <div data-bld-node="verify.cards" class="modal-content">
+                      <div class="modal-header">
+                        <button type="button" class="close" data-dismiss="modal">Ã—</button>
+                        <h4 class="modal-title text-dark">{{ lang['verify.edit.title'] }}</h4>
             </div>
             <div class="modal-body text-dark">
               <form method="post" action="/verify/edit">
@@ -73,37 +76,37 @@
                 </div>
             </div>
             <div class="modal-footer">
-              <button type="submit" class="btn btn-primary">{{ lang['verify.edit.submit'] }}</button></form>
-              <button type="button" class="btn btn-default" data-dismiss="modal">{{ lang['verify.edit.close'] }}</button>
+              <button data-bld-node="verify.modal-buttons" type="submit" class="btn btn-primary">{{ lang['verify.edit.submit'] }}</button></form>
+              <button data-bld-node="verify.modal-buttons" type="button" class="btn btn-default" data-dismiss="modal">{{ lang['verify.edit.close'] }}</button>
             </div>
           </div>
         </div>
-      </div>       
+      </div>
     {% else %}
-  
+
         <form method="post" action="/verify/sms">
 
           <div class="form-group">
-            <label for="username" class="control-label text-white">{{ lang['verify.telephone'] }}</label>
-            <input type="text" class="form-control"  placeholder="{{ user['telephone'] }}" disabled>
-          </div>
+            <label data-bld-node="verify.phone-title" for="username" class="control-label text-white">{{ builder_node_overrides['verify.phone-title']['content']|default(lang['verify.telephone']) }}</label>
+                        <input type="text" class="form-control"  placeholder="{{ user['telephone'] }}" disabled>
+                      </div>
 
-            <div class="form-group">
-              <div class="g-recaptcha" data-sitekey="{{ captchaKey }}"></div>
-            </div>
+                        <div class="form-group">
+                          <div class="g-recaptcha" data-sitekey="{{ captchaKey }}"></div>
+                        </div>
 
-            <button type="submit" class="btn btn-primary click">{{ lang['verify.submit'] }}</button>
+                        <button data-bld-node="verify.submit-buttons" type="submit" class="btn btn-primary click">{{ lang['verify.submit'] }}</button>
             <span class="pull-right pull-right-middle"><a href="#" data-toggle="modal" data-target="#editAccount">{{ lang['verify.edit'] }}</a></span>
         </form>
 
 
       <div id="editAccount" class="modal fade" role="dialog">
         <div class="modal-dialog">
-          <div class="modal-content">
-            <div class="modal-header">
-              <h4 class="modal-title">{{ lang['verify.edit.title'] }}</h4>
-              <button type="button" class="close" data-dismiss="modal">×</button>
-              
+          <div data-bld-node="verify.cards" class="modal-content">
+                      <div class="modal-header">
+                        <h4 class="modal-title">{{ lang['verify.edit.title'] }}</h4>
+                        <button type="button" class="close" data-dismiss="modal">Ã—</button>
+
             </div>
             <div class="modal-body text-dark">
               <form method="post" action="/verify/edit">
@@ -113,18 +116,18 @@
                 </div>
             </div>
             <div class="modal-footer">
-              <button type="submit" class="btn btn-primary">{{ lang['verify.edit.submit'] }}</button></form>
-              <button type="button" class="btn btn-default" data-dismiss="modal">{{ lang['verify.edit.close'] }}</button>
+              <button data-bld-node="verify.modal-buttons" type="submit" class="btn btn-primary">{{ lang['verify.edit.submit'] }}</button></form>
+              <button data-bld-node="verify.modal-buttons" type="button" class="btn btn-default" data-dismiss="modal">{{ lang['verify.edit.close'] }}</button>
             </div>
           </div>
         </div>
-      </div>     
-      
+      </div>
+
     {% endif %}
     </div>
   </div>
 </div>
-          
+
 									</div>
 							</div>
 						</div>
@@ -133,11 +136,10 @@
             </div>
          </div>
       </div>
- 
-{% for lang in site['languages'] %}
-  {% if lang['active'] %}
-    <script src="https://www.google.com/recaptcha/api.js?hl={{ lang['code'] }}"></script>
-  {% endif %}
-{% endfor %} 
 
+<script src="https://www.google.com/recaptcha/api.js"></script>
+
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}

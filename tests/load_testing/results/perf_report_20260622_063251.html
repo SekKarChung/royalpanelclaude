@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RoyalPanel Performance Report - 20260622_063251</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#f5f5f5; color:#333; padding:20px; }
+.container { max-width:1200px; margin:0 auto; }
+h1 { font-size:24px; margin-bottom:5px; }
+h2 { font-size:18px; color:#495057; margin-bottom:15px; padding-bottom:8px; border-bottom:2px solid #dee2e6; }
+h3 { font-size:15px; color:#495057; margin:20px 0 10px; }
+.section { background:white; border-radius:8px; padding:20px; margin-bottom:20px; box-shadow:0 1px 3px rgba(0,0,0,0.1); }
+table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+th { background:#f8f9fa; text-align:left; padding:8px 12px; border-bottom:2px solid #dee2e6; font-weight:600; }
+td { padding:8px 12px; border-bottom:1px solid #e9ecef; }
+tr:hover { background:#f8f9fa; }
+.metrics-row { display:flex; gap:15px; flex-wrap:wrap; margin:15px 0; }
+.metric { background:#f8f9fa; border-radius:8px; padding:15px 20px; text-align:center; flex:1; min-width:140px; }
+.metric-value { display:block; font-size:28px; font-weight:700; color:#007bff; }
+.metric-label { display:block; font-size:12px; color:#6c757d; margin-top:4px; }
+.grade-box h3 { font-size:22px; border:none; padding:0; }
+p { margin:8px 0; line-height:1.5; }
+ul { margin:10px 0 10px 20px; }
+li { margin:5px 0; line-height:1.4; }
+.timestamp { color:#6c757d; font-size:13px; margin-bottom:20px; }
+</style>
+</head>
+<body>
+<div class="container">
+    <h1>RoyalPanel Performance Report</h1>
+    <p class="timestamp">Generated: 2026-06-22 06:21:16 | Report: 20260622_063251</p>
+
+    <div class='section'>
+        <h2>Load Test Results</h2>
+        <p>No data available.</p>
+    </div>
+    <div class='section'>
+        <h2>Single-User Baseline Performance</h2>
+
+        <div class='grade-box' style='background:#ffc10720; border:2px solid #ffc107; border-radius:8px; padding:15px; margin:15px 0;'>
+            <h3 style='margin:0; color:#ffc107;'>Grade: ACCEPTABLE</h3>
+            <p style='margin:5px 0 0;'>Average: 377 ms | Fast: 50 | Medium: 0 | Slow: 3 | Total: 53 pages</p>
+        </div>
+
+        <h3>All Pages</h3>
+        <table>
+        <tr><th>Page</th><th>Avg</th><th>P95</th><th>P50</th><th>Queries</th><th>Size</th><th>HTTP</th></tr>
+        <tr>
+            <td>Blog</td>
+            <td style='color:#28a745'><strong>94.2 ms</strong></td>
+            <td>126.9 ms</td>
+            <td>85.3 ms</td>
+            <td>37</td>
+            <td>78.4 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Services</td>
+            <td style='color:#28a745'><strong>222 ms</strong></td>
+            <td>238.8 ms</td>
+            <td>221.7 ms</td>
+            <td>33</td>
+            <td>4163 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Dripfeeds</td>
+            <td style='color:#28a745'><strong>197.2 ms</strong></td>
+            <td>234.8 ms</td>
+            <td>182.2 ms</td>
+            <td>33</td>
+            <td>76.4 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Subscriptions</td>
+            <td style='color:#28a745'><strong>195.3 ms</strong></td>
+            <td>263.1 ms</td>
+            <td>173 ms</td>
+            <td>33</td>
+            <td>76.4 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Refill</td>
+            <td style='color:#28a745'><strong>180.1 ms</strong></td>
+            <td>227.7 ms</td>
+            <td>161.5 ms</td>
+            <td>33</td>
+            <td>76.4 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Login Page</td>
+            <td style='color:#28a745'><strong>64.2 ms</strong></td>
+            <td>77.2 ms</td>
+            <td>61.1 ms</td>
+            <td>33</td>
+            <td>75.6 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Home Page</td>
+            <td style='color:#28a745'><strong>58.7 ms</strong></td>
+            <td>69 ms</td>
+            <td>62.1 ms</td>
+            <td>33</td>
+            <td>75.6 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Signup Page</td>
+            <td style='color:#28a745'><strong>83 ms</strong></td>
+            <td>125.9 ms</td>
+            <td>68.5 ms</td>
+            <td>32</td>
+            <td>86.9 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Terms</td>
+            <td style='color:#28a745'><strong>82.2 ms</strong></td>
+            <td>109.7 ms</td>
+            <td>74.1 ms</td>
+            <td>32</td>
+            <td>57.4 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Reset Password</td>
+            <td style='color:#28a745'><strong>77.9 ms</strong></td>
+            <td>128.2 ms</td>
+            <td>62.1 ms</td>
+            <td>32</td>
+            <td>63.2 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Dashboard</td>
+            <td style='color:#28a745'><strong>63.9 ms</strong></td>
+            <td>73.2 ms</td>
+            <td>61 ms</td>
+            <td>32</td>
+            <td>75.6 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Mass Order</td>
+            <td style='color:#28a745'><strong>189.5 ms</strong></td>
+            <td>217.5 ms</td>
+            <td>183.1 ms</td>
+            <td>31</td>
+            <td>76.4 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Affiliates</td>
+            <td style='color:#28a745'><strong>173.3 ms</strong></td>
+            <td>192.7 ms</td>
+            <td>174.7 ms</td>
+            <td>31</td>
+            <td>76.4 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Coupons</td>
+            <td style='color:#28a745'><strong>170.8 ms</strong></td>
+            <td>216.4 ms</td>
+            <td>168 ms</td>
+            <td>31</td>
+            <td>76.4 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>API Docs</td>
+            <td style='color:#28a745'><strong>74.8 ms</strong></td>
+            <td>99.5 ms</td>
+            <td>70.8 ms</td>
+            <td>31</td>
+            <td>76.5 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Clients</td>
+            <td style='color:#28a745'><strong>55.1 ms</strong></td>
+            <td>59.6 ms</td>
+            <td>57.3 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Cron Sync</td>
+            <td style='color:#28a745'><strong>55 ms</strong></td>
+            <td>56.1 ms</td>
+            <td>55.3 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Payments</td>
+            <td style='color:#28a745'><strong>52.7 ms</strong></td>
+            <td>69 ms</td>
+            <td>47.3 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Tasks</td>
+            <td style='color:#28a745'><strong>53.4 ms</strong></td>
+            <td>55.7 ms</td>
+            <td>54.5 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>SMM Code</td>
+            <td style='color:#28a745'><strong>53.2 ms</strong></td>
+            <td>55.8 ms</td>
+            <td>52.5 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Settings</td>
+            <td style='color:#28a745'><strong>50.2 ms</strong></td>
+            <td>55.9 ms</td>
+            <td>55.2 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Dashboard</td>
+            <td style='color:#28a745'><strong>47.4 ms</strong></td>
+            <td>52.3 ms</td>
+            <td>49.3 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Services</td>
+            <td style='color:#28a745'><strong>48.3 ms</strong></td>
+            <td>52.2 ms</td>
+            <td>50.7 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Guard Logs</td>
+            <td style='color:#28a745'><strong>48.7 ms</strong></td>
+            <td>54.3 ms</td>
+            <td>51.1 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Orders</td>
+            <td style='color:#28a745'><strong>47 ms</strong></td>
+            <td>54.8 ms</td>
+            <td>53.1 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Dripfeeds</td>
+            <td style='color:#28a745'><strong>46 ms</strong></td>
+            <td>56.9 ms</td>
+            <td>41.1 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Child Panels</td>
+            <td style='color:#28a745'><strong>43.8 ms</strong></td>
+            <td>53.3 ms</td>
+            <td>49.1 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Reports</td>
+            <td style='color:#28a745'><strong>42.6 ms</strong></td>
+            <td>54.9 ms</td>
+            <td>41.2 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Account</td>
+            <td style='color:#28a745'><strong>43.5 ms</strong></td>
+            <td>45.6 ms</td>
+            <td>43.4 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Tickets</td>
+            <td style='color:#28a745'><strong>41.5 ms</strong></td>
+            <td>42.4 ms</td>
+            <td>41.4 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Subscriptions</td>
+            <td style='color:#28a745'><strong>41.9 ms</strong></td>
+            <td>42.2 ms</td>
+            <td>42.2 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Appearance</td>
+            <td style='color:#28a745'><strong>39.7 ms</strong></td>
+            <td>42 ms</td>
+            <td>39.3 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Logs</td>
+            <td style='color:#28a745'><strong>40.4 ms</strong></td>
+            <td>44.4 ms</td>
+            <td>43.4 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Update Prices</td>
+            <td style='color:#28a745'><strong>38.9 ms</strong></td>
+            <td>49.1 ms</td>
+            <td>39 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Manager</td>
+            <td style='color:#28a745'><strong>36.8 ms</strong></td>
+            <td>41.2 ms</td>
+            <td>39.3 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Provider Logs</td>
+            <td style='color:#28a745'><strong>36.7 ms</strong></td>
+            <td>40.8 ms</td>
+            <td>40.1 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Broadcasts</td>
+            <td style='color:#28a745'><strong>35.7 ms</strong></td>
+            <td>38.8 ms</td>
+            <td>38.7 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Refill</td>
+            <td style='color:#28a745'><strong>33.6 ms</strong></td>
+            <td>40.6 ms</td>
+            <td>30.6 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Coupons</td>
+            <td style='color:#28a745'><strong>29 ms</strong></td>
+            <td>29.9 ms</td>
+            <td>28.8 ms</td>
+            <td>13</td>
+            <td>5.1 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Providers</td>
+            <td style='color:#dc3545'><strong>5799.6 ms</strong></td>
+            <td>6009.6 ms</td>
+            <td>5934.4 ms</td>
+            <td>-</td>
+            <td>0.2 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Sync</td>
+            <td style='color:#dc3545'><strong>5547.6 ms</strong></td>
+            <td>5633.3 ms</td>
+            <td>5561.7 ms</td>
+            <td>-</td>
+            <td>0.2 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Balance Alert</td>
+            <td style='color:#dc3545'><strong>4497.3 ms</strong></td>
+            <td>4992.8 ms</td>
+            <td>4504.7 ms</td>
+            <td>-</td>
+            <td>0.2 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Funds History</td>
+            <td style='color:#28a745'><strong>172.3 ms</strong></td>
+            <td>192.6 ms</td>
+            <td>173.4 ms</td>
+            <td>-</td>
+            <td>76.3 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Orders</td>
+            <td style='color:#28a745'><strong>161.6 ms</strong></td>
+            <td>173.1 ms</td>
+            <td>158.8 ms</td>
+            <td>-</td>
+            <td>76.3 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Add Funds</td>
+            <td style='color:#28a745'><strong>162.1 ms</strong></td>
+            <td>180 ms</td>
+            <td>153.6 ms</td>
+            <td>-</td>
+            <td>76.3 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>New Order</td>
+            <td style='color:#28a745'><strong>151.8 ms</strong></td>
+            <td>163 ms</td>
+            <td>156.9 ms</td>
+            <td>-</td>
+            <td>76.3 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Account</td>
+            <td style='color:#28a745'><strong>148 ms</strong></td>
+            <td>170 ms</td>
+            <td>159.5 ms</td>
+            <td>-</td>
+            <td>76.3 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Tickets</td>
+            <td style='color:#28a745'><strong>129.7 ms</strong></td>
+            <td>136 ms</td>
+            <td>127.4 ms</td>
+            <td>-</td>
+            <td>76.3 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Transfers</td>
+            <td style='color:#28a745'><strong>96.6 ms</strong></td>
+            <td>119 ms</td>
+            <td>91.6 ms</td>
+            <td>-</td>
+            <td>75.6 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Refill</td>
+            <td style='color:#28a745'><strong>37 ms</strong></td>
+            <td>39.9 ms</td>
+            <td>35.8 ms</td>
+            <td>-</td>
+            <td>0.2 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>API Orders</td>
+            <td style='color:#28a745'><strong>35 ms</strong></td>
+            <td>39.9 ms</td>
+            <td>39.3 ms</td>
+            <td>-</td>
+            <td>0.2 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Expire Payments</td>
+            <td style='color:#28a745'><strong>29.6 ms</strong></td>
+            <td>33.7 ms</td>
+            <td>27.8 ms</td>
+            <td>-</td>
+            <td>0.4 KB</td>
+            <td>200</td>
+        </tr><tr>
+            <td>Dripfeed</td>
+            <td style='color:#28a745'><strong>26.8 ms</strong></td>
+            <td>32 ms</td>
+            <td>30.1 ms</td>
+            <td>-</td>
+            <td>0.2 KB</td>
+            <td>200</td>
+        </tr>
+        </table>
+
+        <h3>5 Slowest Pages</h3>
+        <table><tr><th>#</th><th>Page</th><th>Avg Time</th><th>Queries</th></tr><tr><td>1</td><td>Providers</td><td><strong>5799.6 ms</strong></td><td>- queries</td></tr><tr><td>2</td><td>Sync</td><td><strong>5547.6 ms</strong></td><td>- queries</td></tr><tr><td>3</td><td>Balance Alert</td><td><strong>4497.3 ms</strong></td><td>- queries</td></tr><tr><td>4</td><td>Services</td><td><strong>222 ms</strong></td><td>33 queries</td></tr><tr><td>5</td><td>Dripfeeds</td><td><strong>197.2 ms</strong></td><td>33 queries</td></tr></table>
+
+        <h3>5 Highest Query Count</h3>
+        <table><tr><th>#</th><th>Page</th><th>Queries</th><th>Avg Time</th></tr><tr><td>1</td><td>Blog</td><td>37 queries</td><td>94.2 ms</td></tr><tr><td>2</td><td>Services</td><td>33 queries</td><td>222 ms</td></tr><tr><td>3</td><td>Dripfeeds</td><td>33 queries</td><td>197.2 ms</td></tr><tr><td>4</td><td>Subscriptions</td><td>33 queries</td><td>195.3 ms</td></tr><tr><td>5</td><td>Refill</td><td>33 queries</td><td>180.1 ms</td></tr></table>
+
+    </div>
+    <div class='section'>
+        <h2>AJAX Endpoint Benchmarks</h2>
+
+        <table>
+        <tr><th>Action</th><th>Avg</th><th>P95</th><th>Min</th><th>Max</th><th>Queries</th><th>Errors</th></tr>
+        <tr>
+            <td>services_list</td>
+            <td style='color:#28a745'>81.4 ms</td>
+            <td>87.1 ms</td>
+            <td>70.4 ms</td>
+            <td>87.1 ms</td>
+            <td>-</td>
+            <td>0</td>
+        </tr><tr>
+            <td>service_detail</td>
+            <td style='color:#28a745'>53.3 ms</td>
+            <td>56.4 ms</td>
+            <td>49.5 ms</td>
+            <td>56.4 ms</td>
+            <td>-</td>
+            <td>0</td>
+        </tr><tr>
+            <td>service_search</td>
+            <td style='color:#28a745'>54 ms</td>
+            <td>56.6 ms</td>
+            <td>49.5 ms</td>
+            <td>56.6 ms</td>
+            <td>-</td>
+            <td>0</td>
+        </tr><tr>
+            <td>service_price</td>
+            <td style='color:#28a745'>50.8 ms</td>
+            <td>57.3 ms</td>
+            <td>40.5 ms</td>
+            <td>57.3 ms</td>
+            <td>-</td>
+            <td>0</td>
+        </tr>
+        </table>
+
+    </div>
+    <div class='section'>
+        <h2>API Endpoint Benchmarks</h2>
+
+        <table>
+        <tr><th>Action</th><th>Avg</th><th>P95</th><th>Min</th><th>Max</th><th>Size</th><th>HTTP</th></tr>
+        <tr>
+            <td>balance</td>
+            <td style='color:#28a745'>49.8 ms</td>
+            <td>53.4 ms</td>
+            <td>44.3 ms</td>
+            <td>53.4 ms</td>
+            <td>35 B</td>
+            <td>200</td>
+        </tr><tr>
+            <td>services</td>
+            <td style='color:#ffc107'>915.2 ms</td>
+            <td>1016.3 ms</td>
+            <td>855.1 ms</td>
+            <td>1016.3 ms</td>
+            <td>374335 B</td>
+            <td>200</td>
+        </tr><tr>
+            <td>status</td>
+            <td style='color:#28a745'>45.9 ms</td>
+            <td>50.8 ms</td>
+            <td>43.4 ms</td>
+            <td>50.8 ms</td>
+            <td>58 B</td>
+            <td>200</td>
+        </tr><tr>
+            <td>add</td>
+            <td style='color:#28a745'>45.5 ms</td>
+            <td>60.1 ms</td>
+            <td>32.7 ms</td>
+            <td>60.1 ms</td>
+            <td>63 B</td>
+            <td>200</td>
+        </tr><tr>
+            <td>status</td>
+            <td style='color:#28a745'>52.8 ms</td>
+            <td>57.1 ms</td>
+            <td>45.4 ms</td>
+            <td>57.1 ms</td>
+            <td>58 B</td>
+            <td>200</td>
+        </tr>
+        </table>
+
+    </div>
+    <div class='section'>
+        <h2>Analysis & Recommendations</h2>
+        <ul><li><strong>Query-heavy pages:</strong> Blog, Services, Dripfeeds — investigate N+1 queries or add eager loading.</li><li><strong>Slow pages (3):</strong> Providers, Sync, Balance Alert — consider caching or query optimization.</li></ul>
+    </div>
+    <p style="text-align:center; color:#6c757d; font-size:12px; margin:30px 0;">
+        Generated by RoyalPanel Load Testing Framework
+    </p>
+</div>
+</body>
+</html>

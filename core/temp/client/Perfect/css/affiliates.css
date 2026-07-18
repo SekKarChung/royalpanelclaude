@@ -1,191 +1,577 @@
-/* Affiliates Page - Cyberpunk Theme */
-
-/* Layout headers */
-.page-head {
-  margin-bottom: 1rem;
-}
-.page-head h1 {
-  margin: 0 0 .25rem 0;
-  color: var(--highlight);
-  font-weight: 700;
-  font-family: 'Courier New', monospace;
-  text-transform: uppercase;
-  letter-spacing: 2px;
-}
-.page-head p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-family: 'Courier New', monospace;
+/* Affiliates page */
+.app-affiliates {
+  --affiliate-accent: var(--highlight, #fcee0a);
+  --affiliate-accent-soft: var(--highlight-light, rgba(252, 238, 10, .14));
+  --affiliate-muted: var(--text-secondary, #9ba3b4);
+  --affiliate-border: var(--border-color, rgba(255, 255, 255, .12));
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(1rem, 2vw, 2rem) clamp(.25rem, 1vw, 1rem) 2.5rem;
 }
 
-/* Cards */
-.d-card {
-  background-color: var(--card-bg);
-  border: 1px solid var(--highlight);
-  border-radius: 0;
-  box-shadow: 0 0 10px var(--highlight-light);
-  clip-path: polygon(
-    0 0, 
-    100% 0, 
-    100% calc(100% - 20px), 
-    calc(100% - 20px) 100%, 
-    0 100%
-  );
+.app-affiliates,
+.app-affiliates * {
+  box-sizing: border-box;
+}
+
+.app-affiliates .page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   margin-bottom: 1.5rem;
 }
-.d-card-body {
-  padding: 1.5rem;
-}
-.card-title {
-  margin: 0 0 1rem 0;
-  color: var(--highlight);
-  font-size: 1.1rem;
-  font-weight: 600;
-  font-family: 'Courier New', monospace;
-  text-transform: uppercase;
-}
 
-/* Referral link row */
-.ref-url {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: .5rem;
-  align-items: center;
-  margin-bottom: 1rem;
-}
-.ref-url input {
-  width: 100%;
-  background: rgba(0, 0, 0, 0.3);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  border-left: 3px solid var(--border-color);
-  border-radius: 0;
-  padding: .625rem .75rem;
-  font-family: 'Courier New', monospace;
-}
-.ref-url .btn {
-  border-radius: 0;
-  padding: .625rem .875rem;
-  background: transparent;
-  border: 1px solid var(--highlight);
-  color: var(--highlight);
-  font-family: 'Courier New', monospace;
-  text-transform: uppercase;
-  font-weight: bold;
-}
-.ref-url .btn:hover {
-  background: var(--highlight);
-  color: #000;
-  box-shadow: 0 0 10px var(--highlight);
-}
-
-/* Key settings tiles */
-.ref-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0,1fr));
-  gap: .75rem;
-}
-.ref-tile {
-  background: rgba(252, 238, 10, 0.05);
-  border: 1px solid var(--border-color);
-  border-radius: 0;
-  padding: .875rem;
-}
-.ref-tile .label {
-  color: var(--text-secondary);
-  font-weight: 500;
-  margin-bottom: .25rem;
-  font-family: 'Courier New', monospace;
-  font-size: 0.8rem;
-}
-.ref-tile .value {
-  color: var(--highlight);
+.app-affiliates .eyebrow,
+.app-affiliates .card-kicker {
+  margin: 0 0 .35rem;
+  color: var(--affiliate-accent);
+  font-size: .72rem;
   font-weight: 700;
-  font-family: 'Courier New', monospace;
+  letter-spacing: .12em;
+  line-height: 1.2;
+  text-transform: uppercase;
 }
 
-/* Stats */
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0,1fr));
-  gap: .75rem;
+.app-affiliates .page-head h1 {
+  margin: 0 0 .35rem;
+  color: var(--text-primary, #fff);
+  font-size: clamp(1.65rem, 3vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: -.025em;
+  line-height: 1.1;
 }
-.stat-tile {
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-left: 3px solid var(--highlight);
-  border-radius: 0;
-  padding: 1rem;
+
+.app-affiliates .page-head > div:first-child > p:last-child {
+  max-width: 42rem;
+  margin: 0;
+  color: var(--affiliate-muted);
+  font-size: .98rem;
+  line-height: 1.6;
+}
+
+.app-affiliates .page-head-mark,
+.app-affiliates .card-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--affiliate-accent);
+  background: var(--affiliate-accent-soft);
+  border: 1px solid var(--affiliate-border);
+}
+
+.app-affiliates .page-head-mark {
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 1rem;
+  font-size: 1.25rem;
+}
+
+.app-affiliates .d-card {
+  height: calc(100% - 1rem);
+  margin-bottom: 1rem;
+  overflow: hidden;
+  background: var(--card-bg, rgba(20, 24, 35, .9));
+  border: 1px solid var(--affiliate-border);
+  border-radius: 1rem;
+  box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, .14);
+}
+
+.app-affiliates .d-card:hover {
+  border-color: color-mix(in srgb, var(--affiliate-accent) 42%, var(--affiliate-border));
+}
+
+.app-affiliates .d-card-body {
+  height: 100%;
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+
+.app-affiliates .card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: 1.15rem;
+}
+
+.app-affiliates .card-title {
+  margin: 0;
+  color: var(--text-primary, #fff);
+  font-size: 1.05rem;
+  font-weight: 750;
+  line-height: 1.25;
+}
+
+.app-affiliates .card-icon {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: .7rem;
+  font-size: .9rem;
+}
+
+.app-affiliates .ref-url {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .6rem;
+  align-items: stretch;
+  margin-bottom: 1.25rem;
+}
+
+.app-affiliates .ref-url input,
+.app-affiliates .form-control {
+  width: 100%;
+  min-width: 0;
+  color: var(--text-primary, #fff);
+  background: rgba(0, 0, 0, .2);
+  border: 1px solid var(--affiliate-border);
+  border-radius: .65rem;
+  outline: 0;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.app-affiliates .ref-url input {
+  min-height: 2.8rem;
+  padding: .7rem .8rem;
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: .86rem;
+  text-overflow: ellipsis;
+}
+
+.app-affiliates .form-control {
+  min-height: 2.8rem;
+  padding: .7rem .8rem;
+  font-size: .94rem;
+  line-height: 1.45;
+}
+
+.app-affiliates .form-control::placeholder {
+  color: var(--affiliate-muted);
+  opacity: .8;
+}
+
+.app-affiliates .ref-url input:focus,
+.app-affiliates .form-control:focus {
+  border-color: var(--affiliate-accent);
+  box-shadow: 0 0 0 .2rem var(--affiliate-accent-soft);
+}
+
+.app-affiliates .btn-primary {
+  display: inline-flex;
+  min-height: 2.8rem;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  padding: .65rem 1rem;
+  color: #101216;
+  background: var(--affiliate-accent);
+  border: 1px solid var(--affiliate-accent);
+  border-radius: .65rem;
+  font-weight: 750;
+  line-height: 1.2;
+  transition: transform .2s ease, box-shadow .2s ease, opacity .2s ease;
+}
+
+.app-affiliates .btn-primary:hover:not(:disabled),
+.app-affiliates .btn-primary:focus-visible:not(:disabled) {
+  color: #101216;
+  box-shadow: 0 .5rem 1.2rem rgba(252, 238, 10, .2);
+  transform: translateY(-1px);
+}
+
+.app-affiliates .btn-primary:focus-visible {
+  outline: 3px solid var(--affiliate-accent-soft);
+  outline-offset: 2px;
+}
+
+.app-affiliates .btn-primary:disabled {
+  cursor: not-allowed;
+  opacity: .48;
+}
+
+.app-affiliates .ref-grid,
+.app-affiliates .stats-grid {
+  display: grid;
+  gap: .7rem;
+}
+
+.app-affiliates .ref-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.app-affiliates .stats-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.app-affiliates .ref-tile,
+.app-affiliates .stat-tile {
+  min-width: 0;
+  padding: .85rem;
+  background: rgba(255, 255, 255, .025);
+  border: 1px solid var(--affiliate-border);
+  border-radius: .75rem;
+}
+
+.app-affiliates .ref-tile .label,
+.app-affiliates .stat-tile .caption {
+  display: block;
+  color: var(--affiliate-muted);
+  font-size: .72rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.app-affiliates .ref-tile .value,
+.app-affiliates .stat-tile .kpi {
+  display: block;
+  margin-top: .32rem;
+  overflow-wrap: anywhere;
+  color: var(--affiliate-accent);
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.app-affiliates .stat-tile {
+  text-align: left;
+}
+
+.app-affiliates .stat-tile .kpi {
+  font-size: clamp(1.1rem, 2vw, 1.45rem);
+}
+
+.app-affiliates .stat-tile .caption {
+  margin-top: .45rem;
+  font-size: .68rem;
+}
+
+.app-affiliates .available-balance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.15rem;
+  padding: .85rem 1rem;
+  color: var(--affiliate-muted);
+  background: var(--affiliate-accent-soft);
+  border: 1px solid var(--affiliate-border);
+  border-radius: .75rem;
+  line-height: 1.35;
+}
+
+.app-affiliates .available-balance strong {
+  flex: 0 0 auto;
+  color: var(--affiliate-accent);
+  font-size: 1.15rem;
+}
+
+.app-affiliates .control-label {
+  display: block;
+  margin-bottom: .45rem;
+  color: var(--text-primary, #fff);
+  font-size: .88rem;
+  font-weight: 650;
+}
+
+.app-affiliates .form-help,
+.app-affiliates .form-note {
+  display: block;
+  color: var(--affiliate-muted);
+  font-size: .78rem;
+  line-height: 1.5;
+}
+
+.app-affiliates .form-help {
+  margin-top: .45rem;
+}
+
+.app-affiliates .form-note {
+  margin: .7rem 0 0;
+}
+
+.app-affiliates .form-note i {
+  margin-right: .25rem;
+  color: var(--affiliate-accent);
+}
+
+.app-affiliates .alert {
+  display: flex;
+  gap: .5rem;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+  padding: .75rem .85rem;
+  border-radius: .65rem;
+  font-size: .86rem;
+  line-height: 1.45;
+}
+
+.app-affiliates .alert-success {
+  color: #b9f8d0;
+  background: rgba(51, 190, 105, .12);
+  border: 1px solid rgba(51, 190, 105, .28);
+}
+
+.app-affiliates .alert-danger {
+  color: #ffc4c4;
+  background: rgba(220, 76, 76, .12);
+  border: 1px solid rgba(220, 76, 76, .28);
+}
+
+.app-affiliates .table-responsive {
+  overflow-x: auto;
+  border: 1px solid var(--affiliate-border);
+  border-radius: .75rem;
+}
+
+.app-affiliates .payout-table {
+  width: 100%;
+  min-width: 34rem;
+  margin: 0;
+  border-collapse: collapse;
+  color: var(--text-primary, #fff);
+  font-size: .82rem;
+}
+
+.app-affiliates .payout-table th,
+.app-affiliates .payout-table td {
+  padding: .75rem .8rem;
+  border-bottom: 1px solid var(--affiliate-border);
+  vertical-align: top;
+}
+
+.app-affiliates .payout-table th {
+  color: var(--affiliate-muted);
+  background: rgba(255, 255, 255, .035);
+  font-size: .68rem;
+  letter-spacing: .06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.app-affiliates .payout-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.app-affiliates .payout-table tbody tr:hover {
+  background: rgba(255, 255, 255, .025);
+}
+
+.app-affiliates .payment-detail-cell {
+  max-width: 16rem;
+  overflow-wrap: anywhere;
+}
+
+.app-affiliates .status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.65rem;
+  padding: .2rem .5rem;
+  border-radius: 999px;
+  font-size: .7rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.app-affiliates .status-pending {
+  color: #ffe8a3;
+  background: rgba(236, 174, 42, .15);
+}
+
+.app-affiliates .status-completed {
+  color: #b9f8d0;
+  background: rgba(51, 190, 105, .15);
+}
+
+.app-affiliates .status-rejected {
+  color: #ffc4c4;
+  background: rgba(220, 76, 76, .15);
+}
+
+.app-affiliates .empty-state {
+  padding: 2rem 1rem !important;
+  color: var(--affiliate-muted);
   text-align: center;
 }
-.stat-tile .kpi {
-  color: var(--highlight);
-  font-weight: 800;
-  font-size: 1.375rem;
-  line-height: 1.2;
-  font-family: 'Courier New', monospace;
-  text-shadow: 0 0 5px var(--highlight-light);
-}
-.stat-tile .caption {
-  color: var(--text-secondary);
-  margin-top: .25rem;
-  font-family: 'Courier New', monospace;
-  text-transform: uppercase;
-  font-size: 0.8rem;
+
+.app-affiliates .empty-state i {
+  display: block;
+  margin-bottom: .5rem;
+  color: var(--affiliate-accent);
+  font-size: 1.5rem;
 }
 
-/* Info list */
-.info-list {
+.app-affiliates .info-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0,1fr));
-  gap: .75rem;
-}
-.info-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 0;
-  box-shadow: 0 0 5px rgba(0,0,0,0.5);
-  padding: 1rem 1.25rem;
-  position: relative;
-}
-.info-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 4px;
-  height: 100%;
-  background: var(--highlight);
-}
-.info-card h4 {
-  margin: 0 0 .5rem 0;
-  color: var(--highlight);
-  font-family: 'Courier New', monospace;
-  text-transform: uppercase;
-  font-size: 1rem;
-}
-.info-card p, .info-card li {
-  color: var(--text-secondary);
-  font-family: 'Courier New', monospace;
-}
-.info-card ul {
-  margin: 0;
-  padding-left: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: .25rem;
 }
 
-/* Responsive adjustments */
-@media (max-width: 1199.98px) {
-  .ref-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.app-affiliates .info-card {
+  position: relative;
+  height: 100%;
+  padding: 1.1rem 1.2rem 1.1rem 1.35rem;
+  background: var(--card-bg, rgba(20, 24, 35, .9));
+  border: 1px solid var(--affiliate-border);
+  border-radius: 1rem;
 }
+
+.app-affiliates .info-card::before {
+  position: absolute;
+  top: 1rem;
+  bottom: 1rem;
+  left: 0;
+  width: 3px;
+  content: "";
+  background: var(--affiliate-accent);
+  border-radius: 0 3px 3px 0;
+}
+
+.app-affiliates .info-card h4 {
+  margin: 0 0 .65rem;
+  color: var(--text-primary, #fff);
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.app-affiliates .info-card p,
+.app-affiliates .info-card li {
+  color: var(--affiliate-muted);
+  font-size: .88rem;
+  line-height: 1.6;
+}
+
+.app-affiliates .info-card p {
+  margin: 0;
+}
+
+.app-affiliates .info-card ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.app-affiliates .info-card li + li {
+  margin-top: .35rem;
+}
+
+.app-affiliates .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 @media (max-width: 991.98px) {
-  .ref-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .app-affiliates .d-card {
+    height: auto;
+  }
 }
+
 @media (max-width: 767.98px) {
-  .ref-url { grid-template-columns: 1fr; }
-  .stats-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .info-list { grid-template-columns: 1fr; }
+  .app-affiliates .page-head {
+    align-items: flex-start;
+  }
+
+  .app-affiliates .ref-url {
+    grid-template-columns: 1fr;
+  }
+
+  .app-affiliates .ref-url .btn {
+    width: 100%;
+  }
+
+  .app-affiliates .ref-grid,
+  .app-affiliates .info-list {
+    grid-template-columns: 1fr;
+  }
+
+  .app-affiliates .payout-table {
+    min-width: 0;
+  }
+
+  .app-affiliates .payout-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .app-affiliates .payout-table,
+  .app-affiliates .payout-table tbody,
+  .app-affiliates .payout-table tr,
+  .app-affiliates .payout-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .app-affiliates .payout-table tr {
+    padding: .75rem;
+    border-bottom: 1px solid var(--affiliate-border);
+  }
+
+  .app-affiliates .payout-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .app-affiliates .payout-table td {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 38%) minmax(0, 1fr);
+    gap: .75rem;
+    padding: .38rem 0;
+    border: 0;
+  }
+
+  .app-affiliates .payout-table td::before {
+    color: var(--affiliate-muted);
+    content: attr(data-label);
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  .app-affiliates .payout-table .empty-state {
+    display: block;
+  }
+
+  .app-affiliates .payout-table .empty-state::before {
+    display: none;
+  }
 }
-@media (max-width: 575.98px) {
-  .ref-grid { grid-template-columns: 1fr; }
-  .stat-tile .kpi { font-size: 1.25rem; }
+
+@media (max-width: 420px) {
+  .app-affiliates .page-head-mark {
+    width: 2.7rem;
+    height: 2.7rem;
+  }
+
+  .app-affiliates .stats-grid {
+    gap: .55rem;
+  }
+
+  .app-affiliates .stat-tile {
+    padding: .75rem .65rem;
+  }
+
+  .app-affiliates .stat-tile .caption {
+    font-size: .62rem;
+  }
+
+  .app-affiliates .available-balance {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: .25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-affiliates * {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
 }

@@ -1,523 +1,523 @@
-/* ====== Zero-Animation, Device-Friendly Styles (scoped) ====== */
+/* Add Funds page styles, scoped to .app-addfunds. */
 
-/* Hard kill any animations & transitions inside this page scope */
-.app-addfunds, .app-addfunds * {
-  animation: none !important;
-  transition: none !important;
+.app-addfunds {
+  --addfunds-radius: 18px;
+  --addfunds-soft-border: rgba(255, 255, 255, 0.09);
+  --addfunds-surface: rgba(255, 255, 255, 0.025);
 }
 
-/* Card Styles */
-.d-card {
-  background-color: var(--card-bg);
-  border-radius: 0; /* Cyberpunk */
-  box-shadow: 0 0 10px var(--highlight-light);
-  overflow: visible;
-  height: auto;
-  margin-bottom: 1.5rem;
-  border: 1px solid var(--highlight);
-  clip-path: polygon(
-    0 0, 
-    100% 0, 
-    100% calc(100% - 20px), 
-    calc(100% - 20px) 100%, 
-    0 100%
-  );
+.app-addfunds > .row > [class*="col-"] {
+  display: flex;
+  flex-direction: column;
 }
 
-/* No hover effects */
-.d-card:hover { box-shadow: 0 0 15px var(--highlight-light); }
+.app-addfunds .payment-history-column {
+  flex: 0 0 100%;
+  max-width: 100%;
+}
 
-/* Head */
-.d-card-head {
-  background-color: rgba(252, 238, 10, 0.05);
-  padding: 1.25rem 1.5rem;
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--text-primary); /* Changed to black/text-primary for better visibility */
+.app-addfunds .d-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(145deg, var(--card-bg), rgba(255, 255, 255, 0.018));
+  border: 1px solid var(--addfunds-soft-border);
+  border-radius: var(--addfunds-radius);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(252, 238, 10, 0.025);
+  overflow: hidden;
+  clip-path: none;
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.app-addfunds .d-card:hover {
+  border-color: rgba(252, 238, 10, 0.28);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.22), 0 0 20px var(--highlight-light);
+  transform: translateY(-1px);
+}
+
+.app-addfunds .d-card-head {
+  min-height: 76px;
+  padding: 1rem 1.25rem;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  border-bottom: 1px solid var(--border-light);
+  gap: 0.8rem;
+  background: linear-gradient(135deg, rgba(252, 238, 10, 0.09), rgba(252, 238, 10, 0.025));
+  border-bottom: 1px solid var(--addfunds-soft-border);
+  color: var(--text-primary);
   font-family: 'Courier New', monospace;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.35;
   text-transform: uppercase;
-  letter-spacing: 1px;
 }
 
-.dch-icon {
+.app-addfunds .dch-icon {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
-  background-color: transparent;
-  border: 1px solid var(--highlight);
-  border-radius: 0;
+  border: 1px solid rgba(252, 238, 10, 0.5);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.2);
   color: var(--highlight);
 }
 
-.dch-icon i { font-size: 1.25rem; }
+.app-addfunds .dch-icon i { font-size: 1.1rem; }
 
-/* Body */
-.d-card-body {
-  padding: 1.5rem;
+.app-addfunds .d-card-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 1.35rem;
   overflow: visible;
 }
 
-/* Form Elements */
-.form-control {
-  background-color: rgba(0, 0, 0, 0.3);
+.app-addfunds .bank-payment-card .d-card-body { padding-bottom: 1.15rem; }
+
+.app-addfunds .form-control {
+  width: 100%;
+  min-height: 46px;
+  background-color: rgba(0, 0, 0, 0.24);
   border: 1px solid var(--border-color);
-  border-left: 3px solid var(--border-color);
-  border-radius: 0;
+  border-left: 3px solid rgba(252, 238, 10, 0.25);
+  border-radius: 10px;
   color: var(--text-primary);
-  padding: 0.75rem 1rem;
-  height: auto;
+  padding: 0.7rem 0.9rem;
   font-family: 'Courier New', monospace;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
 }
 
-/* Accessible focus (no hover changes) */
-.form-control:focus,
-.btn:focus,
-.dropdown-item:focus,
-button:focus {
-  outline: none;
+.app-addfunds .form-control:hover { border-color: rgba(252, 238, 10, 0.45); }
+
+.app-addfunds .form-control:focus,
+.app-addfunds .btn:focus,
+.app-addfunds button:focus {
+  outline: 3px solid rgba(252, 238, 10, 0.3);
+  outline-offset: 2px;
   border-color: var(--highlight);
-  box-shadow: 0 0 5px var(--highlight-light);
+  box-shadow: 0 0 0 1px var(--highlight), 0 0 12px var(--highlight-light);
 }
 
-/* Select caret */
-select.form-control {
+.app-addfunds select.form-control {
+  appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23FCEE0A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-position: right 0.9rem center;
   background-repeat: no-repeat;
-  background-position: right 1rem center;
   background-size: 1rem;
   padding-right: 2.5rem;
-  appearance: none;
 }
 
-select.form-control option {
+.app-addfunds select.form-control option {
   background-color: var(--card-bg);
   color: var(--text-primary);
 }
 
-.form-group { margin-bottom: 1.5rem; }
+.app-addfunds .form-group { margin-bottom: 1.15rem; }
 
-label.control-label {
-  color: var(--text-secondary);
-  margin-bottom: 0.5rem;
+.app-addfunds label,
+.app-addfunds label.control-label {
   display: block;
-  font-weight: 500;
+  margin-bottom: 0.45rem;
+  color: var(--text-secondary);
   font-family: 'Courier New', monospace;
-}
-
-/* Buttons (no hover color changes) */
-.btn {
+  font-size: 0.85rem;
   font-weight: 600;
-  padding: 0.75rem 1.5rem;
-  border-radius: 0;
-  box-shadow: none;
-  font-family: 'Courier New', monospace;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
 }
 
-.btn-primary {
-  background-color: transparent;
-  border: 1px solid var(--highlight);
+.app-addfunds .form-text,
+.app-addfunds #payment-limits {
+  display: block;
+  margin-top: 0.45rem;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.app-addfunds input[type="file"].form-control { padding: 0.45rem 0.55rem; }
+
+.app-addfunds input[type="file"]::file-selector-button {
+  margin-right: 0.65rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(252, 238, 10, 0.14);
   color: var(--highlight);
+  cursor: pointer;
+  font: inherit;
 }
 
-.btn-primary:hover,
-.btn-primary:active {
-  background-color: var(--highlight);
+.app-addfunds .btn {
+  min-height: 46px;
+  padding: 0.7rem 1.15rem;
+  border: 1px solid var(--highlight);
+  border-radius: 10px;
+  box-shadow: none;
+  color: var(--highlight);
+  font-family: 'Courier New', monospace;
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.app-addfunds .btn-primary {
+  background: linear-gradient(135deg, rgba(252, 238, 10, 0.16), rgba(252, 238, 10, 0.04));
+}
+
+.app-addfunds .btn-primary:hover,
+.app-addfunds .btn-primary:active {
+  background: var(--highlight);
   border-color: var(--highlight);
   color: #000;
-  box-shadow: 0 0 15px var(--highlight);
+  box-shadow: 0 8px 22px rgba(252, 238, 10, 0.22);
 }
 
-/* Block button */
-.btn-block { padding: 0.875rem 1.5rem; display: block; width: 100%; }
+.app-addfunds .btn-block { display: block; width: 100%; }
+.app-addfunds .bank-payment-submit { margin-top: 0.15rem; }
 
-/* Alerts (no animation) */
-.alert {
-  border-radius: 0;
-  padding: 1rem 1.25rem;
-  margin-bottom: 1.5rem;
-  border: 1px solid;
+.app-addfunds .bank-payment-fields {
+  margin-right: -0.5rem;
+  margin-left: -0.5rem;
+}
+
+.app-addfunds .bank-payment-fields > [class*="col-"] {
+  padding-right: 0.5rem;
+  padding-left: 0.5rem;
+}
+
+.app-addfunds .bank-accounts-card {
+  height: auto;
+  margin-top: 1.35rem !important;
+  border: 1px solid var(--addfunds-soft-border);
+  border-radius: 14px;
+  background: var(--addfunds-surface);
+  box-shadow: none;
+}
+
+.app-addfunds .bank-accounts-card:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.app-addfunds .bank-accounts-card .g-card-body { padding: 1rem; }
+
+.app-addfunds .bank-accounts-heading {
   display: flex;
   align-items: center;
-  background: rgba(0,0,0,0.5);
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+  color: var(--text-primary);
+  font-family: 'Courier New', monospace;
+  font-size: clamp(1rem, 2vw, 1.25rem);
+  font-weight: 700;
+  line-height: 1.3;
 }
 
-.alert-danger {
-  border-color: var(--danger);
-  color: var(--danger);
-  border-left: 4px solid var(--danger);
+.app-addfunds .bank-accounts-heading::before {
+  content: '';
+  width: 4px;
+  height: 1.3rem;
+  border-radius: 4px;
+  background: var(--highlight);
+  box-shadow: 0 0 10px var(--highlight-light);
 }
 
-.alert-success {
-  border-color: var(--success);
-  color: var(--success);
-  border-left: 4px solid var(--success);
+.app-addfunds .table-responsive {
+  border: 0;
+  border-radius: 10px;
 }
 
-.alert button.close { color: currentColor; opacity: 0.75; font-size: 1.25rem; background: none; border: none; cursor: pointer; }
+.app-addfunds .table {
+  width: 100%;
+  margin-bottom: 0;
+  color: var(--text-primary);
+  background: transparent;
+  font-family: 'Courier New', monospace;
+}
 
-/* Table */
-.table { color: var(--text-primary); background: transparent; margin-bottom: 0; font-family: 'Courier New', monospace; }
-.table thead tr th {
-  background-color: rgba(252, 238, 10, 0.05);
-  padding: 0.875rem 1rem;
-  border-top: none;
+.app-addfunds .table thead th {
+  padding: 0.75rem 0.8rem;
+  border-top: 0;
   border-bottom: 1px solid var(--border-color);
+  background: rgba(252, 238, 10, 0.06);
   color: var(--highlight);
-  font-weight: 600;
-  font-size: 0.875rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  white-space: nowrap;
 }
-/* Keep zebra striping (not an animation) */
-.table tbody tr td {
-  padding: 1rem;
-  border-top: none;
+
+.app-addfunds .table tbody td {
+  padding: 0.85rem 0.8rem;
+  border-top: 0;
   border-bottom: 1px solid var(--border-color);
   vertical-align: middle;
+  overflow-wrap: anywhere;
 }
 
-/* PayTM QR */
-#qr {
-  text-align: center;
-  background-color: var(--primary-bg);
-  border-radius: 0;
-  padding: 1.5rem;
-  margin-bottom: 1.5rem;
-  border: 1px dashed var(--highlight);
-}
-#qr img {
-  border-radius: 0;
-  max-width: 100%;
-  height: auto;
-  margin-bottom: 1.5rem;
-  box-shadow: 0 0 10px var(--highlight-light);
-  filter: grayscale(100%) contrast(1.2);
-}
-#qr img:hover {
-    filter: none;
-}
-
-/* Custom Payment Info */
-.custom-payment-content,
-.custom-payment-content-bkash {
-  background-color: rgba(0, 0, 0, 0.3);
-  padding: 1.25rem;
-  border-radius: 0;
-  border: 1px solid var(--border-color);
-  border-left: 4px solid var(--info);
-  margin-bottom: 1.5rem;
-}
-.custom-payment-content p,
-.custom-payment-content-bkash p {
-  margin-bottom: 0;
-  color: var(--text-secondary);
-  font-family: 'Courier New', monospace;
-}
-.fla { font-weight: 600; color: var(--highlight); margin-bottom: 0.5rem; display: block; }
-
-/* Payment History scrollbars */
-.d-card-body[style*="max-height"] { scrollbar-width: thin; scrollbar-color: var(--highlight) var(--primary-bg); }
-.d-card-body[style*="max-height"]::-webkit-scrollbar { width: 6px; height: 6px; }
-.d-card-body[style*="max-height"]::-webkit-scrollbar-track { background: var(--primary-bg); }
-.d-card-body[style*="max-height"]::-webkit-scrollbar-thumb { background-color: var(--highlight); border-radius: 0; }
-
-/* Kashier button hidden */
-#el-kashier-button{ display: none; }
-
-/* ===== Dropdown (no animation, viewport-smart) ===== */
-.dropdown { position: relative; }
-
-/* Base dropdown menu */
-.dropdown-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: auto;
-  min-width: 100%;
-  max-width: min(92vw, 420px);
-  max-height: 240px;
-  overflow-y: auto;
-  z-index: 2000;
-  transform: none !important; /* prevent Popper transforms that can push it off-screen */
-  background-color: var(--card-bg);
-  border: 1px solid var(--highlight);
-  border-radius: 0;
-  box-shadow: 0 0 15px rgba(0,0,0,0.5);
-}
-
-/* Flip up when .dropup is present (JS adds/removes) */
-.dropup .dropdown-menu {
-  top: auto;
-  bottom: calc(100% + 4px);
-}
-
-/* Toggle button layout */
-.dropdown-toggle.form-control {
-  text-align: left;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-/* Fix width for payment method dropdown button to match payment amount input */
-#paymentMethodDropdown {
-  width: 100% !important;
-  min-width: unset !important;
-  max-width: unset !important;
-}
-
-/* Make dropdown button exactly match the input's width */
-#payment_amount,
-#paymentMethodDropdown {
-  display: block;              /* not inline/inline-flex */
-  width: 100% !important;      /* fill the same parent */
-  max-width: 100% !important;
-  box-sizing: border-box;      /* include padding/border in width */
-}
-
-/* Keep your flex layout for caret + text but prevent width growth */
-#paymentMethodDropdown.dropdown-toggle {
-  display: flex;               /* keep your icon/caret alignment */
-  justify-content: space-between;
-  align-items: center;
-  white-space: nowrap;         /* don't let long text wrap */
-  overflow: hidden;            /* hide overflowed text */
-  text-overflow: ellipsis;     /* show … instead of growing */
-  min-width: 0;                /* allow flex shrink */
-}
-
-/* If these live in a Bootstrap .input-group, ensure it behaves */
-.input-group > #payment_amount,
-.input-group > #paymentMethodDropdown {
-  flex: 1 1 auto;              /* both take equal available width */
-}
-
-/* Optional: inner span that holds selected text (if present) */
-#paymentMethodDropdown > span {
-  flex: 1 1 auto;
-  min-width: 0;                /* enables ellipsis to work in flex */
+.app-addfunds .table tbody tr:last-child td { border-bottom: 0; }
+.app-addfunds .bank-accounts-table {
+  table-layout: fixed;
+  min-width: 760px !important;
+  border-collapse: separate;
+  border-spacing: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-/* Small screens: make menu full width for usability */
-@media (max-width: 576px) {
-  .container-fluid { padding: 0 0.75rem; }
-  .d-card-head { padding: 0.875rem 1rem; font-size: 1.125rem; }
-  .d-card-body { padding: 1rem; }
-  .form-control { padding: 0.625rem 0.875rem; }
-
-  .dropdown-menu {
-    left: 0;
-    right: 0;
-    min-width: 0;
-    width: 100%;
-  }
+.app-addfunds .bank-accounts-table th:nth-child(1) { width: 22%; }
+.app-addfunds .bank-accounts-table th:nth-child(2) { width: 16%; }
+.app-addfunds .bank-accounts-table th:nth-child(3) { width: 20%; }
+.app-addfunds .bank-accounts-table th:nth-child(4) { width: 25%; }
+.app-addfunds .bank-accounts-table th:nth-child(5) { width: 17%; }
+.app-addfunds .bank-accounts-table th,
+.app-addfunds .bank-accounts-table td { word-break: break-word; }
+.app-addfunds .bank-accounts-table thead th {
+  border-right: 1px solid rgba(252, 238, 10, 0.38) !important;
+  border-bottom-color: rgba(252, 238, 10, 0.28);
+  white-space: normal;
+}
+.app-addfunds .bank-accounts-table thead th:last-child { border-right: 0; }
+.app-addfunds .bank-accounts-table tbody td { border-right: 1px solid rgba(255, 255, 255, 0.14) !important; }
+.app-addfunds .bank-accounts-table tbody td:last-child { border-right: 0; }
+.app-addfunds .bank-accounts-table tbody tr { background: rgba(255, 255, 255, 0.018); transition: background-color 160ms ease; }
+.app-addfunds .bank-accounts-table tbody tr:nth-child(even) { background: rgba(255, 255, 255, 0.035); }
+.app-addfunds .bank-accounts-table tbody tr:hover { background: rgba(252, 238, 10, 0.075); }
+.app-addfunds .bank-accounts-table tbody td:first-child { color: var(--text-primary); font-weight: 700; }
+.app-addfunds .bank-accounts-table tbody td:nth-child(2) { color: var(--text-secondary); }
+.app-addfunds .bank-accounts-table tbody td:nth-child(3),
+.app-addfunds .bank-accounts-table tbody td:nth-child(4) {
+  color: var(--highlight);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
 
-/* Medium screens: comfortable padding */
-@media (max-width: 991.98px) {
-  .container-fluid { padding: 0 1rem; }
-  .dch-icon { width: 32px; height: 32px; }
-  .table thead tr th, .table tbody tr td { padding: 0.75rem; }
-}
-
-/* Remove any lingering transitions anywhere in this page scope */
-.btn, .dropdown-item, .form-control { transition: none !important; }
-
-/* --- Dropdown fixes: visibility + wrapping, no animations --- */
-
-/* Baseline text color for items */
-.dropdown-menu .dropdown-item {
-  color: var(--text-primary);
-  white-space: normal;          /* allow multi-line */
-  overflow-wrap: anywhere;      /* break long words/URLs */
-  word-break: break-word;       /* extra safety */
-  line-height: 1.3;
-  font-family: 'Courier New', monospace;
-  padding: 0.75rem 1rem;
-}
-
-/* Remove horizontal overflow; keep vertical scrolling only */
-.dropdown-menu {
-  overflow-x: hidden;           /* kill sideways scroll */
-  /* overflow-y already set to auto in your file */
-}
-
-/* High-contrast hover/focus (static, zero animation) */
-.dropdown-menu .dropdown-item:hover,
-.dropdown-menu .dropdown-item:focus {
-  background-color: var(--highlight-light) !important;
-  color: var(--highlight) !important;
-  text-decoration: none;
-}
-
-/* Make the selected/active option readable too */
-.dropdown-menu .dropdown-item.active,
-.dropdown-menu .dropdown-item[aria-selected="true"],
-.dropdown-menu .dropdown-item[aria-current="true"] {
-  background-color: var(--highlight);
-  color: #000;
-  font-weight: 600;
-}
-
-/* ===== RESTRUCTURED PAYMENT METHOD DROPDOWN STYLES ===== */
-
-/* Payment method container - ensures consistent width */
-.payment-method-container {
+.app-addfunds .alert {
   position: relative;
-  width: 100%;
-  display: block;
-}
-
-/* Custom dropdown wrapper */
-.custom-dropdown {
-  position: relative;
-  width: 100%;
-  display: block;
-}
-
-/* Custom dropdown toggle button - matches form-control styling */
-.custom-dropdown-toggle {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  width: 100% !important;
-  min-width: 0;
-  max-width: 100%;
-  height: auto;
-  padding: 0.75rem 1rem;
-  background-color: rgba(0,0,0,0.3);
-  border: 1px solid var(--border-color);
-  border-left: 3px solid var(--border-color);
-  border-radius: 0;
-  color: var(--text-primary);
-  font-size: 1rem;
-  font-weight: 400;
-  line-height: 1.5;
-  text-align: left;
-  cursor: pointer;
-  box-sizing: border-box;
-  transition: none !important;
-  font-family: 'Courier New', monospace;
+  margin-bottom: 1.25rem;
+  padding: 0.9rem 3rem 0.9rem 1rem;
+  border: 1px solid;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.35);
 }
 
-/* Dropdown arrow */
-.custom-dropdown-toggle .dropdown-arrow {
+.app-addfunds .alert-danger { border-color: var(--danger); border-left: 4px solid var(--danger); color: var(--danger); }
+.app-addfunds .alert-success { border-color: var(--success); border-left: 4px solid var(--success); color: var(--success); }
+
+.app-addfunds .alert button.close {
   position: absolute;
-  right: 1rem;
   top: 50%;
-  transform: translateY(-50%);
-  flex-shrink: 0;
-  width: 16px;
-  font-size: 0.875rem;
-  color: var(--highlight);
-  transition: none !important;
-}
-
-/* Adjust text padding to make room for absolutely positioned arrow */
-.custom-dropdown-toggle .dropdown-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding-right: 2.5rem; /* Make room for arrow */
-  display: block;
-  max-width: calc(100% - 2.5rem);
-}
-
-/* Button focus and hover states */
-.custom-dropdown-toggle:focus {
-  outline: none;
-  border-color: var(--highlight);
-  box-shadow: 0 0 5px var(--highlight-light);
-}
-
-.custom-dropdown-toggle:hover {
-  border-color: var(--highlight);
-}
-
-/* Custom dropdown menu */
-.custom-dropdown-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  width: 100%;
-  max-height: 240px;
-  overflow-y: auto;
-  background-color: var(--card-bg);
-  border: 1px solid var(--highlight);
-  border-radius: 0;
-  box-shadow: 0 0 15px rgba(0,0,0,0.5);
-  z-index: 2000;
-  display: none;
-}
-
-/* Show dropdown when active */
-.custom-dropdown-menu.show {
-  display: block;
-}
-
-/* Dropdown menu items */
-.custom-dropdown-item {
-  display: block;
-  width: 100%;
-  padding: 0.75rem 1rem;
-  color: var(--text-primary);
-  text-decoration: none;
-  cursor: pointer;
-  border: none;
+  right: 1rem;
+  padding: 0;
+  border: 0;
   background: none;
-  text-align: left;
-  white-space: normal;         /* Allow text wrapping */
-  word-wrap: break-word;       /* Break long words */
-  overflow-wrap: break-word;   /* Modern property for word breaking */
-  line-height: 1.4;            /* Better line spacing for multi-line text */
-  transition: none !important;
-  font-family: 'Courier New', monospace;
+  color: currentColor;
+  cursor: pointer;
+  font-size: 1.25rem;
+  line-height: 1;
+  opacity: 0.75;
+  transform: translateY(-50%);
 }
 
-/* Dropdown item hover and focus */
-.custom-dropdown-item:hover,
-.custom-dropdown-item:focus {
-  background-color: var(--highlight-light);
-  color: var(--highlight);
-  text-decoration: none;
+.app-addfunds .alert button.close:hover { opacity: 1; }
+
+.app-addfunds #qr {
+  margin-bottom: 1.25rem;
+  padding: 1.25rem;
+  border: 1px dashed var(--highlight);
+  border-radius: 12px;
+  background: var(--primary-bg);
+  text-align: center;
 }
 
-/* Ensure payment amount input matches dropdown width */
-input[name="payment_amount"] {
-  width: 100% !important;
-  max-width: 100% !important;
-  box-sizing: border-box;
+.app-addfunds #qr img {
+  max-width: min(100%, 240px);
+  height: auto;
+  margin-bottom: 1.25rem;
+  border-radius: 10px;
+  box-shadow: 0 0 10px var(--highlight-light);
 }
 
-/* Ensure both elements take full container width */
-.custom-dropdown-toggle,
-input[name="payment_amount"] {
-  display: block !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
+.app-addfunds .payment-instructions {
+  margin-bottom: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border-color);
+  border-left: 4px solid var(--highlight);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.24);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
 }
 
-/* Responsive adjustments for custom dropdown */
-@media (max-width: 576px) {
-  .custom-dropdown-toggle {
-    padding: 0.625rem 0.875rem;
+.app-addfunds .payment-history {
+  min-width: 0;
+  max-height: min(34rem, 58vh);
+  overflow: hidden;
+}
+
+.app-addfunds .payment-history-card {
+  width: 100%;
+  max-width: none;
+}
+
+.app-addfunds .payment-history-table-wrap {
+  max-height: inherit;
+  overflow: auto;
+  border: 1px solid var(--addfunds-soft-border);
+  border-radius: 12px;
+  scrollbar-color: var(--highlight) var(--primary-bg);
+  scrollbar-width: thin;
+}
+
+.app-addfunds .payment-history-table-wrap::-webkit-scrollbar { width: 7px; height: 7px; }
+.app-addfunds .payment-history-table-wrap::-webkit-scrollbar-track { background: var(--primary-bg); }
+.app-addfunds .payment-history-table-wrap::-webkit-scrollbar-thumb { background: var(--highlight); border-radius: 8px; }
+
+.app-addfunds .payment-history-table { table-layout: fixed; }
+.app-addfunds .payment-history-table th,
+.app-addfunds .payment-history-table td { min-width: 0; }
+.app-addfunds .payment-history-table th:nth-child(1) { width: 10%; }
+.app-addfunds .payment-history-table th:nth-child(2) { width: 22%; }
+.app-addfunds .payment-history-table th:nth-child(3) { width: 22%; }
+.app-addfunds .payment-history-table th:nth-child(4) { width: 16%; }
+.app-addfunds .payment-history-table th:nth-child(5) { width: 15%; }
+.app-addfunds .payment-history-table th:nth-child(6) { width: 15%; }
+.app-addfunds .payment-history-amount { color: var(--highlight); font-weight: 700; }
+
+.app-addfunds .payment-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  min-height: 26px;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.app-addfunds .payment-status--paid { color: var(--success); background: rgba(40, 167, 69, 0.1); }
+.app-addfunds .payment-status--failed { color: var(--danger); background: rgba(220, 53, 69, 0.1); }
+.app-addfunds .payment-status--pending { color: var(--highlight); background: rgba(252, 238, 10, 0.08); }
+.app-addfunds .payment-history-action .btn { min-height: 34px; padding: 0.4rem 0.6rem; font-size: 0.7rem; white-space: nowrap; }
+.app-addfunds .payment-history-empty td { padding: 1.5rem 1rem; color: var(--text-secondary); text-align: center; }
+
+.app-addfunds #addfunds-submit[aria-busy="true"] { cursor: wait; opacity: 0.7; }
+.app-addfunds #qr[hidden],
+.app-addfunds .payment-instructions[hidden] { display: none !important; }
+.app-addfunds #el-kashier-button { display: none; }
+
+@media (max-width: 991.98px) {
+  .app-addfunds .d-card { height: auto; }
+  .app-addfunds .dch-icon { width: 38px; height: 38px; }
+  .app-addfunds .table thead th,
+  .app-addfunds .table tbody td { padding-right: 0.65rem; padding-left: 0.65rem; }
+}
+
+@media (max-width: 767.98px) {
+  .app-addfunds .d-card-head { min-height: 68px; padding: 0.85rem 1rem; font-size: 0.95rem; }
+  .app-addfunds .d-card-body { padding: 1rem; }
+  .app-addfunds .payment-history { max-height: none; overflow: visible; }
+  .app-addfunds .payment-history-table-wrap { overflow: visible; border: 0; }
+  .app-addfunds .payment-history-table,
+  .app-addfunds .payment-history-table tbody,
+  .app-addfunds .payment-history-table tr { display: block; width: 100%; }
+  .app-addfunds .payment-history-table thead { display: none; }
+  .app-addfunds .payment-history-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem 1rem;
+    margin-bottom: 0.75rem;
+    padding: 0.85rem;
+    border: 1px solid var(--addfunds-soft-border);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.025);
   }
-  
-  .custom-dropdown-menu {
-    max-height: 200px;
+  .app-addfunds .payment-history-table tbody tr:last-child { margin-bottom: 0; }
+  .app-addfunds .payment-history-table tbody td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+    padding: 0.2rem 0;
+    border: 0;
+    font-size: 0.82rem;
+    line-height: 1.4;
   }
+  .app-addfunds .payment-history-table tbody td::before {
+    content: attr(data-label);
+    color: var(--text-secondary);
+    font-size: 0.67rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .app-addfunds .payment-history-table tbody td[colspan] {
+    display: block;
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+  .app-addfunds .payment-history-table tbody td[colspan]::before { display: none; }
+  .app-addfunds .payment-history-table .payment-history-action { grid-column: 1 / -1; }
+  .app-addfunds .payment-history-table .payment-history-action .btn { width: 100%; }
+
+  .app-addfunds .bank-accounts-card .table-responsive { overflow: visible; }
+  .app-addfunds .bank-accounts-table { min-width: 0 !important; }
+  .app-addfunds .bank-accounts-table,
+  .app-addfunds .bank-accounts-table tbody,
+  .app-addfunds .bank-accounts-table tr { display: block; width: 100%; }
+  .app-addfunds .bank-accounts-table thead { display: none; }
+  .app-addfunds .bank-accounts-table tbody tr {
+    margin-bottom: 0.75rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--addfunds-soft-border);
+    border-left: 3px solid rgba(252, 238, 10, 0.55);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .app-addfunds .bank-accounts-table tbody tr:last-child { margin-bottom: 0; }
+  .app-addfunds .bank-accounts-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid var(--addfunds-soft-border);
+    text-align: right;
+  }
+  .app-addfunds .bank-accounts-table tbody td:last-child { border-bottom: 0; }
+  .app-addfunds .bank-accounts-table tbody td:nth-child(3),
+  .app-addfunds .bank-accounts-table tbody td:nth-child(4) { font-weight: 700; }
+  .app-addfunds .bank-accounts-table tbody td::before {
+    flex: 0 0 42%;
+    color: var(--text-secondary);
+    font-size: 0.67rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 1.35;
+    text-align: left;
+    text-transform: uppercase;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .app-addfunds .container-fluid { padding-right: 0.75rem; padding-left: 0.75rem; }
+  .app-addfunds .form-control { min-height: 44px; padding: 0.62rem 0.75rem; }
+  .app-addfunds .dch-icon { width: 34px; height: 34px; border-radius: 9px; }
+  .app-addfunds .payment-history-table tbody tr { grid-template-columns: 1fr; }
+  .app-addfunds .payment-history-table .payment-history-action { grid-column: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-addfunds .d-card,
+  .app-addfunds .form-control,
+  .app-addfunds .btn { transition: none; }
 }

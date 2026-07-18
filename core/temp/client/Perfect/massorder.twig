@@ -1,17 +1,19 @@
 {% include 'header.twig' %}
-
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/massorder.css">
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/massorder.css?v=20260715-4">
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper" data-bld-node="massorder.root">
 {# massorder.twig #}
 <div class="container-fluid">
   <section class="neworder massorder-page" >
     <div class="row">
       <!-- Mass Order Form -->
       <div class="col-lg-6 col-12 mb-5 mb-lg-0">
-        <div class="d-card">
+        <div class="d-card massorder-form-card" data-bld-node="massorder.card">
           <div class="d-card-head">
             <div class="dch-body">
               <i class="fas fa-rocket me-3"> &nbsp</i>
-              <span>Create Mass Order</span>
+              <span data-bld-node="massorder.title">{{ builder_node_overrides['massorder.title']['content']|default('Create Mass Order') }}</span>
             </div>
           </div>
           <div class="d-card-body p-4">
@@ -35,23 +37,50 @@
               {{ summary_html|raw }}
             {% endif %}
 
-            <form method="post" action="massorder">
-              <textarea name="mass" rows="10">{{ massorder_input }}</textarea>
+            <form method="post" action="{{ site['url'] }}/massorder" id="massorder-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="massorder_request_key" value="{% if builder_preview|default(false) %}{% else %}{{ massorder_request_key|default('') }}{% endif %}">
+              <label class="massorder-input-label" for="massorder-input">Enter your orders</label>
+              <p class="massorder-input-help">Add one order per line using the format shown in the guide.</p>
+              <div class="massorder-format-hint" aria-label="Required order format">
+                <span class="format-hint-label">Each line</span>
+                <span class="format-token format-token-service">Service ID</span>
+                <span class="format-separator">|</span>
+                <span class="format-token format-token-url">URL</span>
+                <span class="format-separator">|</span>
+                <span class="format-token format-token-quantity">Quantity</span>
+              </div>
+              <textarea id="massorder-input" name="mass" rows="10" data-bld-node="massorder.textarea" placeholder="Example: 282 | https://www.tiktok.com/@username/video/123456789 | 1000">{{ massorder_input }}</textarea>
               <div class="mt-4">
-                <input type="submit" value="Submit">
+                <input type="submit" value="{{ builder_node_overrides['massorder.submit-button']['content']|default('Submit') }}" data-bld-node="massorder.submit-button" id="massorder-submit">
               </div>
             </form>
+
+<script nonce="{{ csp_nonce|default('') }}">
+(function() {
+  var form = document.getElementById('massorder-form');
+  var btn = document.getElementById('massorder-submit');
+  if (form && btn) {
+    form.addEventListener('submit', function() {
+      if (btn.disabled) return false;
+      btn.disabled = true;
+      btn.value = 'Processing...';
+      return true;
+    });
+  }
+})();
+</script>
           </div>
         </div>
       </div>
 
       <!-- Order Format Guide -->
       <div class="col-lg-6 col-12">
-        <div class="d-card">
+        <div class="d-card massorder-guide-card">
           <div class="d-card-head">
             <div class="dch-body">
               <i class="fas fa-book-open me-3"></i>
-              <span> &nbsp Order Format Guide</span>
+              <span data-bld-node="massorder.instructions">{{ builder_node_overrides['massorder.instructions']['content']|default('Order Format Guide') }}</span>
             </div>
           </div>
           <div class="d-card-body p-4">
@@ -61,19 +90,19 @@
             </div>
             <div class="example-box">
               <div class="text-sm text-muted mb-2">Service:</div>
-              <div class="example-code">282 - TikTok Likes [ 60K/Day - No Warranty - Real Mix ] [ ðŸš«Cancel Button ]
+              <div class="example-code">282 - TikTok Likes [ 60K/Day - No Warranty - Real Mix ] [ Ã°Å¸Å¡Â«Cancel Button ]
               </div>
             </div>
             <div class="example-box mt-4">
               <div class="text-sm text-muted mb-2">Example:</div>
-              <div class="example-code">282 | https://www.tiktok.com/@xwwz234/video/7455596152495295752 | 2500  
-282 | https://www.tiktok.com/@xwwz234/video/7455596152345295752 | 1000  
+              <div class="example-code">282 | https://www.tiktok.com/@xwwz234/video/7455596152495295752 | 2500
+282 | https://www.tiktok.com/@xwwz234/video/7455596152345295752 | 1000
 282 | https://www.tiktok.com/@xwwz234/video/7455596152423332352 | 500
               </div>
             </div>
             <div class="mt-4 text-sm text-muted">
               <i class="fas fa-info-circle me-2"></i>
-              Need service IDs? Check our <a href="/services">services list</a>.
+              Need service IDs? Check our <a href="{{ site['url'] }}/services">services list</a>.
             </div>
           </div>
         </div>
@@ -83,5 +112,33 @@
 </div>
 
 
-{% include 'footer.twig' %}
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
+<script nonce="{{ csp_nonce|default('') }}">
+(function () {
+  var guideTitle = document.querySelector('[data-bld-node="massorder.instructions"]');
+  if (guideTitle && guideTitle.textContent.indexOf('&nbsp') !== -1) {
+    guideTitle.textContent = 'Order Format Guide';
+  }
 
+  var guideBody = document.querySelector('.massorder-page .row > .col-lg-6:nth-child(2) .d-card-body');
+  if (!guideBody) return;
+
+  guideBody.innerHTML = '<p class="guide-intro">Mass order lets you submit multiple orders at once. Use the numeric Service ID from the <a href="{{ site['url'] }}/services">services list</a>, then add the URL and quantity.</p>' +
+    '<div class="guide-steps" aria-label="Mass order steps">' +
+      '<div class="guide-step"><span class="guide-step-number">1</span><div><strong>Choose a service</strong><p>Use the numeric Service ID only, not the service name.</p></div></div>' +
+      '<div class="guide-step"><span class="guide-step-number">2</span><div><strong>Enter three values</strong><p>Separate Service ID, URL, and Quantity with the pipe symbol: <code>|</code></p></div></div>' +
+      '<div class="guide-step"><span class="guide-step-number">3</span><div><strong>Add one order per line</strong><p>Repeat the same format for every URL you want to order.</p></div></div>' +
+    '</div>' +
+    '<div class="example-box guide-format-box"><div class="example-label"><span class="example-label-icon"><i class="fas fa-layer-group" aria-hidden="true"></i></span><span><small>Required format</small><strong>One complete order per line</strong></span></div><div class="example-code format-code"><span class="format-token format-token-service">Service ID</span><span class="format-separator">|</span><span class="format-token format-token-url">URL</span><span class="format-separator">|</span><span class="format-token format-token-quantity">Quantity</span></div></div>' +
+    '<div class="example-box mt-4 guide-example-box"><div class="example-label"><span class="example-label-icon"><i class="fas fa-terminal" aria-hidden="true"></i></span><span><small>Working example</small><strong>Two orders ready to submit</strong></span></div><div class="example-code">282 <span class="example-separator">|</span> https://www.tiktok.com/@username/video/123456789 <span class="example-separator">|</span> 2500\n282 <span class="example-separator">|</span> https://www.tiktok.com/@username/video/987654321 <span class="example-separator">|</span> 1000</div></div>' +
+    '<div class="guide-rules">' +
+      '<div><i class="fas fa-check-circle" aria-hidden="true"></i><span>Use a valid URL for the selected service.</span></div>' +
+      '<div><i class="fas fa-check-circle" aria-hidden="true"></i><span>Quantity must be a whole number greater than zero.</span></div>' +
+      '<div><i class="fas fa-exclamation-circle" aria-hidden="true"></i><span>Check the service minimum and maximum quantities before submitting.</span></div>' +
+    '</div>' +
+    '<div class="mt-4 text-sm text-muted"><i class="fas fa-info-circle me-2"></i>Keep each order on its own line. Extra spaces around the <code>|</code> symbol are okay.</div>';
+})();
+</script>
+{% include 'footer.twig' %}

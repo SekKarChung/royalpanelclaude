@@ -29,22 +29,21 @@ function route($index){
 }
 
 function site_url($url = false) {
-    $abu= URL . '/' . $url;
-    
-   if (strpos($abu,"admin/")){
-$result = substr($url, 6);
-     $abu=  URL.'/'.ADMIN_URL.'/'.$result;  
+    // No argument: return base URL with trailing slash (required for <base href>)
+    if ($url === false || $url === null || $url === '') {
+        return URL . '/';
     }
-    return $abu;
+    // Only rewrite if $url STARTS WITH 'admin/' (not contains 'admin/' anywhere)
+    // strlen('admin/') = 6; substr removes the 'admin/' prefix, preserving the rest
+    if (strpos($url, 'admin/') === 0) {
+        $rest = substr($url, strlen('admin/'));   // e.g. 'appearance/themes' (no leading slash)
+        return URL . '/' . ADMIN_URL . '/' . $rest;
+    }
+    return URL . '/' . $url;
 }
 function GetIP(){
-  if (getenv("HTTP_CLIENT_IP") && strcasecmp(getenv("HTTP_CLIENT_IP"), "unknown"))
-  $ip = getenv("HTTP_CLIENT_IP");
-  else if (getenv("HTTP_X_FORWARDED_FOR") && strcasecmp(getenv("HTTP_X_FORWARDED_FOR"), "unknown"))
-  $ip = getenv("HTTP_X_FORWARDED_FOR");
-  else if (getenv("REMOTE_ADDR") && strcasecmp(getenv("REMOTE_ADDR"), "unknown"))
-  $ip = getenv("REMOTE_ADDR");
-  else if (isset($_SERVER['REMOTE_ADDR']) && $_SERVER['REMOTE_ADDR'] && strcasecmp($_SERVER['REMOTE_ADDR'], "unknown"))
+  // SECURITY: Only trust REMOTE_ADDR to prevent IP spoofing via headers
+  if (isset($_SERVER['REMOTE_ADDR']) && $_SERVER['REMOTE_ADDR'] && strcasecmp($_SERVER['REMOTE_ADDR'], "unknown"))
   $ip = $_SERVER['REMOTE_ADDR'];
   else
   $ip = "unknown";
@@ -52,14 +51,76 @@ function GetIP(){
 }
 
 
-function themeExtras($which){
-  global $conn;
-  $theme =  $conn->prepare("SELECT * FROM themes WHERE theme_dirname=:dir ");
-  $theme-> execute(array('dir'=>THEME));
-  $theme =  $theme->fetch(PDO::FETCH_ASSOC);
+function themeExtras($which)
+{
+    global $conn;
 
-  return json_decode($theme["theme_extras"],true);
+    $statement = $conn->prepare(
+        "SELECT theme_extras FROM themes WHERE theme_dirname = :dir LIMIT 1"
+    );
+    $statement->execute(["dir" => THEME]);
+    $theme = $statement->fetch(PDO::FETCH_ASSOC);
 
+    $extras = json_decode($theme["theme_extras"] ?? "{}", true);
+    if (!is_array($extras)) {
+        return ["stylesheets" => [], "scripts" => []];
+    }
+
+    $scripts = is_array($extras["scripts"] ?? null)
+        ? $extras["scripts"]
+        : [];
+    $normalizedScripts = [];
+
+    foreach ($scripts as $script) {
+        $script = trim((string) $script);
+        if ($script === "") {
+            continue;
+        }
+
+        // header.twig is the single owner of jQuery and Bootstrap.
+        if (
+            preg_match('~(?:^|/)jquery(?:-\d+(?:\.\d+)*)?(?:\.min)?\.js(?:\?.*)?$~i', $script) ||
+            preg_match('~(?:^|/)bootstrap(?:\.bundle)?(?:\.min)?\.js(?:\?.*)?$~i', $script)
+        ) {
+            continue;
+        }
+
+        $isExternal =
+            preg_match('~^(?:https?:)?//~i', $script) === 1 ||
+            strpos($script, "data:") === 0;
+
+        if (!$isExternal && strpos($script, "js/") === 0) {
+            $script = "assets/" . $script;
+        }
+
+        $perfectLegacyScripts = [
+            "assets/js/panel/azamzing/script.js",
+            "assets/js/main.js",
+            "assets/js/panel/azamzing/main.js",
+        ];
+
+        if (
+            THEME === "Perfect" &&
+            in_array($script, $perfectLegacyScripts, true)
+        ) {
+            continue;
+        }
+
+        if (!$isExternal && !is_file(PATH . "/" . $script)) {
+            continue;
+        }
+
+        if (!in_array($script, $normalizedScripts, true)) {
+            $normalizedScripts[] = $script;
+        }
+    }
+
+    $extras["stylesheets"] = is_array($extras["stylesheets"] ?? null)
+        ? array_values($extras["stylesheets"])
+        : [];
+    $extras["scripts"] = array_values($normalizedScripts);
+
+    return $extras;
 }
 
 $stylesheet = themeExtras('stylesheets');
@@ -68,18 +129,33 @@ function servicePackageType($type){
   switch ($type) {
     case '1':
       return "Default";
-      break;
     case '2':
       return "Package";
-      break;
     case '3':
       return "Special comments";
-      break;
     case '4':
       return "Package comments";
-      break;
+    case '11':
+      return "Subscriptions";
+    case '12':
+      return "Subscriptions";
+    case '13':
+      return "Subscriptions";
+    case '14':
+      return "Subscriptions";
+    case '15':
+      return "Subscriptions";
+    case '16':
+      return "Subscriptions";
+    case '17':
+      return "Subscriptions";
+    case '18':
+      return "Subscriptions";
+    case '19':
+      return "Subscriptions";
+    case '':
+      return "N/A";
     default:
       return "Subscriptions";
-      break;
   }
 }

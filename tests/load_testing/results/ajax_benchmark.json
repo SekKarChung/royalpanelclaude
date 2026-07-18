@@ -1,0 +1,74 @@
+{
+    "timestamp": "2026-06-22 06:23:10",
+    "test_user": "perf_ajax_ac524f0f",
+    "results": [
+        {
+            "action": "services_list",
+            "repeats": 5,
+            "avg_ms": 81.4,
+            "min_ms": 70.4,
+            "max_ms": 87.1,
+            "p95_ms": 87.1,
+            "avg_queries": null,
+            "http_codes": [
+                200,
+                200,
+                200,
+                200,
+                200
+            ],
+            "errors": []
+        },
+        {
+            "action": "service_detail",
+            "repeats": 5,
+            "avg_ms": 53.3,
+            "min_ms": 49.5,
+            "max_ms": 56.4,
+            "p95_ms": 56.4,
+            "avg_queries": null,
+            "http_codes": [
+                200,
+                200,
+                200,
+                200,
+                200
+            ],
+            "errors": []
+        },
+        {
+            "action": "service_search",
+            "repeats": 5,
+            "avg_ms": 54,
+            "min_ms": 49.5,
+            "max_ms": 56.6,
+            "p95_ms": 56.6,
+            "avg_queries": null,
+            "http_codes": [
+                200,
+                200,
+                200,
+                200,
+                200
+            ],
+            "errors": []
+        },
+        {
+            "action": "service_price",
+            "repeats": 5,
+            "avg_ms": 50.8,
+            "min_ms": 40.5,
+            "max_ms": 57.3,
+            "p95_ms": 57.3,
+            "avg_queries": null,
+            "http_codes": [
+                200,
+                200,
+                200,
+                200,
+                200
+            ],
+            "errors": []
+        }
+    ]
+}

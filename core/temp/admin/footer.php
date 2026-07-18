@@ -1,5 +1,5 @@
 
-<div class="modal fade in" id="managerModal" data-backdrop="static" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
+<div class="modal fade" id="managerModal" data-backdrop="static" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
 <div class="modal-dialog modal-lg" role="document">
     <div class="modal-content" >
       <div class="modal-header">
@@ -15,7 +15,7 @@
   </div>
 </div>
 
-<div class="modal fade in" id="modalDiv" data-backdrop="static" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
+<div class="modal fade" id="modalDiv" data-backdrop="static" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
 <div class="modal-dialog" role="document" id="modalSize">
 <div class="modal-content">
 <div class="modal-header">
@@ -28,12 +28,25 @@
 </div>
 </div>
 
-<script type="text/javascript" src="//code.jquery.com/jquery-3.3.1.min.js"></script>
+<!-- Subscription Expiry Modal -->
+<div class="modal fade" id="subsDiv" data-backdrop="static" tabindex="-1" role="dialog" aria-labelledby="subsTitle" aria-hidden="true">
+<div class="modal-dialog" role="document" id="subsSize">
+<div class="modal-content">
+<div class="modal-header">
+<button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+<h4 class="modal-title" id="subsTitle"></h4>
+</div>
+<div id="subsContent">
+</div>
+</div>
+</div>
+</div>
+
 
 <?php if(route(2)== "providers"){ ?>
 
 <script>
-$(function(){	
+$(function(){
 $.ajax({
 url:"<?=site_url("api_balance.php?q=1")?>",
 type:'GET',
@@ -45,7 +58,7 @@ $('.balance').html(result);
 
 $(".providers").html('<div class="balance"></div>');
 
-$(function(){	
+$(function(){
 $.ajax({
 url:"<?=site_url("api_balance.php")?>",
 type:'GET',
@@ -58,22 +71,21 @@ $('.providers').html(result);
 <?php } ?>
 
 <script type="text/javascript" src="https://kit.fontawesome.com/1bf8354f0a.js"></script>
-<script type="text/javascript" src="//cdnjs.cloudflare.com/ajax/libs/moment.js/2.20.1/moment.min.js"></script>
-<script type="text/javascript" src="//maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js"></script>
-<script src="//unpkg.com/sweetalert/dist/sweetalert.min.js"></script>
-<link href="//gitcdn.github.io/bootstrap-toggle/2.2.2/css/bootstrap-toggle.min.css" rel="stylesheet">
-<script src="//gitcdn.github.io/bootstrap-toggle/2.2.2/js/bootstrap-toggle.min.js"></script>
-  
+<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.20.1/moment.min.js"></script>
+<script type="text/javascript" src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js"></script>
+<script src="https://unpkg.com/sweetalert/dist/sweetalert.min.js"></script>
+<link href="https://gitcdn.github.io/bootstrap-toggle/2.2.2/css/bootstrap-toggle.min.css" rel="stylesheet">
+<script src="https://gitcdn.github.io/bootstrap-toggle/2.2.2/js/bootstrap-toggle.min.js"></script>
+
   <link href="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote.min.js"></script>
-<script src="/js/admin/bootstrap-select.js"></script>
-<script type="text/javascript" src="/js/datepicker/js/bootstrap-datepicker.min.js"></script>
-<script type="text/javascript" src="/js/datepicker/locales/bootstrap-datepicker.en.min.js"></script>
-<script src="/js/admin/toastDemo.js"></script>
-<script src="/js/admin/script.js"></script>
-<script src="/js/admin/script-2.js"></script>
-<script src="//code.jquery.com/ui/1.12.1/jquery-ui.min.js"></script>
-<script src="/js/admin/jquery.tinytoggle.min.js"></script>
+<script src="/assets/js/admin/bootstrap-select.js"></script>
+<script type="text/javascript" src="/assets/js/datepicker/js/bootstrap-datepicker.min.js"></script>
+<script src="/assets/js/admin/toastDemo.js"></script>
+<script src="/assets/js/admin/script.js"></script>
+<script src="/assets/js/admin/script-2.js"></script>
+<script src="https://code.jquery.com/ui/1.12.1/jquery-ui.min.js"></script>
+<script src="/assets/js/admin/jquery.tinytoggle.min.js"></script>
 <script type="text/javascript">
 
 $(document).ready(function(){
@@ -105,7 +117,26 @@ $(".service-sortable").sortable({
     tolerance: 'pointer',
     cursor: 'move',
     forcePlaceholderSize: true,
-    opacity: 0.8,
+    appendTo: 'body',
+    helper: function(e, tr) {
+        var $originals = tr.children();
+        var $helper = tr.clone();
+        var totalWidth = 0;
+        $helper.children().each(function(index) {
+            var originEl = $originals.eq(index)[0];
+            var w = originEl ? originEl.getBoundingClientRect().width : $originals.eq(index).outerWidth();
+            totalWidth += w;
+            $(this).css({
+                'box-sizing': 'border-box',
+                'width': w + 'px',
+                'min-width': w + 'px',
+                'max-width': w + 'px'
+            });
+        });
+        var $table = $('<table class="service-block__packages ui-sortable-helper-table" style="table-layout:fixed;width:' + totalWidth + 'px;position:absolute;z-index:9999;"><tbody></tbody></table>');
+        $table.find('tbody').append($helper);
+        return $table;
+    },
     update: function(event, ui) {
         var array = [];
         $(this).find('tr').each(function(i) {
@@ -160,7 +191,49 @@ $(".category-sortable").sortable({
 
 });
 $(function () {
-$('[data-toggle="tooltip"]').tooltip()
+$('[data-toggle="tooltip"]').each(function (index) {
+  var $trigger = $(this);
+  var tooltipId = 'admin-tooltip-' + index;
+  var isSettingsPage = <?=json_encode(route(1) === 'settings')?>;
+  var tooltipText = $trigger.attr('title') || $trigger.attr('data-original-title') || '';
+
+  // Prevent a previously initialized tooltip and the settings dialog from
+  // rendering at the same time after a partial page refresh.
+  if ($trigger.data('bs.tooltip')) {
+    $trigger.tooltip('destroy');
+  }
+  if ($trigger.data('bs.popover')) {
+    $trigger.popover('destroy');
+  }
+  $trigger.removeAttr('title').removeAttr('data-original-title');
+
+  $trigger.attr({
+    'aria-label': tooltipText,
+    'aria-describedby': tooltipId,
+    'role': 'img',
+    'tabindex': '0'
+  });
+
+  if (isSettingsPage) {
+    $trigger.popover({
+      title: 'Info',
+      content: tooltipText,
+      html: false,
+      container: 'body',
+      placement: 'top',
+      trigger: 'hover focus',
+      template: '<div class="popover settings-info-dialog" id="' + tooltipId + '" role="dialog"><div class="arrow"></div><h3 class="popover-title"></h3><div class="popover-content"></div></div>'
+    });
+  } else {
+    $trigger.tooltip({
+      html: true,
+      container: 'body',
+      placement: 'auto',
+      delay: { show: 250, hide: 120 },
+      template: '<div class="tooltip" id="' + tooltipId + '" role="tooltip"><div class="tooltip-arrow"></div><div class="tooltip-inner"></div></div>'
+    });
+  }
+});
 });
 <?php if( route(2) == "themes" && route(3) ): ?>
 (function () {
@@ -274,7 +347,7 @@ toggleFullscreenEditing();
 <?php endif; ?>
 
 
-<?php if ($_SESSION['demo_error']){  ?>
+<?php if (!empty($_SESSION['demo_error'])){  ?>
  $.toast({
                           heading: "Unsuccessful",
                           text: "Operation failed  in demo mode",
@@ -282,11 +355,11 @@ toggleFullscreenEditing();
                           loader: true,
                           loaderBg: "#9EC600"
                       });
-                      
-                     
-                      
+
+
+
                       <?php   $_SESSION['demo_error'] = false;  }   ?>
-                      
+
 </script>
 
 

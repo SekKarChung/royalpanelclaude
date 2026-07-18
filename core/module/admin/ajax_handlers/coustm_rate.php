@@ -4,7 +4,7 @@ $row    = $conn->prepare("SELECT * FROM clients WHERE client_id=:id ");
 $row ->execute(array("id"=>$id));
 $row    = $row->fetch(PDO::FETCH_ASSOC);
 
-$return = '<form class="form" action="'.site_url("admin/clients/set_discount/".$id).'" method="post" data-xhr="true">
+$return = '<form class="form" action="'.site_url("admin/clients/set_discount/".$id).'" method="post" data-xhr="true"><input type="hidden" name="csrf_token" value="'.htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8').'">
     <div class="modal-body">
 
       <div class="service-mode__block">

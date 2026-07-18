@@ -1,0 +1,53 @@
+# --- Dependencies ---
+node_modules/
+vendor/
+
+# --- Logs ---
+logs/*
+!logs/.gitkeep
+core/*.log
+*.log
+*.log.*
+error_log.txt
+php_errors.log
+provider_errors.log
+cron_manager.log
+debug_*.log
+
+# --- Runtime & Temp ---
+.cron_locks/
+.cron_manager_state.json
+.local_auto_orders.lock
+test-results/
+core/temp/cache/
+core/lib/__pycache__/
+core/lib/.adspower_rate_limit.json
+core/lib/.telegram_rate_limit.json
+core/lib/.tiktok_rate_limit.json
+core/lib/.youtube_rate_limit.json
+core/lib/scraper_output.json
+*.backup
+*.tmp
+
+# --- Deployment data (never ship from a development checkout) ---
+backups/
+uploads/
+.qoder/
+
+# --- Environment & Secrets ---
+.env
+.env.local
+.env.*.local
+
+# --- OS Artifacts ---
+.DS_Store
+Thumbs.db
+NUL
+
+# --- IDE ---
+.idea/
+.zed/
+.vscode/
+*.swp
+*.swo
+*~

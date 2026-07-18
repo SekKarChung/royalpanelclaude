@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" fill="none">
+  <!-- Background -->
+  <rect width="800" height="600" rx="12" fill="#1a1d29"/>
+
+  <!-- Sidebar -->
+  <rect x="0" y="0" width="180" height="600" fill="#141720" rx="12"/>
+  <rect x="16" y="20" width="40" height="12" rx="4" fill="#2d3248"/>
+  <rect x="64" y="20" width="80" height="12" rx="4" fill="#2d3248"/>
+
+  <!-- Sidebar items -->
+  <rect x="16" y="60" width="148" height="32" rx="6" fill="#2a80f1" opacity="0.2"/>
+  <rect x="24" y="68" width="16" height="16" rx="4" fill="#2a80f1"/>
+  <rect x="48" y="72" width="60" height="8" rx="4" fill="#5a6a8a"/>
+
+  <rect x="16" y="104" width="148" height="32" rx="6" fill="transparent"/>
+  <rect x="24" y="112" width="16" height="16" rx="4" fill="#3a4a6a"/>
+  <rect x="48" y="116" width="70" height="8" rx="4" fill="#3a4a6a"/>
+
+  <rect x="16" y="148" width="148" height="32" rx="6" fill="transparent"/>
+  <rect x="24" y="156" width="16" height="16" rx="4" fill="#3a4a6a"/>
+  <rect x="48" y="160" width="55" height="8" rx="4" fill="#3a4a6a"/>
+
+  <rect x="16" y="192" width="148" height="32" rx="6" fill="transparent"/>
+  <rect x="24" y="200" width="16" height="16" rx="4" fill="#3a4a6a"/>
+  <rect x="48" y="204" width="65" height="8" rx="4" fill="#3a4a6a"/>
+
+  <!-- Header bar -->
+  <rect x="196" y="16" width="588" height="48" rx="8" fill="#1e2235"/>
+  <rect x="212" y="32" width="120" height="16" rx="4" fill="#2d3248"/>
+  <circle cx="740" cy="40" r="14" fill="#2d3248"/>
+  <circle cx="740" cy="40" r="6" fill="#2a80f1"/>
+
+  <!-- Stats cards -->
+  <rect x="196" y="80" width="186" height="100" rx="10" fill="#1e2235"/>
+  <rect x="212" y="96" width="32" height="32" rx="8" fill="#2a80f1" opacity="0.15"/>
+  <circle cx="228" cy="112" r="8" fill="#2a80f1"/>
+  <rect x="254" y="100" width="60" height="8" rx="4" fill="#5a6a8a"/>
+  <rect x="254" y="114" width="90" height="12" rx="4" fill="#e8ecf4"/>
+  <rect x="212" y="144" width="50" height="24" rx="6" fill="#22c55e" opacity="0.15"/>
+  <rect x="216" y="152" width="42" height="8" rx="4" fill="#22c55e"/>
+
+  <rect x="398" y="80" width="186" height="100" rx="10" fill="#1e2235"/>
+  <rect x="414" y="96" width="32" height="32" rx="8" fill="#a855f7" opacity="0.15"/>
+  <circle cx="430" cy="112" r="8" fill="#a855f7"/>
+  <rect x="456" y="100" width="60" height="8" rx="4" fill="#5a6a8a"/>
+  <rect x="456" y="114" width="90" height="12" rx="4" fill="#e8ecf4"/>
+  <rect x="414" y="144" width="50" height="24" rx="6" fill="#22c55e" opacity="0.15"/>
+  <rect x="418" y="152" width="42" height="8" rx="4" fill="#22c55e"/>
+
+  <rect x="598" y="80" width="186" height="100" rx="10" fill="#1e2235"/>
+  <rect x="614" y="96" width="32" height="32" rx="8" fill="#f59e0b" opacity="0.15"/>
+  <circle cx="630" cy="112" r="8" fill="#f59e0b"/>
+  <rect x="656" y="100" width="60" height="8" rx="4" fill="#5a6a8a"/>
+  <rect x="656" y="114" width="90" height="12" rx="4" fill="#e8ecf4"/>
+  <rect x="614" y="144" width="50" height="24" rx="6" fill="#22c55e" opacity="0.15"/>
+  <rect x="618" y="152" width="42" height="8" rx="4" fill="#22c55e"/>
+
+  <!-- Chart area -->
+  <rect x="196" y="196" width="588" height="180" rx="10" fill="#1e2235"/>
+  <rect x="216" y="216" width="100" height="12" rx="4" fill="#e8ecf4"/>
+  <rect x="216" y="240" width="548" height="2" fill="#2d3248"/>
+  <rect x="216" y="280" width="548" height="2" fill="#2d3248"/>
+  <rect x="216" y="320" width="548" height="2" fill="#2d3248"/>
+  <rect x="216" y="354" width="548" height="2" fill="#2d3248"/>
+
+  <!-- Chart line -->
+  <path d="M216 340 L270 320 L320 290 L380 310 L440 260 L500 280 L560 240 L620 250 L680 220 L740 230" stroke="#2a80f1" stroke-width="2.5" fill="none"/>
+  <path d="M216 340 L270 320 L320 290 L380 310 L440 260 L500 280 L560 240 L620 250 L680 220 L740 230" stroke="#2a80f1" stroke-width="16" fill="none" opacity="0.08"/>
+
+  <!-- Bottom section -->
+  <rect x="196" y="392" width="288" height="180" rx="10" fill="#1e2235"/>
+  <rect x="216" y="412" width="80" height="12" rx="4" fill="#e8ecf4"/>
+  <!-- Table rows -->
+  <rect x="216" y="440" width="16" height="16" rx="4" fill="#2d3248"/>
+  <rect x="240" y="444" width="80" height="8" rx="4" fill="#4a5a7a"/>
+  <rect x="340" y="444" width="60" height="8" rx="4" fill="#4a5a7a"/>
+  <rect x="420" y="444" width="40" height="8" rx="4" fill="#22c55e"/>
+
+  <rect x="216" y="468" width="16" height="16" rx="4" fill="#2d3248"/>
+  <rect x="240" y="472" width="70" height="8" rx="4" fill="#4a5a7a"/>
+  <rect x="340" y="472" width="60" height="8" rx="4" fill="#4a5a7a"/>
+  <rect x="420" y="472" width="40" height="8" rx="4" fill="#2a80f1"/>
+
+  <rect x="216" y="496" width="16" height="16" rx="4" fill="#2d3248"/>
+  <rect x="240" y="500" width="90" height="8" rx="4" fill="#4a5a7a"/>
+  <rect x="340" y="500" width="60" height="8" rx="4" fill="#4a5a7a"/>
+  <rect x="420" y="500" width="40" height="8" rx="4" fill="#f59e0b"/>
+
+  <!-- Right bottom panel -->
+  <rect x="500" y="392" width="284" height="180" rx="10" fill="#1e2235"/>
+  <rect x="520" y="412" width="100" height="12" rx="4" fill="#e8ecf4"/>
+  <!-- Donut chart -->
+  <circle cx="600" cy="490" r="45" fill="none" stroke="#2d3248" stroke-width="14"/>
+  <circle cx="600" cy="490" r="45" fill="none" stroke="#2a80f1" stroke-width="14" stroke-dasharray="100 183" stroke-dashoffset="0" stroke-linecap="round"/>
+  <circle cx="600" cy="490" r="45" fill="none" stroke="#a855f7" stroke-width="14" stroke-dasharray="70 213" stroke-dashoffset="-110" stroke-linecap="round"/>
+  <circle cx="600" cy="490" r="45" fill="none" stroke="#22c55e" stroke-width="14" stroke-dasharray="50 233" stroke-dashoffset="-190" stroke-linecap="round"/>
+
+  <!-- Legend -->
+  <rect x="660" y="458" width="10" height="10" rx="2" fill="#2a80f1"/>
+  <rect x="660" y="482" width="10" height="10" rx="2" fill="#a855f7"/>
+  <rect x="660" y="506" width="10" height="10" rx="2" fill="#22c55e"/>
+  <rect x="678" y="460" width="50" height="6" rx="3" fill="#4a5a7a"/>
+  <rect x="678" y="484" width="50" height="6" rx="3" fill="#4a5a7a"/>
+  <rect x="678" y="508" width="50" height="6" rx="3" fill="#4a5a7a"/>
+</svg>

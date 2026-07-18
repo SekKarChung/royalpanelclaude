@@ -1,261 +1,254 @@
 {% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
 <div class="container-fluid">
-   <div class="container-fluid">
 {% if khalti_code %}
-
 {{khalti_code}}
-
 {% endif %}
 
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/addfunds.css">
-      <section class="app-addfunds">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/addfunds.css?v=20260715-2">
+      <section data-bld-node="addfunds.root" class="app-addfunds">
          <div class="row">
             <div class="col-lg-6 col-12 mb-5 mb-lg-0">
-               <div class="d-card pt-3">
+               <div data-bld-node="addfunds.card" class="d-card pt-3">
                   <div class="d-card-head">
                      <div class="dch-icon">
                         <i class="fas fa-credit-card"></i>
                      </div>
-                     {% if user['lang'] == "ar" %}اختر وسيلة الدفع{% else %}Choose Payment Method{% endif %}
+                     <span data-bld-node="addfunds.title">{{ builder_node_overrides['addfunds.title']['content']|default(lang['addfunds.method']) }}</span>
                   </div>
                   <div class="d-card-body">
         {% if paymentsList %}
-          <div class="g-card mb-3">
+          <div data-bld-node="addfunds.card" class="g-card mb-3">
          <div class="g-card-body">
-              <form method="post" action="addfunds">
-			{% if error %}
-			  <div class="alert alert-dismissible alert-danger">
-				<button type="button" class="close" data-dismiss="alert">×</button>
-				{{ errorText }}
-			  </div>
-			{% endif %}
-			{% if success %}
-			  <div class="alert alert-dismissible alert-success">
-				<button type="button" class="close" data-dismiss="alert">×</button>
-				{{ successText }}
-			  </div>
-			{% endif %}
-                <div class="form-group">
-                  <label for="method" class="control-label">{{ lang['addfunds.method'] }}</label>
-                  
-                  <input type="hidden" name="payment_type" id="payment_method" value="{% if data['payment_type'] %}{{ data['payment_type'] }}{% else %}{{ paymentsList[0].id }}{% endif %}">
-                  
-                  <!-- Restructured dropdown with fixed width container -->
-                  <div class="payment-method-container">
-                    <div class="custom-dropdown">
-                      <button class="custom-dropdown-toggle" type="button" id="paymentMethodDropdown" aria-haspopup="true" aria-expanded="false">
-                        {% set currentId = data['payment_type'] ? data['payment_type'] : paymentsList[0].id %}
-                        {% set currentName = '' %}
-                        {% for payment in paymentsList %}
-                          {% if payment['id'] == currentId %}
-                            {% set currentName = payment['method_name'] %}
-                          {% endif %}
-                        {% endfor %}
-                        <span class="dropdown-text">{{ currentName }}</span>
-                        <i class="fas fa-chevron-down dropdown-arrow"></i>
-                      </button>
-                      <div class="custom-dropdown-menu" id="paymentDropdownMenu">
-                        {% for payment in paymentsList %}
-                          <div class="custom-dropdown-item pm-item" data-value="{{ payment['id'] }}" data-name="{{ payment['method_name'] }}">
-                            {{ payment['method_name'] }}
-                          </div>
-                        {% endfor %}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+              <form method="post" action="{{ site['url'] }}/addfunds" id="addfunds-form" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-                
-                    <div class="fga mb-4 custom-payment-content"  style="display:none">
-                                       <label class="fla" for="amount">Instructions:</label>
-                                       <br>
-                                       <p>
-                                           
-                                            {% for payment in paymentsList %}
-													  {% if payment['id'] == 34  %} 
-													    {{ payment['content'] }}
-													  {% endif %}
-													{% endfor %}
-                                           
-                                       </p>
-                                        </div>
-                                        
-                                          <div class="fga mb-4 custom-payment-content-bkash"  style="display:none">
-                                       <label class="fla" for="amount">Instructions:</label>
-                                       <br>
-                                       <p>
-                                           
-                                            {% for payment in paymentsList %}
-													  {% if payment['id'] == 21  %} 
-													    {{ payment['content'] }}
-													  {% endif %}
-													{% endfor %}
-                                           
-                                       </p>
-                                        </div>
-                                        
-                                        
-                                        
-                                        
-                                        
-                                        
-                                        						 <!-- Start -->
-                
-    <div id="qr">
-                    <center><img src="{{ PaytmQRimage }}" alt="Paytm QR" /></center>
-                    <div class="form-group">
-                        <label for="method" class="control-label">Order ID</label>
-                        <p>Enter Transaction/Order ID without spaces. Example - 202010122210100058</p>
-                        <input class="form-control" name="paytmqr_orderid" value="{{ data['paytmqr_orderid'] }}">
-                    </div>
-          </div>
-    
-    
-    <!--end--->
-                                        
-                                        
-                                        
-                  <div class="normal-payment">
-                    <div class="form-group">
-                      <label for="method" class="control-label">{{ lang['addfunds.amount'] }}     {{currency['symbol']}}</label>
-                      <input class="form-control" name="payment_amount" value="{{ data['payment_amount'] }}">
-                    </div>
-                    <button type="submit" class="btn btn-primary btn-block">{{ lang['addfunds.button'] }}</button>
-                  </div>
-              </form>
+  {% if error %}
+    <div class="alert alert-danger" role="alert">
+      <button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>
+      {{ errorText }}
+    </div>
+  {% endif %}
+
+  {% if success %}
+    <div class="alert alert-success" role="status">
+      <button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>
+      {{ successText }}
+    </div>
+  {% endif %}
+
+  <div class="form-group">
+    <label for="payment_method">{{ lang['addfunds.method'] }}</label>
+    <select class="form-control" name="payment_type" id="payment_method" required>
+      {% for payment in paymentsList %}
+        <option
+          value="{{ payment.id }}"
+          data-min="{{ payment.min }}"
+          data-max="{{ payment.max }}"
+          data-fee="{{ payment.fee }}"
+          {% if data['payment_type'] == payment.id or (not data['payment_type'] and loop.first) %}selected{% endif %}
+        >
+          {{ payment.method_name }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  {% for payment in paymentsList %}
+    {% if payment.content %}
+      <div class="payment-instructions" data-method-id="{{ payment.id }}" hidden>
+        <strong>{{ lang['addfunds.method'] }}:</strong>
+        <div>{{ payment.content|raw }}</div>
+      </div>
+    {% endif %}
+  {% endfor %}
+
+  <div id="qr" hidden>
+    <img src="{{ PaytmQRimage }}" alt="Paytm QR code">
+    <div class="form-group">
+      <label for="paytmqr_orderid">Transaction ID</label>
+      <input
+        class="form-control"
+        id="paytmqr_orderid"
+        name="paytmqr_orderid"
+        value="{{ data['paytmqr_orderid'] }}"
+        autocomplete="off"
+      >
+    </div>
+  </div>
+
+  <div class="form-group">
+    <label for="payment_amount">
+      {{ lang['addfunds.amount'] }} ({{ currency['symbol'] }})
+    </label>
+    <input
+      class="form-control"
+      id="payment_amount"
+      name="payment_amount"
+      type="number"
+      inputmode="decimal"
+      min="0.01"
+      step="0.01"
+      value="{{ data['payment_amount'] }}"
+      required
+    >
+    <small id="payment-limits" class="form-text" aria-live="polite"></small>
+  </div>
+
+  <button type="submit" class="btn btn-primary btn-block" id="addfunds-submit">
+    <span>{{ builder_node_overrides['addfunds.submit-button']['content']|default(lang['addfunds.button']) }}</span>
+  </button>
+</form>
             </div>
           </div>
         {% endif %}
                   </div>
                </div>
             </div>
-            
-  {#          {% if bankPayment == 2 %}#}
-  {#          <div class="col-lg-6 col-12 mb-5 mb-lg-0">#}
-  {#             <div class="d-card pt-3">#}
-  {#                <div class="d-card-head">#}
-  {#                   <div class="dch-icon">#}
-  {#                      <i class="fal fa-history"></i>#}
-  {#                   </div>#}
-  {#                   {% if user['lang'] == "ar" %}حساب البنك{% else %}Bank Account{% endif %}#}
-  {#                </div>#}
-  {#                <div class="d-card-body" id="dc-body">#}
-      
 
-  {#              <form method="post" action="addfunds">#}
+  {% if bankPaymentsEnabled or bankList %}
+           <div class="col-lg-6 col-12 mb-5 mb-lg-0">
+             <div class="d-card bank-payment-card pt-3">
+                <div class="d-card-head">
+                   <div class="dch-icon">
+                      <i class="fas fa-university"></i>
+                   </div>
+                   {{ lang['addfunds.bank'] }}
+                </div>
+                <div class="d-card-body">
+    {% if bankPaymentsEnabled and bankList %}
+              <form method="post" action="{{ site['url'] }}/addfunds" enctype="multipart/form-data" class="bank-payment-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-  {#                <div class="form-group col-md-12">#}
-  {#                  <label for="method" class="control-label">{{ lang['addfunds.bank'] }}</label>#}
-  {#                  <select class="form-control" name="payment_bank">#}
-  {#                   {% for bank in bankList %}#}
-  {#                      <option value="{{ bank['id'] }}" {% if data['payment_bank'] == payment['id'] %} selected {% endif %} >{{ bank['bank_name'] }}</option>#}
-  {#                    {% endfor %}#}
-  {#                  </select>#}
-  {#                </div>#}
-  {#             <div class="d-flex">#}
-  {#                  <div class="form-group col-md-6">#}
-  {#                      <label for="method" class="control-label">{{ lang['addfunds.bank.amount'] }}</label>#}
-  {#                      <input class="form-control" name="payment_bank_amount" value="{{ data['payment_bank_amount'] }}">#}
-  {#                  </div>#}
-  {#                  <div class="form-group col-md-6">#}
-  {#                      <label for="method" class="control-label">{{ lang['addfunds.bank.sender'] }}</label>#}
-  {#                      <input class="form-control" name="payment_gonderen" value="{{ data['payment_gonderen'] }}">#}
-  {#                  </div>#}
-  {#                </div>#}
-  {#                  <div class="col-md-12">#}
-  {#                    <button type="submit" class="w-100 btn btn-primary">{{ lang['addfunds.bank.button'] }}</button>#}
-  {#                  </div>#}
-  {#              </form>#}
-  {#    {% endif %}#}
+                <div class="form-group">
+                  <label for="payment_bank" class="control-label">{{ lang['addfunds.bank'] }}</label>
+                  <select class="form-control" name="payment_bank" id="payment_bank" required>
+                   {% for bank in bankList %}
+                      <option value="{{ bank['id'] }}" {% if data['payment_bank'] == bank['id'] %} selected {% endif %} >{{ bank['bank_name'] }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+             <div class="row bank-payment-fields">
+                  <div class="form-group col-md-6">
+                      <label for="payment_bank_amount" class="control-label">{{ lang['addfunds.bank.amount'] }}</label>
+                      <input class="form-control" id="payment_bank_amount" name="payment_bank_amount" type="number" inputmode="decimal" min="0.01" step="0.01" value="{{ data['payment_bank_amount'] }}" required>
+                  </div>
+                  <div class="form-group col-md-6">
+                      <label for="payment_gonderen" class="control-label">{{ lang['addfunds.bank.sender'] }}</label>
+                      <input class="form-control" id="payment_gonderen" name="payment_gonderen" type="text" minlength="2" maxlength="100" value="{{ data['payment_gonderen'] }}" autocomplete="name" required>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="payment_bank_image" class="control-label">{{ lang['addfunds.bank.payment_bank_image'] }}</label>
+                  <input class="form-control" id="payment_bank_image" name="payment_bank_image" type="file" accept="image/jpeg,image/png,image/gif,image/webp" required>
+                </div>
+                  <div class="bank-payment-submit">
+                    <button type="submit" class="w-100 btn btn-primary">{{ lang['addfunds.bank.button'] }}</button>
+                  </div>
+              </form>
+    {% endif %}
 
-  {#{% if bankPayment == 2 %}#}
+    {% if bankList %}
+          <div class="g-card bank-accounts-card mb-3 mt-5 mt-md-1 h-100">
+       <div class="g-card-body">
+            <div class="bank-accounts-heading">
+              <span>{{lang["smmspot.addfunds.bank.accounts.title"]}}</span>
+            </div>
+            <div class="table-responsive">
+              <table class="table bank-accounts-table table-checkable text-white">
+                <caption class="sr-only">Bank accounts available for payment</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{lang["smmspot.addfunds.bank.accounts.bank.name"]}}</th>
+                    <th scope="col">{{lang["smmspot.addfunds.bank.accounts.branch.code"]}}</th>
+                    <th scope="col">{{lang["smmspot.addfunds.bank.accounts.account.number"]}}</th>
+                    <th scope="col">{{lang["smmspot.addfunds.bank.accounts.iban"]}}</th>
+                    <th scope="col">{{lang["smmspot.addfunds.bank.accounts.recipient.name"]}}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                {% for bank in bankList %}
+                  <tr>
+                    <td data-label="{{lang['smmspot.addfunds.bank.accounts.bank.name']}}">{{ bank['bank_name'] }}</td>
+                    <td data-label="{{lang['smmspot.addfunds.bank.accounts.branch.code']}}">{{ bank['bank_sube'] }}</td>
+                    <td data-label="{{lang['smmspot.addfunds.bank.accounts.account.number']}}">{{ bank['bank_hesap'] }}</td>
+                    <td data-label="{{lang['smmspot.addfunds.bank.accounts.iban']}}"><b>{{ bank['bank_iban'] }}</b></td>
+                    <td data-label="{{lang['smmspot.addfunds.bank.accounts.recipient.name']}}">{{ bank["bank_alici"] }}</td>
+                  </tr>
+                {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+          </div>
+    </div>
+    {% endif %}
+                </div>
+             </div>
+          </div>
+  {% endif %}
 
-
-  {#          <div class="g-card mb-3 mt-5 mt-md-1 h-100">#}
-  {#       <div class="g-card-body">#}
-
-  {#            <p style="text-align: center;">#}
-  {#              <span style="font-weight: 700; font-size: 25px;">{{lang["smmspot.addfunds.bank.accounts.title"]}}</span>#}
-  {#            </p>#}
-
-  {#            <div class="table-responsive">#}
-  {#              <table class="table table-striped table-bordered table-checkable text-white">#}
-  {#                <thead>#}
-  {#                  <tr>#}
-  {#                    <th>{{lang["smmspot.addfunds.bank.accounts.bank.name"]}}</th>#}
-  {#                    <th>{{lang["smmspot.addfunds.bank.accounts.branch.code"]}}</th>#}
-  {#                    <th>{{lang["smmspot.addfunds.bank.accounts.account.number"]}}</th>#}
-  {#                    <th>{{lang["smmspot.addfunds.bank.accounts.iban"]}}</th>#}
-  {#                    <th>{{lang["smmspot.addfunds.bank.accounts.recipient.name"]}}</th>#}
-
-  {#                  </tr>#}
-  {#                </thead>#}
-  {#                <tbody>#}
-  {#                {% for bank in bankList %}#}
-  {#                  <tr>#}
-  {#                    <td>{{ bank['bank_name'] }}</td>#}
-  {#                    <td>{{ bank['bank_sube'] }}</td>#}
-  {#                    <td>{{ bank['bank_hesap'] }}</td>#}
-  {#                    <td><b>{{ bank['bank_iban'] }}</b><br></td>#}
-  {#                    <td>{{ bank["bank_alici"] }}</td>#}
-  {#                  </tr>#}
-  {#                {% endfor %}#}
-  {#                  </tbody>#}
-  {#                </table>#}
-  {#              </div>#}
-
-  {#          </div>#}
-
-  {#    </div>#}
-  {#      </div>#}
-  {#    </div>#}
-
-  {#{% endif %}#}
-  
-  
-  <!-- start -->
-  
-  	<div class="col-lg-6 col-12 mb-3 mb-lg-0">
-                        <div class="d-card pt-3">
+  <div class="col-12 payment-history-column mb-3">
+                        <div data-bld-node="addfunds.card" class="d-card payment-history-card pt-3">
                            <div class="d-card-head">
                               <div class="dch-icon">
                                  <i class="fas fa-ticket-alt"></i>
                               </div>
-                             {% if user['lang'] == "ar" %}سجل المدفوعات{% else %}Payment History{% endif %}
+                             Payment History
                            </div>
-                           <div class="d-card-body" style="max-height: 450px; overflow: scroll;">
-						   <table class="table">
+                           <div class="d-card-body payment-history">
+                            <div class="payment-history-table-wrap">
+                            <table class="table payment-history-table">
+                                    <caption class="sr-only">Payment history</caption>
                                     <thead>
                                         <tr>
-                                            <td>ID</td>
-                                            <td>Date</td>
-                                            <td>Method</td>
-                                            <td>Amount</td>
+                                            <th scope="col">ID</th>
+                                            <th scope="col">Date</th>
+                                            <th scope="col">Method</th>
+                                            <th scope="col">Amount</th>
+                                            <th scope="col">Status</th>
+                                            {% if invoices_active == 2 %}<th scope="col">Action</th>{% endif %}
                                         </tr>
                                     </thead>
                                     <tbody>
-                                           
                                          {% for payment in lastPaymentsList %}
               <tr>
-                <td>{{payment['id']}}</td>
-                <td>{{ payment['created_at']|date("Y-m-d H:i:s") }}</td>  
-                <td class="width-40">{{payment['payment_method']}}</td>
-                <td >{{ payment['amount']|number_format(2) }}</td>
-                
+                <td data-label="ID">{{ payment.payment_id }}</td>
+                <td data-label="Date">{{ payment.payment_create_date|date("Y-m-d H:i:s") }}</td>
+                <td data-label="Method">{{ payment.method_name }}</td>
+                <td data-label="Amount" class="payment-history-amount">{{ payment.payment_formatted_amount }}</td>
+                <td data-label="Status">
+                  {% if payment.payment_status == '3' %}
+                    <span class="payment-status payment-status--paid">Paid</span>
+                  {% elseif payment.payment_status == '2' %}
+                    <span class="payment-status payment-status--failed">Failed</span>
+                  {% else %}
+                    <span class="payment-status payment-status--pending">Pending</span>
+                  {% endif %}
+                </td>
+                {% if invoices_active == 2 %}
+                <td data-label="Action" class="payment-history-action">
+                  {% if payment.payment_status == '3' %}
+                    <a href="{{ site['url'] }}/invoice/{{ payment.payment_id }}" target="_blank" rel="noopener" class="btn btn-default btn-xs" title="Download Invoice">
+                      <i class="fas fa-file-invoice"></i> Download
+                    </a>
+                  {% else %}
+                    -
+                  {% endif %}
+                </td>
+                {% endif %}
               </tr>
-            {% endfor %}   
-                                        
+            {% else %}
+              <tr class="payment-history-empty"><td colspan="{% if invoices_active == 2 %}6{% else %}5{% endif %}">No payment attempts found.</td></tr>
+            {% endfor %}
                                                                             </tbody>
                                 </table>
-		</div>
+                                </div>
+        </div>
     </div>
     </div>
 
-  
-  <!-- end -->
-  
-  
-  
                   </div>
                </div>
             </div>
@@ -266,141 +259,69 @@
 </div>
 
 {% if kashier_code %}
-
-
-	
-	<script>
-	
-         var interval = setInterval(function () {
-            var link =$('#el-kashier-button');
-            if(link.length){
-                link.click();
-                clearInterval(interval);
-            }
-        }, 1000);
-  
- 
-</script>
-
-{{ kashier_code  }}
-
-{{ unset_kashier_code  }}
+{{ kashier_code }}
+{{ unset_kashier_code }}
 {% endif %}
 
-
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}
 
-
 <script>
-    
-   $("#payment_method").on('change', function() {
-       
-        
-       if($(this).val() == 21){
-              $(".normal-payment").hide();
-               $(".custom-payment-content").hide();
-               $(".custom-payment-content-bkash").show();
-       }
-       else if($(this).val() == 34){
-              $(".normal-payment").hide();
-            $(".custom-payment-content-bkash").hide();
-               $(".custom-payment-content").show();
-       }
-       else{
-            $(".custom-payment-content").hide();
-            $(".custom-payment-content-bkash").hide();
-           $(".normal-payment").show();
-       }
-       
-   });
-</script>
+document.addEventListener('DOMContentLoaded', function () {
+  const form = document.getElementById('addfunds-form');
+  const method = document.getElementById('payment_method');
+  const amount = document.getElementById('payment_amount');
+  const limits = document.getElementById('payment-limits');
+  const qr = document.getElementById('qr');
+  const qrOrderId = document.getElementById('paytmqr_orderid');
+  const submit = document.getElementById('addfunds-submit');
 
-<script>
-  $(function(){
-    // Handle custom dropdown functionality
-    $(document).on('click', '#paymentMethodDropdown', function(e){
-      e.preventDefault();
-      e.stopPropagation();
-      
-      const menu = $('#paymentDropdownMenu');
-      const isOpen = menu.hasClass('show');
-      
-      // Close all dropdowns first
-      $('.custom-dropdown-menu').removeClass('show');
-      $('.custom-dropdown-toggle').attr('aria-expanded', 'false');
-      
-      // Toggle current dropdown
-      if (!isOpen) {
-        menu.addClass('show');
-        $(this).attr('aria-expanded', 'true');
-      }
+  if (!form || !method || !amount || !submit) {
+    return;
+  }
+
+  function updateMethodUi() {
+    const option = method.options[method.selectedIndex];
+    const methodId = method.value;
+    const min = Number(option.dataset.min || 0);
+    const max = Number(option.dataset.max || 0);
+    const fee = Number(option.dataset.fee || 0);
+
+    document.querySelectorAll('.payment-instructions').forEach(function (element) {
+      element.hidden = element.dataset.methodId !== methodId;
     });
-    
-    // Handle dropdown item selection
-    $(document).on('click', '.pm-item', function(e){
-      e.preventDefault();
-      e.stopPropagation();
-      
-      const val = String($(this).data('value'));
-      const name = $(this).data('name');
-      
-      // Update hidden input
-      $('#payment_method').val(val).trigger('change');
-      
-      // Update dropdown display text
-      $('#paymentMethodDropdown .dropdown-text').text(name);
-      
-      // Close dropdown
-      $('#paymentDropdownMenu').removeClass('show');
-      $('#paymentMethodDropdown').attr('aria-expanded', 'false');
-      
-      // Trigger payment type handler
-      handleOrderType({ value: val });
-    });
-    
-    // Close dropdown when clicking outside
-    $(document).on('click', function(e) {
-      if (!$(e.target).closest('.custom-dropdown').length) {
-        $('.custom-dropdown-menu').removeClass('show');
-        $('.custom-dropdown-toggle').attr('aria-expanded', 'false');
-      }
-    });
-    
-    // Initialize with current value
-    const initialVal = $('#payment_method').val();
-    if (initialVal) {
-      handleOrderType({ value: String(initialVal) });
+
+    qr.hidden = methodId !== '14';
+    if (qrOrderId) {
+      qrOrderId.required = methodId === '14';
     }
-  });
+
+    amount.min = min > 0 ? min.toFixed(2) : '0.01';
+    amount.max = max > 0 ? max.toFixed(2) : '';
+
+    const parts = ['Minimum: ' + amount.min];
+    if (max > 0) parts.push('Maximum: ' + max.toFixed(2));
+    if (fee > 0) parts.push('Gateway fee: ' + fee.toFixed(2) + '%');
+    limits.textContent = parts.join(' | ');
+  }
+
+  if (method) {
+    method.addEventListener('change', updateMethodUi);
+    updateMethodUi();
+  }
+
+  if (form) {
+    form.addEventListener('submit', function () {
+      if (!form.checkValidity()) {
+        return;
+      }
+      if (submit) {
+        submit.disabled = true;
+        submit.setAttribute('aria-busy', 'true');
+      }
+    });
+  }
+});
 </script>
-
-
-
-
-<!-- start -->
-
-<script>document.getElementById("qr").style.display = "none";
-
-
-function handleOrderType(selectObject) {
-var element = document.getElementById("qr");
-var element2 = document.getElementById("ppqr");
-
-if (selectObject.value == "14") {
-element.style.display = "block";
-element2.style.display = "none";
-} else if (selectObject.value == "114") {
-element.style.display = "none";
-element2.style.display = "block";
-} else {
-element.style.display = "none";
-element2.style.display = "none";
-}
-}
-</script>
-
-<!-- end -->
-
-
-
-

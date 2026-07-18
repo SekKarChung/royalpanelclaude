@@ -5,7 +5,7 @@ $error = $error ?? false;
 ?>
 
 
-<?php include 'header.php'; 
+<?php include 'header.php';
 
 ?>
 
@@ -110,7 +110,7 @@ input#priceService{
 }
 
 .filter-wrapper.open {
-    z-index: 100; 
+    z-index: 100;
 }
 
 .service-block__header thead th {
@@ -251,7 +251,7 @@ thead .service-block__provider{
   color: #999;
   font-style: italic;
   margin-top: 2px;
-  
+
 }
 
 /* Price column - right aligned */
@@ -278,7 +278,7 @@ thead .service-block__provider{
   font-size: 12px;
   color: #95a5a6 !important;
   margin-top: 1px;
- 
+
 }
 
 /* Min/Max columns - center aligned */
@@ -288,7 +288,7 @@ thead .service-block__provider{
   min-width: 80px;
   text-align: left !important;
   white-space: nowrap;
-  
+
 }
 
 /* Status column - center aligned */
@@ -440,6 +440,78 @@ thead .service-block__provider{
 .action-list .dropdown-toggle {
   position: relative;
   z-index: 1055;
+}
+
+/* Bulk bar */
+.bulkbar {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  z-index: 100;
+}
+.bulkbar__check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  height: 34px;
+  min-height: 34px;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-right: 0;
+  border-radius: 4px 0 0 4px;
+  cursor: pointer;
+  margin: 0;
+}
+.bulkbar__panel {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  height: 34px;
+  min-height: 34px;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-left: 0;
+  border-radius: 0 4px 4px 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,.1);
+  white-space: nowrap;
+  font-size: 12px;
+  color: #495057;
+}
+.checkAll-th.show-action-menu .bulkbar__panel {
+  display: inline-flex;
+}
+.bulkbar__check input[type="checkbox"] {
+  margin: 0;
+  vertical-align: middle;
+  width: 18px;
+  height: 16px;
+}
+.bulkbar__panel .dropdown { position: relative; z-index: 1000; }
+.bulkbar__panel .dropdown-menu { z-index: 3000; min-width: 180px; }
+.bulkbar__panel .dropdown-menu > li > a { cursor: pointer; }
+
+/* Empty/Disabled category styles */
+.service-block__category.category-empty {
+  background-color: #fafafa !important;
+  border-color: #e9ecef !important;
+}
+.service-block__category.category-empty .category-name {
+  color: #6c757d;
+  opacity: 0.6;
+}
+.service-block__category.category-empty .category-icon {
+  opacity: 0.6;
+}
+.service-block__category.category-empty .fa-lock {
+  opacity: 0.6;
+}
+.service-block__category.category-empty .dropdown-inline {
+  opacity: 0.8;
+}
+.empty-category-table {
+  display: none !important;
 }
 
 .service-block__packages tr.grey {
@@ -673,7 +745,7 @@ div.categories:last-of-type{
     margin-bottom: 5px !important;
     height: 60px !important; /* Approximate height of a category header */
 }
-  
+
 </style>
 
 
@@ -708,10 +780,10 @@ div.categories:last-of-type{
     font-size: 12px;
   }
 
-  
+
 </style>
 
- 
+
 
 <?php
 
@@ -725,7 +797,6 @@ ini_set('error_log', 'php_errors.log');
 
 
 
-<!-- 
 <div id="servicesPageRoot" class="container-fluid prefs-pending">
             <?php if(isset($success) && $success): ?>
   <div class="alert alert-success alert-dismissible" style="position: relative; padding-right: 40px;">
@@ -733,8 +804,6 @@ ini_set('error_log', 'php_errors.log');
     <?php echo $successText; ?>
   </div>
 <?php endif; ?>
--->
-<div id="servicesPageRoot" class="container-fluid prefs-pending">
 <?php if(isset($error) && $error): ?>
   <div class="alert alert-danger alert-dismissible" style="position: relative; padding-right: 40px;">
     <span style="position: absolute; top: 50%; right: 15px; transform: translateY(-50%); cursor: pointer; font-size: 18px; font-weight: bold; color: inherit; opacity: 0.6;" data-dismiss="alert" aria-label="Close" title="Close">&times;</span>
@@ -749,7 +818,7 @@ ini_set('error_log', 'php_errors.log');
       <li class="p-b"><span style="border-left: 1px solid #ccc; height: 34px; margin: 0 18px; display: inline-block; vertical-align: middle;"></span></li>
       <li class="p-b"><button class="btn btn-default" style="margin-left: 3px;" data-toggle="modal" data-target="#modalDiv" data-action="import_service"><i class="fas fa-plus-circle"></i> Import Services</button></li>
 
-	  
+
       <li class="pull-right">
          <div class="form-inline">
              <div class="input-group">
@@ -780,47 +849,45 @@ ini_set('error_log', 'php_errors.log');
          <thead>
            <tr>
              <th class="checkAll-th service-block__checker null">
-              <div class="checkAll-holder">
-                <input type="checkbox" id="checkAll">
-                <input type="hidden" id="checkAllText" value="order">
-              </div>
-              <div class="action-block" style="display:none;">
-                <ul class="action-list">
-                  <li><span class="countOrders"></span> service selected</li>
-                  <li>
-                    <div class="dropdown">
-                      <button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">
-                        Actions <span class="caret"></span>
-                      </button>
-                      <ul class="dropdown-menu">
-                        <li><a class="bulkorder" data-type="active">Activate All</a></li>
-                        <li><a class="bulkorder" data-type="deactive">Disable All</a></li>
-                        <li><a class="bulkorder" data-type="del_price">Reset All Discounts</a></li>
-                        <li><a class="bulkorder" data-type="del_service">Delete All</a></li>
+              <div class="bulkbar">
+                <label class="bulkbar__check">
+                  <input type="checkbox" id="checkAll">
+                  <input type="hidden" id="checkAllText" value="order">
+                </label>
+                <div class="bulkbar__panel">
+                  <span class="countOrders"></span>&nbsp;service selected
+                  <div class="dropdown">
+                    <button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">
+                      Actions <span class="caret"></span>
+                    </button>
+                    <ul class="dropdown-menu">
+                      <li><a class="bulkorder" data-type="active">Activate All</a></li>
+                      <li><a class="bulkorder" data-type="deactive">Disable All</a></li>
+                      <li><a class="bulkorder" data-type="del_price">Reset All Discounts</a></li>
+                      <li><a class="bulkorder" data-type="del_service">Delete All</a></li>
 
-                        <li><a class="bulk-assign-category" style="cursor:pointer">Assign Category…</a></li>
+                      <li><a class="bulk-assign-category" style="cursor:pointer">Assign Category…</a></li>
 
-                        <li class="dropdown-submenu">
-                          <a tabindex="-1">Drip-feed</a>
-                          <ul class="dropdown-menu">
-                            <li><a class="bulk-drip" data-value="2">Enable for all</a></li>
-                            <li><a class="bulk-drip" data-value="1">Disable for all</a></li>
-                          </ul>
-                        </li>
+                      <li class="dropdown-submenu">
+                        <a tabindex="-1">Drip-feed</a>
+                        <ul class="dropdown-menu">
+                          <li><a class="bulk-drip" data-value="2">Enable for all</a></li>
+                          <li><a class="bulk-drip" data-value="1">Disable for all</a></li>
+                        </ul>
+                      </li>
 
-                        <li class="dropdown-submenu">
-                          <a tabindex="-1">Sort by</a>
-                          <ul class="dropdown-menu">
-                            <li><a class="bulk-sort" data-order="asc">Rate (low to high)</a></li>
-                            <li><a class="bulk-sort" data-order="desc">Rate (high to low)</a></li>
-                          </ul>
-                        </li>
+                      <li class="dropdown-submenu">
+                        <a tabindex="-1">Sort by</a>
+                        <ul class="dropdown-menu">
+                          <li><a class="bulk-sort" data-order="asc">Rate (low to high)</a></li>
+                          <li><a class="bulk-sort" data-order="desc">Rate (high to low)</a></li>
+                        </ul>
+                      </li>
 
-                        <li><a class="bulk-edit-rates" style="cursor:pointer">Bulk Edit Rates…</a></li>
-                      </ul>
-                    </div>
-                  </li>
-                </ul>
+                      <li><a class="bulk-edit-rates" style="cursor:pointer">Bulk Edit Rates…</a></li>
+                    </ul>
+                  </div>
+                </div>
               </div>
             </th>
 
@@ -871,7 +938,7 @@ ini_set('error_log', 'php_errors.log');
                        </ul>
                    </div>
                </th>
-               <th class="service-block__rate">Price</th>
+               <th class="service-block__rate">Price <small>(<?= htmlspecialchars((string) ($serviceDisplayCurrency['name'] ?? $defaultCurrency['name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)</small></th>
                <th class="service-block__minorder">Min</th>
                <th class="service-block__minorder">Max</th>
                <th class="service-block__visibility">
@@ -895,28 +962,27 @@ ini_set('error_log', 'php_errors.log');
       <div class="service-block__body-scroll">
             <div style="width: 100%; height: 0px;"></div>
             <form action="<?php echo site_url("admin/services/multi-action") ?>" method="post" id="changebulkForm">
+              <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
             <div style="" class="category-sortable">
               <?php
-$currencies = $conn->query("SELECT * FROM currency")->fetchAll(PDO::FETCH_ASSOC);
-$currencyMap = [];
-foreach ($currencies as $c) {
-    $currencyMap[$c['name']] = [
-        'symbol' => $c['symbol'],
-        'default' => $c['default'] == 1,
-        'rate' => (float)($c['value'] ?? 1),
-        'inverse' => (float)($c['inverse_value'] ?? 1)
-    ];
+// The controller supplies both the base currency and the administrator's
+// selected display currency. Keep a defensive fallback for direct view renders.
+if (!isset($currencyMap, $defaultCurrency, $serviceDisplayCurrency) &&
+    function_exists('adminServiceCurrencyContext')) {
+    $currencyContext = adminServiceCurrencyContext($conn, $settings);
+    $currencies = $currencyContext['currencies'];
+    $currencyMap = $currencyContext['currencyMap'];
+    $defaultCurrency = $currencyContext['defaultCurrency'];
+    $serviceDisplayCurrency = $currencyContext['serviceDisplayCurrency'];
 }
-$defaultCurrency = array_filter($currencyMap, function($c){ return $c['default']; });
-$defaultCurrency = !empty($defaultCurrency) ? current($defaultCurrency) : ['symbol'=>($settings['site_symbol'] ?? '$'), 'rate'=>1, 'name'=>($settings['site_currency'] ?? 'USD')];
 
 $c = 0;
 foreach($serviceList as $category => $services):
     $c++;
 ?>
                 <div class="categories" data-id="<?=$services[0]["category_id"]?>">
-                  <div class="<?php if( $services[0]["category_type"] == 1 ): echo 'grey'; endif;?>  service-block__category ">
-                     <div class="service-block__category-title categorySortable" data-category="<?=$category?>" id="category-<?=$c?>">
+                  <div class="<?php if( $services[0]["category_type"] == 1 ): echo 'grey'; endif;?> service-block__category <?php if( empty($services[0]["service_id"]) ): echo 'category-empty'; endif; ?>">
+                     <div class="service-block__category-title categorySortable" data-category="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>" id="category-<?=$c?>">
                         <div class="service-block__drag handle">
                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
                               <title>Drag-Handle</title>
@@ -948,7 +1014,7 @@ foreach($serviceList as $category => $services):
                         }
                         ?>
 
-                        <span class="category-name"><?= $category ?></span>
+                        <span class="category-name"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></span>
                         <div class="dropdown-inline">
                           <div class="dropdown">
                             <button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>
@@ -964,7 +1030,7 @@ foreach($serviceList as $category => $services):
                           <?php if( $services[0]["category_type"] == 1 ): echo "Activate Category"; else: echo "Disable Category"; endif; ?>
                         </a>
                       </li>
-                      
+
                       <?php if (empty($services[0]["service_id"])): ?>
   <li>
     <a href="#" data-toggle="modal" data-target="#confirmChange" data-href="<?php echo site_url("admin/services/del_cate/" . $services[0]["category_id"]) ?>">
@@ -992,27 +1058,25 @@ foreach($serviceList as $category => $services):
 
                           </div>
                           </div>
-                          
-                        <?php if( !empty($services[0]["service_id"]) ): ?>
-  <div class="service-block__collapse-block">
+
+  <div class="service-block__collapse-block" <?php if( empty($services[0]["service_id"]) ): echo 'style="display:none;"'; endif; ?>>
     <div id="collapedAdd-<?=$c?>"
          class="service-block__collapse-button"
          data-category="category-<?=$c?>"
-         data-count="<?= count($services) ?>">
+         data-count="<?= empty($services[0]["service_id"]) ? 0 : count($services) ?>">
     </div>
   </div>
-<?php endif; ?>
 
                      </div>
-                     <div class="collapse in">
+                     <div class="collapse <?php if( !empty($services[0]["service_id"]) ): echo 'in'; endif; ?>">
                         <div class="service-block__packages">
-                           <table id="servicesTableList-<?=$c?>" class="servicesTableList Servicecategory-<?=$c?>">
+                           <table id="servicesTableList-<?=$c?>" class="servicesTableList Servicecategory-<?=$c?> <?php if( empty($services[0]["service_id"]) ): echo 'empty-category-table'; endif; ?>">
                               <tbody class="service-sortable">
-                                    <?php for($i=0;$i<count($services);$i++): 
+                                    <?php for($i=0;$i<count($services);$i++):
                                         $service = $services[$i];
-                                        include 'service_row.php'; 
+                                        include 'service_row.php';
                                     endfor; ?>
-                              
+
                               </tbody>
                            </table>
                         </div>
@@ -1021,7 +1085,7 @@ foreach($serviceList as $category => $services):
                 </div>
               <?php endforeach; ?>
 
-            
+
 
               <input type="hidden" name="bulkStatus" id="bulkStatus" value="-1">
               <!-- additional bulk params -->
@@ -1048,6 +1112,7 @@ foreach($serviceList as $category => $services):
         <h4 class="modal-title">Bulk Edit Rates</h4>
       </div>
       <form id="bulkRatesSaveForm" action="<?php echo site_url('admin/services/multi-action'); ?>" method="post" style="display:block; margin:0;">
+        <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token'] ?? ''; ?>">
         <input type="hidden" name="bulkStatus" value="bulk_edit_rates_commit">
 
         <div class="modal-body">
@@ -1224,30 +1289,70 @@ foreach($serviceList as $category => $services):
 
 
 <script>
-    
+
     $(document).ready(function(){
- 
+
+        function updateCategoryStates() {
+            $('.categories').each(function() {
+                var $catBlock = $(this);
+                var $categoryRow = $catBlock.find('.service-block__category');
+                var $tbody = $catBlock.find('tbody.service-sortable');
+                var $table = $catBlock.find('table');
+                var $collapseContainer = $catBlock.find('.collapse');
+
+                var serviceCount = $tbody.find('tr').not('.empty-category-row').length;
+
+                if (serviceCount === 0) {
+                    $categoryRow.addClass('category-empty');
+                    $table.addClass('empty-category-table');
+                    $collapseContainer.removeClass('in').hide();
+                    $catBlock.find('.service-block__collapse-block').hide();
+
+                    if ($tbody.find('.empty-category-row').length === 0) {
+                        $tbody.html('<tr class="empty-category-row"><td colspan="9"></td></tr>');
+                    }
+                } else {
+                    $categoryRow.removeClass('category-empty');
+                    $table.removeClass('empty-category-table');
+                    $tbody.find('.empty-category-row').remove();
+
+                    var $collapseBlock = $catBlock.find('.service-block__collapse-block');
+                    $collapseBlock.show();
+                    var $collapseBtn = $collapseBlock.find('.service-block__collapse-button');
+                    if ($collapseBtn.length) {
+                        $collapseBtn.attr('data-count', serviceCount);
+                    }
+
+                    if ($collapseContainer.hasClass('in')) {
+                        $collapseContainer.show();
+                    }
+                }
+            });
+        }
+        window.updateCategoryStates = updateCategoryStates;
+        updateCategoryStates();
+
     $('.sort-services').click(function(){
         var sortType   = $(this).data('sort');      // "rate-asc" or "rate-desc"
         var categoryId = $(this).data('category');    // Current category ID
         $.ajax({
             url: "<?php echo site_url('admin/services/sort-services'); ?>",
             type: "POST",
-            data: { sort: sortType, category: categoryId },
+            data: { sort: sortType, category: categoryId, csrf_token: $('meta[name="csrf-token"]').attr('content') || '' },
             dataType: "json",
             success: function(response) {
                 if(response.success) {
                     if (response.html) {
                          var $catBlock = $('.categories[data-id="' + categoryId + '"]');
                          var $tbody = $catBlock.find('tbody.service-sortable');
-                         
+
                          var tableClass = $catBlock.find('table').attr('class') || '';
                          var match = tableClass.match(/Servicecategory-(\d+)/);
                          var c = match ? match[1] : categoryId;
-                         
+
                          var rowHtml = response.html.replace(/\{C\}/g, c);
                          $tbody.html(rowHtml);
-                         
+
                          if (typeof $.toast === 'function') {
                             $.toast({heading: 'Success', text: 'Sorted successfully', icon: 'success', loader: true, loaderBg: '#9EC600'});
                          }
@@ -1263,8 +1368,8 @@ foreach($serviceList as $category => $services):
             }
         });
     });
-    
-    
+
+
     // Handler for "Select all services" click within a category
 $('.select-all-services').click(function(){
     var categoryId = $(this).data('category');
@@ -1286,13 +1391,13 @@ $('.select-all-services').click(function(){
 
     // Add the show-action-menu class
     $('.checkAll-th').addClass("show-action-menu");
-    
+
     // **Call updateBatchOperations() to reveal the batch operations dropdown**
     updateBatchOperations();
 });
 
-    
-    
+
+
 // Function to update the batch operations dropdown visibility and count
 function updateBatchOperations(){
         // Count all checked service checkboxes
@@ -1303,30 +1408,26 @@ function updateBatchOperations(){
 
         // Toggle bulk mode class on page root
         if(count > 0){
-            // More aggressive approach to ensure visibility
-            $('.action-block').removeAttr('style');
-            $('.action-block').css('display', 'block');
             $('.checkAll-th').addClass("show-action-menu");
             $('#servicesPageRoot').addClass('bulk-mode');
         } else {
-            $('.action-block').css('display', 'none');
             $('.checkAll-th').removeClass("show-action-menu");
             $('#servicesPageRoot').removeClass('bulk-mode');
         }
     }
-    
+
     // Update batch operations when individual checkboxes change
     $(document).on('change', 'input.selectOrder', function(){
         updateBatchOperations();
     });
-    
+
     // Handle the checkAll checkbox
     $('#checkAll').change(function(){
         var isChecked = $(this).prop('checked');
         $('input.selectOrder').prop('checked', isChecked);
         updateBatchOperations();
     });
-    
+
     // Initialize the batch operations on page load
     updateBatchOperations();
 });
@@ -1688,7 +1789,7 @@ function updateBatchOperations(){
   // script loaded, provide a simple behavior that opens the modal and populates
   // categories using .category-name only.
 
-  
+
   if (typeof App === 'undefined' || !App) {
     $('.bulk-assign-category').on('click', function(){
       var $sel = $('#bulkTargetCategory').empty();
@@ -1745,7 +1846,7 @@ function updateBatchOperations(){
   $('#confirmChange').on('show.bs.modal', function(e){
     var href = (e.relatedTarget && $(e.relatedTarget).data('href')) ? $(e.relatedTarget).data('href') : '';
     $('#confirmYes').attr('href', href);
-    
+
     // Ensure modal is properly displayed
     setTimeout(function() {
       $('#confirmChange').css('display', 'block');
@@ -1791,17 +1892,17 @@ $(document).ready(function() {
     $(document).on('click', '.ajax-service-action', function(e) {
         e.preventDefault();
         var $btn = $(this);
-        
+
         // Use .attr() to get the initial value from the DOM to ensure consistency
         var url = $btn.attr('data-url');
         var action = $btn.attr('data-action');
         var id = $btn.attr('data-id');
         var isActivationAction = (action === 'service-active');
-        
+
         // IMPORTANT: The dropdown menu may be portaled to <body>, so $btn.closest('tr') won't work.
         // Instead, find the row by the service ID stored in data-id attribute.
         var $row = $('tr[data-id="service-' + id + '"]');
-        
+
         if (!url) return;
         if (!$row.length) {
             console.error('Could not find row for service ID:', id);
@@ -1815,21 +1916,21 @@ $(document).ready(function() {
 
         $.ajax({
             url: url,
-            type: 'GET',
+            type: 'POST',
             dataType: 'json',
-            data: { ajax: 1 }, // Identify as AJAX request
+            data: { ajax: 1, csrf_token: $('meta[name="csrf-token"]').attr('content') || '' }, // Identify as AJAX request
             success: function(res) {
                 if(res.success) {
                     // Find the button inside the actual row (not the portaled one)
                     var $rowBtn = $row.find('.ajax-service-action[data-id="' + id + '"][data-action="' + action + '"], .ajax-service-action[data-id="' + id + '"][data-action="service-active"], .ajax-service-action[data-id="' + id + '"][data-action="service-deactive"]').first();
-                    
+
                     // Update UI based on action
                     if(action === 'service-active') {
                         // Was inactive, now active
                         var $statusCell = $row.find('.service-block__visibility .service-block__status-text');
                         $statusCell.html('<span>Enabled</span>');
                         $row.removeClass('grey');
-                        
+
                         // Update button text and attributes (both the clicked one and the one in the row)
                         $btn.text('Disable Service');
                         $btn.attr('data-action', 'service-deactive');
@@ -1837,7 +1938,7 @@ $(document).ready(function() {
                         var newUrl = url.replace('service-active', 'service-deactive');
                         $btn.attr('data-url', newUrl);
                         $btn.data('url', newUrl);
-                        
+
                         // Also update the button in the row if different
                         if ($rowBtn.length && $rowBtn[0] !== $btn[0]) {
                             $rowBtn.text('Disable Service');
@@ -1846,13 +1947,13 @@ $(document).ready(function() {
                             $rowBtn.attr('data-url', newUrl);
                             $rowBtn.data('url', newUrl);
                         }
-                        
+
                     } else if(action === 'service-deactive') {
                         // Was active, now inactive
                         var $statusCell = $row.find('.service-block__visibility .service-block__status-text');
                         $statusCell.html('<span>Disabled</span>');
                         $row.addClass('grey');
-                        
+
                         // Update button text and attributes
                         $btn.text('Activate Service');
                         $btn.attr('data-action', 'service-active');
@@ -1860,7 +1961,7 @@ $(document).ready(function() {
                         var newUrl = url.replace('service-deactive', 'service-active');
                         $btn.attr('data-url', newUrl);
                         $btn.data('url', newUrl);
-                        
+
                         // Also update the button in the row if different
                         if ($rowBtn.length && $rowBtn[0] !== $btn[0]) {
                             $rowBtn.text('Activate Service');
@@ -1872,7 +1973,7 @@ $(document).ready(function() {
                     } else if(action === 'del_price') {
                         // Just show success toast
                     }
-                    
+
                     // Show success toast
                     if (typeof $.toast === 'function') {
                         $.toast({
@@ -1914,7 +2015,7 @@ $(document).ready(function() {
         var form = $(this);
         var action = $('#bulkStatus').val();
         var formData = form.serialize() + '&ajax=1';
-        
+
         $.ajax({
             url: form.attr('action'),
             type: 'POST',
@@ -1928,17 +2029,24 @@ $(document).ready(function() {
                    $('input.selectOrder:checked').each(function() {
                        selected.push($(this).attr('id').replace('svc-', ''));
                    });
-                   
+
                    if (action === 'del_service') {
-                       $.each(selected, function(i, id) {
-                           $('tr[data-id="service-' + id + '"]').fadeOut(300, function(){ $(this).remove(); });
-                       });
+                        var removedCount = 0;
+                        $.each(selected, function(i, id) {
+                            $('tr[data-id="service-' + id + '"]').fadeOut(300, function(){
+                                $(this).remove();
+                                removedCount++;
+                                if (removedCount === selected.length) {
+                                    updateCategoryStates();
+                                }
+                            });
+                        });
                    } else if (action === 'active') {
                        $.each(selected, function(i, id) {
                            var $row = $('tr[data-id="service-' + id + '"]');
                            $row.removeClass('grey');
                            $row.find('.service-block__visibility .service-block__status-text').html('<span>Enabled</span>');
-                           
+
                            var $btn = $row.find('.ajax-service-action[data-action="service-active"]');
                            if ($btn.length) {
                                $btn.text('Disable Service');
@@ -1954,7 +2062,7 @@ $(document).ready(function() {
                            var $row = $('tr[data-id="service-' + id + '"]');
                            $row.addClass('grey');
                            $row.find('.service-block__visibility .service-block__status-text').html('<span>Disabled</span>');
-                           
+
                            var $btn = $row.find('.ajax-service-action[data-action="service-deactive"]');
                            if ($btn.length) {
                                $btn.text('Activate Service');
@@ -1969,12 +2077,13 @@ $(document).ready(function() {
                        var targetCatId = $('#bulkTargetCategoryInput').val();
                        var $targetBlock = $('.categories[data-id="' + targetCatId + '"]');
                        var $targetTbody = $targetBlock.find('tbody.service-sortable');
-                       
+
                        if ($targetTbody.length) {
                            var targetTableClass = $targetBlock.find('table').attr('class') || '';
                            var match = targetTableClass.match(/Servicecategory-(\d+)/);
                            var targetC = match ? match[1] : targetCatId;
-                           
+
+                           var movedCount = 0;
                            $.each(selected, function(i, id) {
                                var $row = $('tr[data-id="service-' + id + '"]');
                                var oldId = $row.attr('id');
@@ -1988,6 +2097,10 @@ $(document).ready(function() {
                                $row.attr('data-category', 'category-' + targetC);
                                $row.fadeOut(300, function() {
                                    $(this).appendTo($targetTbody).fadeIn(300);
+                                   movedCount++;
+                                   if (movedCount === selected.length) {
+                                       updateCategoryStates();
+                                   }
                                });
                            });
                        } else {
@@ -1995,7 +2108,7 @@ $(document).ready(function() {
                            return;
                        }
                    } else if (action === 'bulk_drip') {
-                       var val = $('#bulkDripValueInput').val(); 
+                       var val = $('#bulkDripValueInput').val();
                        $.each(selected, function(i, id) {
                            var $row = $('tr[data-id="service-' + id + '"]');
                            var $typeCell = $row.find('.service-block__type');
@@ -2013,12 +2126,12 @@ $(document).ready(function() {
                            $.each(res.updates, function(i, item) {
                                var $catBlock = $('.categories[data-id="' + item.id + '"]');
                                var $tbody = $catBlock.find('tbody.service-sortable');
-                               
+
                                if ($tbody.length) {
                                    var tableClass = $catBlock.find('table').attr('class') || '';
                                    var match = tableClass.match(/Servicecategory-(\d+)/);
                                    var c = match ? match[1] : item.id;
-                                   
+
                                    var rowHtml = item.html.replace(/\{C\}/g, c);
                                    $tbody.html(rowHtml);
                                }
@@ -2037,7 +2150,7 @@ $(document).ready(function() {
                        }
                        return;
                    }
-                   
+
                    if (typeof $.toast === 'function') {
                         $.toast({
                             heading: 'Success',
@@ -2061,7 +2174,7 @@ $(document).ready(function() {
     // AJAX handler for confirm modal (Single Delete Only)
     $(document).on('click', '#confirmYes', function(e) {
         var href = $(this).attr('href');
-        
+
         // Only handle if it's a single action (href is present)
         // Bulk actions have no href and are handled by script.js triggering form submit (handled above)
         if (href && href !== '#' && href !== '') {
@@ -2070,8 +2183,8 @@ $(document).ready(function() {
                 e.preventDefault();
                 $.ajax({
                     url: href,
-                    type: 'GET',
-                    data: { ajax: 1 },
+                    type: 'POST',
+                    data: { ajax: 1, csrf_token: $('meta[name="csrf-token"]').attr('content') || '' },
                     dataType: 'json',
                     success: function(res) {
                         $('#confirmChange').modal('hide');
@@ -2085,7 +2198,10 @@ $(document).ready(function() {
                                     if (match) id = match[1];
                                 }
                                 if (id) {
-                                    $('tr[data-id="service-' + id + '"]').fadeOut(300, function(){ $(this).remove(); });
+                                    $('tr[data-id="service-' + id + '"]').fadeOut(300, function(){
+                                        $(this).remove();
+                                        updateCategoryStates();
+                                    });
                                 }
                             } else {
                                 // Category delete
@@ -2097,7 +2213,7 @@ $(document).ready(function() {
                                     location.reload();
                                 }
                             }
-                            
+
                             if (typeof $.toast === 'function') {
                                 $.toast({
                                     heading: 'Success',
@@ -2128,8 +2244,8 @@ $(document).ready(function() {
 
         $.ajax({
             url: href,
-            type: 'GET',
-            data: { ajax: 1 },
+            type: 'POST',
+            data: { ajax: 1, csrf_token: $('meta[name="csrf-token"]').attr('content') || '' },
             dataType: 'json',
             success: function(res) {
                 if (res.success) {
@@ -2139,27 +2255,28 @@ $(document).ready(function() {
                            // We need to find the table inside .categories[data-id="catId"]
                            var $catBlock = $('.categories[data-id="' + res.category_id + '"]');
                            var $tbody = $catBlock.find('tbody.service-sortable');
-                           
+
                            if ($tbody.length) {
                                // We need to replace {C} with the category index used in that block
                                // The table usually has class Servicecategory-N
                                var tableClass = $catBlock.find('table').attr('class') || '';
                                var match = tableClass.match(/Servicecategory-(\d+)/);
                                var c = match ? match[1] : res.category_id;
-                               
+
                                var rowHtml = res.html.replace(/\{C\}/g, c);
-                               
+
                                // Append and highlight
                                var $newRow = $(rowHtml).hide();
                                $tbody.append($newRow);
                                $newRow.fadeIn(500);
-                               
+
                                // Update collapse count if present
                                var $collapseBtn = $catBlock.find('[id^="collapedAdd-"]');
                                if ($collapseBtn.length) {
                                    var count = parseInt($collapseBtn.attr('data-count') || 0) + 1;
                                    $collapseBtn.attr('data-count', count);
                                }
+                               updateCategoryStates();
                            } else {
                                // Fallback if table not found (shouldn't happen usually)
                                location.reload();
@@ -2209,21 +2326,21 @@ $(document).ready(function() {
         var actionUrl = $form.attr('action');
         var $submitBtn = $form.find('button[type="submit"], input[type="submit"]');
         var originalBtnText = $submitBtn.html();
-        
+
         // Show loading state
         $submitBtn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Processing...');
-        
+
         // Clear previous alerts
         $form.find('.alert').remove();
-        
+
         // Serialize form data
         var formData = $form.serialize();
-        
+
         // Add ajax flag
         if (formData.indexOf('ajax=') === -1) {
             formData += '&ajax=1';
         }
-        
+
         $.ajax({
             url: actionUrl,
             type: $form.attr('method') || 'POST',
@@ -2231,22 +2348,22 @@ $(document).ready(function() {
             dataType: 'json',
             success: function(res) {
                 $submitBtn.prop('disabled', false).html(originalBtnText);
-                
+
                 // Normalize response keys
                 var status = res.s || res.t || res.status || '';
                 var message = res.m || res.message || '';
                 var redirect = res.r || res.redirect || '';
-                
+
                 if (status === 'success') {
                     // UI Update for Edit Category
                     if (actionUrl.indexOf('edit-category') !== -1 && res.id && res.name) {
                          var $catBlock = $('.categories[data-id="' + res.id + '"]');
                          var $title = $catBlock.find('.service-block__category-title');
                          $title.find('.category-name').text(res.name);
-                         
+
                          var $iconSpan = $title.find('.category-icon');
                          if ($iconSpan.length) $iconSpan.remove();
-                         
+
                          if (res.icon) {
                              var iconHtml = '<span class="category-icon" style="margin-right: 8px;">';
                              if (res.icon.indexOf('fa-') !== -1) {
@@ -2257,16 +2374,16 @@ $(document).ready(function() {
                                  iconHtml += res.icon;
                              }
                              iconHtml += '</span>';
-                             
+
                              var $lock = $title.find('.fa-lock').parent();
-                             if ($lock.length) { $lock.after(iconHtml); } 
-                             else { 
+                             if ($lock.length) { $lock.after(iconHtml); }
+                             else {
                                  var $handle = $title.find('.service-block__drag');
-                                 if ($handle.length) { $handle.after(iconHtml); } 
+                                 if ($handle.length) { $handle.after(iconHtml); }
                                  else { $title.prepend(iconHtml); }
                              }
                          }
-                         
+
                          $('#modalDiv').modal('hide');
                          if (typeof $.toast === 'function') $.toast({heading:'Success', text:'Category updated', icon:'success', loader:true, loaderBg:'#9EC600'});
                          return;
@@ -2282,10 +2399,10 @@ $(document).ready(function() {
                             loaderBg: '#9EC600'
                         });
                     }
-                    
+
                     // Close modal
                     $('#modalDiv').modal('hide');
-                    
+
                     // Reload page to show changes (for Create/Update operations, we need to refresh to see new data)
                     // In future, this could be enhanced to update specific rows without full reload
                     setTimeout(function() {
@@ -2295,7 +2412,7 @@ $(document).ready(function() {
                             window.location.reload();
                         }
                     }, 500);
-                    
+
                 } else {
                     // Show error message in form
                     var errorMsg = '<div class="alert alert-danger dismissible">' + message + '</div>';
@@ -2312,7 +2429,7 @@ $(document).ready(function() {
     // ========================================
     // HEADER DROPDOWN Z-INDEX FIX
     // ========================================
-    // When a dropdown in the sticky header is opened, we must elevate the z-index of the PARENT <th> 
+    // When a dropdown in the sticky header is opened, we must elevate the z-index of the PARENT <th>
     // so that the menu is not hidden behind subsequent sticky <th> elements.
     $('.service-block__header thead th .dropdown, .service-block__header thead th .filter-wrapper').on('show.bs.dropdown', function () {
         $(this).closest('th').addClass('th-dropdown-open');

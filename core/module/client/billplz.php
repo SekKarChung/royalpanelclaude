@@ -54,62 +54,26 @@ if (!empty($secret) && !hash_equals($computed, (string)$xSignature)) {
     exit();
 }
 
-// Require paid=1 and state=paid
+// Require paid=1 or state=paid
 if ($paid !== '1' && $state !== 'paid') {
-    $conn->prepare('UPDATE payments SET payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id')
-         ->execute(['status' => 2, 'delivery' => 2, 'id' => $payment['payment_id']]);
-    header('location:' . site_url('addfunds'));
-    exit();
-}
-
-// Amount validation against expected gross
-$feePercent = (isset($extras['fee']) && is_numeric($extras['fee'])) ? (float)$extras['fee'] : 0.0;
-$expectedGross = (float)$payment['payment_amount'] + ((float)$payment['payment_amount'] * $feePercent / 100);
-$expectedSen   = (int)round($expectedGross * 100);
-if ($paidAmount > 0 && abs($paidAmount - $expectedSen) > 1) {
-    $conn->prepare('UPDATE payments SET fraud_risk=1, payment_status=:status WHERE payment_id=:id')
-         ->execute(['status' => 2, 'id' => $payment['payment_id']]);
-    error_log(date('[Y-m-d H:i:s]') . " Billplz Fraud Blocked: Amount mismatch for ref=" . $reference1 . " expected=" . $expectedSen . " got=" . $paidAmount . "\n", 3, $log_file);
+    paymentFail($conn, (int) $payment['payment_id'], 'gateway_not_paid', $params);
     header('location:' . site_url('addfunds'));
     exit();
 }
 
 try {
-    $conn->beginTransaction();
-
-    $recheck = $conn->prepare('SELECT payment_status FROM payments WHERE payment_id=:id FOR UPDATE');
-    $recheck->execute(['id' => $payment['payment_id']]);
-    $current = $recheck->fetch(PDO::FETCH_ASSOC);
-    if ($current && (int)$current['payment_status'] === 3) {
-        $conn->commit();
-        header('location:' . site_url('addfunds'));
-        exit();
-    }
-
-    $clientBalanceBefore = (float)$payment['client_balance_current'];
-    $newBalance          = $clientBalanceBefore + (float)$payment['payment_amount'];
-
-    $update = $conn->prepare('UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery, payment_note=:note, payment_gateway_txn_id=:txn_id, payment_update_date=:update_date, payment_mode=:mode WHERE payment_id=:id');
-    $update->execute([
-        'balance'     => $clientBalanceBefore,
-        'status'      => 3,
-        'delivery'    => 2,
-        'note'        => json_encode(['gateway'=>'billplz','payload'=>$params], JSON_UNESCAPED_SLASHES),
-        'txn_id'      => $billId,
-        'update_date' => date('Y-m-d H:i:s'),
-        'mode'        => 'Otomatik',
-        'id'          => $payment['payment_id'],
-    ]);
-
-    $balanceUpdate = $conn->prepare('UPDATE clients SET balance=:balance WHERE client_id=:id');
-    $balanceUpdate->execute(['balance' => $newBalance, 'id' => $payment['client_id']]);
-
-    $conn->commit();
-} catch (Exception $e) {
-    if ($conn->inTransaction()) { $conn->rollBack(); }
-    error_log(date('[Y-m-d H:i:s]') . " Billplz Callback Error: Exception=" . $e->getMessage() . " ref=" . $reference1 . "\n", 3, $log_file);
+    paymentComplete(
+        $conn,
+        (int) $payment['payment_id'],
+        $billId,
+        round($paidAmount / 100, 2),
+        'MYR',
+        ['gateway' => 'billplz', 'bill_id' => $billId],
+        $settings
+    );
+} catch (Throwable $e) {
+    error_log('Billplz completion failed for ' . $reference1 . ': ' . $e->getMessage());
 }
 
 header('location:' . site_url('addfunds'));
 exit();
-

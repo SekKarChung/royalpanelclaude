@@ -1,24 +1,39 @@
 <?php
 // LOAD the main website config file
-$main_config = require_once __DIR__ . '/../../../../int/config.php';
+$main_config = require_once __DIR__ . "/../../../../int/config.php";
 
 // Security check for cron execution
-if (empty($_GET['key']) || $_GET['key'] !== $main_config['cron_secret_key']) {
+if (empty($_GET["key"]) || $_GET["key"] !== $main_config["cron_secret_key"]) {
     http_response_code(401);
-    exit('Unauthorized access');
+    exit("Unauthorized access");
 }
 
-$db_config = $main_config['db'];
+// Initialize logging
+require_once __DIR__ . "/../../../../core/lib/debug.php";
+Logger::init(["enabled" => true, "log_level" => "DEBUG"]);
+Logger::cron("Starting currency_update");
+
+require_once __DIR__ . "/cron_lock.php";
+$cronLock = new CronLock(basename(__FILE__));
+if (!$cronLock->acquire()) {
+    exit();
+}
+
+$db_config = $main_config["db"];
 
 // ESTABLISH a new database connection for this cron script
 try {
-    $dsn  = "mysql:host={$db_config['host']};dbname={$db_config['name']};charset=" . ($db_config['charset'] ?? 'utf8mb4');
-    $conn = new PDO($dsn, $db_config['user'], $db_config['pass'], [
+    $dsn =
+        "mysql:host={$db_config["host"]};dbname={$db_config["name"]};charset=" .
+        ($db_config["charset"] ?? "utf8mb4");
+    $conn = new PDO($dsn, $db_config["user"], $db_config["pass"], [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
 } catch (PDOException $e) {
-    error_log("currency_update.php cron DB connection failed: " . $e->getMessage());
+    error_log(
+        "currency_update.php cron DB connection failed: " . $e->getMessage(),
+    );
     exit(1);
 }
 
@@ -32,35 +47,25 @@ if (!$settings) {
     exit(1);
 }
 
-// Include the helper functions
-require_once __DIR__ . '/../../../../int/scriptFunc/controller.php';
+require_once __DIR__ . "/../../../lib/currency.php";
 
-$currencies = $conn->prepare('SELECT * FROM currency WHERE status=:status');
-$currencies->execute(array(
-    'status' => 1
-));
-$currencies = $currencies->fetchAll();
-
-$settings = abcus("id", $settings["site_currency"], "name");
-$url = "http://www.floatrates.com/daily/" . strtolower($settings) . ".json";
-$ab = fspcurlwithoutpost($url);
-$floatrates_array = json_decode($ab, true);
-
-foreach ($currencies as $currency) {
-    if ($currency["rate"] == 2) {
-        $currency_code = $currency["name"];
-        $lower_case_currency_code = strtolower($currency_code);
-        $currency_rate = $floatrates_array[$lower_case_currency_code]["rate"];
-        $currency_rate = number_format($currency_rate, 3, '.', '');
-         $inverse_value = $floatrates_array[$lower_case_currency_code]["inverseRate"];
-        $inverse_value = number_format($inverse_value, 3, '.', '');
-        if ($currency_rate == 0.000) {
-           $currency_rate = 1;
-                 $inverse_value = 1;
-       }
-        $conn->beginTransaction();
-        $update = $conn->prepare("UPDATE currency SET value=:value,inverse_value=:inverse_value WHERE name=:name");
-       $update = $update->execute(array("value" => $currency_rate,"inverse_value" => $inverse_value, "name" => $currency_code));
-        $conn->commit();
-   }
+try {
+    $conn->beginTransaction();
+    $result = currencyApplyFloatrates($conn, (int) $settings["site_currency"], true);
+    $conn->commit();
+    Logger::cron("Currency update completed", $result);
+    echo json_encode([
+        "status" => "ok",
+        "processed" => $result["updated"],
+        "missing" => $result["missing"],
+        "provider_date" => $result["date"],
+        "message" => "Currency update completed",
+    ], JSON_UNESCAPED_SLASHES) . PHP_EOL;
+    exit(0);
+} catch (Throwable $e) {
+    if ($conn->inTransaction()) $conn->rollBack();
+    Logger::cron("Currency update failed", ["error" => $e->getMessage()]);
+    http_response_code(502);
+    echo json_encode(["status" => "error", "message" => "Currency update failed"]), PHP_EOL;
+    exit(1);
 }

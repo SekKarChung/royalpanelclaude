@@ -1,49 +1,73 @@
 {% include 'header.twig' %}
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/dripfeeds.css">
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/dripfeeds.css?v=4">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/list-view.css?v=5">
 
-<div class="dripfeeds-container">
+{% set search_params = '' %}
+{% if search %}{% set search_params = search_params ~ 'search=' ~ search|url_encode %}{% endif %}
+{% if filter and filter != 'all' %}{% set search_params = search_params ~ (search_params ? '&' : '') ~ 'filter=' ~ filter|url_encode %}{% endif %}
+{% set search_qs = search_params ? '?' ~ search_params : '' %}
+
+<div data-bld-node="dripfeeds.root" class="dripfeeds-container">
     <!-- Filters and Search -->
-    <div class="dripfeeds-filters">
+    <div data-bld-node="dripfeeds.filters" class="dripfeeds-filters">
         <div class="filter-tabs">
-            <a href="dripfeeds" class="filter-tab {% if 'all' == status %}active{% endif %}">
+            {% set status_lc = status|lower %}
+            <a href="dripfeeds" class="filter-tab{% if status_lc == 'all' or status_lc == '' %} active{% endif %}">
                 <i class="fas fa-filter"></i>
                 <span>{{ lang['dripfeed.status.all'] }}</span>
             </a>
-            <a href="dripfeeds/active" class="filter-tab {% if 'active' == status %}active{% endif %}">
+            <a href="dripfeeds/active" class="filter-tab{% if status_lc == 'active' %} active{% endif %}">
                 <i class="fas fa-spinner"></i>
                 <span>{{ lang['dripfeed.status.active'] }}</span>
             </a>
-            <a href="dripfeeds/completed" class="filter-tab {% if 'completed' == status %}active{% endif %}">
+            <a href="dripfeeds/completed" class="filter-tab{% if status_lc == 'completed' %} active{% endif %}">
                 <i class="far fa-check-circle"></i>
                 <span>{{ lang['dripfeed.status.completed'] }}</span>
             </a>
-            <a href="dripfeeds/canceled" class="filter-tab {% if 'canceled' == status %}active{% endif %}">
+            <a href="dripfeeds/canceled" class="filter-tab{% if status_lc == 'canceled' %} active{% endif %}">
                 <i class="fas fa-ban"></i>
                 <span>{{ lang['dripfeed.status.canceled'] }}</span>
             </a>
         </div>
-        
-        <div class="search-section">
-            <form action="" method="get" class="search-form">
+
+        <div data-bld-node="dripfeeds.search" class="search-section">
+            <form action="" method="get" class="search-form" role="search" aria-label="{{ lang['dripfeed.search.label']|default('Search dripfeeds') }}">
                 <div class="search-input-group">
                     <div class="search-filter-wrapper">
-                        <select name="filter" class="search-select">
-                            <option value="all" {% if filter == 'all' %}selected{% endif %}>All</option>
-                            <option value="dripfeed_id" {% if filter == 'dripfeed_id' %}selected{% endif %}>Dripfeed ID</option>
-                            <option value="service_id" {% if filter == 'service_id' %}selected{% endif %}>Service ID</option>
-                            <option value="service_name" {% if filter == 'service_name' %}selected{% endif %}>Service Name</option>
-                            <option value="link" {% if filter == 'link' %}selected{% endif %}>Link</option>
+                        <select name="filter" class="search-select" aria-label="{{ lang['dripfeed.search.filter_label']|default('Filter by') }}">
+                            <option value="all" {% if filter == 'all' %}selected{% endif %}>{{ lang['dripfeed.search.filter.all']|default('All Fields') }}</option>
+                            <option value="dripfeed_id" {% if filter == 'dripfeed_id' %}selected{% endif %}>{{ lang['dripfeed.search.filter.dripfeed_id']|default('Dripfeed ID') }}</option>
+                            <option value="service_id" {% if filter == 'service_id' %}selected{% endif %}>{{ lang['dripfeed.search.filter.service_id']|default('Service ID') }}</option>
+                            <option value="service_name" {% if filter == 'service_name' %}selected{% endif %}>{{ lang['dripfeed.search.filter.service_name']|default('Service Name') }}</option>
+                            <option value="link" {% if filter == 'link' %}selected{% endif %}>{{ lang['dripfeed.search.filter.link']|default('Link') }}</option>
                         </select>
-                        <i class="fas fa-chevron-down chevron-icon"></i>
+                        <svg class="chevron-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.25 4.25a.75.75 0 01-1.06 0L5.23 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                        </svg>
                     </div>
-                    <input type="text" name="search" value="{{ search }}" placeholder="{{ lang['smmspot.orders.search.text'] ?: 'Search dripfeeds...' }}" class="search-input">
-                    <button type="submit" class="search-btn">
+                    <input type="text" name="search" value="{{ search }}" placeholder="{{ lang['smmspot.orders.search.text'] ?: 'Search dripfeeds...' }}" class="search-input" aria-label="{{ lang['dripfeed.search.input_label']|default('Search term') }}">
+                    {% if search %}
+                    <a href="dripfeeds/{{ status }}" class="search-clear" aria-label="{{ lang['dripfeed.search.clear']|default('Clear search') }}" title="{{ lang['dripfeed.search.clear']|default('Clear search') }}">
+                        <i class="fas fa-times"></i>
+                    </a>
+                    {% endif %}
+                    <button type="submit" class="search-btn" aria-label="{{ lang['dripfeed.search.submit']|default('Search') }}">
                         <i class="fas fa-search"></i>
                     </button>
                 </div>
             </form>
         </div>
     </div>
+
+    {% if orders is not empty %}
+        <div class="page-view-toggle" data-view-toggle data-card-view="dripfeedsCardView" data-table-view="dripfeedsTableView" data-view-storage="dripfeedsView" role="group" aria-label="{{ lang['orders.view.label']|default('View') }}">
+            <button type="button" class="view-btn" data-view="card" aria-pressed="false">{{ lang['orders.view.card']|default('Card view') }}</button>
+            <button type="button" class="view-btn" data-view="table" aria-pressed="false">{{ lang['orders.view.table']|default('Table view') }}</button>
+        </div>
+    {% endif %}
 
     <!-- Dripfeeds List -->
     <div class="dripfeeds-list">
@@ -53,32 +77,34 @@
                     <i class="fas fa-fill-drip"></i>
                 </div>
                 <div class="empty-content">
-                    <h3>No Dripfeeds Found</h3>
-                    <p>{% if search %}No dripfeeds match your search criteria.{% else %}You haven't created any drip feeds yet.{% endif %}</p>
+                    <h3 data-bld-node="dripfeeds.empty-title">{{ builder_node_overrides['dripfeeds.empty-title']['content']|default('No Dripfeeds Found') }}</h3>
+                    <p>{% if search %}{{ lang['dripfeed.empty.search']|default('No dripfeeds match your search criteria.') }}{% else %}{{ lang['dripfeed.empty.default']|default("You haven't created any drip feeds yet.") }}{% endif %}</p>
                 </div>
             </div>
         {% else %}
+            <div id="dripfeedsCardView">
             {% for dripFeed in orders %}
-                <div class="dripfeed-card">
+                <div data-bld-node="dripfeeds.cards" class="dripfeed-card">
                     <!-- Card Header -->
                     <div class="card-header">
                         <div class="card-header-left">
                             <div class="dripfeed-id">
-                                <span class="id-label">ID</span>
+                                <span class="id-label">{{ lang['dripfeed.card.id']|default('ID') }}</span>
                                 <span class="id-value">{{ dripFeed['id'] }}</span>
                             </div>
                             <div class="dripfeed-status">
-                                {% if dripFeed['status'] == lang['dripfeed.status.active'] %}
+                                {% set raw_status = dripFeed['status_key']|default(dripFeed['status']|lower) %}
+                                {% if raw_status == 'active' %}
                                     <span class="status-badge status-active">
                                         <i class="fas fa-spinner"></i>
                                         {{ dripFeed['status'] }}
                                     </span>
-                                {% elseif dripFeed['status'] == lang['dripfeed.status.completed'] %}
+                                {% elseif raw_status == 'completed' %}
                                     <span class="status-badge status-completed">
                                         <i class="far fa-check-circle"></i>
                                         {{ dripFeed['status'] }}
                                     </span>
-                                {% elseif dripFeed['status'] == lang['dripfeed.status.canceled'] %}
+                                {% elseif raw_status == 'canceled' %}
                                     <span class="status-badge status-canceled">
                                         <i class="fas fa-ban"></i>
                                         {{ dripFeed['status'] }}
@@ -111,10 +137,19 @@
                                 </h3>
                             </div>
                             <div class="service-link">
-                                <a href="{{ dripFeed['link'] }}" target="_blank" class="link-button">
+                                {% set safe_link = dripFeed['link']|trim %}
+                                {% set is_safe = safe_link matches '/^https?:\/\//i' %}
+                                {% if safe_link and is_safe %}
+                                <a href="{{ safe_link|e('url') }}" target="_blank" rel="noopener noreferrer nofollow ugc" class="link-button">
                                     <i class="fas fa-external-link-alt"></i>
-                                    <span class="link-text">{{ dripFeed['link'] }}</span>
+                                    <span class="link-text">{{ safe_link|e }}</span>
                                 </a>
+                                {% else %}
+                                <span class="link-button disabled-link">
+                                    <i class="fas fa-external-link-alt"></i>
+                                    <span class="link-text">{{ safe_link|e }}</span>
+                                </span>
+                                {% endif %}
                             </div>
                         </div>
 
@@ -126,10 +161,10 @@
                                 </div>
                                 <div class="stat-content">
                                     <div class="stat-label">{{ lang['dripfeed.total_charges'] }}</div>
-                                    <div class="stat-value">{{ dripFeed['total_charges'] }}</div>
+                                    <div class="stat-value">{{ currency['symbol'] }}{{ dripFeed['total_charges'] }}</div>
                                 </div>
                             </div>
-                            
+
                             <div class="stat-item">
                                 <div class="stat-icon">
                                     <i class="fas fa-sort-numeric-up"></i>
@@ -139,7 +174,7 @@
                                     <div class="stat-value">{{ dripFeed['quantity'] }}</div>
                                 </div>
                             </div>
-                            
+
                             <div class="stat-item">
                                 <div class="stat-icon">
                                     <i class="fas fa-play"></i>
@@ -157,7 +192,7 @@
                                     </div>
                                 </div>
                             </div>
-                            
+
                             <div class="stat-item">
                                 <div class="stat-icon">
                                     <i class="fas fa-clock"></i>
@@ -167,7 +202,7 @@
                                     <div class="stat-value">{{ dripFeed['interval'] }}</div>
                                 </div>
                             </div>
-                            
+
                             <div class="stat-item">
                                 <div class="stat-icon">
                                     <i class="fas fa-calculator"></i>
@@ -181,19 +216,73 @@
                     </div>
                 </div>
             {% endfor %}
+            </div>
+
+            <section id="dripfeedsTableView" class="list-table-wrapper">
+                <div class="list-table-scroll">
+                    <table data-bld-node="dripfeeds.table" class="list-table dripfeeds-table">
+                        <thead>
+                            <tr>
+                                <th>{{ lang['dripfeed.card.id']|default('ID') }}</th>
+                                <th>{{ lang['orders.table.date']|default('Date') }}</th>
+                                <th>{{ lang['services.title']|default('Service') }}</th>
+                                <th>{{ lang['orders.table.link']|default('Link') }}</th>
+                                <th>{{ lang['dripfeed.total_charges']|default('Total charges') }}</th>
+                                <th>{{ lang['dripfeed.quantity']|default('Quantity') }}</th>
+                                <th>{{ lang['dripfeed.runs']|default('Runs') }}</th>
+                                <th>{{ lang['dripfeed.interval']|default('Interval') }}</th>
+                                <th>{{ lang['dripfeed.total_quantity']|default('Total quantity') }}</th>
+                                <th>{{ lang['orders.table.status']|default('Status') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for dripFeed in orders %}
+                                {% set raw_status = dripFeed['status_key']|default(dripFeed['status']|lower) %}
+                                {% set safe_link = dripFeed['link']|trim %}
+                                {% set is_safe = safe_link matches '/^https?:\/\//i' %}
+                                <tr>
+                                    <td class="table-id" data-label="{{ lang['dripfeed.card.id']|default('ID') }}">{{ dripFeed['id'] }}</td>
+                                    <td class="table-muted table-date" data-label="{{ lang['orders.table.date']|default('Date') }}">
+                                        <span class="date-line">{{ dripFeed['date']|date("Y-m-d") }}</span><br>
+                                        <span class="time-line">{{ dripFeed['date']|date("H:i:s") }}</span>
+                                    </td>
+                                    <td class="table-service" data-label="{{ lang['services.title']|default('Service') }}">{% if dripFeed['service_id'] %}{{ dripFeed['service_id'] }} - {% endif %}{{ dripFeed['service'] }}</td>
+                                    <td class="table-link" data-label="{{ lang['orders.table.link']|default('Link') }}">
+                                        {% if safe_link and is_safe %}
+                                            <a href="{{ safe_link|e('url') }}" target="_blank" rel="noopener noreferrer nofollow ugc">{{ safe_link|e }}</a>
+                                        {% else %}
+                                            <span class="table-muted">{{ safe_link|e }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td data-label="{{ lang['dripfeed.total_charges']|default('Total charges') }}">{{ currency['symbol'] }}{{ dripFeed['total_charges'] }}</td>
+                                    <td data-label="{{ lang['dripfeed.quantity']|default('Quantity') }}">{{ dripFeed['quantity'] }}</td>
+                                    <td class="table-count" data-label="{{ lang['dripfeed.runs']|default('Runs') }}">
+                                        {% if dripFeed['delivery'] %}<a class="count-link" href="orders?dripfeed={{ dripFeed['id'] }}">{{ dripFeed['delivery'] }}</a>{% else %}{{ dripFeed['delivery'] }}{% endif %}/{{ dripFeed['runs'] }}
+                                    </td>
+                                    <td data-label="{{ lang['dripfeed.interval']|default('Interval') }}">{{ dripFeed['interval'] }}</td>
+                                    <td data-label="{{ lang['dripfeed.total_quantity']|default('Total quantity') }}">{{ dripFeed['total_quantity'] }}</td>
+                                    <td data-label="{{ lang['orders.table.status']|default('Status') }}">
+                                        <span class="table-status table-status-{{ raw_status }}">{{ dripFeed['status'] }}</span>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
         {% endif %}
     </div>
-									
+
     <!-- Pagination -->
     {% if pagination["count"] > 1 %}
         <div class="pagination-wrapper">
             <nav class="pagination-nav" aria-label="Dripfeeds navigation">
-                <ul class="pagination">
+                <ul data-bld-node="dripfeeds.pagination" class="pagination">
                     {% if pagination["current"] != 1 %}
                         <li class="page-item">
-                            <a class="page-link" href="dripfeeds/{{ status }}/{{ pagination["previous"] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Previous">
+                            <a class="page-link" href="dripfeeds/{{ status }}/{{ pagination["previous"] }}{{ search_qs }}" aria-label="{{ lang['pagination.previous']|default('Previous') }}">
                                 <i class="fas fa-chevron-left"></i>
-                                <span class="sr-only">Previous</span>
+                                <span class="sr-only">{{ lang['pagination.previous']|default('Previous') }}</span>
                             </a>
                         </li>
                     {% endif %}
@@ -212,7 +301,7 @@
                     {% for page in 1..pagination["count"] %}
                         {% if page >= (pagination['current']-l) and page <= (pagination['current']+r) %}
                             <li class="page-item {% if page == pagination['current'] %}active{% endif %}">
-                                <a class="page-link" href="dripfeeds/{{ status }}/{{ page }}{% if search %}?search={{ search }}{% endif %}">
+                                <a class="page-link" href="dripfeeds/{{ status }}/{{ page }}{{ search_qs }}">
                                     {{ page }}
                                 </a>
                             </li>
@@ -221,9 +310,9 @@
 
                     {% if pagination['current'] < pagination['count'] %}
                         <li class="page-item">
-                            <a class="page-link" href="dripfeeds/{{ status }}/{{ pagination['next'] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Next">
+                            <a class="page-link" href="dripfeeds/{{ status }}/{{ pagination['next'] }}{{ search_qs }}" aria-label="{{ lang['pagination.next']|default('Next') }}">
                                 <i class="fas fa-chevron-right"></i>
-                                <span class="sr-only">Next</span>
+                                <span class="sr-only">{{ lang['pagination.next']|default('Next') }}</span>
                             </a>
                         </li>
                     {% endif %}
@@ -233,4 +322,8 @@
     {% endif %}
 </div>
 
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
+<script src="{{ site['url'] }}/assets/js/panel/Perfect/list-view.js?v=1" defer></script>
 {% include 'footer.twig' %}

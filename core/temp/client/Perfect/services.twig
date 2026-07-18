@@ -1,37 +1,47 @@
 {% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
 
 {% if user['auth'] %}
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/services_Auth.css">
+<script>
+window.favoriteServices = {{ favorite_services|default([])|json_encode|raw }};
+window.csrfTokenVal = "{{ csrf_token }}";
+</script>
+{% endif %}
+
+{{ builder_sections['page-header']['before']|default('')|raw }}
+<div data-bld-node="services.header-root" data-bld-type="section" data-bld-key="page-header" data-bld-label="Page Header" class="bld-section-wrapper">
+{% if user['auth'] %}
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/services_Auth.css">
 {% else %}
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/services_NonAuth.css">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/services_NonAuth.css">
     <div class="main-top">
         <div class="main-top-bg"></div>
 	</div>
 {% endif %}
+    <h1 data-bld-node="services.header-title">{{ builder_node_overrides['services.header-title']['content']|default('Services') }}</h1>
+    <p data-bld-node="services.header-copy">{{ builder_node_overrides['services.header-copy']['content']|default('Browse our wide range of SMM services') }}</p>
+{{ builder_sections['page-header']['after']|default('')|raw }}
+</div>
 
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/services.css">
+{{ builder_sections['services-content']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="services-content" data-bld-label="Services Content" class="bld-section-wrapper">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/services.css?v=20260715-2">
 
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-p1Cm6+HtytLXutY6BwJiTz+YMLPSby99N8K8a8NT51COp+R1gqqzbyp3RE+Y4GxULX0CfBOqQUi7O3XILo5U9w==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js" integrity="sha512-894YE6QWD5I59HgZOGReFYm4dnWc1Qt5NtvYSaNcOP+u1T9qYdvdihz0PPSiiqn/+/3e7Jo4EaG7TubfWGUrMQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-
-<style>
-/* Disable animations/transitions for a motion-free experience on services page */
-.app-content_services, .app-content_services * {
-    animation: none !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
-}
-</style>
-
-<div class="app-content_services">
+<div
+    data-bld-node="services.content-root"
+    class="app-content_services"
+    id="services-page"
+    data-csrf-token="{{ csrf_token|e('html_attr') }}"
+    data-endpoint="{{ site['url'] }}/ajax_data"
+>
     <div class="container-fluid">
         <section class="services-section py-5">
             <div class="row">
                 <div class="col-lg-12">
                     <!-- Platform Filters -->
-                    <div class="services-card mb-4">
+                    <div data-bld-node="services.cards" class="services-card mb-4">
                         <div class="card-body p-4">
-                            <div class="platform-filters">
+                            <div data-bld-node="services.platform-filters" class="platform-filters">
                                 <button type="button" class="platform-filter all active" data-filter="all" aria-label="Show all services" aria-pressed="true">
                                     <i class="fas fa-th"></i>
                                 </button>
@@ -63,117 +73,141 @@
                                     <i class="fab fa-soundcloud"></i>
                                 </button>
                             </div>
-                            
-                            <!-- Search & Currency Filter -->
-                            <div class="search-container">
+
+                            <!-- Search & Category Filter -->
+                            <div data-bld-node="services.search" class="search-container">
                                 <div class="search-box">
-                                    <input type="text" id="serv-inp" class="search-input" placeholder="{{lang['smmspot.services.search']}}">
+                                    <input type="text" id="serv-inp" class="search-input" placeholder="{{ lang['smmspot.services.search']|e('html_attr') }}">
                                     <div class="search-icon">
                                         <i class="fas fa-search"></i>
                                     </div>
                                 </div>
-                                
+
                                 <div class="category-filter-container">
-                                    <button type="button" class="category-trigger" id="category-trigger" aria-haspopup="listbox" aria-expanded="false">
-                                        <span class="category-current">All Categories</span>
+                                    <button type="button" data-bld-node="services.category-trigger" class="category-trigger" id="category-trigger" aria-haspopup="listbox" aria-expanded="false">
+                                        <span class="category-current">{{ lang['smmspot.services.all_categories']|default('All Categories')|e }}</span>
                                         <i class="fas fa-chevron-down"></i>
                                     </button>
                                     <div class="category-menu" id="category-menu" role="listbox" aria-labelledby="category-trigger">
                                         <div class="category-search-wrap">
-                                            <input type="text" class="category-search" placeholder="Search categories..." aria-label="Search categories">
+                                            <input type="text" class="category-search" placeholder="{{ lang['smmspot.services.search_categories']|default('Search categories...')|e('html_attr') }}" aria-label="Search categories">
                                         </div>
-                                        <div class="category-option" data-value="all" role="option" aria-selected="true">
-                                            <span>All Categories</span>
-                                        </div>
+                                        <button type="button" class="category-option" data-value="all" role="option" aria-selected="true">
+                                            <span>{{ lang['smmspot.services.all_categories']|default('All Categories')|e }}</span>
+                                        </button>
                                         {% for category in serviceCategory %}
-                                        <div class="category-option" data-value="{{ category['category_name']|replace({' ':'-'}) }}" role="option">
-                                            {% if category.category_icon %}<i class="{{ category.category_icon }}"></i>{% endif %}
-                                            <span>{{ category.category_name }}</span>
-                                        </div>
+                                        <button type="button" class="category-option" data-value="{{ category['category_id'] }}" role="option" aria-selected="false">
+                                            {% if category['category_icon'] %}
+                                                <i class="{{ category['category_icon']|e('html_attr') }}" aria-hidden="true"></i>
+                                            {% endif %}
+                                            <span>{{ category['category_name']|e }}</span>
+                                        </button>
                                         {% endfor %}
                                     </div>
                                 </div>
-
                             </div>
                         </div>
                     </div>
-                    
+
+                    <!-- Results Summary & Empty State -->
+                    <div class="services-results-summary" aria-live="polite">
+                        <span id="services-visible-count">0</span>
+                        <span>{{ lang['services.results']|default('services shown')|e }}</span>
+                    </div>
+                    <div id="services-empty-state" class="empty-state" hidden>
+                        <div class="empty-state-text">
+                            {{ lang['services.no_results']|default('No services match the selected filters.')|e }}
+                        </div>
+                    </div>
+
                     <!-- Service Categories -->
                     {% for category in serviceCategory %}
-                    <div class="services-category mb-4" data-category="{{ category['category_name']|replace({' ':'-'}) }}">
+                    <div class="services-category mb-4" data-category-id="{{ category['category_id'] }}">
                         <div class="category-header">
-                            <h3 class="category-title">
+                            <h3 data-bld-node="services.category-titles" class="category-title">
                                 {% if category.category_icon %}
                                 <span class="category-icon">
-                                    <i class="{{ category.category_icon }}"></i>
+                                    <i class="{{ category['category_icon']|e('html_attr') }}"></i>
                                 </span>
                                 {% endif %}
-                                {{ category["category_name"] }}
+                                {{ category['category_name']|e }}
                             </h3>
                         </div>
-                        
+
                         <div class="services-table-container">
                             <table class="services-table">
                                 <thead>
                                     <tr class="table-header">
-                                        <th style="width: 80px;">{{ lang['services.id'] }}</th>
-                                        <th>{{ lang['services.name'] }}</th>
-                                        <th style="width: 120px;">{{ lang['services.price'] }}</th>
-                                        <th style="width: 150px;">{{ lang['services.minmax'] }} </th>
-                                        {% if avarageTime %}
-                                        <th style="width: 150px;">{{ lang['services.avarage'] }}</th>
+                                        {% if user['auth'] %}
+                                        <th class="service-cell-favorite" style="width: 50px; text-align: center;"></th>
                                         {% endif %}
-                                        <th style="width: 100px; text-align: center;">{{ lang['neworder.description'] }}</th>
+                                        <th class="service-cell-id">{{ lang['services.id']|e }}</th>
+                                        <th class="service-cell-name">{{ lang['services.name']|e }}</th>
+                                        <th class="service-cell-price">{{ lang['services.price']|e }}</th>
+                                        <th class="service-cell-limits">{{ lang['services.minmax']|e }}</th>
+                                        {% if avarageTime %}
+                                        <th class="service-cell-average">{{ lang['services.avarage']|e }}</th>
+                                        {% endif %}
+                                        <th class="service-cell-actions">{{ lang['neworder.description']|e }}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {% for service in category['services'] %}
-                                    <tr class="service-row" data-platform="{{ service['service_name']|lower }}">
-                                        <td>
+                                    <tr
+                                        class="service-row"
+                                        data-service-id="{{ service['service_id'] }}"
+                                        data-category-id="{{ category['category_id'] }}"
+                                        data-platform="{{ service['platform']|e('html_attr') }}"
+                                        data-search="{{ service['search_text']|e('html_attr') }}"
+                                    >
+                                        {% if user['auth'] %}
+                                        <td class="service-cell-favorite" style="text-align: center; vertical-align: middle;">
+                                            <button
+                                                type="button"
+                                                class="btn-toggle-favorite services-star-btn"
+                                                data-id="{{ service['service_id'] }}"
+                                                style="background: none; border: none; padding: 4px; cursor: pointer; color: var(--text-secondary); outline: none; font-size: 1.2rem; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;"
+                                                aria-label="{{ service['service_id'] in favorite_services|default([]) ? 'Unfavorite' : 'Favorite' }} service {{ service['service_id'] }}"
+                                            >
+                                                <i class="{{ service['service_id'] in favorite_services|default([]) ? 'fas fa-star text-neon-cyan' : 'far fa-star' }}"></i>
+                                            </button>
+                                        </td>
+                                        {% endif %}
+                                        <td class="service-cell-id">
                                             <div class="service-id-container">
-                                                <span class="service-id">{{ service["service_id"] }}</span>
-                                                <button class="copy-service-id" data-service-id="{{ service['service_id'] }}" aria-label="Copy service ID">
+                                                <span class="service-id">{{ service['service_id'] }}</span>
+                                                <button type="button" class="copy-service-id" data-service-id="{{ service['service_id'] }}" aria-label="{{ lang['smmspot.services.copy_id']|default('Copy service ID')|e('html_attr') }}">
                                                     <i class="fas fa-copy"></i>
                                                 </button>
                                             </div>
                                         </td>
-                                        <td>
+                                        <td class="service-cell-name">
                                             <div class="service-name">
-                                                {{ service["service_name"] }}
+                                                {{ service['service_name']|e }}
                                             </div>
                                         </td>
-                                        <td>
-                                            <div class="service-price">{{ currency["symbol"] }} &nbsp{{ service['service_price'] * currency["value"] }}</div>
+                                        <td class="service-cell-price" data-label="{{ lang['services.price']|default('Price')|e('html_attr') }}">
+                                            <div class="service-price">{{ currency['symbol']|e }}&nbsp;{{ service['service_price']|e }}</div>
                                         </td>
-                                        <td>
-                                            <div class="service-limits">{{ service["service_min"] }} - {{ service["service_max"] }}</div>
+                                        <td class="service-cell-limits" data-label="{{ lang['services.minmax']|default('Min-Max')|e('html_attr') }}">
+                                            <div class="service-limits">{{ service['service_min'] }} - {{ service['service_max'] }}</div>
                                         </td>
                                         {% if avarageTime %}
-                                        <td>
-                                            <div class="service-time">{{ service["service_speed"] }}</div>
+                                        <td class="service-cell-average" data-label="{{ lang['services.avarage']|default('Average')|e('html_attr') }}">
+                                            <div class="service-time">{{ service['service_speed']|e }}</div>
                                         </td>
                                         {% endif %}
-                                        <td style="text-align: center;">
-                                            <button type="button" class="details-button" data-toggle="modal" data-target="#serModal{{ service['service_id'] }}">
-                                                <i class="fas fa-info-circle"></i> Details
+                                        <td class="service-cell-actions" style="text-align: center;">
+                                            <button
+                                                type="button"
+                                                data-bld-node="services.details-buttons"
+                                                class="details-button"
+                                                data-service-id="{{ service['service_id'] }}"
+                                                data-service-name="{{ service['service_name']|e('html_attr') }}"
+                                            >
+                                                <i class="fas fa-info-circle" aria-hidden="true"></i>
+                                                <span>{{ lang['neworder.description']|default('Details')|e }}</span>
                                             </button>
-                                            
-                                            <!-- Service Details Modal -->
-                                            <div class="modal fade" id="serModal{{ service['service_id'] }}">
-                                                <div class="modal-dialog">
-                                                    <div class="modal-content">
-                                                        <div class="modal-header">
-                                                            <h4 class="modal-title">{{ service['service_id'] }} - {{ service["service_name"] }}</h4>
-                                                        </div>
-                                                        <div class="modal-body">
-                                                            {{ service["service_description"] }}
-                                                        </div>
-                                                        <div class="modal-footer">
-                                                            <button type="button" class="btn-close" data-dismiss="modal">{% if user['lang'] == "ar" %}قريب{% else %}Close{% endif %}</button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
                                         </td>
                                     </tr>
                                     {% endfor %}
@@ -186,143 +220,49 @@
             </div>
         </section>
     </div>
+
+    <!-- Single Lazy Details Modal -->
+    <div
+        class="modal fade services-details-modal"
+        id="services-details-modal"
+        tabindex="-1"
+        role="dialog"
+        aria-labelledby="services-details-title"
+        aria-hidden="true"
+    >
+        <div class="modal-dialog modal-dialog-scrollable" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h4 class="modal-title" id="services-details-title"></h4>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="{{ lang['close']|default('Close')|e('html_attr') }}">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div id="services-details-loading" role="status">
+                        {{ lang['loading']|default('Loading...')|e }}
+                    </div>
+                    <div id="services-details-error" class="alert alert-danger" hidden></div>
+                    <div id="services-details-description"></div>
+                </div>
+                <div class="modal-footer">
+                    {% if user['auth'] %}
+                    <a id="services-order-link" class="btn btn-primary" href="#">
+                        {{ lang['smmspot.services.buy.service.button']|default('Buy Service')|e }}
+                    </a>
+                    {% endif %}
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                        {{ lang['close']|default('Close')|e }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div id="services-copy-status" class="sr-only" aria-live="polite"></div>
 </div>
 
-<script>
-$(document).ready(function() {
-    console.log("Document ready - initializing services page...");
-    
-    // Platform filter functionality (no animations)
-    $(".platform-filter").click(function() {
-        var $clicked = $(this);
-        $clicked.addClass('active').siblings('.platform-filter').removeClass('active');
-        $clicked.attr('aria-pressed', 'true').siblings('.platform-filter').attr('aria-pressed', 'false');
-
-        var platform = String($clicked.data('filter') || '').toLowerCase();
-
-        // Reset view - show all categories
-        $('.services-category').show();
-
-        if (platform === 'all') {
-            $('.service-row').show();
-        } else {
-            $('.service-row').hide();
-            $('.service-row').each(function() {
-                var serviceName = $(this).find('.service-name').text().toLowerCase();
-                if (serviceName.indexOf(platform) >= 0) {
-                    $(this).show();
-                }
-            });
-
-            // Hide empty categories
-            $('.services-category').each(function() {
-                var visibleRows = $(this).find('.service-row:visible').length;
-                if (visibleRows === 0) {
-                    $(this).hide();
-                }
-            });
-        }
-    });
-    
-    // Search functionality
-    $("#serv-inp").on("keyup", function() {
-        var value = $(this).val().toLowerCase();
-        console.log("Search input: " + value);
-        
-        // Show all categories initially
-        $('.services-category').show();
-        
-        // Filter rows based on search
-        $(".service-row").each(function() {
-            var rowText = $(this).text().toLowerCase();
-            var matches = rowText.indexOf(value) > -1;
-            
-            if (matches) {
-                $(this).show();
-            } else {
-                $(this).hide();
-            }
-        });
-        
-        // Hide empty categories
-        $('.services-category').each(function() {
-            var categoryName = $(this).data('category');
-            var visibleRows = $(this).find('.service-row:visible').length;
-            
-            if (visibleRows === 0) {
-                $(this).hide();
-                console.log("Hiding empty category from search: " + categoryName);
-            } else {
-                console.log("Category " + categoryName + " has " + visibleRows + " matching results");
-            }
-        });
-    });
-
-    // Category dropdown (single trigger + menu) with sticky search
-    $('#category-trigger').on('click', function(e) {
-        e.stopPropagation();
-        $('#category-menu').toggleClass('open');
-        var expanded = $(this).attr('aria-expanded') === 'true';
-        $(this).attr('aria-expanded', (!expanded).toString());
-        if (!expanded) {
-            $('#category-menu .category-search').focus();
-        }
-    });
-    
-    $('#category-menu').on('click', '.category-option', function() {
-        var value = $(this).data('value');
-        var text = $(this).find('span').text();
-        $('.category-current').text(text);
-        $('#category-menu').removeClass('open');
-        $('#category-trigger').attr('aria-expanded', 'false');
-        
-        if (value === 'all') {
-            $('.services-category').show();
-        } else {
-            $('.services-category').hide();
-            $('.services-category[data-category="' + value + '"]').show();
-        }
-    });
-    
-    $('#category-menu').on('keyup', '.category-search', function() {
-        var value = $(this).val().toLowerCase();
-        $('#category-menu .category-option').not(':first').each(function() {
-            var text = $(this).text().toLowerCase();
-            $(this).toggle(text.indexOf(value) > -1);
-        });
-    });
-    
-    $(document).on('click', function(e) {
-        if (!$(e.target).closest('#category-trigger, #category-menu').length) {
-            $('#category-menu').removeClass('open');
-            $('#category-trigger').attr('aria-expanded', 'false');
-        }
-    });
- 
-    // Removed touch ripple effect to respect no-animation requirement
-        
-    console.log("Services page initialization complete");
-});
-</script>
-
+{{ builder_sections['services-content']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
+<script src="assets/js/panel/perfect/services-page.js?v=20260711-1" defer></script>
 {% include 'footer.twig' %}
-<script>
-    $(document).ready(function() {
-        $('.copy-service-id').on('click', function() {
-            var serviceId = $(this).data('service-id');
-            var originalIcon = $(this).html();
-            var buttonElement = $(this);
-
-            navigator.clipboard.writeText(serviceId).then(function() {
-                // Success feedback
-                buttonElement.html('<i class="fas fa-check"></i>');
-                setTimeout(function() {
-                    buttonElement.html(originalIcon);
-                }, 1500);
-            }, function(err) {
-                // Error feedback (optional)
-                console.error('Could not copy text: ', err);
-            });
-        });
-    });
-</script>

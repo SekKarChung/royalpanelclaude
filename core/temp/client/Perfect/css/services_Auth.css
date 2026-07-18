@@ -1,33 +1,27 @@
-/* Laptop & Desktop: Reset margin-top to prevent overlap with header */
-@media (min-width: 768px) {
+.lgn-btn {
+    display: none !important;
+}
+
+@media (max-width: 767.98px) {
     .app-content_services {
-        margin-top: 0;
-        padding-top: 12rem; /* Add space below the header */
+        padding-bottom: 110px;
     }
 }
 
-div.services-card{
-    margin-top:0;
-}
-
-/* Auth view: tighten excessive top offset on large screens, improve spacing */
-@media (min-width: 992px) and (max-width: 1199.98px) {
-    
-}
-
-@media (min-width: 1200px) {
-    
-}
-
-/* Mobile: ensure comfortable spacing and prevent horizontal scroll */
-@media (max-width: 767.98px) {
-    .app-content_services { margin-top: -30px; }
-    .services-card, .services-category { margin-left: 0; margin-right: 0; }
-    /* Reserve space for fixed bottom nav */
-    .app-content_services { padding-bottom: 110px; }
-}
-
-/* Tablet and up: reserve modest space for bottom elements */
 @media (min-width: 768px) {
-    .app-content_services { padding-bottom: 80px; }
+    .app-content_services {
+        padding-bottom: 80px;
+    }
+}
+
+.text-neon-cyan {
+    color: #00f0ff !important;
+    text-shadow: 0 0 5px rgba(0, 240, 255, 0.5) !important;
+}
+
+.services-star-btn {
+    transition: transform 0.2s ease, color 0.2s ease;
+}
+.services-star-btn:hover {
+    transform: scale(1.25);
 }

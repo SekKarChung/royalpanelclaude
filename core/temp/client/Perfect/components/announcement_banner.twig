@@ -1,0 +1,9 @@
+<section class="builder-announcement" style="{{ styles.inline|default('') }};background:{{ props.bg_color|default('var(--accent-color,#4f46e5)') }};border-radius:12px;padding:24px;color:#fff;">
+  <h3 style="margin:0 0 8px;font-size:22px;">{{ props.heading|default('Welcome to Our SMM Panel!') }}</h3>
+  <p style="margin:0 0 16px;opacity:.9;">{{ props.subheading|default('Get the best social media services at competitive prices.') }}</p>
+  {% if props.cta_text|default('') %}
+    <a href="{{ props.cta_url|default('#') }}" style="display:inline-block;padding:10px 16px;border-radius:8px;background:#fff;color:#111827;text-decoration:none;font-weight:600;">
+      {{ props.cta_text }}
+    </a>
+  {% endif %}
+</section>

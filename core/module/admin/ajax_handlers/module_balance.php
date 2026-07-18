@@ -11,31 +11,23 @@ $return = "<form class=\"form\" action=\"" . site_url("admin/settings/modules/mo
 
         <div class=\"modal-body\">
 
-     
+
      <div class=\"form-group\">
           <label class=\"control-label\">Free Balance</label>
           <select class=\"form-control\" name=\"free_balance\">
-            <option value=\"2\" ";
-if ($settings["free_balance"] == 2) {
-    $return .= "selected";
-}
-$return .= ">Active</option>
-            <option value=\"1\" ";
-if ($settings["free_balance"] == 1) {
-    $return .= "selected";
-}
-$return .= ">Passive</option>
+            <option value=\"2\" " . ((isset($settings['free_balance']) && $settings['free_balance'] == 2) ? 'selected' : '') . ">Active</option>
+            <option value=\"1\" " . ((isset($settings['free_balance']) && $settings['free_balance'] == 1) ? 'selected' : '') . ">Passive</option>
           </select>
         </div>
-     
+
      <div class=\"form-group\">
               <label class=\"control-label\">Gift Amount</label>
-              <input type=\"text\" class=\"form-control\" name=\"free_amount\" value=\"" . $settings["free_amount"] . "\">
+              <input type=\"number\" class=\"form-control\" name=\"free_amount\" value=\"" . (isset($settings['free_amount']) ? htmlspecialchars($settings['free_amount'], ENT_QUOTES, 'UTF-8') : '0') . "\" min=\"0\" step=\"0.01\" required>
             </div>
 
         </div>
 
-          <div class=\"modal-footer\">            
+          <div class=\"modal-footer\">
           <button type=\"submit\" class=\"btn btn-primary\">Update Settings</button>
             <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">Close</button>
           </div>

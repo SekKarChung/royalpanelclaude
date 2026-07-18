@@ -104,7 +104,8 @@ if ((int)$id === 29) {
     $return .= "  <div class=\"modal-footer\">\n";
     $return .= "    <button type=\"submit\" class=\"btn btn-primary\">Update</button>\n";
     $return .= "    <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">Close</button>\n";
-    $return .= "    <a href=\"/admin/settings/integrations/disabled/{$id}\" class=\"btn btn-link pull-right deactivate-integration-btn\">deactivate</a>\n";
+    $csrfToken = htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8');
+    $return .= "    <a href=\"/admin/settings/integrations/disabled/{$id}?csrf_token={$csrfToken}\" class=\"btn btn-link pull-right deactivate-integration-btn\">deactivate</a>\n";
     $return .= "  </div>\n";
     $return .= "</form>\n";
 
@@ -368,7 +369,8 @@ if ((int)$id === 32 || (int)$id === 33) {
     $return .= "  <div class=\"modal-footer\">\n";
     $return .= "    <button type=\"submit\" class=\"btn btn-primary\">Update</button>\n";
     $return .= "    <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">Close</button>\n";
-    $return .= "    <a href=\"/admin/settings/integrations/disabled/" . $id . "\" class=\"btn btn-link pull-right deactivate-integration-btn\">deactivate</a>\n";
+    $csrfToken = htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8');
+    $return .= "    <a href=\"/admin/settings/integrations/disabled/" . $id . "?csrf_token=" . $csrfToken . "\" class=\"btn btn-link pull-right deactivate-integration-btn\">deactivate</a>\n";
     $return .= "  </div>\n</form>";
 
     echo json_encode(["content" => $return, "title" => "Edit integration (ID: " . $id . ")"]);
@@ -456,7 +458,8 @@ if (in_array((int)$id, [1,3,4], true)) {
     $return .= "  <div class=\"modal-footer\">\n";
     $return .= "    <button type=\"submit\" class=\"btn btn-primary\">Update</button>\n";
     $return .= "    <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">Close</button>\n";
-    $return .= "    <a href=\"/admin/settings/integrations/disabled/{$id}\" class=\"btn btn-link pull-right deactivate-integration-btn\">deactivate</a>\n";
+    $csrfToken = htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8');
+    $return .= "    <a href=\"/admin/settings/integrations/disabled/{$id}?csrf_token={$csrfToken}\" class=\"btn btn-link pull-right deactivate-integration-btn\">deactivate</a>\n";
     $return .= "  </div>\n";
     $return .= "</form>\n";
 
@@ -487,7 +490,8 @@ if (in_array((int)$id, [2,5,6,7,8,9,10,11,12,30])) {
     $return .= "  <div class=\"modal-footer\">\n";
     $return .= "    <button type=\"submit\" class=\"btn btn-primary\">Update</button>\n";
     $return .= "    <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">Close</button>\n";
-    $return .= "    <a href=\"/admin/settings/integrations/disabled/{$id}\" class=\"btn btn-link pull-right deactivate-integration-btn\">deactivate</a>\n";
+    $csrfToken = htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8');
+    $return .= "    <a href=\"/admin/settings/integrations/disabled/{$id}?csrf_token={$csrfToken}\" class=\"btn btn-link pull-right deactivate-integration-btn\">deactivate</a>\n";
     $return .= "  </div>\n";
     $return .= "</form>\n";
 

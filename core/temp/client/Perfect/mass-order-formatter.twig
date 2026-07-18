@@ -1,0 +1,168 @@
+{% include 'header.twig' %}
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/mass-order-formatter.css?v=20260716-4">
+<style id="mof-critical-style">
+  .mof-page{max-width:1380px;margin:0 auto;padding:clamp(1rem,3vw,2.75rem) clamp(.75rem,2.5vw,1.5rem) 5rem;width:100%}
+  .mof-card{background:linear-gradient(145deg,var(--card-bg,#0b0b0b),rgba(255,255,255,.018));border:1px solid var(--border-color,rgba(255,255,255,.16));box-shadow:0 0 14px var(--highlight-light,rgba(252,238,10,.16));margin-bottom:1.5rem;padding:clamp(1rem,2.4vw,2rem);position:relative}
+  .mof-card:before{background:var(--highlight,#fcee0a);content:"";height:2px;left:0;position:absolute;top:0;width:76px}
+  .mof-hero-grid{align-items:center;display:grid;gap:2rem;grid-template-columns:minmax(0,1fr) minmax(240px,.45fr);margin-top:1.25rem}
+  .mof-stepper{display:grid;gap:.75rem;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:1.5rem}
+  .mof-stepper-item{align-items:center;background:rgba(255,255,255,.035);border:1px solid var(--border-color,rgba(255,255,255,.16));color:var(--text-secondary,#a5a5a5);display:flex;gap:.75rem;min-height:58px;padding:.75rem 1rem;text-decoration:none}
+  .mof-stepper-item:hover,.mof-stepper-item:focus{border-color:var(--highlight,#fcee0a);color:var(--text-primary,#fff);text-decoration:none}
+  .mof-stepper-number{align-items:center;background:var(--highlight,#fcee0a);color:#000;display:inline-flex;font:700 .75rem "Courier New",monospace;height:1.8rem;justify-content:center;width:1.8rem}
+  .mof-stepper-item strong{color:var(--text-primary,#fff);display:block;font-size:.8rem;letter-spacing:.04em;text-transform:uppercase}.mof-stepper-item small{display:block;font-size:.72rem;margin-top:.15rem}
+  .mof-section-header,.mof-table-header{align-items:flex-start;display:flex;gap:1rem;justify-content:space-between}
+  .mof-panel{border-top:1px solid var(--border-color,rgba(255,255,255,.12));margin-top:1.5rem;padding-top:1.5rem}.mof-panel[hidden]{display:none}
+  .mof-defaults,.mof-bulk-fields,.mof-toolbar{align-items:end;display:grid;gap:1rem}.mof-defaults{grid-template-columns:repeat(2,minmax(0,300px))}.mof-bulk-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;margin-top:1.35rem}.mof-toolbar{grid-template-columns:repeat(4,minmax(0,1fr));margin:1.25rem}
+  .mof-table-card{overflow:hidden;padding:0}.mof-table-scroll{overflow-x:auto}.mof-table{border-collapse:collapse;min-width:760px;width:100%}.mof-table th,.mof-table td{border-bottom:1px solid var(--border-color,rgba(255,255,255,.16));padding:.85rem 1rem;vertical-align:middle}.mof-table input{min-height:40px;min-width:100%;width:100%}
+  @media(max-width:767px){.mof-hero-grid,.mof-defaults,.mof-bulk-fields,.mof-stepper{grid-template-columns:1fr}.mof-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.mof-table{min-width:0}.mof-table thead{display:none}.mof-table,.mof-table tbody,.mof-table tr,.mof-table td{display:block;width:100%}.mof-table tr[data-mof-row] td{border:0;display:grid;grid-template-columns:86px minmax(0,1fr);gap:.7rem;padding:.35rem 0}.mof-table tr[data-mof-row] .mof-divider{display:none}}
+  @media(max-width:480px){.mof-toolbar{grid-template-columns:1fr}.mof-section-header,.mof-table-header{align-items:stretch;flex-direction:column}}
+</style>
+
+<main class="mof-page">
+  <section class="mof-card mof-hero">
+    <div class="mof-kicker"><span><i class="fas fa-terminal" aria-hidden="true"></i> UTILITY MODULE</span><span class="mof-kicker-status"><i class="fas fa-shield-halved" aria-hidden="true"></i> BROWSER-ONLY WORKSPACE</span></div>
+    <div class="mof-hero-grid">
+      <div><h1 class="mof-heading"><i class="fas fa-table-list" aria-hidden="true"></i> Mass Order Formatter</h1><p class="mof-subtitle">Prepare clean, reusable mass-order rows without sending an order or changing your account.</p></div>
+      <div class="mof-hero-tip"><span class="mof-tip-icon"><i class="fas fa-lightbulb" aria-hidden="true"></i></span><span><strong>Quick workflow</strong><small>Paste links, add defaults, edit rows, then copy or export.</small></span></div>
+    </div>
+  </section>
+
+  <nav class="mof-stepper" aria-label="Formatter workflow">
+    <a class="mof-stepper-item" href="#mof-input"><span class="mof-stepper-number">01</span><span><strong>Input links</strong><small>Paste links and defaults</small></span></a>
+    <a class="mof-stepper-item" href="#mof-apply"><span class="mof-stepper-number">02</span><span><strong>Apply values</strong><small>Update every row at once</small></span></a>
+    <a class="mof-stepper-item" href="#mof-review"><span class="mof-stepper-number">03</span><span><strong>Review &amp; export</strong><small>Edit, copy or download</small></span></a>
+  </nav>
+
+  <section class="mof-card mof-composer" id="mof-input">
+    <div class="mof-section-header"><div><span class="mof-step">01 / INPUT</span><h2 class="mof-heading mof-section-heading">Mass Update Links <span>(Add Multiple Links)</span></h2><p class="mof-subtitle">Paste one link per line, then add optional defaults for the new rows.</p></div><button class="btn btn-success mof-collapse" id="mof-collapse" type="button" aria-controls="mof-add-links-panel" aria-expanded="true"><i class="fas fa-chevron-up" aria-hidden="true"></i> <span>Collapse</span></button></div>
+
+    <div class="mof-panel" id="mof-add-links-panel">
+      <label class="mof-label" for="mof-links">Links</label>
+      <textarea class="form-control mof-links" id="mof-links" rows="7" placeholder="Paste your links here, one per line" autocomplete="off"></textarea>
+      <p class="mof-help"><i class="fas fa-circle-info" aria-hidden="true"></i> Blank lines are ignored. Defaults apply to every link added in this batch.</p>
+      <div class="mof-defaults">
+        <div><label class="mof-label" for="mof-default-service">Service ID</label><input class="form-control" id="mof-default-service" inputmode="numeric" placeholder="Default Service ID (optional)"></div>
+        <div><label class="mof-label" for="mof-default-quantity">Quantity</label><input class="form-control" id="mof-default-quantity" inputmode="numeric" placeholder="Default Quantity (optional)"></div>
+      </div>
+      <div class="mof-button-row"><button class="btn btn-primary" type="button" id="mof-add-links"><i class="fas fa-plus"></i> Add Links</button></div>
+    </div>
+  </section>
+
+  <section class="mof-card" id="mof-apply">
+    <div class="mof-section-header"><div><span class="mof-step">02 / APPLY</span><h2 class="mof-heading mof-section-heading">Mass Update</h2><p class="mof-subtitle">Apply a Service ID or quantity to every row currently in the table.</p></div><span class="mof-section-icon"><i class="fas fa-sliders" aria-hidden="true"></i></span></div>
+    <div class="mof-bulk-fields">
+      <div><label class="mof-label" for="mof-bulk-service">Service ID <span>(optional)</span></label><input class="form-control" id="mof-bulk-service" inputmode="numeric" placeholder="Enter Service ID"></div>
+      <div><label class="mof-label" for="mof-bulk-quantity">Quantity <span>(optional)</span></label><input class="form-control" id="mof-bulk-quantity" inputmode="numeric" placeholder="Enter Quantity"></div>
+      <button class="btn btn-primary" type="button" id="mof-update-all"><i class="fas fa-rotate"></i> Update All Rows</button>
+    </div>
+  </section>
+
+  <section class="mof-card mof-table-card" id="mof-review">
+    <div class="mof-table-header"><div><span class="mof-step">03 / REVIEW &amp; EXPORT</span><h2 class="mof-heading mof-section-heading">Formatted Rows</h2><p class="mof-subtitle">Edit any value directly, then copy the pipe-delimited table or download a CSV.</p></div><span class="mof-row-count-pill" id="mof-row-count-top">0 rows</span></div>
+    <div class="mof-toolbar">
+      <button class="btn btn-success" type="button" id="mof-add-row"><i class="fas fa-plus"></i> Add Row</button>
+      <button class="btn btn-info" type="button" id="mof-copy-table"><i class="fas fa-copy"></i> Copy Table</button>
+      <button class="btn btn-warning" type="button" id="mof-export-csv"><i class="fas fa-file-csv"></i> Export CSV</button>
+      <button class="btn btn-danger" type="button" id="mof-delete-all"><i class="fas fa-trash"></i> Delete All</button>
+    </div>
+    <p class="mof-feedback" id="mof-feedback" role="status" aria-live="polite" hidden></p>
+    <div class="mof-table-scroll">
+      <table class="mof-table">
+        <thead><tr><th>Service ID</th><th class="mof-divider">|</th><th>Link</th><th class="mof-divider">|</th><th>Quantity</th><th class="mof-actions">Actions</th></tr></thead>
+        <tbody id="mof-table-body"><tr id="mof-empty-row"><td class="mof-empty" colspan="6">Add links above or create a blank row to begin.</td></tr></tbody>
+      </table>
+    </div>
+    <p class="mof-count" id="mof-row-count"><i class="fas fa-list-ol" aria-hidden="true"></i> 0 rows</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const body = document.getElementById('mof-table-body');
+  const feedback = document.getElementById('mof-feedback');
+  const count = document.getElementById('mof-row-count');
+  const topCount = document.getElementById('mof-row-count-top');
+  const links = document.getElementById('mof-links');
+  const serviceDefault = document.getElementById('mof-default-service');
+  const quantityDefault = document.getElementById('mof-default-quantity');
+  const bulkService = document.getElementById('mof-bulk-service');
+  const bulkQuantity = document.getElementById('mof-bulk-quantity');
+  const addLinksPanel = document.getElementById('mof-add-links-panel');
+  const collapseButton = document.getElementById('mof-collapse');
+
+  const input = (name, placeholder, inputmode) => {
+    const control = document.createElement('input');
+    control.className = 'form-control'; control.name = name; control.placeholder = placeholder;
+    control.autocomplete = 'off'; control.inputMode = inputmode;
+    return control;
+  };
+
+  const rows = () => Array.from(body.querySelectorAll('tr[data-mof-row]'));
+  const updateEmptyState = () => {
+    const existing = document.getElementById('mof-empty-row');
+    if (rows().length === 0 && !existing) {
+      const row = document.createElement('tr'); row.id = 'mof-empty-row';
+      const cell = document.createElement('td'); cell.className = 'mof-empty'; cell.colSpan = 6;
+      cell.textContent = 'Add links above or create a blank row to begin.'; row.appendChild(cell); body.appendChild(row);
+    } else if (rows().length > 0 && existing) existing.remove();
+    const label = `${rows().length} ${rows().length === 1 ? 'row' : 'rows'}`;
+    count.innerHTML = `<i class="fas fa-list-ol" aria-hidden="true"></i> ${label}`;
+    topCount.textContent = label;
+  };
+
+  const addRow = (service = '', link = '', quantity = '') => {
+    const empty = document.getElementById('mof-empty-row'); if (empty) empty.remove();
+    const row = document.createElement('tr'); row.dataset.mofRow = '1';
+    const serviceCell = document.createElement('td'); serviceCell.dataset.label = 'Service ID'; const serviceInput = input('service_id', 'Service ID', 'numeric'); serviceInput.value = service; serviceCell.appendChild(serviceInput);
+    const firstDivider = document.createElement('td'); firstDivider.className = 'mof-divider'; firstDivider.textContent = '|';
+    const linkCell = document.createElement('td'); linkCell.dataset.label = 'Link'; const linkInput = input('link', 'https://example.com', 'url'); linkInput.type = 'url'; linkInput.value = link; linkCell.appendChild(linkInput);
+    const secondDivider = document.createElement('td'); secondDivider.className = 'mof-divider'; secondDivider.textContent = '|';
+    const quantityCell = document.createElement('td'); quantityCell.dataset.label = 'Quantity'; const quantityInput = input('quantity', 'Quantity', 'numeric'); quantityInput.value = quantity; quantityCell.appendChild(quantityInput);
+    const actionCell = document.createElement('td'); actionCell.className = 'mof-actions'; actionCell.dataset.label = 'Actions'; const remove = document.createElement('button'); remove.className = 'btn btn-sm btn-danger'; remove.type = 'button'; remove.title = 'Delete row'; remove.setAttribute('aria-label', 'Delete row'); remove.innerHTML = '<i class="fas fa-trash"></i><span>Delete</span>';
+    remove.addEventListener('click', () => { row.remove(); updateEmptyState(); }); actionCell.appendChild(remove);
+    row.append(serviceCell, firstDivider, linkCell, secondDivider, quantityCell, actionCell); body.appendChild(row); updateEmptyState();
+  };
+
+  const valuesForRow = row => Array.from(row.querySelectorAll('input')).map(control => control.value.trim());
+  const notice = message => { feedback.textContent = message; feedback.hidden = false; window.setTimeout(() => { feedback.hidden = true; }, 3000); };
+  const copyText = text => {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise((resolve, reject) => { const area = document.createElement('textarea'); area.value = text; area.style.position = 'fixed'; area.style.opacity = '0'; document.body.appendChild(area); area.select(); const copied = document.execCommand('copy'); area.remove(); copied ? resolve() : reject(new Error('Copy unavailable')); });
+  };
+  const csvValue = value => {
+    const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
+  document.getElementById('mof-add-links').addEventListener('click', () => {
+    const parsedLinks = links.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+    if (!parsedLinks.length) { notice('Paste at least one link first.'); links.focus(); return; }
+    parsedLinks.forEach(value => addRow(serviceDefault.value.trim(), value, quantityDefault.value.trim()));
+    links.value = ''; notice(`${parsedLinks.length} ${parsedLinks.length === 1 ? 'link was' : 'links were'} added.`);
+  });
+  document.getElementById('mof-add-row').addEventListener('click', () => addRow());
+  document.getElementById('mof-update-all').addEventListener('click', () => {
+    const currentRows = rows(); if (!currentRows.length) { notice('Add a row before updating all rows.'); return; }
+    currentRows.forEach(row => { const controls = row.querySelectorAll('input'); if (bulkService.value.trim()) controls[0].value = bulkService.value.trim(); if (bulkQuantity.value.trim()) controls[2].value = bulkQuantity.value.trim(); });
+    notice('All rows were updated.');
+  });
+  document.getElementById('mof-copy-table').addEventListener('click', () => {
+    const formatted = rows().map(row => valuesForRow(row).join(' | ')).join('\n'); if (!formatted) { notice('There are no rows to copy.'); return; }
+    copyText(formatted).then(() => notice('Formatted rows copied to your clipboard.')).catch(() => notice('Copy failed. Please select the rows manually.'));
+  });
+  document.getElementById('mof-export-csv').addEventListener('click', () => {
+    const currentRows = rows(); if (!currentRows.length) { notice('There are no rows to export.'); return; }
+    const csv = [['Service ID', 'Link', 'Quantity'], ...currentRows.map(valuesForRow)].map(line => line.map(csvValue).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' }); const url = URL.createObjectURL(blob); const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'mass-order-formatter.csv'; document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url); notice('CSV export created.');
+  });
+  document.getElementById('mof-delete-all').addEventListener('click', () => { if (rows().length && window.confirm('Delete all formatter rows?')) { body.textContent = ''; updateEmptyState(); notice('All rows were deleted.'); } });
+  collapseButton.addEventListener('click', () => {
+    const isCollapsed = !addLinksPanel.hidden;
+    addLinksPanel.hidden = isCollapsed;
+    collapseButton.setAttribute('aria-expanded', String(!isCollapsed));
+    collapseButton.innerHTML = isCollapsed ? '<i class="fas fa-chevron-down" aria-hidden="true"></i> Click to Expand' : '<i class="fas fa-chevron-up" aria-hidden="true"></i> Click to Collapse';
+  });
+  updateEmptyState();
+})();
+</script>
+{% include 'footer.twig' %}

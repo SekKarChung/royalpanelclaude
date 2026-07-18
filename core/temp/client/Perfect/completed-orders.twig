@@ -1,0 +1,199 @@
+{% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/services.css?v=20260712-2">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/completed-orders.css?v=20260712-2">
+
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper" data-bld-node="completed_orders.root">
+<div class="co-page" id="completed-orders-page">
+    <div class="container-fluid">
+        {# Header #}
+        <div class="co-header">
+            <h3>
+                <i class="fas fa-check-circle" style="margin-right: 8px;"></i>
+                <span data-bld-node="completed_orders.title">{{ builder_node_overrides['completed_orders.title']['content']|default(lang['completed_orders.title']|default('Completed Orders')) }}</span>
+            </h3>
+            <div class="co-subtitle" data-bld-node="completed_orders.subtitle">
+                {{ builder_node_overrides['completed_orders.subtitle']['content']|default('Review completed service orders and compare delivery speeds') }}
+            </div>
+        </div>
+
+        {# Search #}
+        <div class="co-search-section">
+            <div style="width: 100%; max-width: 720px;">
+                <form action="{{ site.url }}/completed-orders" method="get" class="co-search-group">
+                    <div class="co-search-filter-wrap">
+                        <select name="search_type" class="co-search-select">
+                            <option value="all" {% if searchType == 'all' or searchType is empty %}selected{% endif %}>All</option>
+                            <option value="service_id" {% if searchType == 'service_id' %}selected{% endif %}>Service ID</option>
+                            <option value="service_name" {% if searchType == 'service_name' %}selected{% endif %}>Service Name</option>
+                        </select>
+                        <svg class="co-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 10.94l3.71-3.71a.75.75 0 111.06 1.06l-4.25 4.25a.75.75 0 01-1.06 0L5.23 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                        </svg>
+                    </div>
+                    <input type="text" name="search" class="co-search-input" placeholder="Search by service ID or name..." value="{{ search|e('html_attr') }}">
+                    <button type="submit" class="co-search-btn">
+                        <i class="fas fa-search"></i> Search
+                    </button>
+                </form>
+                {% if search is not empty %}
+                <div style="text-align: center;">
+                    <a href="{{ site.url }}/completed-orders" class="co-clear-link">
+                        <i class="fas fa-times"></i> Clear search
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        {# Table #}
+        <div class="co-table-container">
+            <table class="co-table">
+                <thead>
+                    <tr>
+                        <th style="width: 100px;">Order ID</th>
+                        <th>Service ID and Service Name</th>
+                        <th class="co-th-center" style="width: 100px;">Quantity</th>
+                        <th class="co-th-center" style="width: 120px;">Status</th>
+                        <th style="width: 170px;">Created</th>
+                        <th class="co-th-center" style="width: 130px;">Time Taken</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in completedOrdersList %}
+                    <tr>
+                        <td style="color: var(--text-primary); font-weight: 600;">{{ order.order_id }}</td>
+                        <td>
+                            <span class="co-copy-id"
+                                  data-service-id="{{ order.service_id }}"
+                                  data-copy-feedback="Copied!"
+                                  role="button"
+                                  tabindex="0"
+                                  aria-label="Copy Service ID {{ order.service_id }}"
+                                  title="Click to copy Service ID">
+                                {{ order.service_id }}
+                                <i class="fas fa-copy co-copy-icon"></i>
+                            </span>
+                            <span style="color: var(--text-secondary); margin: 0 4px;">&ndash;</span>
+                            <span>{{ order.service_name }}</span>
+                        </td>
+                        <td style="text-align: center;">{{ order.order_quantity|number_format }}</td>
+                        <td style="text-align: center;">
+                            <span class="co-status-badge">Completed</span>
+                        </td>
+                        <td>{{ order.order_create|date("Y-m-d H:i") }}</td>
+                        <td style="text-align: center;">
+                            {% if order.completion_time == 'N/A' %}
+                                <span class="co-time-na">N/A</span>
+                            {% elseif order.completion_seconds < 300 %}
+                                <span class="co-time-fast">{{ order.completion_time }}</span>
+                            {% elseif order.completion_seconds < 1800 %}
+                                <span class="co-time-mid">{{ order.completion_time }}</span>
+                            {% else %}
+                                <span class="co-time-slow">{{ order.completion_time }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6">
+                            <div class="co-empty">
+                                <i class="fas fa-search"></i>
+                                <p>No completed orders found.</p>
+                                {% if search is not empty %}
+                                    <small>Try adjusting your search terms.</small>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {# Pagination #}
+        {% if totalOrders > 0 %}
+        <div class="co-pagination">
+            <div class="co-pagination-info">
+                Showing <strong style="color: var(--highlight);">{{ ((page - 1) * itemsPerPage + 1) }}</strong>
+                &ndash;
+                <strong style="color: var(--highlight);">{{ min(page * itemsPerPage, totalOrders) }}</strong>
+                of <strong style="color: var(--text-primary);">{{ totalOrders|number_format }}</strong> orders
+            </div>
+            <div class="co-pagination-btns">
+                {% if pagination.previous < pagination.current %}
+                <a href="{{ site.url }}/completed-orders?page={{ pagination.previous }}{% if search is not empty %}&search={{ search|url_encode }}&search_type={{ searchType }}{% endif %}" class="co-page-btn">
+                    <i class="fas fa-chevron-left"></i> Previous
+                </a>
+                {% endif %}
+                <span class="co-page-current">Page {{ pagination.current }} of {{ pagination.count }}</span>
+                {% if pagination.next > pagination.current %}
+                <a href="{{ site.url }}/completed-orders?page={{ pagination.next }}{% if search is not empty %}&search={{ search|url_encode }}&search_type={{ searchType }}{% endif %}" class="co-page-btn">
+                    Next <i class="fas fa-chevron-right"></i>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Copy Service ID to clipboard
+    var copyElements = document.querySelectorAll('.co-copy-id');
+    copyElements.forEach(function(el) {
+        el.addEventListener('click', function() {
+            var serviceId = this.getAttribute('data-service-id');
+            if (!serviceId) return;
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(serviceId).then(function() {
+                    showCopyFeedback(el);
+                }).catch(function() {
+                    fallbackCopy(el, serviceId);
+                });
+            } else {
+                fallbackCopy(el, serviceId);
+            }
+        });
+
+        // Keyboard accessibility
+        el.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                this.click();
+            }
+        });
+    });
+
+    function showCopyFeedback(el) {
+        el.classList.add('copied');
+        setTimeout(function() {
+            el.classList.remove('copied');
+        }, 1500);
+    }
+
+    function fallbackCopy(el, text) {
+        var textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+            document.execCommand('copy');
+            showCopyFeedback(el);
+        } catch (err) {
+            // silent fail
+        }
+        document.body.removeChild(textarea);
+    }
+});
+</script>
+
+{% include 'footer.twig' %}

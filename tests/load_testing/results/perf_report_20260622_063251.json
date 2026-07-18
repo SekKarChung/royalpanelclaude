@@ -1,0 +1,27 @@
+{
+    "timestamp": "20260622_063251",
+    "sections": [
+        {
+            "title": "Load Test Results"
+        },
+        {
+            "title": "Single-User Baseline Performance"
+        },
+        {
+            "title": "AJAX Endpoint Benchmarks"
+        },
+        {
+            "title": "API Endpoint Benchmarks"
+        },
+        {
+            "title": "Analysis & Recommendations"
+        }
+    ],
+    "baseline_summary": {
+        "grade": "ACCEPTABLE",
+        "average_ms": 377,
+        "fast": 50,
+        "medium": 0,
+        "slow": 3
+    }
+}

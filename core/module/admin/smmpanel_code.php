@@ -71,11 +71,11 @@ $multiName = json_decode($serviceInfo['name_lang'], true);
 // Initialize the HTML output variable
 $return = "";
 
-// Check if this is a subscription service (service_package among 11,12,13,14,15)
-if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
+// Check if this is a subscription service (service_package among 11-19)
+if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15', '16', '17', '18', '19'])) {
     // Set the form action URL and title for subscriptions
     $actionUrl = site_url("admin/services/edit-subscription/" . $serviceInfo['service_id']);
-    $title     = "Abonelik düzenle (ID: " . $serviceInfo['service_id'] . ")";
+    $title     = "Edit Subscription (ID: " . $serviceInfo['service_id'] . ")";
     $return   .= "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" data-xhr=\"true\">
     <div class=\"modal-body\">
     ";
@@ -505,7 +505,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
                     if ($providerCurrencyInfo) {
                         // Convert using inverse_value
                         $convertedRate = $providerRate * $providerCurrencyInfo['inverse_value'];
-                        $convertedRate = number_format($convertedRate, 4, '.', '');
+                        $convertedRate = round($convertedRate, settingPrecision('rate', 4));
                     }
                 } else {
                     // Same currency, no conversion needed
@@ -523,7 +523,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
         $manualDisplay = $autoOn ? 'display:none'  : '';
         $autoDisplay   = $autoOn ? 'display:flex'  : 'display:none';
         $autoChecked   = $autoOn ? 'checked'       : '';
-        
+
         // Auto/Manual Pricing UI
         $return .= "<div class=\"form-group price-card\">
                 <label class=\"form-group__service-name\">Rate per 1000</label>
@@ -960,7 +960,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               position: relative;
               overflow: hidden;
             }
-            
+
             .price-card::before {
               content: '';
               position: absolute;
@@ -970,7 +970,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               height: 4px;
               background: linear-gradient(90deg, #4776E6, #8E54E9);
             }
-            
+
             .form-group__service-name {
               font-weight: 700;
               margin-bottom: 1.25rem;
@@ -980,7 +980,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               position: relative;
               padding-left: 12px;
             }
-            
+
             .form-group__service-name::before {
               content: '';
               position: absolute;
@@ -992,7 +992,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               background: linear-gradient(180deg, #4776E6, #8E54E9);
               border-radius: 2px;
             }
-            
+
             /* Price row layout */
             .price-row {
               display: flex;
@@ -1001,7 +1001,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               gap: 16px;
               margin-top: 0.5rem;
             }
-            
+
             /* Price columns */
             .price-column {
               flex: 1;
@@ -1009,11 +1009,11 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               position: relative;
               transition: all 0.3s ease;
             }
-            
+
             .price-column:hover {
               transform: translateY(-2px);
             }
-            
+
             /* Label styling */
             .price-label {
               font-weight: 600;
@@ -1022,21 +1022,21 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               font-size: 0.9rem;
               color: #4a5568;
             }
-            
+
             /* Input wrapper with icon */
             .input-wrapper {
               position: relative;
               display: flex;
               align-items: center;
             }
-            
+
             .input-icon {
               position: absolute;
               left: 12px;
               color: #718096;
               z-index: 2;
             }
-            
+
             /* Input styling */
             .price-input {
               border-radius: 8px;
@@ -1049,13 +1049,13 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               box-shadow: 0 1px 3px rgba(0,0,0,0.05);
               width: 100%;
             }
-            
+
             .price-input:focus {
               border-color: #4776E6;
               box-shadow: 0 0 0 3px rgba(71, 118, 230, 0.15);
               outline: none;
             }
-            
+
             /* Hint text */
             .hint-text {
               font-size: 0.75rem;
@@ -1063,7 +1063,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               margin-top: 6px;
               display: block;
             }
-            
+
             /* Calculated price display */
             .calculated-price-display {
               background: linear-gradient(145deg, #f8fafc, #ffffff);
@@ -1079,31 +1079,31 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               transition: all 0.3s ease;
               box-sizing: border-box;
             }
-            
+
             .calculated-price-display:hover {
               box-shadow: 0 4px 6px rgba(0,0,0,0.07);
             }
-            
+
             .price-value {
               display: flex;
               align-items: baseline;
               justify-content: center;
               line-height: 1;
             }
-            
+
             .currency-symbol {
               font-size: 0.9rem;
               color: #718096;
               margin-right: 2px;
             }
-            
+
             #calculatedPriceDisplay {
               font-size: 1.2rem;
               color: #2d3748;
               font-weight: 700;
               line-height: 1;
             }
-            
+
             .converted-price {
               font-size: 0.7rem;
               color: #718096;
@@ -1111,7 +1111,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               text-align: center;
               line-height: 1;
             }
-            
+
             /* Toggle column */
             .toggle-column {
               display: flex;
@@ -1124,7 +1124,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               margin-bottom: 0;
               position: relative;
             }
-            
+
             .toggle-label {
               font-size: 0.85rem;
               font-weight: 600;
@@ -1132,7 +1132,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               margin-bottom: 4px;
               text-align: center;
             }
-            
+
             /* Modern switch styling */
             .modern-switch {
               position: relative;
@@ -1182,7 +1182,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
               input:checked + .switch-slider:before {
                 transform: translateX(10px); /* distance knob moves */
               }
-            
+
             /* Refill/Cancel hint text styling */
             #refillHint, #cancelHint {
               color: #718096;
@@ -1447,4 +1447,3 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15'])) {
 
     echo json_encode(['content' => $return, 'title' => $title]);
 }
-

@@ -1,5 +1,8 @@
 {% include 'header.twig' %}
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/transferfunds.css">
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/transferfunds.css">
 
 {% if user['auth'] %}
 
@@ -16,44 +19,44 @@
       {% else %}
           <div class="container">
       {% endif %}
-               <section class="app-childs">
+               <section data-bld-node="transfer.root" class="app-childs">
                   <div class="row">
                      <div class="col-lg-12 col-12 mb-lg-0">
-								 <div class="d-card h-100">
+								<div data-bld-node="transfer.card" class="d-card h-100">
 								<div class="d-card-head">
-									 <div class="dch-icon">
-										<i class="fal fa-exchange"></i>
-									 </div>
-									 {{ lang['transferfunds.bank.transferToFriends'] }}
-								  </div>
-									<div class="d-card-body">	
+																		 <div class="dch-icon">
+																			<i class="fal fa-exchange"></i>
+																		 </div>
+																		 <span data-bld-node="transfer.title">{{ builder_node_overrides['transfer.title']['content']|default('Transfer to Friends') }}</span>
+																	  </div>
+									<div class="d-card-body">
 									<h4>{{ lang['transferfunds.bank.transferToFriendsSmall'] }}</h4>
         {% if (error) %}
           <div class="alert alert-dismissible alert-danger">
-            <button type="button" class="close" data-dismiss="alert">×</button>
+            <button type="button" class="close" data-dismiss="alert">Ã—</button>
             {{ errorText }}
           </div>
         {% endif %}
         {% if success or success_msg %}
           <div class="alert alert-dismissible alert-success">
-            <button type="button" class="close" data-dismiss="alert">×</button>
+            <button type="button" class="close" data-dismiss="alert">Ã—</button>
             {{ successText ?? success_msg }}
           </div>
         {% endif %}
-		
+
               <form method="post" action="transferfunds">
-    
+
       <div class="form-group">
                       <label for="method" class="control-label">{{ lang['smmspot.transferfunds.payment.telephone.title'] }}</label>
-                      <input class="form-control" name="username" placeholder="{{ lang['smmspot.transferfunds.payment.telephone.title'] }}"  required value="{{ data['username'] }}">
-                  </div>
-                  
-                  <div class="form-group">
-                      <label for="method" class="control-label">{{ lang['transferfunds.amount'] }}</label>
-                      <input class="form-control" name="amount" value="{{ data['amount'] }}">
+                      <input data-bld-node="transfer.fields" class="form-control" name="username" placeholder="{{ lang['smmspot.transferfunds.payment.telephone.title'] }}"  required value="{{ data['username'] }}">
                   </div>
 
-                <button type="submit" class="btn btn-primary" onclick="this.disabled=true;this.innerHTML='Wait...';this.form.submit();">{{ lang['smmspot.transferfunds.payment.submit.button'] }}</button>
+                  <div class="form-group">
+                      <label for="method" class="control-label">{{ lang['transferfunds.amount'] }}</label>
+                      <input data-bld-node="transfer.fields" class="form-control" name="amount" value="{{ data['amount'] }}">
+                  </div>
+
+                <button data-bld-node="transfer.submit-button" type="submit" class="btn btn-primary" onclick="this.disabled=true;this.innerHTML='Wait...';this.form.submit();">{{ builder_node_overrides['transfer.submit-button']['content']|default('Transfer') }}</button>
               </form>
 
 									</div>
@@ -64,6 +67,9 @@
             </div>
          </div>
       </div>
-  
 
+
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}

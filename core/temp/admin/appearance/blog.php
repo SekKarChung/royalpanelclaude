@@ -13,6 +13,7 @@
         <div class="panel panel-default">
             <div class="panel-body">
                 <form action="<?php echo site_url('admin/appearance/blog/categories') ?>" method="post">
+                    <input type="hidden" name="_csrf" value="<?php echo $blogCsrfToken; ?>">
                     <div class="form-group">
                         <label for="name" class="control-label">Category Name</label>
                         <input type="text" class="form-control" name="name">
@@ -34,7 +35,10 @@
                     <td><?php echo htmlspecialchars($category["name"], ENT_QUOTES, 'UTF-8'); ?></td>
                     <td class="service-block__action">
                         <div class="dropdown pull-right">
-                            <a href="<?php echo site_url('admin/appearance/blog/categories/delete/' . (int)$category["id"]) ?>" class="btn btn-danger btn-xs" onclick="return confirm('Are you sure you want to delete this category?');">Delete</a>
+                            <form action="<?php echo site_url('admin/appearance/blog/categories/delete/' . (int)$category["id"]) ?>" method="post" style="display:inline;">
+                                <input type="hidden" name="_csrf" value="<?php echo $blogCsrfToken; ?>">
+                                <button type="submit" class="btn btn-danger btn-xs" onclick="return confirm('Are you sure you want to delete this category?');">Delete</button>
+                            </form>
                         </div>
                     </td>
                 </tr>
@@ -59,13 +63,14 @@
                 </button>
             </li>
         </ul>
-        
+
         <div class="panel panel-default" id="gizlebeni" style="display: none; margin-top: 20px; border-top: 3px solid #337ab7;">
             <div class="panel-heading">
                 <h3 class="panel-title">Create New Blog Post</h3>
             </div>
             <div class="panel-body">
                 <form action="<?php echo site_url('admin/appearance/blog') ?>" method="post" enctype="multipart/form-data">
+                    <input type="hidden" name="_csrf" value="<?php echo $blogCsrfToken; ?>">
                     <div class="row">
                         <div class="col-md-8">
                             <div class="panel panel-default">
@@ -103,7 +108,7 @@
                                 <label class="control-label">Blog Content</label>
                                 <textarea class="form-control" id="summernote" rows="10" name="content" placeholder="Write your content here..."></textarea>
                             </div>
-                            
+
                             <div class="faq-section" style="margin-top: 20px; border: 1px solid #ddd; padding: 15px; border-radius: 4px;">
                                 <h4 style="margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 15px;">Frequently Asked Questions (FAQs)</h4>
                                 <div class="faq-container">
@@ -182,8 +187,10 @@
                                     <a href="<?php echo site_url('admin/appearance/blog/edit/' . (int)$post["id"]) ?>">Edit</a>
                                 </li>
                                 <li>
-                                    <a href="<?php echo site_url('admin/appearance/blog/delete/' . (int)$post["id"]) ?>"
-                                       onclick="return confirm('Are you sure you want to delete this post?');">Delete</a>
+                                    <form action="<?php echo site_url('admin/appearance/blog/delete/' . (int)$post["id"]) ?>" method="post" style="display:inline;">
+                                        <input type="hidden" name="_csrf" value="<?php echo $blogCsrfToken; ?>">
+                                        <button type="submit" class="btn btn-link btn-xs" style="padding: 3px 20px; color: #333; text-decoration: none;" onclick="return confirm('Are you sure you want to delete this post?');">Delete</button>
+                                    </form>
                                 </li>
                             </ul>
                         </div>
@@ -225,6 +232,7 @@
             <div class="panel-body">
                 <form action="<?php echo site_url('admin/appearance/blog/edit/' . route(4)) ?>" method="post"
                       enctype="multipart/form-data">
+                    <input type="hidden" name="_csrf" value="<?php echo $blogCsrfToken; ?>">
                     <div class="row">
                         <div class="col-md-8">
                             <div class="panel panel-default">
@@ -273,13 +281,13 @@
                                 <textarea class="form-control" id="summernote" rows="10" name="content"
                                           placeholder=""><?php echo htmlspecialchars($post["blog_content"], ENT_QUOTES, 'UTF-8'); ?></textarea>
                             </div>
-                            
+
                             <div class="faq-section" style="margin-top: 20px; border: 1px solid #ddd; padding: 15px; border-radius: 4px;">
                                 <h4 style="margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 15px;">Frequently Asked Questions (FAQs)</h4>
                                 <div class="faq-container">
-                                    <?php 
+                                    <?php
                                     $faqs = !empty($post['faqs']) ? json_decode($post['faqs'], true) : [];
-                                    if ($faqs && is_array($faqs)): 
+                                    if ($faqs && is_array($faqs)):
                                         foreach ($faqs as $faq):
                                     ?>
                                     <div class="faq-item row" style="margin-bottom: 10px;">
@@ -347,13 +355,24 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-default" data-dismiss="modal">No</button>
-                <a href="#" id="confirmYes" class="btn btn-primary">Yes</a>
+                <form id="deleteImageForm" method="post" style="display:inline;">
+                    <input type="hidden" name="_csrf" value="<?php echo $blogCsrfToken; ?>">
+                    <button type="submit" id="confirmYes" class="btn btn-primary">Yes</button>
+                </form>
             </div>
         </div>
     </div>
 </div>
 
 <script>
+    // Wire delete-image modal to use POST form with CSRF
+    $(document).ready(function() {
+        $('#confirmChange').on('show.bs.modal', function(e) {
+            var href = $(e.relatedTarget).data('href');
+            $('#deleteImageForm').attr('action', href);
+        });
+    });
+
     $(document).ready(function() {
         $(document).on('click', '.add-faq-btn', function() {
             var html = `
@@ -390,8 +409,8 @@
                 var tags = val.split(',').filter(function(item) { return item.trim() !== ''; });
                 var html = '';
                 tags.forEach(function(tag, index) {
-                    html += '<span class="label label-default" style="display: inline-block; margin-right: 5px; margin-bottom: 5px; padding: 5px 10px; border-radius: 15px; border: 1px solid #ccc; background-color: #fff; color: #333; font-weight: normal;">' + 
-                            tag.trim() + 
+                    html += '<span class="label label-default" style="display: inline-block; margin-right: 5px; margin-bottom: 5px; padding: 5px 10px; border-radius: 15px; border: 1px solid #ccc; background-color: #fff; color: #333; font-weight: normal;">' +
+                            tag.trim() +
                             ' <i class="fa fa-times remove-tag" data-index="' + index + '" style="cursor: pointer; margin-left: 5px; color: #999;"></i></span>';
                 });
                 $display.html(html);

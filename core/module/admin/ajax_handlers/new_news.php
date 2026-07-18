@@ -55,7 +55,7 @@ $return = '
     .icon-picker-button .icon-preview{font-size:28px;color:#6c757d}
     .icon-picker-button span{font-size:12px;color:#6c757d;margin-top:5px}
     .icon-picker-button img {max-width: 100%; max-height: 100%; object-fit: contain;} /* Ensure uploaded images fit */
-    
+
     /* Picker dropdown */
     .icon-picker-dropdown{display:none;position:fixed;z-index:2000;width:400px;background:#fff;border-radius:8px;box-shadow:0 5px 15px rgba(0,0,0,.15);border:1px solid #ddd;margin-top:5px}
     .picker-tabs{display:flex;border-bottom:1px solid #eee;padding:5px 15px 0 15px}
@@ -76,9 +76,9 @@ $return = '
     .items-grid img{max-width:24px;max-height:24px;display:block}
 </style>
 
-<form class="form" action="' . site_url("admin/appearance/news/new") . '" method="post" data-xhr="true">
+<form class="form" action="' . site_url("admin/appearance/news/new") . '" method="post" enctype="multipart/form-data" data-xhr="true">
         <div class="modal-body">
-        
+
      <div class="form-group d-flex align-items-center">
       <div class="icon-picker-container" style="position:relative;">
         <button type="button" class="icon-picker-button" id="openIconPicker_' . $uid . '" aria-haspopup="true" aria-expanded="false">
@@ -92,12 +92,12 @@ $return = '
             <input type="text" class="form-control" name="title" placeholder="Enter title here...">
       </div>
     </div>
-          
+
         <div class="form-group">
             <label class="form-group__service-name">Announcement Content</label>
             <textarea class="form-control" id="new-news-content" name="content"></textarea>
           </div>
-          
+
           <div class="row">
               <div class="col-md-6">
                   <div class="form-group">
@@ -125,7 +125,7 @@ $return = '
                 <option value="dark">Dark</option>
              </select>
           </div>
-          
+
 </div>
 
           <div class="modal-footer">
@@ -133,7 +133,7 @@ $return = '
             <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
           </div>
           </form>
-          
+
 <!-- Icon Picker Dropdown -->
 <div id="iconPickerDropdown_' . $uid . '" class="icon-picker-dropdown" role="dialog" aria-label="Icon picker">
   <div class="picker-tabs">
@@ -325,7 +325,7 @@ $return .= '</div>
     items.forEach(item => {
       const value = (item.dataset.value || "").toLowerCase();
       const searchTerm = (item.dataset.search || "").toLowerCase();
-      
+
       // Show item if filter is empty, or if it matches the value (for icons) or the search term (for emojis)
       const isVisible = !filter || value.includes(filter) || searchTerm.includes(filter);
       item.style.display = isVisible ? "" : "none";

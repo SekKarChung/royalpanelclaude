@@ -35,16 +35,26 @@ class Twig_Node implements Countable, IteratorAggregate
      * @param int    $lineno     The line number
      * @param string $tag        The tag name associated with the Node
      */
-    public function __construct(array $nodes = array(), array $attributes = array(), $lineno = 0, $tag = null)
-    {
+    public function __construct(
+        array $nodes = [],
+        array $attributes = [],
+        $lineno = 0,
+        $tag = null,
+    ) {
         foreach ($nodes as $name => $node) {
             if (!$node instanceof self) {
-                throw new InvalidArgumentException(sprintf(
-                    'Using "%s" for the value of node "%s" of "%s" is not supported. You must pass a Twig_Node instance.',
-                    is_object($node) ? get_class($node) : ((null === $node) ? 'null' : gettype($node)),
-                    $name,
-                    get_class($this)
-                ));
+                throw new InvalidArgumentException(
+                    sprintf(
+                        'Using "%s" for the value of node "%s" of "%s" is not supported. You must pass a Twig_Node instance.',
+                        is_object($node)
+                            ? get_class($node)
+                            : (null === $node
+                                ? "null"
+                                : gettype($node)),
+                        $name,
+                        get_class($this),
+                    ),
+                );
             }
         }
         $this->nodes = $nodes;
@@ -55,27 +65,35 @@ class Twig_Node implements Countable, IteratorAggregate
 
     public function __toString()
     {
-        $attributes = array();
+        $attributes = [];
         foreach ($this->attributes as $name => $value) {
-            $attributes[] = sprintf('%s: %s', $name, str_replace("\n", '', var_export($value, true)));
+            $attributes[] = sprintf(
+                "%s: %s",
+                $name,
+                str_replace("\n", "", var_export($value, true)),
+            );
         }
 
-        $repr = array(get_class($this).'('.implode(', ', $attributes));
+        $repr = [get_class($this) . "(" . implode(", ", $attributes)];
 
         if (count($this->nodes)) {
             foreach ($this->nodes as $name => $node) {
                 $len = strlen($name) + 4;
-                $noderepr = array();
+                $noderepr = [];
                 foreach (explode("\n", (string) $node) as $line) {
-                    $noderepr[] = str_repeat(' ', $len).$line;
+                    $noderepr[] = str_repeat(" ", $len) . $line;
                 }
 
-                $repr[] = sprintf('  %s: %s', $name, ltrim(implode("\n", $noderepr)));
+                $repr[] = sprintf(
+                    "  %s: %s",
+                    $name,
+                    ltrim(implode("\n", $noderepr)),
+                );
             }
 
-            $repr[] = ')';
+            $repr[] = ")";
         } else {
-            $repr[0] .= ')';
+            $repr[0] .= ")";
         }
 
         return implode("\n", $repr);
@@ -112,7 +130,13 @@ class Twig_Node implements Countable, IteratorAggregate
     public function getAttribute($name)
     {
         if (!array_key_exists($name, $this->attributes)) {
-            throw new LogicException(sprintf('Attribute "%s" does not exist for Node "%s".', $name, get_class($this)));
+            throw new LogicException(
+                sprintf(
+                    'Attribute "%s" does not exist for Node "%s".',
+                    $name,
+                    get_class($this),
+                ),
+            );
         }
 
         return $this->attributes[$name];
@@ -146,7 +170,13 @@ class Twig_Node implements Countable, IteratorAggregate
     public function getNode($name)
     {
         if (!isset($this->nodes[$name])) {
-            throw new LogicException(sprintf('Node "%s" does not exist for Node "%s".', $name, get_class($this)));
+            throw new LogicException(
+                sprintf(
+                    'Node "%s" does not exist for Node "%s".',
+                    $name,
+                    get_class($this),
+                ),
+            );
         }
 
         return $this->nodes[$name];
@@ -162,11 +192,13 @@ class Twig_Node implements Countable, IteratorAggregate
         unset($this->nodes[$name]);
     }
 
+    #[\ReturnTypeWillChange]
     public function count()
     {
         return count($this->nodes);
     }
 
+    #[\ReturnTypeWillChange]
     public function getIterator()
     {
         return new ArrayIterator($this->nodes);
@@ -186,5 +218,5 @@ class Twig_Node implements Countable, IteratorAggregate
     }
 }
 
-class_alias('Twig_Node', 'Twig\Node\Node', false);
-class_exists('Twig_Compiler');
+class_alias("Twig_Node", "Twig\Node\Node", false);
+class_exists("Twig_Compiler");

@@ -10,10 +10,10 @@ $_SESSION = array();
 session_destroy();
 
 // Clear all login cookies
-setcookie("a_login", "", time() - 3600, "/");
-setcookie("u_id", "", time() - 3600, "/");
-setcookie("u_password", "", time() - 3600, "/");
-setcookie("u_login", "", time() - 3600, "/");
+royalpanel_setcookie("a_login", "", time() - 3600);
+royalpanel_setcookie("u_id", "", time() - 3600);
+royalpanel_setcookie("u_password", "", time() - 3600);
+royalpanel_setcookie("u_login", "", time() - 3600);
 
 // Redirect to login page
 header("Location: " . site_url("admin/login"));

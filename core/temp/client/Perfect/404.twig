@@ -2,23 +2,29 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Error 404 — Brutalist Dark</title>
+  <title>Error 404 â€” Brutalist Dark</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/404.css">
+  <link rel="stylesheet" type="text/css" href="assets/Perfect/css/404.css">
 
 </head>
 <body>
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
   <main class="page" role="main" aria-labelledby="err-title">
-    <section class="wrap">
-      <span class="tag" aria-hidden="true">Error</span>
-      <h1 id="err-title" class="code">404</h1>
-      <p class="desc">The requested page was not found on this server.</p>
+    <section class="wrap" data-bld-node="notfound.root">
+      <span class="tag" aria-hidden="true" data-bld-node="notfound.title">{{ builder_node_overrides['notfound.title']['content']|default('Error') }}</span>
+      <h1 id="err-title" class="code" data-bld-node="notfound.code">{{ builder_node_overrides['notfound.code']['content']|default('404') }}</h1>
+      <p class="desc" data-bld-node="notfound.copy">{{ builder_node_overrides['notfound.copy']['content']|default('The requested page was not found on this server.') }}</p>
       <div class="links">
-        <a class="btn" href="/">⬅ Back to Home</a>
-        <a class="btn ghost" href="javascript:history.back()">⤺ Go Back</a>
+        <a class="btn" href="/" data-bld-node="notfound.home-button">{{ builder_node_overrides['notfound.home-button']['content']|default('â¬… Back to Home') }}</a>
+        <a class="btn ghost" href="javascript:history.back()" data-bld-node="notfound.back-button">{{ builder_node_overrides['notfound.back-button']['content']|default('â¤º Go Back') }}</a>
       </div>
-      <div class="footer">raw • bold • minimal • brutal</div>
+      <div class="footer">raw â€¢ bold â€¢ minimal â€¢ brutal</div>
     </section>
   </main>
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 </body>
 </html>

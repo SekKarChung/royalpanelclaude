@@ -1,24 +1,8 @@
 <?php
-// Enable all error reporting
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
+// Production: suppress error display
+ini_set('display_errors', 0);
+ini_set('display_startup_errors', 0);
 error_reporting(0);
-
-// Initialize variables
-if (!function_exists('account_debug')) {
-    function account_debug($msg) {
-        $logFile = __DIR__ . '/../../../debug_account.log';
-        $entry = date('Y-m-d H:i:s') . " [IP: " . ($_SERVER['REMOTE_ADDR'] ?? 'Unknown') . "] " . $msg . PHP_EOL;
-        @file_put_contents($logFile, $entry, FILE_APPEND);
-    }
-}
-
-account_debug("--- Account Page Accessed ---");
-account_debug("Route(0): " . (function_exists('route') ? route(0) : 'undef'));
-account_debug("Route(1): " . (function_exists('route') ? route(1) : 'undef'));
-account_debug("Method: " . $_SERVER['REQUEST_METHOD']);
-account_debug("POST: " . print_r($_POST, true));
-account_debug("Active Tab Session: " . ($_SESSION['account_active_tab'] ?? 'NULL'));
 
 
 $title = '';
@@ -32,14 +16,14 @@ if (!isset($site) || !is_array($site)) {
 }
 if (!isset($site['languages']) || !is_array($site['languages'])) {
     $site['languages'] = [];
-    
+
     // Get languages from database if possible
     if (isset($conn) && $conn instanceof PDO) {
         try {
             $langStmt = $conn->prepare('SELECT * FROM languages WHERE language_type=:type');
             $langStmt->execute(['type' => 2]);
             $languages = $langStmt->fetchAll(PDO::FETCH_ASSOC);
-            
+
             foreach ($languages as $language) {
                 $l = [];
                 $l['name'] = $language['language_name'] ?? '';
@@ -52,48 +36,7 @@ if (!isset($site['languages']) || !is_array($site['languages'])) {
     }
 }
 
-$timezones = [
-  ['label'=>'(UTC -12:00) Baker/Howland Island','timezone'=>'-43200'],
-  ['label'=>'(UTC -11:00) Niue','timezone'=>'-39600'],
-  ['label'=>'(UTC -10:00) Hawaii-Aleutian Standard Time, Cook Islands, Tahiti','timezone'=>'-36000'],
-  ['label'=>'(UTC -9:30) Marquesas Islands','timezone'=>'-34200'],
-  ['label'=>'(UTC -9:00) Alaska Standard Time, Gambier Islands','timezone'=>'-32400'],
-  ['label'=>'(UTC -8:00) Pacific Standard Time, Clipperton Island','timezone'=>'-28800'],
-  ['label'=>'(UTC -7:00) Mountain Standard Time','timezone'=>'-25200'],
-  ['label'=>'(UTC -6:00) Central Standard Time','timezone'=>'-21600'],
-  ['label'=>'(UTC -5:00) Eastern Standard Time, Western Caribbean Standard Time','timezone'=>'-18000'],
-  ['label'=>'(UTC -4:30) Venezuelan Standard Time','timezone'=>'-16200'],
-  ['label'=>'(UTC -4:00) Atlantic Standard Time, Eastern Caribbean Standard Time','timezone'=>'-14400'],
-  ['label'=>'(UTC -3:30) Newfoundland Standard Time','timezone'=>'-12600'],
-  ['label'=>'(UTC -3:00) Argentina, Brazil, French Guiana, Uruguay','timezone'=>'-10800'],
-  ['label'=>'(UTC -2:00) South Georgia/South Sandwich Islands','timezone'=>'-7200'],
-  ['label'=>'(UTC -1:00) Azores, Cape Verde Islands','timezone'=>'-3600'],
-  ['label'=>'(UTC) Greenwich Mean Time, Western European Time','timezone'=>'0'],
-  ['label'=>'(UTC +1:00) Central European Time, West Africa Time','timezone'=>'3600'],
-  ['label'=>'(UTC +2:00) Central Africa Time, Eastern European Time, Kaliningrad Time','timezone'=>'7200'],
-  ['label'=>'(UTC +3:00) Moscow Time, East Africa Time, Arabia Standard Time','timezone'=>'10800'],
-  ['label'=>'(UTC +3:30) Iran Standard Time','timezone'=>'12600'],
-  ['label'=>'(UTC +4:00) Azerbaijan Standard Time, Samara Time','timezone'=>'14400'],
-  ['label'=>'(UTC +4:30) Afghanistan','timezone'=>'16200'],
-  ['label'=>'(UTC +5:00) Pakistan Standard Time, Yekaterinburg Time','timezone'=>'18000'],
-  ['label'=>'(UTC +5:30) Indian Standard Time, Sri Lanka Time','timezone'=>'19800'],
-  ['label'=>'(UTC +5:45) Nepal Time','timezone'=>'20700'],
-  ['label'=>'(UTC +6:00) Bangladesh Standard Time, Bhutan Time, Omsk Time','timezone'=>'21600'],
-  ['label'=>'(UTC +6:30) Cocos Islands, Myanmar','timezone'=>'23400'],
-  ['label'=>'(UTC +7:00) Krasnoyarsk Time, Cambodia, Laos, Thailand, Vietnam','timezone'=>'25200'],
-  ['label'=>'(UTC +8:00) Australian Western Standard Time, Beijing Time, Irkutsk Time','timezone'=>'28800'],
-  ['label'=>'(UTC +8:45) Australian Central Western Standard Time','timezone'=>'31500'],
-  ['label'=>'(UTC +9:00) Japan Standard Time, Korea Standard Time, Yakutsk Time','timezone'=>'32400'],
-  ['label'=>'(UTC +9:30) Australian Central Standard Time','timezone'=>'34200'],
-  ['label'=>'(UTC +10:00) Australian Eastern Standard Time, Vladivostok Time','timezone'=>'36000'],
-  ['label'=>'(UTC +10:30) Lord Howe Island','timezone'=>'37800'],
-  ['label'=>'(UTC +11:00) Srednekolymsk Time, Solomon Islands, Vanuatu','timezone'=>'39600'],
-  ['label'=>'(UTC +11:30) Norfolk Island','timezone'=>'41400'],
-  ['label'=>'(UTC +12:00) Fiji, Gilbert Islands, Kamchatka Time, New Zealand Standard Time','timezone'=>'43200'],
-  ['label'=>'(UTC +12:45) Chatham Islands Standard Time','timezone'=>'45900'],
-  ['label'=>'(UTC +13:00) Samoa Time Zone, Phoenix Islands Time, Tonga','timezone'=>'46800'],
-  ['label'=>'(UTC +14:00) Line Islands','timezone'=>'50400']
-];
+$timezones = require __DIR__ . '/../../lib/timezones.php';
 $title .= $languageArray["account.title"];
 
 // Determine active tab after redirects
@@ -130,21 +73,24 @@ if(isset($_SESSION["apikey_success"])):
     $success    = 1;
     $successText= "API key has been generated: <br>".$_SESSION["apikey_success"];
     unset($_SESSION["apikey_success"]);
-endif;    
+endif;
 
 if( route(1) == "currency_preferred" ){
-    
-  
+
+
 $conn->beginTransaction();
     $id = route(2);
     $update = $conn->prepare("UPDATE clients SET currency=:type WHERE client_id=:id ");
     $update = $update->execute(array("id"=>$user["client_id"],"type"=>$id ));
     $conn->commit();
-$redirectUrl = (isset($_GET['url']) && $_GET['url'] == 'neworder') ? '' : (isset($_GET['url']) ? $_GET['url'] : '');
+// SECURITY: Validate redirect URL against internal routes allowlist to prevent open redirect
+$allowedRedirects = ['neworder', 'account', 'orders', 'addfunds', 'api', 'support', ''];
+$requestedUrl = $_GET['url'] ?? '';
+$redirectUrl = in_array($requestedUrl, $allowedRedirects, true) ? $requestedUrl : '';
 header("Location:".site_url($redirectUrl));
 exit;
- } 
- 
+ }
+
 if( route(1) == "newapikey" ){
     $conn->beginTransaction();
     $insert= $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
@@ -159,20 +105,18 @@ if( route(1) == "newapikey" ){
       $conn->rollBack();
     endif;
     $_SESSION['account_active_tab'] = 'api';
-    account_debug("API Key updated. Redirecting to: " . site_url('account'));
     header('Location:'.site_url('account'));
     exit;
 }elseif( route(1) == "change_lang" && $_POST ){
     $lang     = $_POST["lang"];
-    
+
      $_SESSION['lang'] = $lang;
-     
+
     if($user['auth']){
     $update = $conn->prepare("UPDATE clients SET lang=:lang WHERE client_id=:id ");
     $update = $update->execute(array("id"=>$user["client_id"],"lang"=>$lang ));
-    
+
      $_SESSION['account_active_tab'] = 'settings';
-     account_debug("Language updated. Redirecting to: " . site_url('account'));
      header("Location:".site_url('account'));
      exit;
     }
@@ -180,16 +124,23 @@ if( route(1) == "newapikey" ){
           header("Location:".site_url(''));
           exit;
     }
-    
-   
-   
+
+
+
 }elseif( route(1) == "timezone" && $_POST ){
     $timezone = $_POST["timezone"];
     $update   = $conn->prepare("UPDATE clients SET timezone=:timezone WHERE client_id=:id ");
     $update   = $update->execute(array("id"=>$user["client_id"],"timezone"=>$timezone ));
-    
+
     $_SESSION['account_active_tab'] = 'settings';
-    account_debug("Timezone updated. Redirecting to: " . site_url('account'));
+    header("Location:".site_url('account'));
+    exit;
+}elseif( route(1) == "profile" && $_POST ){
+    $company  = isset($_POST["company"]) ? trim($_POST["company"]) : '';
+    $update   = $conn->prepare("UPDATE clients SET company=:company WHERE client_id=:id ");
+    $update   = $update->execute(array("id"=>$user["client_id"],"company"=>$company ));
+
+    $_SESSION['account_active_tab'] = 'profile';
     header("Location:".site_url('account'));
     exit;
 }elseif( route(0) == "account" && $_POST ){
@@ -198,7 +149,14 @@ if( route(1) == "newapikey" ){
   $new_pass = $_POST["password"];
   $new_again= $_POST["confirm_password"];
 
-  if( !userdata_check('password',md5(sha1(md5($pass)))) ){
+  // Verify current password (bcrypt-first with legacy MD5 fallback)
+  $currentPwOk = false;
+  if (strpos($user["password"] ?? '', '$2y$') === 0) {
+    $currentPwOk = password_verify($pass, $user["password"]);
+  } else {
+    $currentPwOk = ($user["password"] === md5(sha1(md5($pass))));
+  }
+  if( !$currentPwOk ){
     $error    = 1;
     $errorText= $languageArray["error.account.password.notmach"];
   }elseif( strlen($new_pass) < 8 ){
@@ -212,10 +170,10 @@ if( route(1) == "newapikey" ){
       $insert= $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
       $insert= $insert->execute(array("c_id"=>$user["client_id"],"action"=>"User password changed","ip"=>GetIP(),"date"=>date("Y-m-d H:i:s") ));
       $update = $conn->prepare("UPDATE clients SET password=:pass WHERE client_id=:id ");
-      $update = $update->execute(array("id"=>$user["client_id"],"pass"=>md5(sha1(md5($new_pass))) ));
+      $update = $update->execute(array("id"=>$user["client_id"],"pass"=>password_hash($new_pass, PASSWORD_BCRYPT) ));
         if( $update && $insert ):
-          $_SESSION["neira_userpass"]       = md5(sha1(md5($new_pass)));
-          setcookie("u_password", md5(sha1(md5($new_pass))), time()+(60*60*24*7), '/', null, null, true );
+          // SECURITY: Password hash is never stored in cookies or session.
+          // The secure remember-me token in int/int.php handles persistent login.
 
           $conn->commit();
           $success    = 1;
@@ -232,3 +190,57 @@ if( route(1) == "newapikey" ){
   $GLOBALS['controllerData']['active_tab'] = 'security';
 
 }
+
+$levelModuleQuery = $conn->prepare("SELECT status FROM modules WHERE id = 7 LIMIT 1");
+$levelModuleQuery->execute();
+$levelModule = $levelModuleQuery->fetch(PDO::FETCH_ASSOC);
+
+$userLevelName = "Default";
+$userDiscountPercent = 0;
+$nextLevelName = "";
+$neededForNextLevel = 0;
+$levelSystemActive = 0;
+
+if ($levelModule && (int)$levelModule["status"] === 2) {
+    $levelSystemActive = 1;
+    $levelStmt = $conn->prepare("SELECT name, discount_percent FROM user_levels WHERE min_spent <= :spent ORDER BY min_spent DESC LIMIT 1");
+    $levelStmt->execute(["spent" => (float)$user["spent"]]);
+    $userLevel = $levelStmt->fetch(PDO::FETCH_ASSOC);
+    $currentMinSpent = 0.0;
+    if ($userLevel) {
+        $userLevelName = $userLevel["name"];
+        $userDiscountPercent = (float)$userLevel["discount_percent"];
+        $currentMinSpent = (float)$userLevel["min_spent"];
+    }
+
+    $nextLevelStmt = $conn->prepare("SELECT name, min_spent FROM user_levels WHERE min_spent > :spent ORDER BY min_spent ASC LIMIT 1");
+    $nextLevelStmt->execute(["spent" => (float)$user["spent"]]);
+    $nextLevel = $nextLevelStmt->fetch(PDO::FETCH_ASSOC);
+    $progressPercent = 100.0;
+    if ($nextLevel) {
+        $nextLevelName = $nextLevel["name"];
+        $nextMinSpent = (float)$nextLevel["min_spent"];
+        $neededForNextLevel = $nextMinSpent - (float)$user["spent"];
+        $range = $nextMinSpent - $currentMinSpent;
+        if ($range > 0.0) {
+            $progressPercent = min(100.0, max(0.0, (((float)$user["spent"] - $currentMinSpent) / $range) * 100));
+        } else {
+            $progressPercent = 0.0;
+        }
+    }
+
+    // Fetch all tiers to display in a progress list/timeline
+    $allTiersStmt = $conn->prepare("SELECT name, min_spent, discount_percent FROM user_levels ORDER BY min_spent ASC");
+    $allTiersStmt->execute();
+    $allTiers = $allTiersStmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+$GLOBALS['controllerData'] = array_merge($GLOBALS['controllerData'] ?? [], [
+    'userLevelName' => $userLevelName,
+    'userDiscountPercent' => $userDiscountPercent,
+    'nextLevelName' => $nextLevelName,
+    'neededForNextLevel' => $neededForNextLevel,
+    'levelSystemActive' => $levelSystemActive,
+    'progressPercent' => round($progressPercent, 1),
+    'allTiers' => $allTiers ?? []
+]);

@@ -1,14 +1,17 @@
 {% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
 
 {% if user['auth'] %}
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/kupon.css">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/kupon.css">
 {% else %}
 	    <style>
         @media (max-width: 991.98px) {
             .main-top {padding: 70px 0 40px 0!important}
         }
         .lgn-btn {display: none!important}
-      
+
         @media (min-width: 1199.98px) {
             .main-top { padding: 400px 0 40px 0}
             .app-content { margin-top: -300px }
@@ -26,34 +29,35 @@
       {% else %}
           <div class="container">
       {% endif %}
-               <section class="app-childs">
+               <section data-bld-node="coupon.root" class="app-childs">
                   <div class="row">
                      <div class="col-lg-12 col-12 mb-lg-0">
-								 <div class="d-card">
-								<div class="d-card-head">
-									 <div class="dch-icon">
-										<i class="fas fa-credit-card" aria-hidden="true"></i>
-									 </div>
-									 {% if user['lang'] == "ar" %}استرداد رمز القسيمة{% else %}Redeem Coupon Code{% endif %}
-								  </div>
-									<div class="d-card-body">	
+								<div data-bld-node="coupon.card" class="d-card">
+																	<div data-bld-node="coupon.title" class="d-card-head">
+																											 <div class="dch-icon">
+																												<i class="fas fa-credit-card" aria-hidden="true"></i>
+																											 </div>
+																											 {{ builder_node_overrides['coupon.title']['content']|default('Redeem Coupon Code') }}
+																										  </div>
+									<div class="d-card-body">
 									{% if error %}
 									<div class="alert alert-dismissible alert-danger {% if site['rtl'] %} rtl-alert {% endif %}">
-									  <button type="button" class="close" data-dismiss="alert">×</button>
+									  <button type="button" class="close" data-dismiss="alert">Ã—</button>
 									  {{ errorText }}
 									</div>
 								  {% elseif success %}
 									<div class="alert alert-dismissible alert-success {% if site['rtl'] %} rtl-alert {% endif %}">
-									  <button type="button" class="close" data-dismiss="alert">×</button>
+									  <button type="button" class="close" data-dismiss="alert">Ã—</button>
 									  {{ successText }}
 									</div>
-								  {% endif %}	
+								  {% endif %}
 								 <form method="post" action="kupon">
+										<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 										<div class="form-group">
-										  <label for="kuponadi" class="control-label">{% if user['lang'] == "ar" %}رمز الكوبون{% else %}Coupon Code{% endif %}</label>
-										  <input type="text" class="form-control" id="kuponadi" name="kuponadi">
+										  <label for="kuponadi" class="control-label">{% if user['lang'] == "ar" %}Ø±Ù…Ø² Ø§Ù„ÙƒÙˆØ¨ÙˆÙ†{% else %}Coupon Code{% endif %}</label>
+										<input data-bld-node="coupon.field" type="text" class="form-control" id="kuponadi" name="kuponadi">
 										</div>
-										<button type="submit" class="btn btn-primary btn-block">{% if user['lang'] == "ar" %}يسترد{% else %}Redeem{% endif %}</button>
+										<button data-bld-node="coupon.submit-button" type="submit" class="btn btn-primary btn-block">{{ builder_node_overrides['coupon.submit-button']['content']|default('Redeem') }}</button>
 									  </form>
 									</div>
 							</div>
@@ -63,6 +67,9 @@
             </div>
          </div>
       </div>
-  
 
+
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
 {% include 'footer.twig' %}

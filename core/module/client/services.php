@@ -1,128 +1,66 @@
 <?php
- 
-$title .= $languageArray["services.title"];
- 
-if( $settings["service_list"] == 1 && !$_SESSION["neira_userlogin"] ):
-  header("Location:".site_url());
-endif;
- 
- 
-if($_SESSION["neira_userlogin"] == 1 ):
-    if($settings["sms_verify"] == 2 && $user["sms_verify"] != 2){
-        header("Location:".site_url('verify/sms'));
-    }
-    if($settings["mail_verify"] == 2 && $user["mail_verify"] != 2 ){
-        header("Location:".site_url('verify/mail'));
-    }
-    endif;
-   
-$categoriesRows = $conn->prepare("SELECT category_id,category_secret,category_name,category_icon FROM categories WHERE category_type=:type  ORDER BY categories.category_line ASC ");
-$categoriesRows->execute(array("type"=>2));
-$categoriesRows = $categoriesRows->fetchAll(PDO::FETCH_ASSOC);
- 
-$categories = [];
-  foreach ( $categoriesRows as $categoryRow ) {
-    $search = $conn->prepare("SELECT id FROM clients_category WHERE category_id=:category && client_id=:c_id ");
-    $search->execute(array("category"=>$categoryRow["category_id"],"c_id"=>$user["client_id"]));
-    if( $categoryRow["category_secret"] == 2 || $search->rowCount() ):
-      $rows     = $conn->query("SELECT name_lang,service_name,description_lang,service_description,service_id,service_min,service_max,service_secret FROM services WHERE category_id='{$categoryRow["category_id"]}' && service_type=2 ORDER BY service_line ");
-      $rows     = $rows->fetchAll(PDO::FETCH_ASSOC);
-     
-      $services = [];
-     
-       foreach ( $rows as $row ) {
-           
-        if($settings["avarage"] == 2):      
-           
- 
-                $avarageTime = true;
-               
-                $orders = $conn->prepare("SELECT order_create,last_check FROM orders  WHERE service_id='$row[service_id]' && order_status='completed' order by order_id DESC LIMIT 10");
-                $orders->execute(array());
-               
-                if($orders->rowCount() < 9) {
-                        $callback = $languageArray["monitor.error"];
-                }
-           
-                foreach($orders as $order) {
-                    $basla = strtotime($order["order_create"]);
-                    $bitis = strtotime($order["last_check"]);
-                    $bitissil = $bitis-900;
-                    $ortalama= ($bitissil-$basla) ;
-                    $orta = $ortalama/60;
-                    $ortalama1 = round(abs($basla - $bitissil));
-                   
-                    $callback = $ortalama1.",";
-                }
- 
-                $parcala = explode(",",$callback);
-   
-                $dizi = array($parcala["0"],$parcala["2"],$parcala["3"],$parcala["4"],$parcala["5"],$parcala["6"],$parcala["7"],$parcala["8"],$parcala["9"],$parcala["1"]);
-                $ortalamamiz = explode(".",ortalama($dizi));
-               
-                if($ortalamamiz[0] == "NaN") {
-                  $veri = $languageArray["monitor.error"];
-                } else {
-                  $veri = convertSecToStr($ortalamamiz[0]);
-                }  
-               
-                $s["service_speed"] = $veri;
-               
-        endif;
-            $multiName   =  json_decode($row["name_lang"],true);
-            
-         
-        
-                  
-           $language   = $conn->prepare("SELECT * FROM languages WHERE default_language=:default");
-        $language->execute(array("default"=>1));
-        $language   = $language->fetch(PDO::FETCH_ASSOC);
+declare(strict_types=1);
 
-            if(!$user["lang"]):
-                $user["lang"] = $language_code['language_code'] ?? "ar";
-            endif; 
-         
-            if( $multiName[$user["lang"]] ):
-              $name = $multiName[$user["lang"]];
-            else:
-              $name = $row["service_name"];
-            endif;
- 
- 
-           $multiDesc   =  json_decode($row["description_lang"],true);
-           
-  
+require_once __DIR__ . "/../../lib/services_page.php";
 
-            if( $multiDesc[$user["lang"]] ):
-              $desc = $multiDesc[$user["lang"]];
-            else:
-              $desc = $row["service_description"];
-            endif;
- 
-            $desc = str_replace("\n","<br />",$desc);
- 
- 
-          $s["service_id"]    = $row["service_id"];
-          $s["service_name"]  = mb_convert_encoding($name,"UTF-8","auto");
-          $s["service_description"]  = mb_convert_encoding($desc,"UTF-8","auto");
-          $s["service_price"] = priceFormat(service_price($row["service_id"]));
-          $s["service_min"]   = $row["service_min"];
-          $s["service_max"]   = $row["service_max"];
-       
-          $search = $conn->prepare("SELECT id FROM clients_service WHERE service_id=:service && client_id=:c_id ");
-          $search->execute(array("service"=>$row["service_id"],"c_id"=>$user["client_id"]));
-          if( $row["service_secret"] == 2 || $search->rowCount() ):
-            array_push($services,$s);
-          endif;
-        }
-      // Only add the category if it has services
-      if (!empty($services)) {
-        $c["category_name"]          = $categoryRow["category_name"];
-        $c["category_id"]            = $categoryRow["category_id"];
-        $c["category_icon"]          = $categoryRow["category_icon"];
-        $c["services"]               = $services;
-        array_push($categories,$c);
-      }
-    endif;
- 
-  }
+$title .= $languageArray["services.title"] ?? "Services";
+
+if (
+    (int) ($settings["service_list"] ?? 0) === 1 &&
+    empty($_SESSION["neira_userlogin"])
+) {
+    header("Location:" . site_url());
+    exit();
+}
+
+if (!empty($_SESSION["neira_userlogin"])) {
+    if (
+        (int) ($settings["sms_verify"] ?? 0) === 2 &&
+        (int) ($user["sms_verify"] ?? 0) !== 2
+    ) {
+        header("Location:" . site_url("verify/sms"));
+        exit();
+    }
+    if (
+        (int) ($settings["mail_verify"] ?? 0) === 2 &&
+        (int) ($user["mail_verify"] ?? 0) !== 2
+    ) {
+        header("Location:" . site_url("verify/mail"));
+        exit();
+    }
+}
+
+$clientId = is_array($user) ? (int) ($user["client_id"] ?? 0) : 0;
+$languageCode = is_array($user) ? (string) ($user["lang"] ?? ($_SESSION["lang"] ?? "en")) : ($_SESSION["lang"] ?? "en");
+$avarageTime = (int) ($settings["avarage"] ?? 0) === 2;
+
+$categories = servicesPageFetchCatalog(
+    $conn,
+    $clientId,
+    $languageCode,
+    is_array($currency) ? $currency : ["value" => 1, "symbol" => ""],
+    $avarageTime,
+    $languageArray["monitor.error"] ?? "Not Enough Data",
+    is_array($user) ? $user : null,
+);
+
+$GLOBALS["controllerData"] = array_merge($GLOBALS["controllerData"] ?? [], [
+    "serviceCategory" => $categories,
+    "categories" => $categories,
+    "avarageTime" => $avarageTime,
+]);
+
+// Fetch client's favorite services (safe — wrapped in try/catch for missing table)
+$favorites = [];
+if (is_array($user) && !empty($user["client_id"])) {
+    try {
+        $favStmt = $conn->prepare("SELECT service_id FROM client_favorites WHERE client_id = :cid");
+        $favStmt->execute(["cid" => (int)$user["client_id"]]);
+        $favorites = $favStmt->fetchAll(PDO::FETCH_COLUMN);
+    } catch (Throwable $e) {
+        // Table might not exist yet — ignore silently
+        $favorites = [];
+    }
+}
+$GLOBALS["controllerData"]["favorite_services"] = array_map('intval', $favorites);
+@file_put_contents(PATH . "/logs/favorite_debug.log", date('[Y-m-d H:i:s]') . " services.php: favorites count=" . count($favorites) . " ids=" . json_encode($favorites) . " user=" . ((int)($user["client_id"] ?? 0)) . " is_logged_in=" . ($_SESSION["neira_userlogin"] ? 'YES' : 'NO') . "\n", FILE_APPEND);

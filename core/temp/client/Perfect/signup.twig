@@ -1,11 +1,13 @@
 {% include 'header.twig' %}
-
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/signup.css">
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/signup.css">
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper" data-bld-node="signup.root">
 
 <div class="signup-wrapper cp-container">
   <div class="signup-container">
     <div class="signup-content">
-      
+
       <div class="signup-hero">
         <div class="hero-content">
           <div class="hero-badge">
@@ -20,7 +22,7 @@
           <p class="hero-description">
             Access premium tools and services designed to scale your online presence. Secure, fast, and reliable.
           </p>
-          
+
           <div class="hero-features">
             <div class="feature-item cp-card" style="padding: 15px;">
               <i class="fas fa-bolt"></i>
@@ -39,17 +41,18 @@
       </div>
 
       <div class="signup-form-section">
-        <div class="form-container cp-card">
+        <div class="form-container cp-card" data-bld-node="signup.form-card">
           <div class="form-header">
             <div class="form-header-icon" style="background: transparent; border: 1px solid var(--highlight); color: var(--highlight);">
               <i class="fas fa-user-plus"></i>
             </div>
-            <h2 class="cp-title" style="margin-bottom: 0; border-left: none; padding-left: 0; text-align: center;">Create Account</h2>
-            <p style="font-family: 'Courier New'; font-size: 0.9rem;">Fill in your details to get started</p>
+            <h2 class="cp-title" style="margin-bottom: 0; border-left: none; padding-left: 0; text-align: center;" data-bld-node="signup.title">{{ builder_node_overrides['signup.title']['content']|default('Create Account') }}</h2>
+            <p style="font-family: 'Courier New'; font-size: 0.9rem;" data-bld-node="signup.subtitle">{{ builder_node_overrides['signup.subtitle']['content']|default('Fill in your details to get started') }}</p>
           </div>
 
-          <form method="post" action="signup" class="signup-form">
-            
+          <form method="post" action="{{ site['url'] }}/signup" class="signup-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
             {% if errorText %}
               <div class="alert alert-error" style="border: 1px solid var(--danger); background: rgba(255,0,85,0.1); color: var(--danger);">
                 <div class="alert-icon"><i class="fas fa-exclamation-circle"></i></div>
@@ -78,17 +81,17 @@
                 <div class="input-wrapper">
                   <div class="input-field-container">
                     <i class="fas fa-user input-icon" style="color: var(--text-secondary);"></i>
-                    <input type="text" class="form-input cp-input" name="firstname" placeholder="John" required value="{{ data['firstname'] }}">
+                    <input type="text" class="form-input cp-input" data-bld-node="signup.fields" name="first_name" placeholder="John" autocomplete="given-name" maxlength="64"{% if settings['name_secret'] == 2 %} required{% endif %} value="{{ data['first_name'] }}">
                   </div>
                 </div>
               </div>
-              
+
               <div class="form-group form-group-half">
                 <label class="form-label" style="color: var(--highlight);">Last Name</label>
                 <div class="input-wrapper">
                   <div class="input-field-container">
                     <i class="fas fa-user input-icon" style="color: var(--text-secondary);"></i>
-                    <input type="text" class="form-input cp-input" name="lastname" placeholder="Doe" required value="{{ data['lastname'] }}">
+                    <input type="text" class="form-input cp-input" data-bld-node="signup.fields" name="last_name" placeholder="Doe" autocomplete="family-name" maxlength="64"{% if settings['name_secret'] == 2 %} required{% endif %} value="{{ data['last_name'] }}">
                   </div>
                 </div>
               </div>
@@ -99,7 +102,7 @@
               <div class="input-wrapper">
                 <div class="input-field-container">
                   <i class="fas fa-envelope input-icon" style="color: var(--text-secondary);"></i>
-                  <input type="email" class="form-input cp-input" name="email" placeholder="john@example.com" required value="{{ data['email'] }}">
+                  <input type="email" class="form-input cp-input" data-bld-node="signup.fields" name="email" placeholder="john@example.com" maxlength="128" required value="{{ data['email'] }}">
                 </div>
               </div>
             </div>
@@ -109,17 +112,213 @@
               <div class="input-wrapper">
                 <div class="input-field-container">
                   <i class="fas fa-at input-icon" style="color: var(--text-secondary);"></i>
-                  <input type="text" class="form-input cp-input" name="username" placeholder="johndoe" required value="{{ data['username'] }}">
+                  <input type="text" class="form-input cp-input" data-bld-node="signup.fields" name="username" placeholder="johndoe" maxlength="32" minlength="4" required value="{{ data['username'] }}">
                 </div>
               </div>
             </div>
+
+            {% if settings['skype_area'] == 2 %}
+            <div class="form-group">
+              <label class="form-label" style="color: var(--highlight);">Phone Number</label>
+              <div class="input-wrapper">
+                <div class="phone-input-row">
+                  <select class="country-code-select cp-input" name="country_code" autocomplete="tel-country-code">
+                    <option value="+60" {% if not data['country_code'] or data['country_code'] == '+60' %}selected{% endif %}>+60 (MY)</option>
+                    <option value="+93" {% if data['country_code'] == '+93' %}selected{% endif %}>+93 (AF) Afghanistan</option>
+                    <option value="+355" {% if data['country_code'] == '+355' %}selected{% endif %}>+355 (AL) Albania</option>
+                    <option value="+213" {% if data['country_code'] == '+213' %}selected{% endif %}>+213 (DZ) Algeria</option>
+                    <option value="+376" {% if data['country_code'] == '+376' %}selected{% endif %}>+376 (AD) Andorra</option>
+                    <option value="+244" {% if data['country_code'] == '+244' %}selected{% endif %}>+244 (AO) Angola</option>
+                    <option value="+54" {% if data['country_code'] == '+54' %}selected{% endif %}>+54 (AR) Argentina</option>
+                    <option value="+374" {% if data['country_code'] == '+374' %}selected{% endif %}>+374 (AM) Armenia</option>
+                    <option value="+61" {% if data['country_code'] == '+61' %}selected{% endif %}>+61 (AU) Australia</option>
+                    <option value="+43" {% if data['country_code'] == '+43' %}selected{% endif %}>+43 (AT) Austria</option>
+                    <option value="+994" {% if data['country_code'] == '+994' %}selected{% endif %}>+994 (AZ) Azerbaijan</option>
+                    <option value="+973" {% if data['country_code'] == '+973' %}selected{% endif %}>+973 (BH) Bahrain</option>
+                    <option value="+880" {% if data['country_code'] == '+880' %}selected{% endif %}>+880 (BD) Bangladesh</option>
+                    <option value="+375" {% if data['country_code'] == '+375' %}selected{% endif %}>+375 (BY) Belarus</option>
+                    <option value="+32" {% if data['country_code'] == '+32' %}selected{% endif %}>+32 (BE) Belgium</option>
+                    <option value="+501" {% if data['country_code'] == '+501' %}selected{% endif %}>+501 (BZ) Belize</option>
+                    <option value="+229" {% if data['country_code'] == '+229' %}selected{% endif %}>+229 (BJ) Benin</option>
+                    <option value="+975" {% if data['country_code'] == '+975' %}selected{% endif %}>+975 (BT) Bhutan</option>
+                    <option value="+591" {% if data['country_code'] == '+591' %}selected{% endif %}>+591 (BO) Bolivia</option>
+                    <option value="+387" {% if data['country_code'] == '+387' %}selected{% endif %}>+387 (BA) Bosnia &amp; Herzegovina</option>
+                    <option value="+267" {% if data['country_code'] == '+267' %}selected{% endif %}>+267 (BW) Botswana</option>
+                    <option value="+55" {% if data['country_code'] == '+55' %}selected{% endif %}>+55 (BR) Brazil</option>
+                    <option value="+673" {% if data['country_code'] == '+673' %}selected{% endif %}>+673 (BN) Brunei</option>
+                    <option value="+359" {% if data['country_code'] == '+359' %}selected{% endif %}>+359 (BG) Bulgaria</option>
+                    <option value="+226" {% if data['country_code'] == '+226' %}selected{% endif %}>+226 (BF) Burkina Faso</option>
+                    <option value="+257" {% if data['country_code'] == '+257' %}selected{% endif %}>+257 (BI) Burundi</option>
+                    <option value="+855" {% if data['country_code'] == '+855' %}selected{% endif %}>+855 (KH) Cambodia</option>
+                    <option value="+237" {% if data['country_code'] == '+237' %}selected{% endif %}>+237 (CM) Cameroon</option>
+                    <option value="+1" {% if data['country_code'] == '+1' %}selected{% endif %}>+1 (CA) Canada</option>
+                    <option value="+238" {% if data['country_code'] == '+238' %}selected{% endif %}>+238 (CV) Cape Verde</option>
+                    <option value="+236" {% if data['country_code'] == '+236' %}selected{% endif %}>+236 (CF) Central African Republic</option>
+                    <option value="+235" {% if data['country_code'] == '+235' %}selected{% endif %}>+235 (TD) Chad</option>
+                    <option value="+56" {% if data['country_code'] == '+56' %}selected{% endif %}>+56 (CL) Chile</option>
+                    <option value="+86" {% if data['country_code'] == '+86' %}selected{% endif %}>+86 (CN) China</option>
+                    <option value="+57" {% if data['country_code'] == '+57' %}selected{% endif %}>+57 (CO) Colombia</option>
+                    <option value="+269" {% if data['country_code'] == '+269' %}selected{% endif %}>+269 (KM) Comoros</option>
+                    <option value="+242" {% if data['country_code'] == '+242' %}selected{% endif %}>+242 (CG) Congo</option>
+                    <option value="+243" {% if data['country_code'] == '+243' %}selected{% endif %}>+243 (CD) Congo (DRC)</option>
+                    <option value="+506" {% if data['country_code'] == '+506' %}selected{% endif %}>+506 (CR) Costa Rica</option>
+                    <option value="+385" {% if data['country_code'] == '+385' %}selected{% endif %}>+385 (HR) Croatia</option>
+                    <option value="+53" {% if data['country_code'] == '+53' %}selected{% endif %}>+53 (CU) Cuba</option>
+                    <option value="+357" {% if data['country_code'] == '+357' %}selected{% endif %}>+357 (CY) Cyprus</option>
+                    <option value="+420" {% if data['country_code'] == '+420' %}selected{% endif %}>+420 (CZ) Czech Republic</option>
+                    <option value="+45" {% if data['country_code'] == '+45' %}selected{% endif %}>+45 (DK) Denmark</option>
+                    <option value="+253" {% if data['country_code'] == '+253' %}selected{% endif %}>+253 (DJ) Djibouti</option>
+                    <option value="+593" {% if data['country_code'] == '+593' %}selected{% endif %}>+593 (EC) Ecuador</option>
+                    <option value="+20" {% if data['country_code'] == '+20' %}selected{% endif %}>+20 (EG) Egypt</option>
+                    <option value="+503" {% if data['country_code'] == '+503' %}selected{% endif %}>+503 (SV) El Salvador</option>
+                    <option value="+372" {% if data['country_code'] == '+372' %}selected{% endif %}>+372 (EE) Estonia</option>
+                    <option value="+251" {% if data['country_code'] == '+251' %}selected{% endif %}>+251 (ET) Ethiopia</option>
+                    <option value="+679" {% if data['country_code'] == '+679' %}selected{% endif %}>+679 (FJ) Fiji</option>
+                    <option value="+358" {% if data['country_code'] == '+358' %}selected{% endif %}>+358 (FI) Finland</option>
+                    <option value="+33" {% if data['country_code'] == '+33' %}selected{% endif %}>+33 (FR) France</option>
+                    <option value="+241" {% if data['country_code'] == '+241' %}selected{% endif %}>+241 (GA) Gabon</option>
+                    <option value="+220" {% if data['country_code'] == '+220' %}selected{% endif %}>+220 (GM) Gambia</option>
+                    <option value="+995" {% if data['country_code'] == '+995' %}selected{% endif %}>+995 (GE) Georgia</option>
+                    <option value="+49" {% if data['country_code'] == '+49' %}selected{% endif %}>+49 (DE) Germany</option>
+                    <option value="+233" {% if data['country_code'] == '+233' %}selected{% endif %}>+233 (GH) Ghana</option>
+                    <option value="+30" {% if data['country_code'] == '+30' %}selected{% endif %}>+30 (GR) Greece</option>
+                    <option value="+502" {% if data['country_code'] == '+502' %}selected{% endif %}>+502 (GT) Guatemala</option>
+                    <option value="+224" {% if data['country_code'] == '+224' %}selected{% endif %}>+224 (GN) Guinea</option>
+                    <option value="+245" {% if data['country_code'] == '+245' %}selected{% endif %}>+245 (GW) Guinea-Bissau</option>
+                    <option value="+592" {% if data['country_code'] == '+592' %}selected{% endif %}>+592 (GY) Guyana</option>
+                    <option value="+509" {% if data['country_code'] == '+509' %}selected{% endif %}>+509 (HT) Haiti</option>
+                    <option value="+504" {% if data['country_code'] == '+504' %}selected{% endif %}>+504 (HN) Honduras</option>
+                    <option value="+852" {% if data['country_code'] == '+852' %}selected{% endif %}>+852 (HK) Hong Kong</option>
+                    <option value="+36" {% if data['country_code'] == '+36' %}selected{% endif %}>+36 (HU) Hungary</option>
+                    <option value="+354" {% if data['country_code'] == '+354' %}selected{% endif %}>+354 (IS) Iceland</option>
+                    <option value="+91" {% if data['country_code'] == '+91' %}selected{% endif %}>+91 (IN) India</option>
+                    <option value="+62" {% if data['country_code'] == '+62' %}selected{% endif %}>+62 (ID) Indonesia</option>
+                    <option value="+98" {% if data['country_code'] == '+98' %}selected{% endif %}>+98 (IR) Iran</option>
+                    <option value="+964" {% if data['country_code'] == '+964' %}selected{% endif %}>+964 (IQ) Iraq</option>
+                    <option value="+353" {% if data['country_code'] == '+353' %}selected{% endif %}>+353 (IE) Ireland</option>
+                    <option value="+972" {% if data['country_code'] == '+972' %}selected{% endif %}>+972 (IL) Israel</option>
+                    <option value="+39" {% if data['country_code'] == '+39' %}selected{% endif %}>+39 (IT) Italy</option>
+                    <option value="+225" {% if data['country_code'] == '+225' %}selected{% endif %}>+225 (CI) Ivory Coast</option>
+                    <option value="+81" {% if data['country_code'] == '+81' %}selected{% endif %}>+81 (JP) Japan</option>
+                    <option value="+962" {% if data['country_code'] == '+962' %}selected{% endif %}>+962 (JO) Jordan</option>
+                    <option value="+7" {% if data['country_code'] == '+7' %}selected{% endif %}>+7 (KZ) Kazakhstan</option>
+                    <option value="+254" {% if data['country_code'] == '+254' %}selected{% endif %}>+254 (KE) Kenya</option>
+                    <option value="+965" {% if data['country_code'] == '+965' %}selected{% endif %}>+965 (KW) Kuwait</option>
+                    <option value="+996" {% if data['country_code'] == '+996' %}selected{% endif %}>+996 (KG) Kyrgyzstan</option>
+                    <option value="+856" {% if data['country_code'] == '+856' %}selected{% endif %}>+856 (LA) Laos</option>
+                    <option value="+371" {% if data['country_code'] == '+371' %}selected{% endif %}>+371 (LV) Latvia</option>
+                    <option value="+961" {% if data['country_code'] == '+961' %}selected{% endif %}>+961 (LB) Lebanon</option>
+                    <option value="+266" {% if data['country_code'] == '+266' %}selected{% endif %}>+266 (LS) Lesotho</option>
+                    <option value="+231" {% if data['country_code'] == '+231' %}selected{% endif %}>+231 (LR) Liberia</option>
+                    <option value="+218" {% if data['country_code'] == '+218' %}selected{% endif %}>+218 (LY) Libya</option>
+                    <option value="+423" {% if data['country_code'] == '+423' %}selected{% endif %}>+423 (LI) Liechtenstein</option>
+                    <option value="+370" {% if data['country_code'] == '+370' %}selected{% endif %}>+370 (LT) Lithuania</option>
+                    <option value="+352" {% if data['country_code'] == '+352' %}selected{% endif %}>+352 (LU) Luxembourg</option>
+                    <option value="+853" {% if data['country_code'] == '+853' %}selected{% endif %}>+853 (MO) Macau</option>
+                    <option value="+389" {% if data['country_code'] == '+389' %}selected{% endif %}>+389 (MK) North Macedonia</option>
+                    <option value="+261" {% if data['country_code'] == '+261' %}selected{% endif %}>+261 (MG) Madagascar</option>
+                    <option value="+265" {% if data['country_code'] == '+265' %}selected{% endif %}>+265 (MW) Malawi</option>
+                    <option value="+960" {% if data['country_code'] == '+960' %}selected{% endif %}>+960 (MV) Maldives</option>
+                    <option value="+223" {% if data['country_code'] == '+223' %}selected{% endif %}>+223 (ML) Mali</option>
+                    <option value="+356" {% if data['country_code'] == '+356' %}selected{% endif %}>+356 (MT) Malta</option>
+                    <option value="+692" {% if data['country_code'] == '+692' %}selected{% endif %}>+692 (MH) Marshall Islands</option>
+                    <option value="+222" {% if data['country_code'] == '+222' %}selected{% endif %}>+222 (MR) Mauritania</option>
+                    <option value="+230" {% if data['country_code'] == '+230' %}selected{% endif %}>+230 (MU) Mauritius</option>
+                    <option value="+52" {% if data['country_code'] == '+52' %}selected{% endif %}>+52 (MX) Mexico</option>
+                    <option value="+691" {% if data['country_code'] == '+691' %}selected{% endif %}>+691 (FM) Micronesia</option>
+                    <option value="+373" {% if data['country_code'] == '+373' %}selected{% endif %}>+373 (MD) Moldova</option>
+                    <option value="+377" {% if data['country_code'] == '+377' %}selected{% endif %}>+377 (MC) Monaco</option>
+                    <option value="+976" {% if data['country_code'] == '+976' %}selected{% endif %}>+976 (MN) Mongolia</option>
+                    <option value="+382" {% if data['country_code'] == '+382' %}selected{% endif %}>+382 (ME) Montenegro</option>
+                    <option value="+212" {% if data['country_code'] == '+212' %}selected{% endif %}>+212 (MA) Morocco</option>
+                    <option value="+258" {% if data['country_code'] == '+258' %}selected{% endif %}>+258 (MZ) Mozambique</option>
+                    <option value="+95" {% if data['country_code'] == '+95' %}selected{% endif %}>+95 (MM) Myanmar</option>
+                    <option value="+264" {% if data['country_code'] == '+264' %}selected{% endif %}>+264 (NA) Namibia</option>
+                    <option value="+674" {% if data['country_code'] == '+674' %}selected{% endif %}>+674 (NR) Nauru</option>
+                    <option value="+977" {% if data['country_code'] == '+977' %}selected{% endif %}>+977 (NP) Nepal</option>
+                    <option value="+31" {% if data['country_code'] == '+31' %}selected{% endif %}>+31 (NL) Netherlands</option>
+                    <option value="+64" {% if data['country_code'] == '+64' %}selected{% endif %}>+64 (NZ) New Zealand</option>
+                    <option value="+505" {% if data['country_code'] == '+505' %}selected{% endif %}>+505 (NI) Nicaragua</option>
+                    <option value="+227" {% if data['country_code'] == '+227' %}selected{% endif %}>+227 (NE) Niger</option>
+                    <option value="+234" {% if data['country_code'] == '+234' %}selected{% endif %}>+234 (NG) Nigeria</option>
+                    <option value="+82" {% if data['country_code'] == '+82' %}selected{% endif %}>+82 (KR) South Korea</option>
+                    <option value="+47" {% if data['country_code'] == '+47' %}selected{% endif %}>+47 (NO) Norway</option>
+                    <option value="+968" {% if data['country_code'] == '+968' %}selected{% endif %}>+968 (OM) Oman</option>
+                    <option value="+92" {% if data['country_code'] == '+92' %}selected{% endif %}>+92 (PK) Pakistan</option>
+                    <option value="+680" {% if data['country_code'] == '+680' %}selected{% endif %}>+680 (PW) Palau</option>
+                    <option value="+970" {% if data['country_code'] == '+970' %}selected{% endif %}>+970 (PS) Palestine</option>
+                    <option value="+507" {% if data['country_code'] == '+507' %}selected{% endif %}>+507 (PA) Panama</option>
+                    <option value="+675" {% if data['country_code'] == '+675' %}selected{% endif %}>+675 (PG) Papua New Guinea</option>
+                    <option value="+595" {% if data['country_code'] == '+595' %}selected{% endif %}>+595 (PY) Paraguay</option>
+                    <option value="+51" {% if data['country_code'] == '+51' %}selected{% endif %}>+51 (PE) Peru</option>
+                    <option value="+63" {% if data['country_code'] == '+63' %}selected{% endif %}>+63 (PH) Philippines</option>
+                    <option value="+48" {% if data['country_code'] == '+48' %}selected{% endif %}>+48 (PL) Poland</option>
+                    <option value="+351" {% if data['country_code'] == '+351' %}selected{% endif %}>+351 (PT) Portugal</option>
+                    <option value="+974" {% if data['country_code'] == '+974' %}selected{% endif %}>+974 (QA) Qatar</option>
+                    <option value="+40" {% if data['country_code'] == '+40' %}selected{% endif %}>+40 (RO) Romania</option>
+                    <option value="+7" {% if data['country_code'] == '+7' %}selected{% endif %}>+7 (RU) Russia</option>
+                    <option value="+250" {% if data['country_code'] == '+250' %}selected{% endif %}>+250 (RW) Rwanda</option>
+                    <option value="+685" {% if data['country_code'] == '+685' %}selected{% endif %}>+685 (WS) Samoa</option>
+                    <option value="+378" {% if data['country_code'] == '+378' %}selected{% endif %}>+378 (SM) San Marino</option>
+                    <option value="+239" {% if data['country_code'] == '+239' %}selected{% endif %}>+239 (ST) Sao Tome &amp; Principe</option>
+                    <option value="+966" {% if data['country_code'] == '+966' %}selected{% endif %}>+966 (SA) Saudi Arabia</option>
+                    <option value="+221" {% if data['country_code'] == '+221' %}selected{% endif %}>+221 (SN) Senegal</option>
+                    <option value="+381" {% if data['country_code'] == '+381' %}selected{% endif %}>+381 (RS) Serbia</option>
+                    <option value="+248" {% if data['country_code'] == '+248' %}selected{% endif %}>+248 (SC) Seychelles</option>
+                    <option value="+232" {% if data['country_code'] == '+232' %}selected{% endif %}>+232 (SL) Sierra Leone</option>
+                    <option value="+65" {% if data['country_code'] == '+65' %}selected{% endif %}>+65 (SG) Singapore</option>
+                    <option value="+421" {% if data['country_code'] == '+421' %}selected{% endif %}>+421 (SK) Slovakia</option>
+                    <option value="+386" {% if data['country_code'] == '+386' %}selected{% endif %}>+386 (SI) Slovenia</option>
+                    <option value="+677" {% if data['country_code'] == '+677' %}selected{% endif %}>+677 (SB) Solomon Islands</option>
+                    <option value="+252" {% if data['country_code'] == '+252' %}selected{% endif %}>+252 (SO) Somalia</option>
+                    <option value="+27" {% if data['country_code'] == '+27' %}selected{% endif %}>+27 (ZA) South Africa</option>
+                    <option value="+34" {% if data['country_code'] == '+34' %}selected{% endif %}>+34 (ES) Spain</option>
+                    <option value="+94" {% if data['country_code'] == '+94' %}selected{% endif %}>+94 (LK) Sri Lanka</option>
+                    <option value="+249" {% if data['country_code'] == '+249' %}selected{% endif %}>+249 (SD) Sudan</option>
+                    <option value="+597" {% if data['country_code'] == '+597' %}selected{% endif %}>+597 (SR) Suriname</option>
+                    <option value="+268" {% if data['country_code'] == '+268' %}selected{% endif %}>+268 (SZ) Eswatini</option>
+                    <option value="+46" {% if data['country_code'] == '+46' %}selected{% endif %}>+46 (SE) Sweden</option>
+                    <option value="+41" {% if data['country_code'] == '+41' %}selected{% endif %}>+41 (CH) Switzerland</option>
+                    <option value="+886" {% if data['country_code'] == '+886' %}selected{% endif %}>+886 (TW) Taiwan</option>
+                    <option value="+992" {% if data['country_code'] == '+992' %}selected{% endif %}>+992 (TJ) Tajikistan</option>
+                    <option value="+255" {% if data['country_code'] == '+255' %}selected{% endif %}>+255 (TZ) Tanzania</option>
+                    <option value="+66" {% if data['country_code'] == '+66' %}selected{% endif %}>+66 (TH) Thailand</option>
+                    <option value="+228" {% if data['country_code'] == '+228' %}selected{% endif %}>+228 (TG) Togo</option>
+                    <option value="+676" {% if data['country_code'] == '+676' %}selected{% endif %}>+676 (TO) Tonga</option>
+                    <option value="+216" {% if data['country_code'] == '+216' %}selected{% endif %}>+216 (TN) Tunisia</option>
+                    <option value="+90" {% if data['country_code'] == '+90' %}selected{% endif %}>+90 (TR) Turkey</option>
+                    <option value="+993" {% if data['country_code'] == '+993' %}selected{% endif %}>+993 (TM) Turkmenistan</option>
+                    <option value="+688" {% if data['country_code'] == '+688' %}selected{% endif %}>+688 (TV) Tuvalu</option>
+                    <option value="+256" {% if data['country_code'] == '+256' %}selected{% endif %}>+256 (UG) Uganda</option>
+                    <option value="+380" {% if data['country_code'] == '+380' %}selected{% endif %}>+380 (UA) Ukraine</option>
+                    <option value="+971" {% if data['country_code'] == '+971' %}selected{% endif %}>+971 (AE) United Arab Emirates</option>
+                    <option value="+44" {% if data['country_code'] == '+44' %}selected{% endif %}>+44 (GB) United Kingdom</option>
+                    <option value="+1" {% if data['country_code'] == '+1' %}selected{% endif %}>+1 (US) United States</option>
+                    <option value="+598" {% if data['country_code'] == '+598' %}selected{% endif %}>+598 (UY) Uruguay</option>
+                    <option value="+998" {% if data['country_code'] == '+998' %}selected{% endif %}>+998 (UZ) Uzbekistan</option>
+                    <option value="+678" {% if data['country_code'] == '+678' %}selected{% endif %}>+678 (VU) Vanuatu</option>
+                    <option value="+58" {% if data['country_code'] == '+58' %}selected{% endif %}>+58 (VE) Venezuela</option>
+                    <option value="+84" {% if data['country_code'] == '+84' %}selected{% endif %}>+84 (VN) Vietnam</option>
+                    <option value="+967" {% if data['country_code'] == '+967' %}selected{% endif %}>+967 (YE) Yemen</option>
+                    <option value="+260" {% if data['country_code'] == '+260' %}selected{% endif %}>+260 (ZM) Zambia</option>
+                    <option value="+263" {% if data['country_code'] == '+263' %}selected{% endif %}>+263 (ZW) Zimbabwe</option>
+                  </select>
+                  <input type="tel" class="form-input cp-input phone-number-input" data-bld-node="signup.fields" name="phone_number" placeholder="123456789" autocomplete="tel-national" maxlength="15" value="{{ data['phone_number'] }}">
+                </div>
+                <input type="hidden" name="telephone" class="telephone-hidden" value="{{ data['telephone'] }}">
+              </div>
+            </div>
+            {% endif %}
 
             <div class="form-group">
               <label class="form-label" style="color: var(--highlight);">Password</label>
               <div class="input-wrapper">
                 <div class="input-field-container">
                   <i class="fas fa-lock input-icon" style="color: var(--text-secondary);"></i>
-                  <input type="password" class="form-input cp-input" name="password" placeholder="••••••••" required>
+                  <input type="password" class="form-input cp-input password-field" data-bld-node="signup.fields" name="password" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" required>
+                  <button type="button" class="password-toggle" aria-label="Toggle password visibility">
+                    <i class="fas fa-eye-slash"></i>
+                  </button>
                 </div>
               </div>
             </div>
@@ -129,7 +328,10 @@
               <div class="input-wrapper">
                 <div class="input-field-container">
                   <i class="fas fa-lock input-icon" style="color: var(--text-secondary);"></i>
-                  <input type="password" class="form-input cp-input" name="password_again" placeholder="••••••••" required>
+                  <input type="password" class="form-input cp-input password-field" data-bld-node="signup.fields" name="password_again" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢" required>
+                  <button type="button" class="password-toggle" aria-label="Toggle password visibility">
+                    <i class="fas fa-eye-slash"></i>
+                  </button>
                 </div>
               </div>
             </div>
@@ -144,12 +346,12 @@
               <label class="checkbox-wrapper">
                 <input type="checkbox" class="checkbox-input" name="terms" required>
                 <span class="checkbox-mark"></span>
-                <span class="checkbox-text">I agree to the <a href="/terms" class="link-primary" target="_blank" style="color: var(--info);">Terms of Service</a> and <a href="/terms" class="link-primary" target="_blank" style="color: var(--info);">Privacy Policy</a></span>
+                <span class="checkbox-text">I agree to the <a href="{{ site['url'] }}/terms" class="link-primary" target="_blank" style="color: var(--info);">Terms of Service</a> and <a href="{{ site['url'] }}/terms" class="link-primary" target="_blank" style="color: var(--info);">Privacy Policy</a></span>
               </label>
             </div>
 
-            <button type="submit" class="cp-btn btn-block btn-submit" style="width: 100%; text-align: center;">
-              <span class="btn-text">CREATE ACCOUNT</span>
+            <button type="submit" class="cp-btn btn-block btn-submit" style="width: 100%; text-align: center;" data-bld-node="signup.submit-button">
+                          <span class="btn-text">{{ builder_node_overrides['signup.submit-button']['content']|default('CREATE ACCOUNT') }}</span>
               <i class="fas fa-arrow-right btn-icon"></i>
             </button>
 
@@ -161,9 +363,9 @@
 
           <div class="form-footer">
             <p>Already have an account?</p>
-            <a href="/" class="cp-btn btn-block" style="width: 100%; text-align: center; border-color: var(--text-secondary); color: var(--text-secondary);">SIGN IN</a>
+            <a href="{{ builder_node_overrides['signup.signin-link']['href']|default(site['url'] ~ '/') }}" class="cp-btn btn-block" style="width: 100%; text-align: center; border-color: var(--text-secondary); color: var(--text-secondary);" data-bld-node="signup.signin-link" title="{{ builder_node_overrides['signup.signin-link']['title']|default('') }}">{{ builder_node_overrides['signup.signin-link']['content']|default('SIGN IN') }}</a>
           </div>
-          
+
           <div class="security-badges">
             <div class="security-badge" style="background: transparent; border-color: var(--success); color: var(--success);">
               <i class="fas fa-lock"></i>
@@ -183,5 +385,321 @@
 
 <script src="https://www.google.com/recaptcha/api.js"></script>
 
-{% include 'footer.twig' %}
+<script>
+  (function() {
+    var form = document.querySelector('.signup-form');
+    if (!form) return;
 
+    var submitBtn = document.querySelector('.btn-submit');
+    var passInput = document.querySelector('input[name="password"]');
+    var confirmInput = document.querySelector('input[name="password_again"]');
+    var emailInput = document.querySelector('input[name="email"]');
+    var usernameInput = document.querySelector('input[name="username"]');
+    var phoneNumberInput = document.querySelector('input[name="phone_number"]');
+    var countryCodeSelect = document.querySelector('select[name="country_code"]');
+    var telephoneHidden = document.querySelector('input[name="telephone"]');
+    var firstNameInput = document.querySelector('input[name="first_name"]');
+    var lastNameInput = document.querySelector('input[name="last_name"]');
+
+    // ==========================================
+    // UTILITY: trim input value on blur
+    // ==========================================
+    function trimValue(input) {
+      if (!input) return;
+      input.value = input.value.replace(/^\s+|\s+$/g, '');
+    }
+
+    var allTextInputs = form.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"]');
+    allTextInputs.forEach(function(inp) {
+      inp.addEventListener('blur', function() { trimValue(inp); });
+    });
+
+    // Also trim names on blur
+    if (firstNameInput) firstNameInput.addEventListener('blur', function() { trimValue(firstNameInput); });
+    if (lastNameInput) lastNameInput.addEventListener('blur', function() { trimValue(lastNameInput); });
+
+    // ==========================================
+    // COUNTRY CODE: prevent duplicate prefix
+    // ==========================================
+    var COUNTRY_CODES = ['+60','+93','+355','+213','+376','+244','+54','+374','+61','+43','+994','+973','+880','+375','+32','+501','+229','+975','+591','+387','+267','+55','+673','+359','+226','+257','+855','+237','+1','+238','+236','+235','+56','+86','+57','+269','+242','+243','+506','+385','+53','+357','+420','+45','+253','+593','+20','+503','+372','+251','+679','+358','+33','+241','+220','+995','+49','+233','+30','+502','+224','+245','+592','+509','+504','+852','+36','+354','+91','+62','+98','+964','+353','+972','+39','+225','+81','+962','+7','+254','+965','+996','+856','+371','+961','+266','+231','+218','+423','+370','+352','+853','+389','+261','+265','+960','+223','+356','+692','+222','+230','+52','+691','+373','+377','+976','+382','+212','+258','+95','+264','+674','+977','+31','+64','+505','+227','+234','+82','+47','+968','+92','+680','+970','+507','+675','+595','+51','+63','+48','+351','+974','+40','+250','+685','+378','+239','+966','+221','+381','+248','+232','+65','+421','+386','+677','+252','+27','+34','+94','+249','+597','+268','+46','+41','+886','+992','+255','+66','+228','+676','+216','+90','+993','+688','+256','+380','+971','+44','+598','+998','+678','+58','+84','+967','+260','+263'];
+
+    function stripLeadingCountryCode(value) {
+      if (!value) return value;
+      value = value.replace(/^\s+|\s+$/g, '');
+      // Sort codes by length descending so +971 matches before +9
+      var sorted = COUNTRY_CODES.slice().sort(function(a, b) { return b.length - a.length; });
+      for (var i = 0; i < sorted.length; i++) {
+        var cc = sorted[i];
+        if (value.indexOf(cc) === 0) {
+          value = value.substring(cc.length);
+          break;
+        }
+      }
+      // Also strip any leading '+' that may remain from partial codes
+      value = value.replace(/^\+/, '');
+      return value.replace(/^\s+|\s+$/g, '');
+    }
+
+    function updateTelephoneHidden() {
+      if (!countryCodeSelect || !phoneNumberInput || !telephoneHidden) return;
+      var code = countryCodeSelect.value;
+      var number = phoneNumberInput.value.replace(/^\s+|\s+$/g, '');
+      if (number) {
+        telephoneHidden.value = code + ' ' + number;
+      } else {
+        telephoneHidden.value = '';
+      }
+    }
+
+    if (phoneNumberInput) {
+      phoneNumberInput.addEventListener('blur', function() {
+        var cleaned = stripLeadingCountryCode(phoneNumberInput.value);
+        phoneNumberInput.value = cleaned;
+        updateTelephoneHidden();
+      });
+      phoneNumberInput.addEventListener('input', updateTelephoneHidden);
+    }
+
+    if (countryCodeSelect) {
+      countryCodeSelect.addEventListener('change', function() {
+        // Re-strip on country code change too
+        if (phoneNumberInput) {
+          var cleaned = stripLeadingCountryCode(phoneNumberInput.value);
+          phoneNumberInput.value = cleaned;
+        }
+        updateTelephoneHidden();
+      });
+    }
+
+    // ==========================================
+    // PASSWORD: visibility toggle
+    // ==========================================
+    document.querySelectorAll('.password-toggle').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var container = btn.closest('.input-field-container');
+        var input = container.querySelector('.password-field');
+        var icon = btn.querySelector('i');
+        var isPassword = input.getAttribute('type') === 'password';
+        input.setAttribute('type', isPassword ? 'text' : 'password');
+        if (icon) {
+          icon.className = isPassword ? 'fas fa-eye' : 'fas fa-eye-slash';
+        }
+      });
+    });
+
+    // ==========================================
+    // FIELD VALIDATION: real-time on blur
+    // ==========================================
+    function setFieldState(input, isValid, message) {
+      if (!input) return;
+      var container = input.closest('.input-field-container');
+      // Remove old feedback
+      var oldFeedback = container ? container.querySelector('.field-feedback') : null;
+      if (oldFeedback) oldFeedback.remove();
+
+      if (isValid === true) {
+        input.style.borderColor = 'var(--success)';
+        input.style.boxShadow = '0 0 5px var(--success)';
+      } else if (isValid === false) {
+        input.style.borderColor = 'var(--danger)';
+        input.style.boxShadow = '0 0 5px var(--danger)';
+        if (message && container) {
+          var fb = document.createElement('span');
+          fb.className = 'field-feedback';
+          fb.textContent = message;
+          fb.style.cssText = 'color:var(--danger);font-size:0.75rem;font-family:\'Courier New\',monospace;margin-top:4px;display:block;';
+          container.parentNode.appendChild(fb);
+        }
+      } else {
+        // null = reset to default
+        input.style.borderColor = '';
+        input.style.boxShadow = '';
+      }
+    }
+
+    // Email validation: must match basic email pattern
+    var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (emailInput) {
+      emailInput.addEventListener('blur', function() {
+        trimValue(emailInput);
+        var val = emailInput.value;
+        if (val.length === 0) { setFieldState(emailInput, null); return; }
+        if (!EMAIL_RE.test(val)) {
+          setFieldState(emailInput, false, 'Please enter a valid email address');
+        } else {
+          setFieldState(emailInput, true);
+        }
+      });
+      emailInput.addEventListener('input', function() {
+        if (emailInput.value.length === 0) setFieldState(emailInput, null);
+      });
+    }
+
+    // Username validation: 4-32 chars, letters/digits/underscore only
+    var USERNAME_RE = /^[a-zA-Z0-9_]{4,32}$/;
+    if (usernameInput) {
+      usernameInput.addEventListener('blur', function() {
+        trimValue(usernameInput);
+        var val = usernameInput.value;
+        if (val.length === 0) { setFieldState(usernameInput, null); return; }
+        if (val.length < 4) {
+          setFieldState(usernameInput, false, 'Username must be at least 4 characters');
+        } else if (val.length > 32) {
+          setFieldState(usernameInput, false, 'Username must be at most 32 characters');
+        } else if (!USERNAME_RE.test(val)) {
+          setFieldState(usernameInput, false, 'Only letters, numbers, and underscores allowed');
+        } else {
+          setFieldState(usernameInput, true);
+        }
+      });
+      usernameInput.addEventListener('input', function() {
+        if (usernameInput.value.length === 0) setFieldState(usernameInput, null);
+      });
+    }
+
+    // Password validation: min 8 chars
+    if (passInput) {
+      passInput.addEventListener('blur', function() {
+        var val = passInput.value;
+        if (val.length === 0) { setFieldState(passInput, null); return; }
+        if (val.length < 8) {
+          setFieldState(passInput, false, 'Password must be at least 8 characters');
+        } else {
+          setFieldState(passInput, true);
+        }
+      });
+      passInput.addEventListener('input', function() {
+        if (passInput.value.length === 0) setFieldState(passInput, null);
+      });
+    }
+
+    // Phone number: digits only, 7-15 digits after country code
+    var PHONE_DIGITS_RE = /^[0-9]{7,15}$/;
+    if (phoneNumberInput) {
+      phoneNumberInput.addEventListener('blur', function() {
+        var cleaned = stripLeadingCountryCode(phoneNumberInput.value);
+        phoneNumberInput.value = cleaned;
+        updateTelephoneHidden();
+        if (cleaned.length === 0) { setFieldState(phoneNumberInput, null); return; }
+        if (!PHONE_DIGITS_RE.test(cleaned)) {
+          setFieldState(phoneNumberInput, false, 'Enter 7-15 digits only');
+        } else {
+          setFieldState(phoneNumberInput, true);
+        }
+      });
+      phoneNumberInput.addEventListener('input', function() {
+        var val = phoneNumberInput.value;
+        if (val.length === 0) setFieldState(phoneNumberInput, null);
+      });
+    }
+
+    // ==========================================
+    // PASSWORD MATCH: real-time check
+    // ==========================================
+    function checkPasswordMatch() {
+      if (!passInput || !confirmInput) return true;
+      var match = passInput.value === confirmInput.value;
+      if (confirmInput.value.length > 0 && !match) {
+        setFieldState(confirmInput, false, 'Passwords do not match');
+        return false;
+      }
+      if (confirmInput.value.length > 0 && match) {
+        setFieldState(confirmInput, true);
+      }
+      return true;
+    }
+
+    if (confirmInput) {
+      confirmInput.addEventListener('input', checkPasswordMatch);
+      passInput.addEventListener('input', function() {
+        if (confirmInput.value.length > 0) checkPasswordMatch();
+      });
+    }
+
+    // ==========================================
+    // SUBMIT: validate all fields, trim, combine phone
+    // ==========================================
+    if (form && submitBtn) {
+      form.addEventListener('submit', function(e) {
+        // Trim all text inputs before submit
+        allTextInputs.forEach(function(inp) { trimValue(inp); });
+        if (firstNameInput) trimValue(firstNameInput);
+        if (lastNameInput) trimValue(lastNameInput);
+
+        // Strip country code from phone number
+        if (phoneNumberInput) {
+          phoneNumberInput.value = stripLeadingCountryCode(phoneNumberInput.value);
+        }
+        updateTelephoneHidden();
+
+        // Validate password match
+        if (!checkPasswordMatch()) {
+          e.preventDefault();
+          return false;
+        }
+
+        // Validate email format
+        if (emailInput && emailInput.value.length > 0 && !EMAIL_RE.test(emailInput.value)) {
+          e.preventDefault();
+          setFieldState(emailInput, false, 'Please enter a valid email address');
+          emailInput.focus();
+          return false;
+        }
+
+        // Validate username format
+        if (usernameInput && usernameInput.value.length > 0) {
+          if (usernameInput.value.length < 4 || usernameInput.value.length > 32 || !USERNAME_RE.test(usernameInput.value)) {
+            e.preventDefault();
+            setFieldState(usernameInput, false, 'Username: 4-32 chars, letters/numbers/underscores only');
+            usernameInput.focus();
+            return false;
+          }
+        }
+
+        // Validate password length
+        if (passInput && passInput.value.length < 8) {
+          e.preventDefault();
+          setFieldState(passInput, false, 'Password must be at least 8 characters');
+          passInput.focus();
+          return false;
+        }
+
+        // Validate phone digits if phone is present
+        if (phoneNumberInput && phoneNumberInput.value.length > 0) {
+          if (!PHONE_DIGITS_RE.test(phoneNumberInput.value)) {
+            e.preventDefault();
+            setFieldState(phoneNumberInput, false, 'Enter 7-15 digits only');
+            phoneNumberInput.focus();
+            return false;
+          }
+        }
+
+        // Disable button and show loading
+        var btnText = submitBtn.querySelector('.btn-text');
+        var btnIcon = submitBtn.querySelector('.btn-icon');
+        if (btnText) btnText.textContent = 'CREATING ACCOUNT...';
+        if (btnIcon) btnIcon.className = 'fas fa-spinner fa-pulse';
+        submitBtn.disabled = true;
+        submitBtn.style.opacity = '0.7';
+        submitBtn.style.pointerEvents = 'none';
+      });
+    }
+
+    // ==========================================
+    // INIT: auto-focus, pre-fill phone hidden
+    // ==========================================
+    var firstInput = document.querySelector('.signup-form input:not([type="hidden"])');
+    if (firstInput && !firstInput.value) {
+      setTimeout(function() { firstInput.focus(); }, 300);
+    }
+
+    // Initialize hidden telephone if pre-filled
+    updateTelephoneHidden();
+
+  })();
+</script>
+
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
+{% include 'footer.twig' %}

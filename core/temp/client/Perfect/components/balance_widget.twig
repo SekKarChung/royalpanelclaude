@@ -1,0 +1,5 @@
+<div class="builder-balance-widget" style="{{ styles.inline|default('') }}">
+  <span class="balance-value">{{ user.balance_display|default('0.00') }}</span>
+  <span class="balance-currency">{{ currency.symbol|default('$') }}</span>
+  {{ children|raw }}
+</div>

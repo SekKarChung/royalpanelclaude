@@ -1,17 +1,21 @@
 <?php
 // Render modal to import/show hidden payment methods into the view list
 
-// Ensure column method_visible exists at runtime gracefully (no-op on failure)
+// Check if column exists without altering table
+$columnExists = false;
 try {
-    $conn->query("SELECT method_visible FROM payment_methods LIMIT 1");
+    $check = $conn->query("SELECT method_visible FROM payment_methods LIMIT 1");
+    $columnExists = true;
 } catch (Exception $e) {
-    try {
-        $conn->exec("ALTER TABLE payment_methods ADD COLUMN method_visible TINYINT(1) NOT NULL DEFAULT 1");
-    } catch (Exception $ignored) {}
+    // Column doesn't exist - this should be handled by database migration, not runtime
+    error_log("Payment methods: method_visible column missing - run migration script");
 }
 
 // Find methods that are currently hidden or not visible
-$stmt = $conn->prepare("SELECT id, method_name, method_get, method_min, method_max, method_type FROM payment_methods WHERE COALESCE(method_visible,1) = 0 ORDER BY method_name");
+$query = $columnExists ?
+    "SELECT id, method_name, method_get, method_min, method_max, method_type FROM payment_methods WHERE COALESCE(method_visible,1) = 0 AND LOWER(method_get) <> 'perfectmoney' ORDER BY method_name" :
+    "SELECT id, method_name, method_get, method_min, method_max, method_type FROM payment_methods WHERE 1=0";
+$stmt = $conn->prepare($query);
 $stmt->execute();
 $hidden = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
@@ -65,5 +69,3 @@ $(function(){
 <?php
 $content = ob_get_clean();
 echo json_encode(['content' => $content, 'title' => 'Add Payment Method']);
-
-

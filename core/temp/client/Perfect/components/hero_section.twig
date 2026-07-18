@@ -1,0 +1,4 @@
+<div{{ styles.inline ? ' style="' ~ styles.inline ~ '"' : '' }}>
+    {% if content %}{{ content|raw }}{% endif %}
+    {{ children|raw }}
+</div>

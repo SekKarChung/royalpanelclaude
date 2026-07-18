@@ -1,155 +1,303 @@
 {% include 'header.twig' %}
+<!-- BLD:CONTENT:START -->
+{{ builder_sections['page-main']['before']|default('')|raw }}
+<div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
 
-<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/core/temp/client/Perfect/css/viewticket.css">
+<link rel="stylesheet" type="text/css" href="{{ site.url }}/assets/Perfect/css/viewticket.css?v=4">
 
-<div class="viewticket-container">
+<div data-bld-node="viewticket.root" class="viewticket-container">
   <div class="container-fluid">
     <div class="ticket-wrapper">
       <!-- Ticket Header -->
-      <div class="ticket-header">
+      <div data-bld-node="viewticket.header" class="ticket-header">
         <div class="ticket-icon">
           <i class="fas fa-ticket"></i>
         </div>
         <div class="ticket-info">
-          <h1 class="ticket-title">{{ messageList['ticket']['subject'] }}</h1>
-          <div class="ticket-meta">
-            <span class="ticket-id">Ticket #{{ messageList['ticket']['ticket_id'] }}</span>
-            {% if messageList["ticket"]["canmessage"] == 1 %}
-              <span class="ticket-status ticket-status--closed">
-                <i class="fas fa-lock"></i>
-                Closed
-              </span>
-            {% else %}
-              <span class="ticket-status ticket-status--open">
-                <i class="fas fa-circle-dot"></i>
-                Open
-              </span>
-            {% endif %}
+          <h1 class="ticket-title">{{ ticket.subject }}</h1>
+                    <div class="ticket-meta">
+                      <span class="ticket-id">Ticket #{{ ticket.ticket_id }}</span>
+                      <span class="ticket-status ticket-status--{{ ticket.status }}">
+                        {{ ticket.status|capitalize }}
+                      </span>
+                      {% if ticket.canmessage == '1' and ticket.status != 'closed' %}
+                        <span class="ticket-lock-note">
+                          <i class="fas fa-lock"></i>
+                          Replies locked
+                        </span>
+                      {% endif %}
           </div>
         </div>
-        <a href="/tickets" class="btn btn--primary" style="margin-left: auto; align-self: center;">
-            <i class="fas fa-arrow-left"></i>
-            <span>Back to Tickets</span>
-        </a>
+        <a data-bld-node="viewticket.back-button" href="{{ builder_node_overrides['viewticket.back-button']['href']|default(site['url'] ~ '/tickets') }}" title="{{ builder_node_overrides['viewticket.back-button']['title']|default('') }}" class="btn btn--primary" style="margin-left: auto; align-self: center;">
+                    <i class="fas fa-arrow-left"></i>
+                    <span>{{ builder_node_overrides['viewticket.back-button']['content']|default('Back to Tickets') }}</span>
+                </a>
       </div>
 
       <!-- Messages Container -->
       <div class="messages-container">
-        {% if messageList %}
-          {% for message in messageList %}
-            {% if message["support"] == 1 %}
-              <!-- User Message -->
-              <div class="message-item message-item--user">
-                <div class="message-avatar">
-                  <div class="avatar-circle">
-                    <i class="fas fa-user"></i>
-                  </div>
-                </div>
-                <div class="message-content">
-                  <div class="message-header">
-                    <span class="message-author">{{ user["username"] }}</span>
-                    <span class="message-time">{{ message["time"]|date("Y-m-d H:i:s") }}</span>
-                  </div>
-                  <div class="message-body">
-                    {{ message["message"]|raw }}
-                  </div>
-                </div>
-              </div>
-            {% elseif not message["subject"] %}
-              <!-- Support Message -->
-              <div class="message-item message-item--support">
-                <div class="message-avatar">
-                  <div class="avatar-circle avatar-circle--support">
-                    <img src="https://cdn.mypanel.link/307z8m/1cwsagpkz2grnjga.png" alt="Support" class="support-avatar">
-                  </div>
-                </div>
-                <div class="message-content">
-                  <div class="message-header">
-                    <span class="message-author">Support Team</span>
-                    <span class="message-time">{{ message['time']|date("Y-m-d H:i:s") }}</span>
-                  </div>
-                  <div class="message-body">
-                    {{ message["message"]|raw }}
-                  </div>
-                </div>
-              </div>
-            {% endif %}
-          {% endfor %}
-        {% endif %}
+        {% for message in messageList %}
+                  {# support column may be int (historical) or string (new); normalize #}
+                  {% set supportVal = message.support|default(0) %}
+                  {% if supportVal == 1 or supportVal == '1' %}
+                    <!-- User Message -->
+                    <div data-bld-node="viewticket.messages" class="message-item message-item--user">
+                      <div class="message-avatar">
+                        <div class="avatar-circle">
+                          <i class="fas fa-user"></i>
+                        </div>
+                      </div>
+                      <div class="message-content">
+                        <div class="message-header">
+                          <span class="message-author">{{ user["username"] }}</span>
+                          <span class="message-time">{{ message["time"]|date("Y-m-d H:i:s") }}</span>
+                        </div>
+                        <div class="message-body ticket-message-plain">
+                          {% if message.rendered_message is defined and message.rendered_message %}{{ message.rendered_message|raw }}{% else %}{{ message["message"] }}{% endif %}
+
+                          {# Display attachments inside chat box #}
+                          {% if message.attachments is not empty %}
+                            <div class="message-attachments-container">
+                              {% for attachment in message.attachments %}
+                                <div class="message-attachment-item">
+                                  <a href="{{ site.url }}/tickets/download/{{ attachment.id }}" target="_blank" class="attachment-link">
+                                    <img src="{{ site.url }}/tickets/download/{{ attachment.id }}" alt="{{ attachment.file_name }}" class="attachment-thumbnail">
+                                    <span class="attachment-name"><i class="fas fa-download"></i> {{ attachment.file_name }}</span>
+                                  </a>
+                                </div>
+                              {% endfor %}
+                            </div>
+                          {% endif %}
+                        </div>
+                      </div>
+                    </div>
+                  {% else %}
+                    <!-- Support Message -->
+                    <div data-bld-node="viewticket.messages" class="message-item message-item--support">
+                      <div class="message-avatar">
+                        <div class="avatar-circle avatar-circle--support">
+                          <img src="{{ site['url'] }}/assets/images/support-avatar.svg" alt="Support" class="support-avatar">
+                        </div>
+                      </div>
+                      <div class="message-content">
+                        <div class="message-header">
+                          <span class="message-author">{{ message.support_team|default('Support Team')|e }}</span>
+                          <span class="message-time">{{ message['time']|date("Y-m-d H:i:s") }}</span>
+                        </div>
+                        <div class="message-body ticket-message-rich">
+                          {{ message["message"]|raw }}
+
+                          {# Display attachments inside chat box #}
+                          {% if message.attachments is not empty %}
+                            <div class="message-attachments-container">
+                              {% for attachment in message.attachments %}
+                                <div class="message-attachment-item">
+                                  <a href="{{ site.url }}/tickets/download/{{ attachment.id }}" target="_blank" class="attachment-link">
+                                    <img src="{{ site.url }}/tickets/download/{{ attachment.id }}" alt="{{ attachment.file_name }}" class="attachment-thumbnail">
+                                    <span class="attachment-name"><i class="fas fa-download"></i> {{ attachment.file_name }}</span>
+                                  </a>
+                                </div>
+                              {% endfor %}
+                            </div>
+                          {% endif %}
+                        </div>
+                      </div>
+                    </div>
+                  {% endif %}
+
+                {% else %}
+                  <p class="ticket-empty-message">No messages are available for this ticket.</p>
+                {% endfor %}
       </div>
 
       <!-- Reply Form -->
-      {% if messageList['ticket']['canmessage'] == 2 %}
-        <div class="reply-container">
-          <div class="reply-header">
-            <h3>Reply to Ticket</h3>
-            <p>Type your response below and we'll get back to you as soon as possible.</p>
-          </div>
-          
-          <form method="post" action="tickets/{{ messageList['ticket']['ticket_id'] }}" class="reply-form">
-            <!-- Alerts -->
-            {% if error %}
-              <div class="alert alert--danger">
-                <div class="alert-content">
-                  <i class="fas fa-exclamation-triangle"></i>
-                  <span>{{ errorText }}</span>
+      {% if ticket.status != 'closed' and ticket.canmessage == '2' %}
+              <div class="reply-container">
+                <div class="reply-header">
+                  <h3>Reply to Ticket</h3>
+                  <p>Type your response below and we'll get back to you as soon as possible.</p>
                 </div>
-                <button type="button" class="alert-close" onclick="this.parentElement.style.display='none'">
-                  <i class="fas fa-times"></i>
-                </button>
-              </div>
-            {% endif %}
-            
-            {% if success %}
-              <div class="alert alert--success">
-                <div class="alert-content">
-                  <i class="fas fa-check-circle"></i>
-                  <span>{{ successText }}</span>
-                </div>
-                <button type="button" class="alert-close" onclick="this.parentElement.style.display='none'">
-                  <i class="fas fa-times"></i>
-                </button>
-              </div>
-            {% endif %}
 
-            <div class="form-group">
-              <label for="message" class="form-label">
-                <i class="fas fa-comment"></i>
-                Your Message
-              </label>
-              <textarea 
-                class="form-control" 
-                id="message" 
-                name="message" 
-                rows="6" 
-                placeholder="Type your message here..."
-                required
-              ></textarea>
-            </div>
-            
-            <input type="hidden" name="_csrf" value="{{csrftoken}}">
-            
-            <div class="form-actions">
-              <button type="submit" class="btn btn--primary">
-                <i class="fas fa-paper-plane"></i>
-                Send Reply
-              </button>
-            </div>
-          </form>
-        </div>
-      {% else %}
-        <div class="ticket-closed-notice">
-          <div class="notice-icon">
-            <i class="fas fa-lock"></i>
-          </div>
-          <div class="notice-content">
-            <h3>This ticket is closed</h3>
-            <p>This support ticket has been marked as resolved and is no longer accepting replies.</p>
-          </div>
-        </div>
-      {% endif %}
+                <form data-bld-node="viewticket.reply-card" method="post" enctype="multipart/form-data" action="{{ site['url'] }}/tickets/{{ ticket.ticket_id }}" class="reply-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <!-- Alerts -->
+                  {% if error %}
+                    <div class="alert alert--danger">
+                      <div class="alert-content">
+                        <i class="fas fa-exclamation-triangle"></i>
+                        <span>{{ errorText }}</span>
+                      </div>
+                      <button type="button" class="alert-close" aria-label="Dismiss message" onclick="this.parentElement.style.display='none'">
+                        <i class="fas fa-times"></i>
+                      </button>
+                    </div>
+                  {% endif %}
+
+                  {% if success %}
+                    <div class="alert alert--success">
+                      <div class="alert-content">
+                        <i class="fas fa-check-circle"></i>
+                        <span>{{ successText }}</span>
+                      </div>
+                      <button type="button" class="alert-close" aria-label="Dismiss message" onclick="this.parentElement.style.display='none'">
+                        <i class="fas fa-times"></i>
+                      </button>
+                    </div>
+                  {% endif %}
+
+                  <div class="form-group">
+                    <label for="message" class="form-label">
+                      <i class="fas fa-comment"></i>
+                      Your Message
+                    </label>
+                    <textarea
+                      class="form-control"
+                      id="message"
+                      name="message"
+                      rows="6"
+                      maxlength="10000"
+                      required
+                    >{{ data.message|default('')|e }}</textarea>
+                  </div>
+
+                  <div class="form-group">
+                    <div class="cyber-file-upload-container">
+                      <input type="file" name="attachments[]" id="reply-attachments" class="cyber-file-input" multiple accept=".jpg,.jpeg,.png,.gif">
+                      <a href="#" id="reply-attach-trigger" class="attach-link">
+                        <i class="fas fa-paperclip"></i> Attach files
+                      </a>
+                      <div class="cyber-file-preview" id="reply-attachments-preview"></div>
+                    </div>
+                  </div>
+
+                  <div class="form-actions">
+                    <button data-bld-node="viewticket.reply-button" type="submit" class="btn btn--primary">
+                                    <i class="fas fa-paper-plane"></i>
+                                    {{ builder_node_overrides['viewticket.reply-button']['content']|default('Send Reply') }}
+                                  </button>
+                  </div>
+                </form>
+              </div>
+            {% elseif ticket.status == 'closed' %}
+              <div class="ticket-closed-notice">
+                <div class="notice-icon">
+                  <i class="fas fa-lock"></i>
+                </div>
+                <div class="notice-content">
+                  <h3>This ticket is closed</h3>
+                  <p>Support has marked this ticket as resolved.</p>
+                </div>
+              </div>
+            {% else %}
+              <div class="ticket-closed-notice">
+                <div class="notice-icon">
+                  <i class="fas fa-lock"></i>
+                </div>
+                <div class="notice-content">
+                  <h3>Replies are locked</h3>
+                  <p>Support has temporarily disabled client replies for this ticket.</p>
+                </div>
+              </div>
+            {% endif %}
     </div>
   </div>
 </div>
 
+{{ builder_sections['page-main']['after']|default('')|raw }}
+</div>
+<!-- BLD:CONTENT:END -->
+<script>
+(function () {
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest(".ticket-copy-ids-btn");
+    if (!btn) return;
+    var ids = btn.getAttribute("data-copy-ids") || "";
+    if (!ids) return;
+    var label = btn.querySelector("span");
+    var icon = btn.querySelector("i");
+    var done = function () {
+      if (label) label.textContent = "Copied!";
+      if (icon) { icon.classList.remove("fa-copy"); icon.classList.add("fa-check"); }
+      setTimeout(function () {
+        if (label) label.textContent = "Copy";
+        if (icon) { icon.classList.remove("fa-check"); icon.classList.add("fa-copy"); }
+      }, 2000);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ids).then(done).catch(function () {
+        fallbackCopy(ids, done);
+      });
+    } else {
+      fallbackCopy(ids, done);
+    }
+  });
+  function fallbackCopy(text, cb) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.cssText = "position:fixed;left:-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); if (cb) cb(); } catch (err) {}
+    document.body.removeChild(ta);
+  }
+
+  // File Preview Logic with Delete
+  var replyInput = document.getElementById("reply-attachments");
+  var replyTrigger = document.getElementById("reply-attach-trigger");
+  var replyPreview = document.getElementById("reply-attachments-preview");
+  if (replyInput && replyTrigger && replyPreview) {
+    var replyDt = new DataTransfer();
+
+    replyTrigger.addEventListener("click", function(e) {
+      e.preventDefault();
+      replyInput.click();
+    });
+
+    replyInput.addEventListener("change", function() {
+      if (replyDt.files.length + this.files.length > 6) {
+        alert("You can attach a maximum of 6 files.");
+        this.value = "";
+        return;
+      }
+      for (var i = 0; i < this.files.length; i++) {
+        replyDt.items.add(this.files[i]);
+      }
+      syncReplyFiles();
+    });
+
+    function syncReplyFiles() {
+      replyInput.files = replyDt.files;
+      replyPreview.innerHTML = "";
+
+      for (var i = 0; i < replyDt.files.length; i++) {
+        (function(index) {
+          var file = replyDt.files[index];
+          var item = document.createElement("div");
+          item.className = "preview-item";
+          var sizeKB = (file.size / 1024).toFixed(1);
+
+          item.innerHTML =
+            '<i class="fas fa-file-image"></i> ' +
+            '<span class="file-name">' + file.name + '</span> ' +
+            '<span class="file-size">(' + sizeKB + ' KB)</span>' +
+            '<button type="button" class="remove-file-btn" title="Remove file" data-index="' + index + '">' +
+            '<i class="fas fa-times"></i>' +
+            '</button>';
+
+          replyPreview.appendChild(item);
+        })(i);
+      }
+    }
+
+    replyPreview.addEventListener("click", function(e) {
+      var btn = e.target.closest(".remove-file-btn");
+      if (btn) {
+        var index = parseInt(btn.getAttribute("data-index"), 10);
+        replyDt.items.remove(index);
+        syncReplyFiles();
+      }
+    });
+  }
+})();
+</script>
 {% include 'footer.twig' %}

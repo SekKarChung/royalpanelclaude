@@ -1,0 +1,79 @@
+@echo off
+chcp 65001 >nul
+title RoyalPanel Cron Manager
+color 0A
+
+echo ==========================================
+echo    RoyalPanel Cron Manager
+echo ==========================================
+echo.
+echo This will start all cron jobs automatically:
+echo  - API Orders        (every 1 min)
+echo  - Site Orders       (every 1 min)
+echo  - Dripfeed          (every 1 min)
+echo  - Local Auto Orders (every 2 min)  ^<- Subscriptions
+echo  - Check Subs Status (every 5 min)  ^<- Subscriptions
+echo  - Site Subscriptions(every 5 min)  ^<- Subscriptions
+echo  - API Subscriptions (every 5 min)  ^<- Subscriptions
+echo  - Refill            (every 5 min)
+echo  - Cancel Orders     (every 5 min)
+echo  - Balance Alert     (every 10 min)
+echo  - Providers         (every 30 min)
+echo  - Sync              (every 30 min)
+echo  - Currency Update   (every 1 hour)
+echo.
+echo Press Ctrl+C to stop
+echo ==========================================
+echo.
+
+:: Development mode environment
+set "APP_ENV=development"
+
+:: Find PHP
+set "PHP_PATH="
+if exist "%LOCALAPPDATA%\Programs\Python\Python314\python.exe" (
+    echo [OK] Python 3.14 found
+)
+
+if exist "C:\xampp\php\php.exe" (
+    set "PHP_PATH=C:\xampp\php\php.exe"
+    echo [OK] PHP found: C:\xampp\php\php.exe
+) else if exist "C:\wamp64\bin\php\php.exe" (
+    for /f "delims=" %%a in ('dir /b /ad "C:\wamp64\bin\php\"') do (
+        if exist "C:\wamp64\bin\php\%%a\php.exe" (
+            set "PHP_PATH=C:\wamp64\bin\php\%%a\php.exe"
+            echo [OK] PHP found: C:\wamp64\bin\php\%%a\php.exe
+        )
+    )
+) else (
+    for /f "delims=" %%a in ('where php 2^>nul') do (
+        set "PHP_PATH=%%a"
+        echo [OK] PHP found: %%a
+    )
+)
+
+if "%PHP_PATH%"=="" (
+    echo [ERROR] PHP not found! Please install PHP or add it to PATH.
+    pause
+    exit /b 1
+)
+
+set "SCRIPT_PATH=%~dp0core\module\client\cron\cron_manager.php"
+
+if not exist "%SCRIPT_PATH%" (
+    echo [ERROR] Cron manager not found at: %SCRIPT_PATH%
+    pause
+    exit /b 1
+)
+
+echo.
+echo [STARTING] Cron Manager...
+echo.
+
+"%PHP_PATH%" "%SCRIPT_PATH%"
+
+if %ERRORLEVEL% NEQ 0 (
+    echo.
+    echo [ERROR] Cron manager exited with code %ERRORLEVEL%
+    pause
+)

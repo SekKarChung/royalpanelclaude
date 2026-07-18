@@ -1,0 +1,5 @@
+<div class="builder-stat-card" style="{{ styles.inline|default('') }}">
+  <span class="stat-label">Active Orders</span>
+  <span class="stat-value">{{ user.active_orders|default('0') }}</span>
+  {{ children|raw }}
+</div>

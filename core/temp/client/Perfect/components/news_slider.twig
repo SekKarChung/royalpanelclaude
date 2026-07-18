@@ -1,0 +1,23 @@
+<div class="builder-news-slider" style="{{ styles.inline|default('') }}">
+  {% if newsList is not empty %}
+    <div style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;padding:8px 0;">
+      {% for item in newsList|slice(0, max_items|default(5)) %}
+        <div style="min-width:280px;scroll-snap-align:start;background:var(--card-bg,#0a0a0a);border-radius:10px;padding:20px;border:1px solid var(--border-color,#1e293b);flex-shrink:0;">
+          {% if item.news_icon %}
+            <span style="font-size:24px;display:block;margin-bottom:8px;"><i class="{{ item.news_icon }}"></i></span>
+          {% endif %}
+          <h4 style="font-size:15px;font-weight:700;color:var(--text-primary,#e2e8f0);margin:0 0 6px;">{{ item.news_title|default('News') }}</h4>
+          <p style="font-size:13px;color:#94a3b8;margin:0 0 8px;line-height:1.5;">{{ item.news_content|default('')|slice(0, 150) }}</p>
+          {% if item.news_date %}
+            <span style="font-size:11px;color:#475569;">{{ item.news_date|slice(0,10) }}</span>
+          {% endif %}
+          {% if item.action_text and item.action_link %}
+            <a href="{{ item.action_link }}" style="display:inline-block;margin-top:8px;font-size:12px;color:var(--accent-color,#818cf8);text-decoration:none;">{{ item.action_text }} &rarr;</a>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p style="color:#64748b;text-align:center;padding:20px;">No news available.</p>
+  {% endif %}
+</div>

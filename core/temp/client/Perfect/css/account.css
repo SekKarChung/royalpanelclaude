@@ -1,18 +1,18 @@
 /* Account Page - Cyberpunk Theme */
 :root {
-    --bg-color: #020204;
-    --card-bg-color: #121212;
-    --text-color: #F0F0F0;
-    --primary-color: #FCEE0A; /* Neon Yellow */
-    --border-color: #333333;
-    --input-bg-color: #1a1a1a;
-    --input-text-color: #FFFFFF;
+    --bg-color: var(--primary-bg);
+    --card-bg-color: var(--card-bg);
+    --text-color: var(--text-primary);
+    --primary-color: var(--highlight);
+    --account-border-color: var(--border-color);
+    --input-bg-color: var(--glass-bg);
+    --input-text-color: var(--text-primary);
 }
 
 body {
     color: var(--text-color);
     background-color: var(--bg-color);
-    font-family: 'Inter', sans-serif;
+    font-family: "Inter", sans-serif;
 }
 
 .account-container {
@@ -29,7 +29,13 @@ body {
     border: 1px solid var(--primary-color);
     padding: 1rem;
     align-self: flex-start;
-    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+    clip-path: polygon(
+        0 0,
+        100% 0,
+        100% calc(100% - 10px),
+        calc(100% - 10px) 100%,
+        0 100%
+    );
 }
 
 .account-nav a {
@@ -40,7 +46,7 @@ body {
     margin-bottom: 0.5rem;
     display: flex;
     align-items: center;
-    font-family: 'Courier New', monospace;
+    font-family: "Courier New", monospace;
     letter-spacing: 1px;
 }
 
@@ -75,7 +81,7 @@ body {
     color: var(--primary-color);
     margin-bottom: 1.5rem;
     font-weight: 700;
-    font-family: 'Courier New', monospace;
+    font-family: "Courier New", monospace;
     text-transform: uppercase;
     letter-spacing: 2px;
     text-shadow: 0 0 5px rgba(252, 238, 10, 0.5);
@@ -85,7 +91,13 @@ body {
     background-color: var(--card-bg-color);
     border: 1px solid var(--primary-color);
     box-shadow: 0 0 10px rgba(252, 238, 10, 0.1);
-    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%);
+    clip-path: polygon(
+        0 0,
+        100% 0,
+        100% calc(100% - 20px),
+        calc(100% - 20px) 100%,
+        0 100%
+    );
     position: relative;
 }
 
@@ -112,19 +124,19 @@ body {
     margin-bottom: 0.5rem;
     font-weight: 500;
     color: var(--text-color);
-    font-family: 'Courier New', monospace;
+    font-family: "Courier New", monospace;
 }
 
 .form-control {
     background-color: var(--input-bg-color);
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--account-border-color);
     color: var(--input-text-color);
     border-radius: 0;
     padding: 0.75rem 1rem;
     width: 100%;
     height: auto;
     min-height: 48px;
-    font-family: 'Courier New', monospace;
+    font-family: "Courier New", monospace;
 }
 
 .form-control:focus {
@@ -164,18 +176,25 @@ select.form-control option {
     border-radius: 0;
     font-weight: 600;
     color: #000; /* Changed from var(--primary-color) to #000 for visibility */
-    font-family: 'Courier New', monospace;
+    font-family: "Courier New", monospace;
     text-transform: uppercase;
     letter-spacing: 1px;
     transition: none;
-    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    clip-path: polygon(
+        10px 0,
+        100% 0,
+        100% calc(100% - 10px),
+        calc(100% - 10px) 100%,
+        0 100%,
+        0 10px
+    );
 }
 
 .btn-primary:hover {
-    background-color: #E6D805; /* Slightly darker shade for hover */
+    background-color: #e6d805; /* Slightly darker shade for hover */
     color: #000;
     box-shadow: 0 0 15px var(--primary-color);
-    border-color: #E6D805;
+    border-color: #e6d805;
 }
 
 /* Responsive Styles */
@@ -198,14 +217,14 @@ select.form-control option {
         flex-direction: column;
         padding: 0.75rem;
         text-align: center;
-        border: 1px solid var(--border-color);
+        border: 1px solid var(--account-border-color);
     }
 
     .account-nav a i {
         margin-right: 0;
         margin-bottom: 0.5rem;
     }
-    
+
     .account-nav a span {
         display: none;
     }
@@ -221,12 +240,12 @@ select.form-control option {
         justify-content: center;
         width: 100%;
     }
-    
+
     .account-nav a i {
         margin-right: 0.5rem;
         margin-bottom: 0;
     }
-    
+
     .d-card-body {
         padding: 1.5rem;
     }

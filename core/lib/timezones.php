@@ -1,0 +1,48 @@
+<?php
+/**
+ * Shared timezone offset array.
+ * Used by int/int.php, core/module/client/init.php, and core/module/client/account.php.
+ * Each entry: ['label' => display string, 'timezone' => offset in seconds as string]
+ */
+return [
+    ['label' => '(UTC -12:00) Baker/Howland Island', 'timezone' => '-43200'],
+    ['label' => '(UTC -11:00) Niue', 'timezone' => '-39600'],
+    ['label' => '(UTC -10:00) Hawaii-Aleutian Standard Time, Cook Islands, Tahiti', 'timezone' => '-36000'],
+    ['label' => '(UTC -9:30) Marquesas Islands', 'timezone' => '-34200'],
+    ['label' => '(UTC -9:00) Alaska Standard Time, Gambier Islands', 'timezone' => '-32400'],
+    ['label' => '(UTC -8:00) Pacific Standard Time, Clipperton Island', 'timezone' => '-28800'],
+    ['label' => '(UTC -7:00) Mountain Standard Time', 'timezone' => '-25200'],
+    ['label' => '(UTC -6:00) Central Standard Time', 'timezone' => '-21600'],
+    ['label' => '(UTC -5:00) Eastern Standard Time, Western Caribbean Standard Time', 'timezone' => '-18000'],
+    ['label' => '(UTC -4:30) Venezuelan Standard Time', 'timezone' => '-16200'],
+    ['label' => '(UTC -4:00) Atlantic Standard Time, Eastern Caribbean Standard Time', 'timezone' => '-14400'],
+    ['label' => '(UTC -3:30) Newfoundland Standard Time', 'timezone' => '-12600'],
+    ['label' => '(UTC -3:00) Argentina, Brazil, French Guiana, Uruguay', 'timezone' => '-10800'],
+    ['label' => '(UTC -2:00) South Georgia/South Sandwich Islands', 'timezone' => '-7200'],
+    ['label' => '(UTC -1:00) Azores, Cape Verde Islands', 'timezone' => '-3600'],
+    ['label' => '(UTC) Greenwich Mean Time, Western European Time', 'timezone' => '0'],
+    ['label' => '(UTC +1:00) Central European Time, West Africa Time', 'timezone' => '3600'],
+    ['label' => '(UTC +2:00) Central Africa Time, Eastern European Time, Kaliningrad Time', 'timezone' => '7200'],
+    ['label' => '(UTC +3:00) Moscow Time, East Africa Time, Arabia Standard Time', 'timezone' => '10800'],
+    ['label' => '(UTC +3:30) Iran Standard Time', 'timezone' => '12600'],
+    ['label' => '(UTC +4:00) Azerbaijan Standard Time, Samara Time', 'timezone' => '14400'],
+    ['label' => '(UTC +4:30) Afghanistan', 'timezone' => '16200'],
+    ['label' => '(UTC +5:00) Pakistan Standard Time, Yekaterinburg Time', 'timezone' => '18000'],
+    ['label' => '(UTC +5:30) Indian Standard Time, Sri Lanka Time', 'timezone' => '19800'],
+    ['label' => '(UTC +5:45) Nepal Time', 'timezone' => '20700'],
+    ['label' => '(UTC +6:00) Bangladesh Standard Time, Bhutan Time, Omsk Time', 'timezone' => '21600'],
+    ['label' => '(UTC +6:30) Cocos Islands, Myanmar', 'timezone' => '23400'],
+    ['label' => '(UTC +7:00) Krasnoyarsk Time, Cambodia, Laos, Thailand, Vietnam', 'timezone' => '25200'],
+    ['label' => '(UTC +8:00) Australian Western Standard Time, Beijing Time, Irkutsk Time', 'timezone' => '28800'],
+    ['label' => '(UTC +8:45) Australian Central Western Standard Time', 'timezone' => '31500'],
+    ['label' => '(UTC +9:00) Japan Standard Time, Korea Standard Time, Yakutsk Time', 'timezone' => '32400'],
+    ['label' => '(UTC +9:30) Australian Central Standard Time', 'timezone' => '34200'],
+    ['label' => '(UTC +10:00) Australian Eastern Standard Time, Vladivostok Time', 'timezone' => '36000'],
+    ['label' => '(UTC +10:30) Lord Howe Island', 'timezone' => '37800'],
+    ['label' => '(UTC +11:00) Srednekolymsk Time, Solomon Islands, Vanuatu', 'timezone' => '39600'],
+    ['label' => '(UTC +11:30) Norfolk Island', 'timezone' => '41400'],
+    ['label' => '(UTC +12:00) Fiji, Gilbert Islands, Kamchatka Time, New Zealand Standard Time', 'timezone' => '43200'],
+    ['label' => '(UTC +12:45) Chatham Islands Standard Time', 'timezone' => '45900'],
+    ['label' => '(UTC +13:00) Samoa Time Zone, Phoenix Islands Time, Tonga', 'timezone' => '46800'],
+    ['label' => '(UTC +14:00) Line Islands', 'timezone' => '50400'],
+];

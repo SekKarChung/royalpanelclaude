@@ -3,18 +3,13 @@
 
 header('Content-Type: application/json');
 
-// CSRF basic check if provided
-if (!empty($_POST['csrf_token']) && isset($_SESSION['csrf_token']) && $_POST['csrf_token'] !== $_SESSION['csrf_token']) {
+// CSRF validation - required, not optional
+if (!isset($_POST['csrf_token']) || !isset($_SESSION['csrf_token']) || $_POST['csrf_token'] !== $_SESSION['csrf_token']) {
     echo json_encode(['s' => 'error', 'm' => 'Invalid CSRF token']);
     exit;
 }
 
-// Ensure column method_visible exists
-try {
-    $conn->query("SELECT method_visible FROM payment_methods LIMIT 1");
-} catch (Exception $e) {
-    try { $conn->exec("ALTER TABLE payment_methods ADD COLUMN method_visible TINYINT(1) NOT NULL DEFAULT 1"); } catch (Exception $ignored) {}
-}
+// method_visible column is pre-created by migrations
 
 $ids = isset($_POST['ids']) ? $_POST['ids'] : [];
 if (!is_array($ids) || empty($ids)) {
@@ -31,7 +26,7 @@ if (empty($ids)) {
 
 // Update visibility
 $placeholders = implode(',', array_fill(0, count($ids), '?'));
-$stmt = $conn->prepare("UPDATE payment_methods SET method_visible = 1 WHERE id IN ($placeholders)");
+$stmt = $conn->prepare("UPDATE payment_methods SET method_visible = 1 WHERE id IN ($placeholders) AND LOWER(method_get) <> 'perfectmoney'");
 $ok = $stmt->execute($ids);
 
 if ($ok) {
@@ -39,5 +34,3 @@ if ($ok) {
 } else {
     echo json_encode(['s' => 'error', 'm' => 'Failed to update records']);
 }
-
-

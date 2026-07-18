@@ -2,15 +2,16 @@
 
 # Apache 2.4+
 <IfModule mod_authz_core.c>
-  Require all granted
+  Require local
 </IfModule>
 
 # In case your server also loads the legacy access_compat module
 # (this helps override any parent "deny from ..." rules)
 <IfModule mod_access_compat.c>
-  Order allow,deny
-  Allow from all
-  Satisfy any
+  Order deny,allow
+  Deny from all
+  Allow from 127.0.0.1
+  Allow from ::1
 </IfModule>
 
 # Stop any parent rewrite/security rules in this directory

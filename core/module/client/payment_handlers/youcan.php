@@ -1,64 +1,84 @@
 <?php
 
-$public_key = $extra["public_key"];
-                $private_key = $extra["private_key"];
-                $is_demo = $extra["is_demo"];
-                $fee = $extra["fee"];
-                
-                $amount_fee   = $amount-($amount*$fee/100);
-         
-               $insert = $conn->prepare("INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra");
-        $insert->execute(array("c_id" => $user['client_id'], "amount" => $amount_fee, "code" => $paymentCode, "method" => $method_id, "mode" => "Otomatik", "date" => date("Y.m.d H:i:s"), "ip" => GetIP(), "extra" => $paymentCode));
-        
-        $paid_amount = $amount * 100;
-               $data = [
-             'pri_key'     => $private_key,
-            'amount'      => $paid_amount,
-            'currency'    => 'USD',
-            'order_id'    => $paymentCode,
-            'success_url' => site_url('payment/youcan'),
-            'error_url'   =>site_url('payment/youcan'),
-            'customer_ip' => GetIP()
-           
-        ];
-        
-        $url = 'https://youcanpay.com/'.($is_demo ? 'sandbox/' : '').'api/tokenize';
-        $data =  json_encode($data);
-        
-        $header = ['Content-Type:application/json'];
-     
-                
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_TIMEOUT, 60);
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-        curl_setopt($ch, CURLOPT_HEADER, false);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $header);
-        $response = curl_exec($ch);
-        $httpStatusCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $error=curl_error($ch);
-        curl_close($ch);
-        if (200 != $httpStatusCode) {
-            print_r("invalid httpstatus:{$httpStatusCode} ,response:$response,detail_error:" . $error, $httpStatusCode);
-        }
-                
-        $result = $response?$response:null;
-       $result = json_decode($result,true);
+try {
+    $public_key = $extra["public_key"];
+    $private_key = $extra["private_key"];
+    $is_demo = $extra["is_demo"];
+    $fee = $extra["fee"];
 
+    $amount_fee = $amount - ($amount * $fee) / 100;
 
+    $insert = $conn->prepare(
+        "INSERT INTO payments SET client_id=:c_id, payment_amount=:amount, payment_privatecode=:code, payment_method=:method, payment_mode=:mode, payment_create_date=:date, payment_ip=:ip, payment_extra=:extra",
+    );
+    $insert->execute([
+        "c_id" => $user["client_id"],
+        "amount" => $amount_fee,
+        "code" => $paymentCode,
+        "method" => $method_id,
+        "mode" => "Otomatik",
+        "date" => date("Y.m.d H:i:s"),
+        "ip" => GetIP(),
+        "extra" => $paymentCode,
+    ]);
 
-         
-         if(@$result['token']['id']){
-             $token = $result['token']['id'];
-              $url = 'https://youcanpay.com/'.($is_demo ? 'sandbox/' : '').'payment-form/'.$token.'?lang=en';
-                $success = 1;
-                            $successText = "Your payment was initiated successfully, you are being redirected..";
-                			
-                         echo '<div class="dimmer active" style="min-height: 400px;">
+    $paid_amount = $amount * 100;
+    $data = [
+        "pri_key" => $private_key,
+        "amount" => $paid_amount,
+        "currency" => "USD",
+        "order_id" => $paymentCode,
+        "success_url" => site_url("payment/youcan"),
+        "error_url" => site_url("payment/youcan"),
+        "customer_ip" => GetIP(),
+    ];
+
+    $url =
+        "https://youcanpay.com/" .
+        ($is_demo ? "sandbox/" : "") .
+        "api/tokenize";
+    $data = json_encode($data);
+
+    $header = ["Content-Type:application/json"];
+
+    $ch = curl_init();
+    curl_setopt($ch, CURLOPT_TIMEOUT, 60);
+    curl_setopt($ch, CURLOPT_URL, $url);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+    curl_setopt($ch, CURLOPT_HEADER, false);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_POST, true);
+    curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, $header);
+    $response = curl_exec($ch);
+    $httpStatusCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $error = curl_error($ch);
+    curl_close($ch);
+    if (200 != $httpStatusCode) {
+        print_r(
+            "invalid httpstatus:{$httpStatusCode} ,response:$response,detail_error:" .
+                $error,
+            $httpStatusCode,
+        );
+    }
+
+    $result = $response ? $response : null;
+    $result = json_decode($result, true);
+
+    if (@$result["token"]["id"]) {
+        $token = $result["token"]["id"];
+        $url =
+            "https://youcanpay.com/" .
+            ($is_demo ? "sandbox/" : "") .
+            "payment-form/" .
+            $token .
+            "?lang=en";
+        $success = 1;
+        $successText =
+            "Your payment was initiated successfully, you are being redirected..";
+
+        echo '<div class="dimmer active" style="min-height: 400px;">
                           <div class="loader"></div>
                           <div class="dimmer-content">
                             <center><h2>Please do not refresh this page</h2></center>
@@ -70,15 +90,26 @@ $public_key = $extra["public_key"];
                                 <animateTransform attributeName="transform" type="rotate" dur="1s" repeatCount="indefinite" keyTimes="0;1" values="0 50 50;-360 50 50"></animateTransform>
                               </circle>
                             </svg>
-                       
+
                               <script type="text/javascript">
-                              window.location.replace("'.$url.'");
+                              window.location.replace("' .
+            $url .
+            '");
                               </script>
                           </div>
                         </div>';
-                        
-             exit;
-         }
-          
-          header("Location:" .  site_url('addfunds'));
-             exit;
+
+        exit();
+    }
+
+    header("Location:" . site_url("addfunds"));
+    exit();
+} catch (Throwable $e) {
+    $error = 1;
+    $errorText = "Payment processing failed. Please try again later.";
+    error_log(
+        date("[Y-m-d H:i:s]") . " [YOUCAN] Error: " . $e->getMessage() . "\n",
+        3,
+        __DIR__ . "/../../../../error_log.txt",
+    );
+}

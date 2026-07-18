@@ -1,20 +1,49 @@
 <?php
-$id = $_POST["id"];
-$method = $conn->prepare("SELECT * FROM payment_methods WHERE method_get=:id ");
+// Validate input
+$id = isset($_POST["id"]) ? trim($_POST["id"]) : '';
+if (empty($id)) {
+    echo json_encode(["status" => "error", "error" => "Payment method ID is required"]);
+    exit;
+}
+
+// Fetch payment method
+$method = $conn->prepare("SELECT * FROM payment_methods WHERE method_get = :id ");
 $method->execute(["id" => $id]);
 $method = $method->fetch(PDO::FETCH_ASSOC);
-$extra = json_decode($method["method_extras"], true);
 
-// Sanitize variables for HTML output
-$method_name = htmlspecialchars($method["method_name"]);
-$id_val = htmlspecialchars($id);
-$extra_name = isset($extra["name"]) ? htmlspecialchars($extra["name"]) : '';
-$extra_min = isset($extra["min"]) ? htmlspecialchars($extra["min"]) : '';
-$extra_max = isset($extra["max"]) ? htmlspecialchars($extra["max"]) : '';
-$extra_clientId = isset($extra["clientId"]) ? htmlspecialchars($extra["clientId"]) : '';
-$extra_clientSecret = isset($extra["clientSecret"]) ? htmlspecialchars($extra["clientSecret"]) : '';
-$extra_currency = isset($extra["currency"]) ? htmlspecialchars($extra["currency"]) : '';
-$extra_fee = isset($extra["fee"]) ? htmlspecialchars($extra["fee"]) : '';
+if (!$method) {
+    echo json_encode(["status" => "error", "error" => "Payment method not found"]);
+    exit;
+}
+
+$extra = json_decode($method["method_extras"], true);
+if (!is_array($extra)) {
+    $extra = [];
+}
+
+// Set defaults for required fields
+$extra = array_merge([
+    'name' => '',
+    'min' => '0.00',
+    'max' => '0.00',
+    'clientId' => '',
+    'clientSecret' => '',
+    'currency' => 'USD',
+    'fee' => '0',
+    'mode' => 'live'
+], $extra);
+
+// Sanitize all variables for HTML output
+$method_name = htmlspecialchars($method["method_name"], ENT_QUOTES, 'UTF-8');
+$id_val = htmlspecialchars($id, ENT_QUOTES, 'UTF-8');
+$extra_name = htmlspecialchars($extra["name"], ENT_QUOTES, 'UTF-8');
+$extra_min = htmlspecialchars($extra["min"], ENT_QUOTES, 'UTF-8');
+$extra_max = htmlspecialchars($extra["max"], ENT_QUOTES, 'UTF-8');
+$extra_clientId = htmlspecialchars($extra["clientId"], ENT_QUOTES, 'UTF-8');
+$extra_clientSecret = htmlspecialchars($extra["clientSecret"], ENT_QUOTES, 'UTF-8');
+$extra_currency = htmlspecialchars($extra["currency"], ENT_QUOTES, 'UTF-8');
+$extra_fee = htmlspecialchars($extra["fee"], ENT_QUOTES, 'UTF-8');
+$extra_mode = htmlspecialchars($extra["mode"], ENT_QUOTES, 'UTF-8');
 
 $return = "<form class=\"form\" action=\"" . site_url("admin/settings/payment-methods/edit/" . $id_val) . "\" method=\"post\" data-xhr=\"true\">\r\n\r\n <input type=\"hidden\" name=\"csrf_token\" value=\"" . $_SESSION["csrf_token"] . "\">\r\n <div class=\"modal-body\">\r\n\r\n          <div class=\"form-group\">\r\n            <label class=\"form-group__service-name\">Method name</label>\r\n            <input type=\"text\" class=\"form-control\" readonly value=\"" . $method_name . "\">\r\n          </div>\r\n\r\n          <div class=\"service-mode__block\">\r\n            <div class=\"form-group\">\r\n            <label>Visibility</label>\r\n              <select class=\"form-control\" name=\"method_type\">\r\n                    <option value=\"2\"";
 if ($method["method_type"] == 2) {

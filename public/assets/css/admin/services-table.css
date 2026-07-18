@@ -1,0 +1,1070 @@
+/* ============================================================
+   services-table.css — Extracted from core/temp/admin/services.php
+   Dedicated stylesheet for the admin Services table page.
+   ============================================================ */
+
+/* Box-sizing normalization for this component */
+.service-block__header,
+.service-block__packages,
+.service-block__category,
+.service-block__body-scroll,
+.service-block__header *,
+.service-block__packages *,
+.service-block__category *,
+.service-block__body-scroll * {
+    box-sizing: border-box;
+}
+
+/* CSS Containment — isolate row layout/paint for better scroll performance */
+.service-block__packages tr {
+    contain: layout style paint;
+}
+.service-block__category {
+    contain: content;
+}
+
+/* ----- Category icon ----- */
+.category-icon {
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 8px;
+    line-height: 1;
+}
+.category-icon i {
+    font-size: 16px;
+    color: #666;
+}
+.category-icon img {
+    border-radius: 3px;
+}
+
+/* ----- Main table layout ----- */
+.service-block__header,
+.service-block__packages {
+    width: 100%;
+    border-collapse: separate !important;
+    border-spacing: 0;
+    table-layout: fixed;
+}
+
+/* ----- Table header styling ----- */
+.service-block__header thead th {
+    border-bottom: 2px solid #ddd;
+    white-space: nowrap;
+    vertical-align: middle;
+    font-weight: 600;
+    padding: 10px 10px;
+    background-color: #f8f9fa;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.service-block__header thead th .btn {
+    font-size: 13px !important;
+    padding: 2px 6px !important;
+    width: auto;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: nowrap;
+}
+
+.service-block__header thead th .filter-wrapper {
+    width: auto;
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.service-block__header thead th .filter-wrapper .dropdown-toggle {
+    font-size: 13px;
+}
+
+.service-block__header thead th.service-block__id,
+.service-block__header thead th.service-block__rate,
+.service-block__header thead th.service-block__minorder {
+    font-size: 13px !important;
+    padding: 8px 4px;
+}
+
+.filter-wrapper {
+    position: relative;
+    display: inline-block;
+}
+
+.filter-wrapper .dropdown-menu {
+    padding: 10px;
+    min-width: 200px;
+}
+
+#provider-search {
+    margin-bottom: 10px;
+}
+
+.input-group-btn > .btn {
+    width: 150px;
+    height: 33px;
+}
+
+.input-group-btn .dropdown-menu {
+    min-width: 150px;
+}
+
+.input-group-btn .btn-default:focus,
+.input-group-btn .btn-default:active,
+.input-group-btn .open > .dropdown-toggle.btn-default {
+    background-color: #fff !important;
+    border-color: #ccc !important;
+    box-shadow: none !important;
+}
+
+.filter-wrapper.open {
+    z-index: 100;
+}
+
+.service-block__header thead th {
+    overflow: visible;
+}
+
+th.th-dropdown-open {
+    z-index: 60 !important;
+}
+
+/* ----- Table body styling ----- */
+.service-block__body .service-block__packages table td {
+    padding: 10px 8px;
+    vertical-align: middle;
+    border-bottom: 1px solid #eee;
+}
+
+/* ----- Checkbox column ----- */
+.service-block__checker,
+.service-block__packages .service-block__checker {
+    width: 50px;
+    text-align: center !important;
+    padding: 12px 8px !important;
+}
+
+div.checkAll-holder {
+    width: 30px;
+    height: 30px;
+}
+
+input[id="checkAll"] {
+    width: 18px;
+    height: 18px;
+}
+
+ul.action-list {
+    height: 30px;
+}
+
+.service-block__checkbox {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    padding-left: 7px;
+}
+
+/* ----- ID column ----- */
+.service-block__id,
+.service-block__packages .service-block__id {
+    width: 60px !important;
+    min-width: 60px !important;
+    text-align: center !important;
+    font-weight: 500;
+    color: #666;
+}
+
+thead .service-block__id {
+    text-align: center !important;
+}
+
+/* ----- Service Name column ----- */
+.service-block__service,
+.service-block__packages .service-block__service {
+    width: 360px;
+    min-width: 280px;
+    max-width: 420px;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    white-space: normal;
+    line-height: 1.35;
+    padding-right: 12px;
+}
+
+thead .service-block__service {
+    width: 360px;
+    text-align: left;
+}
+
+#servicesPageRoot.bulk-mode
+    .service-block__header
+    thead
+    th.service-block__service
+    .filter-wrapper
+    .btn {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+#servicesPageRoot.bulk-mode
+    .service-block__packages
+    td.service-block__service
+    .btn {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+/* ----- Service Type column ----- */
+.service-block__type,
+.service-block__packages .service-block__type {
+    width: 110px !important;
+    min-width: 100px !important;
+    max-width: 120px !important;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+thead .service-block__type {
+    text-align: center;
+}
+
+/* Sticky header z-index stacking: type above provider */
+.service-block__header thead th.service-block__type {
+    z-index: 60 !important;
+}
+.service-block__header thead th.service-block__type:hover,
+.service-block__header thead th.service-block__type:focus-within,
+.service-block__header thead th.service-block__type.th-dropdown-open {
+    z-index: 70 !important;
+}
+
+.service-block__header thead th.service-block__provider {
+    z-index: 50;
+}
+
+@media (max-width: 992px) {
+    .service-block__type,
+    .service-block__packages .service-block__type {
+        width: 90px !important;
+        min-width: 80px !important;
+    }
+}
+
+/* ----- Provider column ----- */
+.service-block__provider,
+.service-block__packages .service-block__provider {
+    width: 150px !important;
+    min-width: 140px !important;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+thead .service-block__provider {
+    text-align: center;
+}
+
+.service-block__provider-value {
+    font-size: 12px;
+    color: #999;
+    font-style: italic;
+    margin-top: 2px;
+    white-space: nowrap;
+}
+
+/* ----- Price column ----- */
+.service-block__rate,
+.service-block__packages .service-block__rate {
+    width: 120px !important;
+    min-width: 110px !important;
+    text-align: center !important;
+    white-space: nowrap;
+    font-weight: 500;
+    color: #2c3e50;
+}
+
+.service-block__packages .service-block__drag svg,
+.service-block__header .service-block__drag svg {
+    width: 12px;
+    height: 14px;
+    vertical-align: middle;
+    cursor: move;
+    cursor: grab;
+    cursor: -moz-grab;
+    cursor: -webkit-grab;
+    touch-action: pan-y;
+}
+
+.price-main {
+    font-size: 13.5px;
+    font-weight: 700;
+}
+
+.api-price {
+    font-size: 11.5px;
+    color: #95a5a6 !important;
+    margin-top: 1px;
+    opacity: 0.85;
+}
+
+/* ----- Min/Max columns ----- */
+.service-block__minorder,
+.service-block__packages .service-block__minorder {
+    width: 90px;
+    min-width: 90px;
+    text-align: left !important;
+    white-space: nowrap;
+}
+
+/* ----- Status column ----- */
+.service-block__visibility,
+.service-block__packages .service-block__visibility {
+    width: 80px;
+    min-width: 80px;
+    text-align: center !important;
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+/* ----- Actions column ----- */
+.service-block__action,
+.service-block__packages .service-block__action {
+    width: 90px;
+    min-width: 90px;
+    text-align: right !important;
+    white-space: nowrap;
+    padding-right: 16px;
+}
+
+/* ----- Sync indicators ----- */
+.service-sync__wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+
+/* ----- Category blocks ----- */
+.service-block__category {
+    margin-bottom: 5px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    overflow: visible;
+    position: relative;
+    z-index: 1;
+}
+
+.service-block__category-title {
+    background-color: #f8f9fa;
+    padding: 12px 16px;
+    border-bottom: 1px solid #dee2e6;
+    font-weight: 600;
+    font-size: 14px;
+    position: relative;
+}
+
+.service-block__category-title.categorySortable {
+    z-index: auto;
+}
+
+/* Ensure sortable helper appears above category titles */
+.service-block__packages .ui-sortable-helper {
+    z-index: 100 !important;
+}
+
+.service-block__category-title.categorySortable.is-blocking {
+    pointer-events: none !important;
+}
+
+/* ----- Responsive adjustments ----- */
+@media (max-width: 1200px) {
+    .service-block__service,
+    .service-block__packages .service-block__service,
+    thead .service-block__service {
+        width: 280px;
+        min-width: 220px;
+        max-width: 320px;
+    }
+
+    .service-block__provider,
+    .service-block__packages .service-block__provider {
+        width: 130px !important;
+        min-width: 120px !important;
+    }
+
+    .service-block__rate,
+    .service-block__packages .service-block__rate {
+        width: 110px !important;
+        min-width: 100px !important;
+    }
+}
+
+@media (max-width: 992px) {
+    .service-block__service,
+    .service-block__packages .service-block__service,
+    thead .service-block__service {
+        width: 200px;
+        min-width: 160px;
+        max-width: 240px;
+    }
+
+    .service-block__rate,
+    .service-block__packages .service-block__rate {
+        width: 100px !important;
+        min-width: 90px !important;
+    }
+
+    .service-block__action,
+    .service-block__packages .service-block__action {
+        width: 90px;
+        min-width: 80px;
+        padding-right: 10px;
+    }
+
+    .service-block__provider,
+    .service-block__packages .service-block__provider {
+        width: 120px !important;
+        min-width: 110px !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .service-block__header,
+    .service-block__packages {
+        font-size: 12px;
+    }
+
+    .service-block__service,
+    .service-block__packages .service-block__service,
+    thead .service-block__service {
+        width: 160px;
+        min-width: 140px;
+        max-width: 180px;
+    }
+
+    .service-block__provider,
+    .service-block__packages .service-block__provider {
+        width: 100px !important;
+        min-width: 90px !important;
+    }
+
+    .service-block__type,
+    .service-block__packages .service-block__type {
+        width: 85px !important;
+        min-width: 75px !important;
+    }
+
+    .service-block__rate,
+    .service-block__packages .service-block__rate {
+        width: 90px !important;
+        min-width: 80px !important;
+    }
+
+    .service-block__minorder,
+    .service-block__packages .service-block__minorder {
+        width: 75px;
+        min-width: 70px;
+    }
+
+    .service-block__visibility,
+    .service-block__packages .service-block__visibility {
+        width: 70px;
+        min-width: 65px;
+    }
+
+    .service-block__action,
+    .service-block__packages .service-block__action {
+        width: 80px;
+        min-width: 75px;
+    }
+}
+
+/* ----- Hover effects ----- */
+.service-block__packages tr:hover {
+    background-color: #f5f5f5;
+}
+
+.service-block__packages tr:hover > td {
+    background-color: #f5f5f5;
+}
+
+.service-block__packages .ui-state-default:hover .service-block__checkbox {
+    margin-left: 0 !important;
+}
+
+.service-block__packages .service-block__checkbox {
+    transition: none !important;
+}
+
+/* ----- Dropdown fixes ----- */
+.service-block__header {
+    overflow: visible;
+    position: relative;
+    z-index: 10;
+}
+
+.service-block__header thead th {
+    position: sticky;
+    z-index: 10;
+}
+
+.service-block__header thead .checkAll-th {
+    z-index: 50;
+}
+
+.action-list .dropdown-menu {
+    z-index: 1051;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    margin-top: 0;
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.175);
+}
+
+.service-block__packages {
+    overflow: visible;
+}
+
+.action-block {
+    overflow: visible;
+    z-index: 100;
+}
+
+.action-list .dropdown-toggle {
+    position: relative;
+    z-index: 1055;
+}
+
+.service-block__packages tr.grey {
+    background-color: #f5f5f5;
+}
+
+.service-block__packages tr.grey:hover {
+    background-color: #e9ecef;
+}
+
+/* ----- Dropdown positioning ----- */
+.dropdown-menu-right {
+    right: 0;
+    left: auto;
+}
+
+.service-block__action .dropdown-right-align {
+    position: relative;
+    display: inline-block;
+}
+
+/* Default dropdown positioning (when NOT portaled) */
+.service-block__action .dropdown-menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: auto;
+    margin-top: 2px;
+    min-width: 160px;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 4px;
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.175);
+    background-color: #fff;
+    z-index: 1000;
+}
+
+.service-block__action .dropdown-menu.dropdown-menu-right {
+    right: 0 !important;
+    left: auto !important;
+}
+
+/* Portal dropdowns (moved to body by JS) — must use fixed positioning */
+.dropdown-menu.dropdown-portal {
+    position: fixed !important;
+    z-index: 2147483000 !important;
+}
+
+/* ----- Scrolling container ----- */
+.service-block__body-scroll {
+    overflow-x: auto;
+    max-height: calc(100vh - 180px);
+    overflow-y: auto;
+    padding-bottom: 40px;
+    position: relative;
+    background-color: #fff;
+    min-width: 320px;
+}
+
+/* ----- Status indicators ----- */
+.service-block__visibility .fa-exclamation-circle {
+    color: #e74c3c;
+    margin-left: 5px;
+}
+
+.service-block__type .fa {
+    margin-right: 3px;
+    width: 12px;
+}
+
+/* ----- Checkbox styling ----- */
+.checkAll-holder {
+    margin: 0 auto;
+    display: flex;
+    justify-content: center;
+}
+
+.service-block__packages .service-block__checker input[type="checkbox"] {
+    margin: 0;
+    transform: scale(1.1);
+    position: relative;
+    z-index: 3;
+    width: 16px;
+    height: 16px;
+    pointer-events: auto;
+}
+
+div[class="checkAll-holder"] {
+    margin-top: -3px;
+}
+
+/* ----- Price mismatch ----- */
+.price--mismatch {
+    color: #e67e22 !important;
+    font-weight: 700;
+}
+
+/* ----- Category dropdowns ----- */
+.dropdown-menu.dropup {
+    transform-origin: bottom left;
+}
+
+.service-block__category-title .dropdown-menu {
+    z-index: 1200 !important;
+    position: absolute;
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.175);
+}
+
+.service-block__category {
+    position: relative;
+    z-index: 1;
+    overflow: visible;
+}
+
+.dropdown-inline {
+    position: relative;
+    z-index: 1201 !important;
+}
+
+.service-block__category-title .dropdown-inline .dropdown-menu {
+    z-index: 99999 !important;
+    position: absolute;
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.175);
+    background-color: #fff;
+    border: 1px solid #ccc;
+}
+
+.service-block__category-title .dropdown.open {
+    z-index: 99999;
+    position: relative;
+}
+
+.dropdown-menu {
+    z-index: 9999 !important;
+    position: absolute;
+}
+
+.dropdown-submenu {
+    position: relative;
+    z-index: 9998 !important;
+}
+
+.dropdown-submenu > .dropdown-menu {
+    top: 0;
+    left: 100%;
+    margin-top: -1px;
+}
+
+.dropdown-submenu > a:after {
+    display: block;
+    content: " ";
+    float: right;
+    border-left: 5px solid transparent;
+    border-right: 0;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    margin-top: 5px;
+    margin-right: -10px;
+}
+
+.action-list .dropdown-submenu {
+    position: relative;
+}
+
+.action-list .dropdown-submenu > .dropdown-menu {
+    top: 0;
+    left: 100%;
+    margin-top: 0;
+    margin-left: -1px;
+    border-top-left-radius: 0.25rem;
+}
+
+/* ----- Drag handle ----- */
+.service-block__drag {
+    position: static !important;
+    z-index: 1;
+    margin-right: 0;
+}
+
+.service-block__packages .service-block__drag {
+    opacity: 1;
+    margin-right: 5px;
+}
+
+/* ----- Table border & shadow ----- */
+.service-block__packages {
+    border: 1px solid #ddd;
+    border-radius: 0 0 4px 4px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+/* Prevent flash-of-content before JS applies collapsed state */
+#servicesPageRoot.prefs-pending .collapse {
+    display: none !important;
+}
+
+.service-block__header {
+    border-radius: 4px 4px 0 0;
+    overflow: visible;
+}
+
+div.categories:last-of-type {
+    padding-bottom: 40px;
+}
+
+/* ----- Sortable placeholders ----- */
+.service-sortable-placeholder {
+    visibility: visible !important;
+    background: #f0f0f0 !important;
+    border: 1px dashed #ccc !important;
+    height: 50px !important;
+}
+
+.category-sortable-placeholder {
+    visibility: visible !important;
+    background: #f9f9f9 !important;
+    border: 2px dashed #bbb !important;
+    border-radius: 4px !important;
+    margin-bottom: 5px !important;
+    height: 60px !important;
+}
+
+/* ----- Bulk edit modal ----- */
+#bulkEditRatesTableModal .modal-dialog {
+    width: 90%;
+    max-width: 960px;
+}
+#bulkEditRatesTableModal .modal-content {
+    border-radius: 6px;
+}
+#bulkEditRatesTableModal .modal-body {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+#bulkEditRatesTableModal .table > thead > tr > th,
+#bulkEditRatesTableModal .table > tbody > tr > td {
+    vertical-align: middle;
+}
+
+.rate-lock {
+    cursor: pointer;
+    color: #999;
+}
+.rate-lock:hover {
+    color: #333;
+}
+
+/* ----- Service action loading spinner ----- */
+.service-action-loading {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(255, 255, 255, 0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+}
+.service-action-loading.hidden {
+    display: none;
+}
+.service-action-loading .spinner {
+    border: 3px solid #f3f3f3;
+    border-top: 3px solid #3498db;
+    border-radius: 50%;
+    width: 24px;
+    height: 24px;
+    animation: service-spin 1s linear infinite;
+}
+.service-action-loading .spinner-text {
+    margin-left: 10px;
+    color: #333;
+}
+@keyframes service-spin {
+    0% {
+        transform: rotate(0deg);
+    }
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+/* ============================================================
+   RESPONSIVE ENHANCEMENTS & UX
+   ============================================================ */
+
+/* ----- Touch-Friendly Tap Targets ----- */
+@media (pointer: coarse), (hover: none) {
+    .service-block__packages td {
+        padding: 14px 10px;
+    }
+
+    .service-block__checker {
+        width: 60px;
+    }
+
+    .btn-sm,
+    .btn-group-sm > .btn,
+    .btn-xs,
+    .btn-group-xs > .btn {
+        padding: 8px 12px !important;
+        font-size: 14px !important;
+    }
+
+    .service-block__drag svg {
+        width: 20px;
+        height: 20px;
+    }
+}
+
+/* ----- Custom Scrollbar for Desktop ----- */
+@media (min-width: 1025px) {
+    .service-block__body-scroll::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+    .service-block__body-scroll::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 10px;
+    }
+    .service-block__body-scroll::-webkit-scrollbar-thumb {
+        background: #bbb;
+        border-radius: 10px;
+        border: 2px solid #f1f1f1;
+    }
+    .service-block__body-scroll::-webkit-scrollbar-thumb:hover {
+        background: #888;
+    }
+}
+
+/* ----- Nav tabs layout: keep search on same line as buttons ----- */
+.nav-tabs__service {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+}
+.nav-tabs__service > li {
+    float: none;
+}
+.nav-tabs__service > li.pull-right {
+    float: none;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+.nav-tabs__service .input-group {
+    width: auto;
+    min-width: 260px;
+}
+.nav-tabs__service-divider {
+    border-left: 1px solid #ccc;
+    height: 34px;
+    margin: 0 18px;
+    display: inline-block;
+    vertical-align: middle;
+}
+.nav-tabs__service .btn-import {
+    margin-left: 3px;
+}
+
+/* Compact buttons on medium screens so search never wraps */
+@media (max-width: 1200px) {
+    .nav-tabs__service .p-b .btn {
+        padding: 5px 10px;
+        font-size: 12px;
+    }
+    .nav-tabs__service .input-group {
+        min-width: 220px;
+    }
+}
+
+/* ----- Nav tabs responsiveness ----- */
+@media (max-width: 768px) {
+    .nav-tabs__service {
+        margin-bottom: 15px;
+        display: flex;
+        flex-wrap: wrap;
+    }
+    .nav-tabs__service > li {
+        float: none;
+        display: inline-block;
+    }
+    .nav-tabs__service > li.pull-right {
+        float: none !important;
+        width: 100%;
+        margin-top: 10px;
+    }
+    .nav-tabs__service .p-b .btn {
+        width: 100%;
+        text-align: center;
+        margin-left: 0 !important;
+        margin-bottom: 5px;
+    }
+    .nav-tabs__service .input-group {
+        width: 100%;
+    }
+}
+
+/* ----- Modal responsiveness ----- */
+@media (max-width: 768px) {
+    #modalDiv .modal-dialog__import {
+        width: 95% !important;
+        margin: 1rem auto !important;
+    }
+    #bulkEditRatesTableModal .modal-dialog {
+        width: 95%;
+        max-width: 95%;
+    }
+}
+
+/* ----- Danger stripe positioning fix ----- */
+.service-block__danger {
+    display: block;
+    height: 100%;
+    width: 3px;
+    position: absolute;
+    left: 0;
+    top: 0;
+    background: #cc4e4a;
+}
+
+/* ----- Sortable drag helper fixes ----- */
+
+/* The helper is now a <table> wrapper; style it as a floating card */
+.service-block__packages.ui-sortable-helper-table {
+    background: rgba(255, 255, 255, 0.98) !important;
+    border: 1px solid #ccc !important;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12) !important;
+    opacity: 1 !important;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+/* Override the global .ui-state-default and .ui-sortable-helper display:table for the inner <tr> */
+.service-block__packages.ui-sortable-helper-table .ui-state-default,
+.service-block__packages.ui-sortable-helper-table .ui-sortable-helper {
+    display: table-row !important;
+    width: 100% !important;
+    border: none !important;
+    background: transparent !important;
+}
+
+/* Helper cells must use border-box so width = outerWidth matches the original */
+.service-block__packages.ui-sortable-helper-table td {
+    box-sizing: border-box !important;
+}
+
+/* Helper cells must preserve column widths */
+.service-block__packages.ui-sortable-helper-table .ui-sortable-helper > td {
+    display: table-cell !important;
+    vertical-align: middle !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-bottom: 1px solid #eee !important;
+    background: transparent !important;
+}
+
+/* Ensure helper appears above everything */
+.service-block__packages.ui-sortable-helper-table {
+    z-index: 9999 !important;
+}
+
+/* Placeholder styling */
+.service-sortable-placeholder {
+    visibility: visible !important;
+    background: #f0f0f0 !important;
+    border: 1px dashed #ccc !important;
+    height: 50px !important;
+}
+
+/* ----- Search bar isolation (defensive) ----- */
+.nav-tabs__service .input-group-addon {
+    display: table-cell !important;
+    padding: 6px 12px !important;
+    font-size: 14px !important;
+    font-weight: 400 !important;
+    line-height: 1 !important;
+    color: #555 !important;
+    text-align: center !important;
+    background-color: #eee !important;
+    border: 1px solid #ccc !important;
+    border-radius: 4px 0 0 4px !important;
+    border-right: 0 !important;
+    width: 1% !important;
+    white-space: nowrap !important;
+    vertical-align: middle !important;
+}
+
+.nav-tabs__service .input-group .form-control {
+    display: table-cell !important;
+    position: relative;
+    z-index: 2;
+    float: left;
+    width: 100% !important;
+    margin-bottom: 0;
+    border-radius: 0 4px 4px 0 !important;
+    height: 34px !important;
+    padding: 6px 12px !important;
+    font-size: 14px !important;
+    line-height: 1.42857143 !important;
+    color: #555 !important;
+    background-color: #fff !important;
+    background-image: none;
+    border: 1px solid #ccc !important;
+    box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.075) !important;
+}
+
+.nav-tabs__service .input-group .form-control:focus {
+    border-color: #66afe9 !important;
+    outline: 0;
+    box-shadow:
+        inset 0 1px 1px rgba(0, 0, 0, 0.075),
+        0 0 8px rgba(102, 175, 233, 0.6) !important;
+}
+
+/* Force the input group to use Bootstrap 3 table layout, not flexbox */
+.nav-tabs__service .input-group {
+    display: table !important;
+    border-collapse: separate;
+    position: relative;
+}
+
+/* Skip rendering for collapsed/off-screen category blocks */
+.categories .service-block__category {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 200px;
+}

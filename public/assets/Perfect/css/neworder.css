@@ -1,0 +1,2492 @@
+/* neworder.css - Cyberpunk Theme */
+
+.neworder-page {
+    padding-top: 0;
+    padding-bottom: max(120px, calc(120px + env(safe-area-inset-bottom, 0px)));
+}
+
+/* Neworder Page Specific Enhancements */
+.neworder .card {
+    background: var(--card-bg);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--highlight);
+    border-left: 3px solid var(--highlight);
+    box-shadow: 0 0 10px var(--highlight-light);
+    position: relative;
+    overflow: visible;
+    border-radius: 0;
+}
+
+/* Apply clip-path only to the announcement card container if requested, but removed if clipping borders */
+.neworder .card.announcement-card-container {
+    /* clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%); */
+}
+
+/* Left accent bar (pseudo-element, immune to border cascade + sidebar shadow) */
+.neworder .card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--highlight);
+    z-index: 10;
+    pointer-events: none;
+}
+
+/* Top highlight line */
+.neworder .card::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 1px;
+    right: 0;
+    height: 2px;
+    background: var(--highlight);
+    opacity: 0.8;
+    z-index: 5;
+    pointer-events: none;
+}
+
+.neworder .form-control,
+.neworder .dropdown-toggle {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--border-color);
+    box-shadow: none;
+    transition: none;
+    font-family: "Courier New", monospace;
+    box-sizing: border-box;
+}
+
+.neworder .form-control:focus,
+.neworder .dropdown-toggle:focus {
+    border-color: var(--highlight);
+    box-shadow: 0 0 5px var(--highlight-light);
+    outline: 2px solid var(--highlight);
+    outline-offset: 2px;
+}
+
+.neworder .form-control::-ms-expand {
+    display: none;
+}
+
+/* Card styling */
+.card {
+    background: var(--card-bg);
+    border-radius: 0;
+    border: 1px solid var(--border-color);
+    box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+    overflow: visible;
+    transition: none;
+    width: 100%;
+    position: relative;
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+}
+
+.card-header {
+    padding: 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    background: rgba(252, 238, 10, 0.05);
+}
+
+.card-header-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 0;
+    background: transparent;
+    border: 1px solid var(--highlight);
+    color: var(--highlight);
+    flex-shrink: 0;
+    box-shadow: 0 0 5px var(--highlight-light);
+}
+
+.card-header-icon i {
+    font-size: 1.2rem;
+}
+
+.card-title {
+    font-size: 1.3rem;
+    font-weight: 600;
+    color: var(--highlight);
+    margin: 0;
+    font-family: "Courier New", monospace;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.card-body {
+    padding: 2rem;
+}
+
+/* Categories Navigation Carousel */
+.category-nav {
+    position: relative;
+    margin-bottom: 2rem;
+    padding: 0.5rem 0;
+    width: 100%;
+}
+
+.category-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.5rem;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+/* Mobile: horizontal scrollable category row */
+@media (max-width: 767.98px) {
+    .category-buttons {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 0.75rem;
+    }
+    .neworder .category-btn {
+        scroll-snap-align: start;
+        flex-shrink: 0;
+    }
+}
+
+.category-buttons::-webkit-scrollbar {
+    display: none;
+}
+
+.neworder .category-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem 1.5rem;
+    border-radius: 0;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    transition: none;
+    cursor: pointer;
+    font-weight: 500;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    position: relative;
+    overflow: visible;
+    border-left: 3px solid var(--border-color);
+    box-shadow: none;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    font-family: "Courier New", monospace;
+    text-transform: uppercase;
+}
+
+.neworder .category-btn:hover {
+    border-color: var(--highlight);
+    color: var(--highlight);
+    transform: none;
+    box-shadow: 0 0 10px var(--highlight-light);
+    background: rgba(252, 238, 10, 0.05);
+}
+
+.neworder .category-btn:hover::before {
+    display: none;
+}
+
+.neworder .category-btn.active {
+    background: var(--highlight);
+    border-color: var(--highlight);
+    color: #000;
+    box-shadow: 0 0 15px var(--highlight);
+    transform: none;
+    border-left: 3px solid #000;
+    font-weight: bold;
+}
+
+.neworder .category-btn.active i {
+    color: #000 !important;
+}
+
+.neworder .category-btn i {
+    font-size: 1.25rem;
+    transition: none;
+}
+
+/* Form Elements */
+.neworder .form-group {
+    margin-bottom: 1.5rem;
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+}
+
+.neworder .form-label {
+    display: block;
+    margin-bottom: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    font-size: 1rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-family: "Courier New", monospace;
+}
+
+.neworder .form-control,
+.neworder .dropdown-toggle {
+    width: 100%;
+    height: 52px;
+    padding: 0 1.25rem;
+    font-size: 1rem;
+    line-height: 50px;
+    color: var(--text-primary);
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    transition: none;
+    box-sizing: border-box;
+    appearance: none;
+    -webkit-appearance: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    font-family: "Courier New", monospace;
+}
+
+.neworder .form-control:focus,
+.neworder .dropdown-toggle:focus {
+    outline: none;
+    border-color: var(--highlight);
+    box-shadow: 0 0 5px var(--highlight-light);
+    background: rgba(0, 0, 0, 0.5);
+    transform: none;
+}
+
+/* Specific white text color for active input fields */
+.neworder .form-control:focus,
+.neworder .dropdown-toggle:focus,
+.neworder input:focus,
+.neworder select:focus,
+.neworder textarea:focus,
+.neworder input#field-orderform-fields-link:focus,
+.neworder input#neworder_quantity:focus,
+.neworder #serviceSearchInput:focus {
+    color: #ffffff !important;
+}
+
+.neworder .input-group {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+}
+
+.neworder .input-group-text {
+    display: flex;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--highlight);
+    text-align: center;
+    background-color: rgba(252, 238, 10, 0.05);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    border-right: none;
+    flex-shrink: 0;
+}
+
+/* Dropdown styling */
+.neworder .dropdown {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+}
+
+.neworder .dropdown-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 100%;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    position: relative;
+    overflow: visible;
+    min-width: 0;
+    border-left: 3px solid var(--border-color);
+}
+
+/* Custom Dropdown Arrow */
+.neworder .dropdown-toggle::after {
+    content: "\f078"; /* FontAwesome chevron-down */
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+    position: absolute;
+    right: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: none;
+    color: var(--highlight);
+}
+
+.neworder .dropdown-toggle[aria-expanded="true"]::after {
+    transform: translateY(-50%) rotate(180deg);
+    color: var(--highlight);
+}
+
+.neworder .dropdown-toggle i {
+    transition: none;
+    flex-shrink: 0;
+    color: var(--highlight);
+    margin-right: 10px;
+}
+
+.neworder .dropdown-toggle[aria-expanded="true"] i {
+    transform: none;
+}
+
+.neworder .dropdown button.form-control {
+    width: 100%;
+    text-align: left;
+    position: relative;
+    padding-right: 30px;
+}
+
+.neworder .dropdown button.form-control span {
+    display: inline-block;
+    max-width: calc(100% - 30px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+span#serviceTitle,
+span#categoryTitle {
+    display: block;
+    max-width: calc(100% - 40px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.neworder .dropdown-menu {
+    padding: 0;
+    margin-top: 0;
+    top: 100% !important;
+    bottom: auto !important;
+    position: absolute;
+    background: var(--card-bg);
+    border: 1px solid var(--highlight);
+    border-radius: 0;
+    box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+    z-index: 1030;
+    display: none;
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+/* Right-aligned dropdown variant — triggered by JS via positionDropdown() when the dropdown overflows the viewport's right edge */
+.neworder .dropdown-menu.dropdown-menu-right {
+    right: 0 !important;
+    left: auto !important;
+}
+
+/* Header for dropdown search */
+.neworder .dropdown-menu-header {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 0.5rem;
+}
+
+.neworder .dropdown-search {
+    width: 100%;
+    height: 40px;
+    padding: 0 1rem;
+    background-color: var(--primary-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    border-radius: 0;
+    outline: none;
+    font-family: "Courier New", monospace;
+}
+.neworder .dropdown-search:focus {
+    border-color: var(--highlight);
+}
+
+.neworder .dropdown-menu .dropdown-item {
+    white-space: normal;
+    word-wrap: break-word;
+    font-family: "Courier New", monospace;
+}
+
+.neworder .dropdown-menu.show {
+    display: block; /* Show on click */
+}
+
+.neworder .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.875rem 1rem;
+    clear: both;
+    font-weight: 500;
+    color: var(--text-primary);
+    text-decoration: none;
+    white-space: normal; /* CHANGED: allow wrapping */
+    background-color: transparent;
+    border: 0;
+    cursor: pointer;
+    transition: none; /* Remove transition */
+    text-align: left;
+    border-radius: 0;
+    position: relative;
+    overflow: visible;
+}
+
+.neworder .dropdown-item i {
+    color: var(--text-secondary);
+    width: 16px;
+    text-align: center;
+    transition: none; /* Remove transition */
+}
+
+/* Remove hover effects */
+.neworder .dropdown-item:hover {
+    background-color: rgba(252, 238, 10, 0.1);
+    color: var(--highlight);
+    transform: none;
+    box-shadow: none;
+}
+
+.neworder .dropdown-item:hover::before {
+    content: none;
+}
+
+.neworder .dropdown-item:hover i {
+    color: var(--highlight);
+    transform: none;
+}
+
+/* Active state styling for desktop dropdowns */
+#category-drop .dropdown-item.active,
+#orders-drop .dropdown-item.active {
+    background: rgba(252, 238, 10, 0.15);
+    color: var(--highlight);
+    font-weight: 600;
+    border-left: 3px solid var(--highlight);
+}
+
+/* Buttons */
+.neworder .btn-block {
+    width: 100%;
+    margin: 1rem auto 0; /* Center it */
+    display: block;
+}
+
+/* Modern Primary Button Styling */
+.neworder .btn-primary {
+    width: 100%;
+    height: 52px;
+    background: transparent;
+    border: 1px solid var(--highlight);
+    color: var(--highlight);
+    font-weight: 600;
+    padding: 0 1.25rem;
+    border-radius: 0;
+    transition: none;
+    box-shadow: none;
+    position: relative;
+    overflow: visible;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-size: 0.9rem;
+    line-height: 50px;
+    box-sizing: border-box;
+    display: block;
+    font-family: "Courier New", monospace;
+    clip-path: polygon(
+        10px 0,
+        100% 0,
+        100% calc(100% - 10px),
+        calc(100% - 10px) 100%,
+        0 100%,
+        0 10px
+    );
+}
+
+.neworder .btn-primary::before {
+    display: none;
+}
+
+.neworder .btn-primary:hover {
+    transform: none;
+    box-shadow: 0 0 15px var(--highlight);
+    background: var(--highlight);
+    color: #000;
+}
+
+.neworder .btn-primary:active {
+    transform: none;
+    box-shadow: none;
+}
+
+/* Alerts */
+.neworder .alert {
+    display: flex;
+    align-items: center;
+    padding: 1rem 1.25rem;
+    border-radius: 0;
+    box-shadow: none;
+    border: 1px solid;
+    background: rgba(0, 0, 0, 0.5);
+}
+
+.neworder .alert-icon {
+    font-size: 1.5rem;
+    margin-right: 1.1rem;
+}
+
+.neworder .alert-dismissible .close {
+    font-size: 1.5rem;
+    padding: 1rem;
+    margin-left: auto;
+}
+
+.neworder .alert-success {
+    border-color: var(--success);
+    color: var(--success);
+}
+
+.neworder .alert-danger {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.neworder .alert-dismissible {
+    padding-right: 4rem;
+}
+
+.neworder .alert-dismissible .close {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 1rem 1.25rem;
+    color: inherit;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 1.5rem;
+    line-height: 1;
+}
+
+/* Social Icon Colors - scoped to category buttons only */
+.neworder .category-btn .fa-instagram {
+    color: #e1306c;
+}
+.neworder .category-btn .fa-twitter {
+    color: #1da1f2;
+}
+.neworder .category-btn .fa-facebook-f {
+    color: #4267b2;
+}
+.neworder .category-btn .fa-youtube {
+    color: #ff0000;
+}
+.neworder .category-btn .fa-telegram-plane {
+    color: #0088cc;
+}
+.neworder .category-btn .fa-twitch {
+    color: #9146ff;
+}
+.neworder .category-btn .fa-tiktok {
+    color: #ee1d52;
+}
+.neworder .category-btn .fa-snapchat-ghost {
+    color: #fffc00;
+}
+.neworder .category-btn .fa-spotify {
+    color: #1db954;
+}
+.neworder .category-btn .fa-linkedin {
+    color: #0077b5;
+}
+.neworder .category-btn .fa-pinterest-p {
+    color: #e60023;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--primary-bg);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border-color);
+    border-radius: 0;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--highlight);
+}
+
+#category-drop .dropdown-item:hover,
+#orders-drop .dropdown-item:hover,
+.neworder #serviceSearchResults .result-item:hover {
+    background-color: rgba(252, 238, 10, 0.1);
+    color: var(--highlight);
+}
+
+/* Modal styling for mobile */
+.modal-dialog {
+    margin: 1.75rem auto;
+    max-width: 500px;
+}
+
+.modal-content {
+    background-color: var(--card-bg);
+    border: 1px solid var(--highlight);
+    border-radius: 0;
+    box-shadow: 0 0 20px rgba(0, 0, 0, 0.8);
+}
+
+.modal-header {
+    padding: 1.5rem;
+    border-bottom: 1px solid var(--highlight);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(252, 238, 10, 0.05);
+}
+
+.modal-title {
+    font-family: "Courier New", monospace;
+    text-transform: uppercase;
+    color: var(--highlight);
+    font-weight: bold;
+}
+
+.modal-body {
+    padding: 1.5rem;
+    color: var(--text-secondary);
+    font-family: "Courier New", monospace;
+}
+
+.modal-footer {
+    padding: 1.5rem;
+    border-top: 1px solid var(--highlight);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+/* Ensure hidden utility works for drip-feed blocks */
+#dripfeed.hidden,
+#dripfeed-options.hidden {
+    display: none !important;
+}
+
+/* Enhanced tab navigation */
+.nav-tabs {
+    display: flex;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+    border: none;
+    position: relative;
+    padding-bottom: 0.25rem;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    list-style: none; /* remove default ul bullets */
+    padding-left: 0; /* remove default ul left indent */
+    margin-left: 0; /* ensure flush left */
+}
+
+.nav-tab-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 1rem 1.5rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    cursor: pointer;
+    transition: none;
+    overflow: visible;
+    min-width: 140px;
+    justify-content: flex-start;
+    box-shadow: none;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-size: 0.8rem;
+    font-family: "Courier New", monospace;
+}
+
+.nav-tab-btn::before {
+    display: none;
+}
+
+.nav-tab-btn:hover {
+    color: var(--highlight);
+    border-color: var(--highlight);
+    background: rgba(252, 238, 10, 0.05);
+    transform: none;
+    box-shadow: 0 0 10px var(--highlight-light);
+}
+
+.nav-tab-btn.active {
+    color: #000;
+    background: var(--highlight);
+    border-color: var(--highlight);
+    box-shadow: 0 0 15px var(--highlight);
+    transform: none;
+    font-weight: bold;
+}
+
+.nav-tab-btn i {
+    font-size: 1.25rem;
+    transition: none;
+}
+
+.nav-tab-btn:hover i,
+.nav-tab-btn.active i {
+    transform: none;
+}
+
+.nav-tab-btn span {
+    position: relative;
+    z-index: 1;
+    white-space: nowrap; /* Prevent label from breaking into two lines */
+    word-break: normal; /* Override global break rules */
+    overflow-wrap: normal; /* Avoid arbitrary breaks */
+}
+
+/* Tab content container */
+.tab-content {
+    flex: 1;
+    overflow: visible;
+    position: relative;
+}
+
+.tab-pane {
+    height: 100%;
+    overflow-y: auto;
+    padding-right: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--highlight) transparent;
+}
+
+.tab-pane::-webkit-scrollbar {
+    width: 6px;
+}
+
+.tab-pane::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.tab-pane::-webkit-scrollbar-thumb {
+    background-color: var(--border-color);
+    border-radius: 0;
+}
+
+.tab-pane::-webkit-scrollbar-thumb:hover {
+    background-color: var(--highlight);
+}
+
+/* Enhanced announcement cards */
+.announcement-card {
+    padding: 1.5rem;
+    margin-bottom: 1.25rem;
+    background: rgba(255, 255, 255, 0.02);
+    border-top: 1px solid var(--border-color);
+    border-right: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+    border-left: 4px solid var(--highlight);
+    border-radius: 0;
+    transition: none;
+    position: relative;
+    overflow: visible;
+    box-shadow: none;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+}
+
+.announcement-card:last-child {
+    margin-bottom: 0.25rem;
+}
+
+.announcement-card:hover {
+    transform: none;
+    box-shadow: 0 0 10px var(--highlight-light);
+    border-left-color: var(--highlight);
+    background: rgba(252, 238, 10, 0.05);
+    border-color: var(--highlight);
+}
+
+.announcement-card::after {
+    display: none;
+}
+
+.announcement-title {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+    font-weight: 600;
+    color: var(--highlight);
+    font-size: 1.05rem;
+    font-family: "Courier New", monospace;
+    text-transform: uppercase;
+}
+
+.announcement-title img {
+    width: 28px;
+    height: 28px;
+    border-radius: 0;
+    object-fit: contain;
+    padding: 2px;
+    background-color: transparent;
+    border: 1px solid var(--highlight);
+    transition: none;
+}
+
+.announcement-card:hover .announcement-title img {
+    transform: none;
+}
+
+.announcement-content {
+    color: var(--text-secondary);
+    line-height: 1.5;
+    font-size: 0.95rem;
+    padding-left: 2px;
+    font-family: "Courier New", monospace;
+}
+
+.announcement-date {
+    display: block;
+    margin-top: 0.75rem;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    text-align: right;
+    opacity: 0.8;
+    font-style: italic;
+}
+
+/* Empty state styling */
+.tab-pane > p {
+    padding: 1.5rem;
+    text-align: center;
+    color: var(--text-secondary);
+    background-color: rgba(0, 0, 0, 0.3);
+    border-radius: 0;
+    border: 1px dashed var(--highlight);
+    margin: 1rem 0;
+    font-family: "Courier New", monospace;
+}
+
+/* Fix for tab switching functionality */
+.tab-pane.fade {
+    display: none;
+}
+
+.tab-pane.fade.show.active {
+    display: block;
+}
+
+/* iPhone X+ safe area support */
+@supports (padding: max(0px)) {
+    .app-content {
+        padding-left: max(1.5rem, env(safe-area-inset-left));
+        padding-right: max(1.5rem, env(safe-area-inset-right));
+        padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+    }
+}
+
+/* Responsive layout for larger screens */
+@media (min-width: 992px) {
+    .nav-tabs {
+        flex-wrap: nowrap;
+    }
+}
+
+/* Tablet optimization */
+@media (max-width: 768px) {
+    html {
+        font-size: 15px;
+    }
+
+    .card {
+        border-radius: 0;
+        box-shadow: 0 0 10px var(--highlight-light);
+    }
+
+    .neworder .dropdown-menu {
+        max-height: 300px;
+        border-radius: 0;
+        box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-dialog {
+        margin: 1rem;
+        max-width: calc(100% - 2rem);
+    }
+
+    .neworder .form-control,
+    .neworder .dropdown-toggle,
+    .neworder .btn {
+        padding: 0.8rem 1rem;
+        border-radius: 0;
+    }
+
+    .neworder .category-btn {
+        padding: 0.875rem 1.25rem;
+        border-radius: 0;
+    }
+
+    /* Larger touch targets */
+    .neworder .nav-btn {
+        width: 42px;
+        height: 42px;
+        border-radius: 0;
+    }
+
+    .neworder .alert-dismissible .close {
+        padding: 1rem;
+    }
+
+    .nav-tab-btn {
+        min-width: auto;
+        flex: 1;
+        padding: 0.75rem 1rem;
+        border-radius: 0;
+    }
+
+    .announcement-title img {
+        width: 24px;
+        height: 24px;
+    }
+
+    .announcement-card {
+        padding: 1.125rem;
+        border-radius: 0;
+    }
+
+    /* Disable hover effects on touch devices */
+    .neworder .category-btn:hover,
+    .nav-tab-btn:hover,
+    .announcement-card:hover,
+    .dropdown-item:hover {
+        transform: none;
+    }
+}
+
+/* Mobile optimization */
+@media (max-width: 576px) {
+    html {
+        font-size: 14px;
+    }
+
+    .neworder {
+        padding: 0.5rem 0;
+    }
+
+    .app-content {
+        padding: 1rem 0.5rem;
+    }
+
+    .card {
+        border-radius: 0;
+        margin-bottom: 1rem;
+    }
+
+    .card-header,
+    .card-body {
+        padding: 1rem 0.875rem;
+    }
+
+    .card-header-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 0;
+    }
+
+    .card-title {
+        font-size: 1.125rem;
+        font-weight: 700;
+    }
+
+    .neworder .category-btn {
+        padding: 0.75rem 1rem;
+        font-size: 0.85rem;
+        border-radius: 0;
+        margin-bottom: 0.5rem;
+    }
+
+    .category-buttons {
+        gap: 0.5rem;
+        padding: 0.5rem;
+    }
+
+    .neworder .category-btn i {
+        font-size: 1rem;
+    }
+
+    .nav-tabs {
+        gap: 0.375rem;
+        padding: 0 0.5rem;
+    }
+
+    .nav-tab-btn {
+        font-size: 0.8rem;
+        padding: 0.625rem 0.75rem;
+        border-radius: 0;
+        min-width: auto;
+        flex: 1;
+    }
+
+    .nav-tab-btn i {
+        font-size: 1rem;
+    }
+
+    .announcement-card {
+        padding: 1rem 0.875rem;
+        border-radius: 0;
+        margin-bottom: 1rem;
+    }
+
+    .announcement-title {
+        font-size: 0.95rem;
+        font-weight: 600;
+    }
+
+    .announcement-content {
+        font-size: 0.9rem;
+        line-height: 1.4;
+    }
+
+    .neworder-announcements-col .card-header .card-title {
+        font-size: 1.1rem;
+    }
+
+    /* Mobile dropdown menu styling - unified with search results */
+    .neworder .dropdown-menu {
+        background: var(--card-bg) !important;
+        border: 1px solid var(--highlight) !important;
+        border-radius: 0 !important;
+        box-shadow: 0 0 20px rgba(0, 0, 0, 0.8) !important;
+        padding: 0.5rem !important;
+        -webkit-backdrop-filter: blur(20px);
+        backdrop-filter: blur(20px);
+        max-height: 350px !important;
+        overflow-y: auto !important;
+    }
+
+    /* Improved touch targets - unified styling for both search results and dropdown items */
+    .neworder .dropdown-menu .dropdown-item,
+    .neworder #serviceSearchResults .result-item {
+        padding: 1rem 1.25rem !important;
+        font-size: 0.95rem !important;
+        border-radius: 0 !important;
+        margin: 0.25rem 0 !important;
+        background: transparent !important;
+        color: var(--text-primary) !important;
+        border: 0 !important;
+        text-align: left !important;
+        cursor: pointer !important;
+        line-height: 1.4 !important;
+        min-height: 48px !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+
+    .neworder .dropdown-menu .dropdown-item:hover,
+    .neworder #serviceSearchResults .result-item:hover {
+        background: rgba(252, 238, 10, 0.1) !important;
+        color: var(--highlight) !important;
+    }
+
+    /* Active state styling for consistency */
+    .neworder .dropdown-menu .dropdown-item.active {
+        background: rgba(252, 238, 10, 0.15) !important;
+        color: var(--highlight) !important;
+        font-weight: 600 !important;
+        border-left: 3px solid var(--highlight) !important;
+    }
+
+    /* Better mobile announcements */
+    .announcement-card {
+        padding: 1.25rem !important;
+        border-radius: 0 !important;
+        margin-bottom: 1.25rem !important;
+    }
+
+    .announcement-title {
+        font-size: 1rem !important;
+        margin-bottom: 0.875rem !important;
+    }
+
+    .announcement-content {
+        font-size: 0.9rem !important;
+        line-height: 1.5 !important;
+    }
+
+    /* Better mobile tab navigation */
+    .nav-tab-btn {
+        padding: 1rem 1.25rem !important;
+        font-size: 0.9rem !important;
+        border-radius: 0 !important;
+        min-height: 48px !important;
+        margin-right: 0.5rem !important;
+    }
+}
+
+/* Fix for very small screens */
+@media (max-width: 360px) {
+    html {
+        font-size: 13px;
+    }
+
+    .app-content {
+        padding: 0.75rem 0.5rem;
+    }
+
+    .card-header,
+    .card-body {
+        padding: 0.875rem;
+    }
+
+    .nav-tab-btn i,
+    .neworder .category-btn i {
+        font-size: 1rem;
+    }
+    .neworder .dropdown-menu {
+        max-height: 280px;
+    }
+}
+
+/* Fix for Safari mobile - prevent zoom on form inputs scoped to neworder */
+@media not all and (min-resolution: 0.001dpcm) {
+    @media (max-width: 768px) {
+        .neworder input,
+        .neworder select,
+        .neworder textarea,
+        .neworder button {
+            font-size: 16px;
+        }
+    }
+}
+
+/* Fix loading flash on dark theme */
+html.dark-mode {
+    background-color: var(--primary-bg);
+}
+
+/* Enhanced scrollbar for main content */
+.neworder .card-body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.neworder .card-body::-webkit-scrollbar-track {
+    background: rgba(30, 41, 59, 0.3);
+    border-radius: 0;
+}
+
+.neworder .card-body::-webkit-scrollbar-thumb {
+    background: var(--highlight);
+    border-radius: 0;
+}
+
+.neworder .card-body::-webkit-scrollbar-thumb:hover {
+    background: #e6d805;
+}
+
+/* Prevent overflow of images */
+.neworder img,
+.neworder svg {
+    max-width: 100%;
+    height: auto;
+}
+
+/* Fix for tab switching JavaScript */
+.tab-content [data-toggle="tab"] {
+    cursor: pointer;
+}
+
+.neworder div.dropdown-menu.show {
+    width: 100%;
+}
+
+/* Spacing utilities */
+.mb-2 {
+    margin-bottom: 0.5rem !important;
+}
+
+.gap-2 {
+    gap: 0.5rem;
+}
+
+/* Datepicker customization */
+.datepicker-input {
+    background: rgba(0, 0, 0, 0.3) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--border-color) !important;
+}
+
+/* Fix row spacing in ajax loaded content */
+#order_min .row,
+#order_delay .row {
+    margin-left: -10px;
+    margin-right: -10px;
+}
+
+#order_min .col-md-6,
+#order_delay .col-md-6,
+#order_min .col-xs-6,
+#order_delay .col-xs-6 {
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+/* Ensure clear button looks integrated */
+#clearExpiry {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    border-left: 0;
+    background: rgba(252, 238, 10, 0.05);
+    color: var(--text-secondary);
+    border-color: var(--border-color);
+}
+
+#clearExpiry:hover {
+    color: var(--highlight);
+    background: rgba(252, 238, 10, 0.1);
+}
+
+/* Remove checkmark icon on the active item */
+#category-drop .dropdown-item.active::before,
+#orders-drop .dropdown-item.active::before {
+    content: none;
+}
+
+/* --- Service Details Box: Modern UI --- */
+.service-details-box {
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--highlight);
+    border-radius: 0;
+    padding: 1.5rem;
+    margin: 1.5rem 0;
+    color: var(--text-secondary);
+    display: none; /* Initially hidden */
+    box-shadow: 0 0 10px rgba(252, 238, 10, 0.1);
+    position: relative;
+}
+
+.service-details-box .detail-item {
+    margin-bottom: 1.25rem;
+}
+
+.service-details-box .detail-item:last-child {
+    margin-bottom: 0;
+}
+
+.service-details-box strong {
+    display: block;
+    margin-bottom: 0.6rem;
+    font-weight: 600;
+    color: var(--highlight);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-family: "Courier New", monospace;
+}
+
+.service-details-box strong i {
+    color: var(--highlight);
+    margin-right: 0.5rem;
+    width: 20px;
+    text-align: center;
+}
+
+#service-description,
+#service-avgtime,
+#service-min,
+#service-max {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 40px;
+    padding: 0.75rem 1rem;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    box-sizing: border-box;
+    word-wrap: break-word;
+    font-family: "Courier New", monospace;
+}
+
+#service-description {
+    margin: 0;
+}
+
+.service-details-box .detail-row {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.service-details-box .detail-row .detail-item {
+    flex: 1;
+    min-width: 120px;
+}
+
+@media (max-width: 576px) {
+    .service-details-box .detail-row {
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+    .service-details-box .detail-row .detail-item {
+        min-width: 100%;
+    }
+}
+
+/* --- New Flexbox Layout for Order Page --- */
+.neworder-content-grid {
+    display: flex;
+    gap: 1.5rem;
+    align-items: flex-start;
+    width: 100%;
+    max-width: 100%;
+}
+
+.neworder-main-col {
+    flex: 0 0 calc(65% - 0.75rem);
+    min-width: 0;
+    max-width: calc(65% - 0.75rem);
+    width: calc(65% - 0.75rem);
+}
+
+.neworder-announcements-col {
+    flex: 0 0 calc(35% - 0.75rem);
+    min-width: 0;
+    max-width: calc(35% - 0.75rem);
+    width: calc(35% - 0.75rem);
+    position: -webkit-sticky;
+    position: sticky;
+    top: 95px;
+}
+
+/* Keep cards strictly within column width */
+.neworder-main-col .order-card,
+.neworder-announcements-col .announcement-card-container {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+/* Responsive: stack columns on tablet and below */
+@media (max-width: 991.98px) {
+    .neworder-content-grid {
+        display: block;
+    }
+    .neworder-main-col,
+    .neworder-announcements-col {
+        width: 100%;
+        flex: none;
+        max-width: 100%;
+        position: static;
+        top: auto;
+    }
+    .neworder-announcements-col {
+        margin-top: 1rem;
+    }
+}
+
+/* Desktop reinforcement without !important */
+@media (min-width: 992px) {
+    .neworder > .row {
+        display: flex;
+        align-items: stretch;
+    }
+    .order-card,
+    .announcement-card-container {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+}
+
+/* Enhanced Themed Checkbox v2 */
+.checkbox-container {
+    display: flex;
+    align-items: center;
+    gap: 14px; /* More space */
+    margin-bottom: 1.5rem;
+}
+
+.form-check-input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+.form-check-label {
+    position: relative;
+    cursor: pointer;
+    padding-left: 48px; /* Space for the 32px box + gap */
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    user-select: none;
+    font-weight: 500;
+    color: var(--text-primary);
+    font-family: "Courier New", monospace;
+}
+
+.form-check-label a {
+    color: var(--highlight);
+    text-decoration: none;
+}
+.form-check-label a:hover {
+    color: #fff;
+    text-decoration: underline;
+    background-color: var(--highlight);
+}
+
+/* Apply base styles to all themed checkboxes */
+#dripfeed .form-check-label,
+.checkbox-container .form-check-label {
+    position: relative;
+    cursor: pointer;
+    padding-left: 42px; /* Reduced from 48px to move text left */
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    user-select: none;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+label.has-depends {
+    margin-top: 30px;
+}
+
+#dripfeed .form-check-input,
+.checkbox-container .form-check-input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+/* The custom checkbox box */
+#dripfeed .form-check-label::before,
+.checkbox-container .form-check-label::before {
+    content: "";
+    position: absolute;
+
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 25px;
+    height: 25px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--highlight);
+    border-radius: 0;
+    box-shadow: none;
+}
+
+/* The checkmark icon */
+#dripfeed .form-check-label::after,
+.checkbox-container .form-check-label::after {
+    content: "\f00c"; /* Font Awesome check icon */
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 20px;
+    color: #000;
+    opacity: 0;
+}
+
+/* Hover state */
+#dripfeed .form-check-input:not(:checked) + .form-check-label:hover::before,
+.checkbox-container
+    .form-check-input:not(:checked)
+    + .form-check-label:hover::before {
+    border-color: var(--highlight);
+    box-shadow: 0 0 5px var(--highlight);
+}
+
+/* Checked state */
+#dripfeed .form-check-input:checked + .form-check-label::before,
+.checkbox-container .form-check-input:checked + .form-check-label::before {
+    background: var(--highlight);
+    border-color: var(--highlight);
+    box-shadow: 0 0 10px var(--highlight);
+}
+
+#dripfeed .form-check-input:checked + .form-check-label::after,
+.checkbox-container .form-check-input:checked + .form-check-label::after {
+    opacity: 1;
+}
+
+/* Focus state for accessibility */
+#dripfeed .form-check-input:focus-visible + .form-check-label::before,
+.checkbox-container
+    .form-check-input:focus-visible
+    + .form-check-label::before {
+    outline: 2px solid var(--highlight);
+    outline-offset: 2px;
+}
+
+/* Adjust position of min-max text */
+.help-block.min-max {
+    margin-top: 0.25rem;
+    display: block;
+    text-align: left;
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding-right: 4px;
+    font-family: "Courier New", monospace;
+}
+@media (max-width: 576px) {
+    .help-block.min-max {
+        font-size: 13px;
+    }
+}
+
+/* Modern Charge Field Styling */
+.charge-group {
+    margin-top: 1.5rem;
+}
+
+.charge-group .input-group {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--highlight);
+    border-radius: 0;
+    overflow: visible;
+    box-shadow: none;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    transition: none;
+    min-height: 52px;
+}
+
+/* Focus ring on whole group when input is focused */
+.charge-group .input-group:focus-within {
+    border-color: var(--highlight);
+    box-shadow: 0 0 10px var(--highlight-light);
+    transform: none;
+}
+
+/* Icon capsule */
+.charge-group .input-group-text {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 56px;
+    height: 52px;
+    padding: 0.75rem 1rem;
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--highlight);
+    text-align: center;
+    background: transparent;
+    border: none;
+    flex-shrink: 0;
+    border-radius: 0;
+}
+
+.charge-group .input-group-text i {
+    color: var(--highlight);
+    font-size: 1.1rem;
+}
+
+/* Charge field text */
+#chargeField {
+    flex: 1;
+    width: 100%;
+    height: 52px;
+    padding: 0 1rem 0 0;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--highlight);
+    background: transparent;
+    border: none !important;
+    border-radius: 0;
+    box-shadow: none !important;
+    outline: none !important;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    font-weight: 700;
+    box-sizing: border-box;
+    margin: 0;
+    font-family: "Courier New", monospace;
+}
+
+#chargeField:focus {
+    outline: none;
+    box-shadow: none;
+    color: var(--highlight) !important;
+}
+
+.place-order-btn i {
+    margin-right: 8px;
+}
+
+/* Constrain width on large screens to prevent oversized blocks */
+@media (min-width: 1200px) {
+    .neworder.container-fluid {
+        max-width: 100%;
+        width: 100%;
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    .neworder .card-body {
+        padding: 1.5rem;
+    }
+
+    .neworder .card-header {
+        padding: 1.25rem 1.5rem;
+    }
+}
+
+/* Modernize server-injected description and average time blocks */
+.order-card #description > .control-label,
+.order-card #description > label.control-label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-weight: 600;
+    color: var(--highlight);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-family: "Courier New", monospace;
+}
+
+.order-card #description > .panel-body,
+.order-card #description > #service_description,
+.order-card #description > div#service_description.panel-body {
+    display: block;
+    width: 100%;
+    min-height: 40px;
+    padding: 0.75rem 1rem;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    box-sizing: border-box;
+    box-shadow: none;
+    word-wrap: break-word;
+    font-family: "Courier New", monospace;
+}
+
+/* Tighter spacing between consecutive server blocks */
+.order-card #description + #description {
+    margin-top: -0.5rem;
+}
+
+/* --- Modern Service Search --- */
+.service-search-group {
+    position: relative;
+    margin-bottom: 1.5rem;
+}
+
+.service-search-group .input-group {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--highlight);
+    border-radius: 0;
+    overflow: visible;
+    box-shadow: 0 0 5px rgba(252, 238, 10, 0.1);
+    transition: none;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    min-height: 52px;
+}
+
+.service-search-group .input-group:focus-within {
+    border-color: var(--highlight);
+    box-shadow: 0 0 10px var(--highlight-light);
+    background: rgba(0, 0, 0, 0.5);
+    transform: none;
+}
+
+.service-search-group .input-group-text {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 1rem;
+    height: 52px;
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--highlight);
+    text-align: center;
+    background: transparent;
+    border: none;
+    flex-shrink: 0;
+    border-radius: 0;
+}
+
+.service-search-group .input-group-text:focus,
+.service-search-group .input-group-text:focus-visible {
+    outline: none;
+}
+
+.service-search-group .input-group-text i {
+    color: var(--highlight);
+    font-size: 1rem;
+}
+
+.service-search-group #serviceSearchInput {
+    flex: 1;
+    width: 100%;
+    height: 52px;
+    padding: 0 1rem 0 0;
+    font-size: 1rem;
+    line-height: 1.5;
+    color: var(--text-primary);
+    background: transparent;
+    border: none !important;
+    border-radius: 0;
+    box-shadow: none !important;
+    outline: none !important;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    -webkit-tap-highlight-color: transparent;
+    box-sizing: border-box;
+    margin: 0;
+    font-family: "Courier New", monospace;
+}
+
+.service-search-group #serviceSearchInput:focus,
+.service-search-group #serviceSearchInput:focus-visible {
+    outline: none !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Search Results Dropdown */
+.neworder #serviceSearchResults {
+    display: block;
+    position: absolute;
+    top: calc(100% + 8px) !important;
+    bottom: auto !important;
+    left: 0;
+    right: 0;
+    z-index: 1050;
+    max-height: 350px;
+    overflow-y: auto;
+    background: var(--card-bg);
+    border: 1px solid var(--highlight);
+    border-radius: 0;
+    box-shadow: 0 0 15px rgba(0, 0, 0, 0.5);
+    padding: 0.5rem;
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+}
+
+.neworder #serviceSearchResults[hidden] {
+    display: none;
+}
+
+.neworder #serviceSearchResults .result-item {
+    display: flex;
+    flex-wrap: nowrap; /* keep single line by default */
+    align-items: center;
+    gap: 4px 10px;
+    width: 100%;
+    padding: 0.875rem 1rem;
+    color: var(--text-primary);
+    background: transparent;
+    border: 0;
+    text-align: left;
+    border-radius: 0;
+    cursor: pointer;
+    line-height: 1.4;
+    font-family: "Courier New", monospace;
+}
+
+.neworder #serviceSearchResults .result-item:hover {
+    background: rgba(252, 238, 10, 0.1);
+    color: var(--highlight);
+}
+
+.result-item .result-id {
+    font-weight: 700;
+    color: var(--highlight);
+    font-size: 0.9rem;
+}
+
+.result-item .result-name {
+    flex: 1 1 auto;
+    min-width: 60%;
+}
+
+.result-item .result-cat {
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    opacity: 0.8;
+    flex-basis: 100%;
+    margin-top: -2px;
+}
+
+/* Price styling to match charge field accent */
+.neworder #serviceSearchResults .result-price,
+#orders-drop .result-price {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(34, 197, 94, 0.08);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: #22c55e;
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding: 6px 10px;
+    border-radius: 0;
+    white-space: nowrap; /* keep on one line by default */
+    flex-shrink: 0; /* Prevent the price from shrinking */
+}
+
+/* Keep currency and amount glued together */
+.neworder #serviceSearchResults .result-price .currency,
+#orders-drop .result-price .currency {
+    color: #86efac;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.neworder #serviceSearchResults .result-price .amount,
+#orders-drop .result-price .amount {
+    white-space: nowrap;
+}
+
+/* Allow wrapping only on very narrow screens */
+@media (max-width: 420px) {
+    .neworder #serviceSearchResults .result-price,
+    #orders-drop .result-price {
+        white-space: normal;
+    }
+}
+
+/* Keep id, name and price on one line with graceful truncation */
+.neworder #serviceSearchResults .result-id,
+#orders-drop .result-id {
+    color: var(--highlight);
+    font-weight: 700;
+    flex: 0 0 auto;
+}
+
+.neworder #serviceSearchResults .result-sep,
+#orders-drop .result-sep {
+    color: var(--text-secondary);
+    opacity: 0.7;
+    flex: 0 0 auto;
+}
+
+.neworder #serviceSearchResults .result-name,
+#orders-drop .result-name,
+#orders-drop .dropdown-item .result-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: normal; /* Allow wrapping for both */
+    word-break: break-word; /* Allow wrapping for both */
+}
+
+#orders-drop .dropdown-item .result-name {
+    white-space: normal;
+    word-break: break-word;
+}
+
+/* On very small screens, allow wrapping to two lines */
+@media (max-width: 420px) {
+    .neworder #serviceSearchResults .result-item {
+        flex-wrap: wrap;
+        white-space: normal;
+        row-gap: 4px;
+    }
+    .neworder #serviceSearchResults .result-name {
+        white-space: normal;
+    }
+}
+
+/* --- Responsive Enhancements --- */
+
+/* Increase padding on larger screens - preserve left accent bar */
+@media (min-width: 576px) {
+    .neworder.container-fluid {
+        padding-left: 0.25rem;
+        padding-right: 1.5rem;
+    }
+}
+
+/* Constrain width on very large screens */
+@media (min-width: 1400px) {
+    .neworder.container-fluid {
+        max-width: 100%;
+        margin-left: auto;
+        margin-right: auto;
+    }
+}
+
+/* Sticky Place Order button on small devices for better reachability */
+@media (max-width: 576px) {
+    .neworder .order-card .card-body {
+        padding-bottom: calc(76px + env(safe-area-inset-bottom));
+    }
+
+    .neworder .place-order-btn.btn-primary {
+        position: sticky;
+        bottom: max(12px, env(safe-area-inset-bottom));
+        z-index: 1020;
+        box-shadow: 0 0 20px rgba(252, 238, 10, 0.3);
+    }
+
+    .neworder .form-group,
+    .neworder .checkbox-container {
+        scroll-margin-bottom: 96px;
+    }
+}
+
+/* Improve touch targets and scrolling feel */
+@media (max-width: 768px) {
+    .neworder .dropdown-menu {
+        -webkit-overflow-scrolling: touch;
+    }
+    .neworder .form-control,
+    .neworder .dropdown-toggle,
+    .neworder .btn {
+        min-height: 48px;
+    }
+    .neworder .dropdown-item {
+        min-height: 44px;
+    }
+}
+
+/* All animations and transitions removed globally */
+.neworder .no-motion * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+}
+
+/* Replaced global descendant selector with targeted overflow prevention */
+.neworder.container-fluid,
+.neworder {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+/* Only direct children of .neworder get max-width constraint,
+   NOT descendants like dropdown menus, modals, or flatpickr */
+.neworder > .row,
+.neworder > .row > [class^="col-"],
+.neworder > .row > [class*=" col-"] {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+/* Neutralize Bootstrap row negative margins to prevent
+   overflow-x: hidden from clipping the left accent bar */
+.neworder > .row {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+@media (max-width: 767.98px) {
+    .neworder > .row {
+        margin-left: 0;
+        margin-right: 0;
+    }
+    .neworder > .row > [class*="col-"] {
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+    }
+}
+
+/* Consistent container padding without !important */
+.neworder.container-fluid {
+    padding-left: 0.25rem;
+    padding-right: 1rem;
+    overflow-x: hidden;
+    padding-top: 0;
+    padding-bottom: max(120px, calc(120px + env(safe-area-inset-bottom, 0px)));
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+@media (min-width: 576px) {
+    .neworder.container-fluid {
+        padding-right: 1.5rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .neworder.container-fluid {
+        padding-left: 0.25rem;
+        padding-right: 0.75rem;
+    }
+}
+
+/* Ensure rows don't cause horizontal scroll on small screens */
+@media (max-width: 991.98px) {
+    .neworder .row {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+    .neworder .row > [class^="col-"],
+    .neworder .row > [class*=" col-"] {
+        padding-left: 0.5rem !important;
+        padding-right: 0.5rem !important;
+        max-width: 100% !important;
+    }
+}
+
+/* Constrain cards and dropdowns to viewport width */
+.neworder .card,
+.neworder .dropdown-menu {
+    max-width: 100%;
+}
+
+/* Avoid inner elements expanding beyond card */
+.neworder .card-body,
+.neworder .card-header {
+    overflow-x: hidden;
+}
+
+/* Strong overflow guards for neworder page */
+.neworder-page {
+    overflow-x: hidden;
+}
+
+/* Ensure the main content wrapper does not create horizontal scroll when this page is loaded */
+.app-content {
+    overflow-x: hidden;
+}
+
+/* Force order card and its contents to stay within viewport */
+.neworder .order-card {
+    position: relative;
+    overflow: visible;
+    border-left: 3px solid var(--highlight);
+    width: 100% !important;
+    max-width: 100% !important;
+}
+
+.neworder .card {
+    width: 100% !important;
+    max-width: 100% !important;
+}
+
+.neworder .order-card > *,
+.neworder .card > *,
+.neworder .card-body > * {
+    min-width: 0;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+}
+
+/* Prevent tab and category button labels from splitting into two lines */
+.neworder .card .nav-tab-btn span,
+.neworder .card .category-btn span {
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
+}
+
+/* Extra safety: announcement column should never overflow */
+.neworder .announcement-card-container,
+.neworder .announcement-card-container * {
+    max-width: 100%;
+    min-width: 0;
+}
+
+/* Tighten container padding on very small screens */
+@media (max-width: 576px) {
+    .neworder.container-fluid {
+        padding-left: 0.25rem;
+        padding-right: 0.75rem;
+    }
+}
+
+/* Prevent horizontal overflow on mobile without destroying padding */
+@media (max-width: 767.98px) {
+    body,
+    .neworder.container-fluid {
+        overflow-x: hidden;
+    }
+
+    .neworder.container-fluid .order-card,
+    .neworder.container-fluid .announcement-card-container {
+        width: 100%;
+        max-width: 100%;
+        border-radius: 0;
+        margin: 0;
+    }
+}
+
+/* --- Service Features Individual Items with Borders --- */
+#service-features {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    width: 100%;
+    margin: 1rem 0;
+}
+
+#feature-dripfeed,
+#feature-refill,
+#feature-cancel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem 1rem;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border-color);
+    border-radius: 0;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    font-weight: 500;
+    box-shadow: none;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    position: relative;
+    width: 100%;
+    min-height: 50px;
+    text-align: center;
+    gap: 0.5rem;
+    font-family: "Courier New", monospace;
+}
+
+#feature-dripfeed:hover,
+#feature-refill:hover,
+#feature-cancel:hover {
+    border-color: var(--highlight);
+    box-shadow: 0 0 5px var(--highlight-light);
+    color: var(--highlight);
+}
+
+#feature-dripfeed i,
+#feature-refill i,
+#feature-cancel i {
+    color: inherit;
+    margin-right: 0.5rem;
+    font-size: 1rem;
+}
+
+#feature-dripfeed .status,
+#feature-refill .status,
+#feature-cancel .status {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    font-size: 0.85rem;
+}
+
+#feature-dripfeed .status.enabled,
+#feature-refill .status.enabled,
+#feature-cancel .status.enabled {
+    color: #22c55e;
+}
+
+#feature-dripfeed .status.disabled,
+#feature-refill .status.disabled,
+#feature-cancel .status.disabled {
+    color: #ef4444;
+}
+
+/* Mobile responsive design */
+@media (max-width: 768px) {
+    #service-features {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.5rem;
+        margin: 0.875rem 0;
+    }
+
+    #feature-dripfeed,
+    #feature-refill,
+    #feature-cancel {
+        padding: 0.5rem 0.25rem;
+        font-size: 0.75rem;
+        border-radius: 0;
+        min-height: 44px;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    #feature-dripfeed i,
+    #feature-refill i,
+    #feature-cancel i {
+        font-size: 0.85rem;
+        margin-right: 0;
+    }
+
+    #feature-dripfeed .status,
+    #feature-refill .status,
+    #feature-cancel .status {
+        font-size: 0.7rem;
+        line-height: 1.2;
+    }
+}
+
+/* Very small screens */
+@media (max-width: 480px) {
+    #service-features {
+        gap: 0.375rem;
+        margin: 0.75rem 0;
+    }
+
+    #feature-dripfeed,
+    #feature-refill,
+    #feature-cancel {
+        padding: 0.375rem 0.125rem;
+        font-size: 0.7rem;
+        border-radius: 0;
+        min-height: 40px;
+        gap: 0.125rem;
+    }
+
+    #feature-dripfeed i,
+    #feature-refill i,
+    #feature-cancel i {
+        font-size: 0.75rem;
+    }
+
+    #feature-dripfeed .status,
+    #feature-refill .status,
+    #feature-cancel .status {
+        font-size: 0.65rem;
+        line-height: 1.1;
+    }
+}
+
+/* === Unify Select Service dropdown with service search results === */
+#orders-drop .dropdown-item {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px 10px;
+    width: 100%;
+    padding: 0.875rem 1rem;
+    color: var(--text-primary);
+    background: transparent;
+    border: 0;
+    text-align: left;
+    border-radius: 0;
+    cursor: pointer;
+    line-height: 1.4;
+    font-family: "Courier New", monospace;
+    white-space: normal; /* CHANGED: allow wrapping */
+}
+
+#orders-drop .result-id,
+#orders-drop .result-sep {
+    flex: 0 0 auto;
+}
+
+#orders-drop .result-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+}
+
+#orders-drop .result-price {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(34, 197, 94, 0.08);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    color: #22c55e;
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding: 6px 10px;
+    border-radius: 0;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+#orders-drop .result-price .currency {
+    color: #86efac;
+    font-weight: 600;
+    white-space: nowrap;
+}
+#orders-drop .result-price .amount {
+    white-space: nowrap;
+}
+
+#orders-drop .dropdown-item:hover {
+    background: rgba(252, 238, 10, 0.1);
+    color: var(--highlight);
+}
+
+@media (max-width: 420px) {
+    #orders-drop .dropdown-item {
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+}
+
+/* --- Migrated from neworder.twig inline style block --- */
+
+/* Flatpickr past-disabled-day styling */
+.flatpickr-calendar .flatpickr-day.past-disabled-day {
+    color: #9aa0a6;
+    background-color: transparent;
+    border-color: transparent;
+    cursor: not-allowed;
+}
+
+/* Override autofill background for dark theme */
+.neworder input:-webkit-autofill,
+.neworder input:-webkit-autofill:hover,
+.neworder input:-webkit-autofill:focus,
+.neworder input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 30px #000 inset;
+    -webkit-text-fill-color: #b0b0b0;
+    transition: background-color 5000s ease-in-out 0s;
+}
+
+/* Remove number input spinners */
+.neworder input[type="number"] {
+    appearance: none;
+    -moz-appearance: textfield;
+}
+
+/* Sub-form row alignment for dynamically injected fields */
+#neworder_fields .row {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+#neworder_fields .col-md-6 {
+    padding-left: 5px;
+    padding-right: 5px;
+}
+
+/* Order dropdowns must escape the card body and stack above later form fields. */
+.neworder .card,
+.neworder .order-card,
+.neworder .order-card > .card-body,
+.neworder .order-card .card-body {
+    overflow: visible;
+}
+
+.neworder .dropdown {
+    z-index: 1;
+}
+
+.neworder .dropdown.dropdown-open {
+    z-index: 1060;
+}
+
+.neworder .dropdown-menu.show {
+    display: block;
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+}
+
+.neworder .dropdown-empty {
+    padding: 1rem;
+    color: var(--text-secondary);
+    background: var(--card-bg);
+    font-family: "Courier New", monospace;
+}
+
+.neworder .search-result-item:focus-visible,
+.neworder .dropdown-item:focus-visible,
+.neworder .category-btn:focus-visible,
+.neworder .place-order-btn:focus-visible {
+    outline: 2px solid var(--highlight);
+    outline-offset: 2px;
+}
+
+.neworder-client-errors {
+    display: block;
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--danger);
+    border-radius: 0.5rem;
+    color: #fff;
+    background: rgba(220, 53, 69, 0.18);
+}
+
+.neworder-client-errors[hidden] {
+    display: none;
+}
+
+.neworder [aria-invalid="true"] {
+    border-color: var(--danger) !important;
+    box-shadow: 0 0 0 0.2rem rgba(220, 53, 69, 0.2) !important;
+}
+
+.neworder .place-order-btn[disabled],
+.neworder .place-order-btn[aria-busy="true"] {
+    cursor: wait;
+    opacity: 0.72;
+}
+
+.neworder .dropdown-toggle:disabled,
+.neworder .dropdown-menu.is-loading {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.neworder #serviceSearchResults.is-loading::before {
+    display: block;
+    padding: 0.75rem;
+    color: #fff;
+    content: "Searching...";
+}

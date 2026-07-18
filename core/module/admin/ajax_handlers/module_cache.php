@@ -11,7 +11,7 @@ $return = "<form class=\"form\" action=\"" . site_url("admin/settings/modules/mo
 
         <div class=\"modal-body\">
 
-     
+
      <div class=\"form-group\">
           <label class=\"control-label\">Cache Sistemi</label>
           <select class=\"form-control\" name=\"cache\">
@@ -27,17 +27,15 @@ if ($settings["cache"] == 1) {
 $return .= ">Passive</option>
           </select>
         </div>
-     
+
      <div class=\"form-group\">
               <label class=\"control-label\">Cache Time (Hours)</label>
               <input type=\"text\" class=\"form-control\" name=\"cache_time\" value=\"" . $settings["cache_time"] . "\">
             </div>
 
         </div>
-        
-        </div>
 
-          <div class=\"modal-footer\">            
+          <div class=\"modal-footer\">
           <button type=\"submit\" class=\"btn btn-primary\">Update Settings</button>
             <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">Close</button>
           </div>

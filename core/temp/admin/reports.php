@@ -28,11 +28,11 @@
         if($action == "profit"){
             $valStr = reportMonthCharge($m, $year, ["services"=>isset($_POST["services"])?$_POST["services"]:[],"status"=>isset($_POST["statuses"])?$_POST["statuses"]:[], "user_filter"=>$_POST['user_filter'] ?? []]);
             $val = (float)str_replace(',', '', $valStr);
-            
+
             $netStr = reportMonthChargeNet($m, $year, ["services"=>isset($_POST["services"])?$_POST["services"]:[],"status"=>isset($_POST["statuses"])?$_POST["statuses"]:[], "user_filter"=>$_POST['user_filter'] ?? []]);
             $netVal = (float)str_replace(',', '', $netStr);
             $totalNetYearly += $netVal;
-            
+
         } elseif($action == "payments"){
             $valStr = reportMonthPayments($m, $year, ["methods"=>isset($_POST["methods"])?$_POST["methods"]:[], "user_filter"=>$_POST['user_filter'] ?? []]);
             $val = (float)str_replace(',', '', $valStr);
@@ -49,7 +49,7 @@
     $statusData = [];
     $statusColors = [];
     $colorMap = [
-        'Pending' => '#f0ad4e', 'In Progress' => '#5bc0de', 'Completed' => '#5cb85c', 
+        'Pending' => '#f0ad4e', 'In Progress' => '#5bc0de', 'Completed' => '#5cb85c',
         'Partial' => '#aa66cc', 'Processing' => '#0275d8', 'Canceled' => '#d9534f', 'Failed' => '#d9534f'
     ];
     foreach($orderStatusDist as $item){
@@ -73,8 +73,8 @@
        <div class="col-lg-12">
            <h1 class="page-header" style="margin-top: 10px; margin-bottom: 20px; font-size: 24px; display: flex; justify-content: space-between; align-items: center;">
                <span>
-                   <?php echo $actionTitle; ?> 
-                   <small class="text-muted">Report for <?php echo $year; ?></small>
+                   <?php echo $actionTitle; ?>
+                   <small class="text-muted">Report for <?php echo htmlspecialchars($year, ENT_QUOTES, 'UTF-8'); ?></small>
                </span>
                <button onclick="window.print()" class="btn btn-default"><i class="fa fa-print"></i> Print Report</button>
            </h1>
@@ -91,7 +91,7 @@
             </ul>
 
             <form class="form-inline pull-right" action="<?php echo site_url("admin/reports/".$action."?year=".$year) ?>" method="post" style="margin-top: 5px;">
-                
+
                 <div class="form-group">
                     <div class="btn-group" role="group">
                         <?php foreach($yearList as $yearl): ?>
@@ -101,10 +101,10 @@
                         <?php endforeach; ?>
                     </div>
                 </div>
-                
+
                 <!-- User Filter Dropdown -->
                 <div class="form-group" style="margin-left: 10px;">
-                   <select class="selectpicker" data-actions-box="true" data-live-search="true" name="user_filter[]" multiple="" 
+                   <select class="selectpicker" data-actions-box="true" data-live-search="true" name="user_filter[]" multiple=""
                             data-select-all-text="Select All" data-deselect-all-text="Deselect All" data-none-selected-text="All Users"
                             data-size="10" title="All Users" tabindex="-98" data-width="150px">
                         <?php foreach($allUsers as $u): ?>
@@ -115,7 +115,7 @@
 
                 <!-- Common Payment Method Filter -->
                 <div class="form-group" style="margin-left: 10px;">
-                    <select class="selectpicker" data-actions-box="true" data-live-search="true" name="methods[]" multiple="" 
+                    <select class="selectpicker" data-actions-box="true" data-live-search="true" name="methods[]" multiple=""
                             data-select-all-text="Select All" data-deselect-all-text="Deselect All" data-none-selected-text="Payment Methods"
                             data-max-options="100" data-size="10" title="Payment Methods" tabindex="-98">
                         <?php foreach($methods as $method ): ?>
@@ -126,7 +126,7 @@
 
                 <?php if( $action == "profit" || $action == "orders" ): ?>
                 <div class="form-group" style="margin-left: 10px;">
-                    <select class="selectpicker" data-actions-box="true" data-live-search="true" name="services[]" multiple="" 
+                    <select class="selectpicker" data-actions-box="true" data-live-search="true" name="services[]" multiple=""
                             data-select-all-text="Select All" data-deselect-all-text="Deselect All" data-none-selected-text="Services"
                             data-max-options="100" data-size="10" title="Services" tabindex="-98">
                         <?php $c=0;foreach($serviceList as $category => $services ): $c++; ?>
@@ -141,7 +141,7 @@
                     </select>
                 </div>
                 <div class="form-group" style="margin-left: 10px;">
-                    <select class="selectpicker" name="statuses[]" multiple="" 
+                    <select class="selectpicker" name="statuses[]" multiple=""
                             data-select-all-text="Select All" data-deselect-all-text="Deselect All" data-none-selected-text="Order Status"
                             data-max-options="100" data-size="10" title="Order Status" tabindex="-98">
                         <option value="cron" <?php if( $_POST ): if( isset($_POST["statuses"]) && in_array("cron",$_POST["statuses"]) ): echo 'selected'; endif; else: echo 'selected'; endif; ?>>Waiting for Cron</option>
@@ -205,7 +205,7 @@
                </div>
            </div>
        </div>
-       
+
        <!-- Side Analytics (Status Pie & Top Services) -->
        <div class="col-lg-4 col-md-12">
             <!-- Order Status Pie Chart -->
@@ -262,7 +262,7 @@
        </div>
    </div>
    <?php endif; ?>
-   
+
    <!-- Detail Report Tabs Section -->
     <div class="row">
         <div class="col-md-12">
@@ -284,7 +284,7 @@
 
                     <!-- Tab panes -->
                     <div class="tab-content" style="margin-top: 15px;">
-                        
+
                         <!-- Daily Breakdown Tab -->
                         <div role="tabpanel" class="tab-pane active" id="tab_daily">
                             <div class="table-responsive">
@@ -304,7 +304,7 @@
                                                 <td align="center" class="active"><b><?=$day?></b></td>
                                                 <?php for( $month=1; $month<=12; $month++ ): ?>
                                                     <td align="center">
-                                                        <?php echo reportDayCharge($day,$month,$year,["services"=>isset($_POST["services"])?$_POST["services"]:[],"status"=>isset($_POST["statuses"])?$_POST["statuses"]:[], "user_filter"=>$_POST['user_filter'] ?? []]); ?>
+                                                        <?php echo ($day <= cal_days_in_month(CAL_GREGORIAN, $month, $year)) ? reportDayCharge($day,$month,$year,["services"=>isset($_POST["services"])?$_POST["services"]:[],"status"=>isset($_POST["statuses"])?$_POST["statuses"]:[], "user_filter"=>$_POST['user_filter'] ?? []]) : '-'; ?>
                                                     </td>
                                                 <?php endfor; ?>
                                             </tr>
@@ -327,7 +327,7 @@
                                                 <td align="center" class="active"><b><?=$day?></b></td>
                                                 <?php for( $month=1; $month<=12; $month++ ): ?>
                                                     <td align="center">
-                                                        <?php echo reportDayPayments($day,$month,$year,["methods"=>isset($_POST["methods"])?$_POST["methods"]:[], "user_filter"=>$_POST['user_filter'] ?? []]); ?>
+                                                        <?php echo ($day <= cal_days_in_month(CAL_GREGORIAN, $month, $year)) ? reportDayPayments($day,$month,$year,["methods"=>isset($_POST["methods"])?$_POST["methods"]:[], "user_filter"=>$_POST['user_filter'] ?? []]) : '-'; ?>
                                                     </td>
                                                 <?php endfor; ?>
                                             </tr>
@@ -344,7 +344,7 @@
                                                 <td align="center" class="active"><b><?=$day?></b></td>
                                                 <?php for( $month=1; $month<=12; $month++ ): ?>
                                                     <td align="center">
-                                                        <?php echo reportDayOrders($day,$month,$year,["services"=>isset($_POST["services"])?$_POST["services"]:[],"status"=>isset($_POST["statuses"])?$_POST["statuses"]:[], "user_filter"=>$_POST['user_filter'] ?? []]); ?>
+                                                        <?php echo ($day <= cal_days_in_month(CAL_GREGORIAN, $month, $year)) ? reportDayOrders($day,$month,$year,["services"=>isset($_POST["services"])?$_POST["services"]:[],"status"=>isset($_POST["statuses"])?$_POST["statuses"]:[], "user_filter"=>$_POST['user_filter'] ?? []]) : '-'; ?>
                                                     </td>
                                                 <?php endfor; ?>
                                             </tr>
@@ -514,7 +514,7 @@
                                 <div class="alert alert-info">No ticket data available.</div>
                             <?php endif; ?>
                         </div>
-                        
+
                     </div>
                 </div>
             </div>
@@ -527,7 +527,7 @@
 <script src="/vendors/Chart.js/dist/Chart.min.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function() {
-    
+
     // --- Main Monthly Chart ---
     var ctx = document.getElementById('reportChart').getContext('2d');
     var chartData = <?php echo json_encode($chartData); ?>;
@@ -535,9 +535,9 @@ document.addEventListener("DOMContentLoaded", function() {
     var actionType = "<?php echo $action; ?>";
     var label = "<?php echo $actionTitle; ?>";
 
-    var bgColor = 'rgba(54, 162, 235, 0.5)'; 
+    var bgColor = 'rgba(54, 162, 235, 0.5)';
     var borderColor = 'rgba(54, 162, 235, 1)';
-    
+
     if(actionType == 'profit') {
         bgColor = 'rgba(75, 192, 192, 0.5)';
         borderColor = 'rgba(75, 192, 192, 1)';
@@ -623,9 +623,10 @@ document.addEventListener("DOMContentLoaded", function() {
 @media print {
     body * { visibility: hidden; }
     .container-fluid, .container-fluid * { visibility: visible; }
-    .container-fluid { position: absolute; left: 0; top: 0; width: 100%; }
+    .container-fluid { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; }
     .hidden-print { display: none !important; }
-    .panel { border: 1px solid #ccc !important; box-shadow: none !important; }
+    .panel { border: 1px solid #ccc !important; box-shadow: none !important; margin-bottom: 5px; page-break-inside: avoid; }
+    .table-responsive { overflow-x: visible !important; }
 }
 </style>
 

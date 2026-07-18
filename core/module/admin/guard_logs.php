@@ -1,6 +1,6 @@
 <?php
 
-  if( $user["access"]["guard_logs"] != 1  ):
+  if( empty($user["access"]["guard_logs"]) || !$user["access"]["guard_logs"] ):
     header("Location:".site_url("admin"));
     exit();
   endif;
@@ -17,10 +17,12 @@
   elseif( route(2) == "multi-action" ):
     $logs     = $_POST["log"];
     $action   = $_POST["bulkStatus"];
-    foreach ($logs as $id => $value):
-      $delete = $conn->prepare("DELETE FROM guard_log WHERE id=:id ");
-      $delete->execute(array("id"=>$id));
-    endforeach;
+    if( !empty($logs) ):
+      $ids = array_keys($logs);
+      $in  = str_repeat('?,', count($ids) - 1) . '?';
+      $delete = $conn->prepare("DELETE FROM guard_log WHERE id IN ($in)");
+      $delete->execute($ids);
+    endif;
     header("Location:".site_url("admin/guard_logs"));
   endif;
 
