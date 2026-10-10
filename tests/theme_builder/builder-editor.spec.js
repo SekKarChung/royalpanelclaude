@@ -47,6 +47,8 @@ test.describe.serial("Perfect theme builder editor", () => {
     await page.locator("#tbMoreToggle").click();
     await expect(page.locator("#tbMoreMenu")).toBeVisible();
     await page.locator("#tbHelp").click();
+    await expect(page.locator("#bldHelpDrawer")).toHaveClass(/is-open/);
+    await page.locator("#bldHelpShortcuts").click();
     await expect(page.locator("#bldShortcutsModal")).toHaveAttribute(
       "aria-hidden",
       "false",
@@ -69,10 +71,15 @@ test.describe.serial("Perfect theme builder editor", () => {
       "All changes saved",
     );
 
-    const frame = page.frameLocator("#gjs-editor iframe");
+    const frame = page.frameLocator("iframe.gjs-frame");
     await frame
       .locator('[data-bld-node="dashboard.profile-title"]')
       .click();
+    await page.locator(".gjs-toolbar-items .bld-style-drip").click();
+    const contentToggle = page.locator('[data-fi-group-toggle="content"]');
+    if (await contentToggle.count()) {
+      await contentToggle.click();
+    }
 
     const editableNode = page.locator(
       "#friendlyInspector textarea[data-fi-action='content']",
@@ -120,6 +127,11 @@ test.describe.serial("Perfect theme builder editor", () => {
     await frame
       .locator('[data-bld-node="dashboard.profile-title"]')
       .click();
+    await page.locator(".gjs-toolbar-items .bld-style-drip").click();
+    const contentToggle2 = page.locator('[data-fi-group-toggle="content"]');
+    if (await contentToggle2.count()) {
+      await contentToggle2.click();
+    }
     await expect(editableNode).toHaveValue(`${marker} saved twice`);
 
     await editableNode.fill(`${marker} published`);
@@ -133,7 +145,11 @@ test.describe.serial("Perfect theme builder editor", () => {
         response.request().method() === "POST",
     );
     await page.locator("#tbPublish").click();
-    await page.locator("#bldModalConfirm").click();
+    await expect(page.locator("#bldGoLiveModal")).toHaveAttribute(
+      "aria-hidden",
+      "false",
+    );
+    await page.locator("#bldGoLiveConfirm").click();
     const publishResponse = await publishRequest;
     expect(publishResponse.status()).toBe(200);
     const publishPayload = await publishResponse.json();

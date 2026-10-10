@@ -64,6 +64,10 @@ if (!function_exists("themeBuilderComponentPropSchema")) {
             "desc_1" => ["type" => "string", "max_length" => 500],
             "desc_2" => ["type" => "string", "max_length" => 500],
             "desc_3" => ["type" => "string", "max_length" => 500],
+            "bldSourceHtml" => ["type" => "string", "max_length" => 20000],
+            "address" => ["type" => "string", "max_length" => 500],
+            "mapType" => ["type" => "string", "max_length" => 100],
+            "zoom" => ["type" => "int", "min" => 0, "max" => 22],
         ];
     }
 }

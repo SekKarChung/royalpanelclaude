@@ -5,6 +5,17 @@ require_once __DIR__ . "/theme_builder_pages.php";
 require_once __DIR__ . "/theme_builder_base_nodes.php";
 require_once __DIR__ . "/theme_builder_html_sanitizer.php";
 
+// Polyfill for PHP < 8.1
+if (!function_exists("array_is_list")) {
+    function array_is_list(array $array): bool
+    {
+        if ($array === []) {
+            return true;
+        }
+        return array_keys($array) === range(0, count($array) - 1);
+    }
+}
+
 if (!function_exists("renderDashboardLayout")) {
     function renderDashboardLayout(
         $layoutJson,
@@ -932,6 +943,209 @@ if (!function_exists("renderBuilderBaseOverrideCss")) {
     }
 }
 
+if (!function_exists("themeBuilderHexToRgba")) {
+    function themeBuilderHexToRgba(string $hex, float $alpha): string
+    {
+        $hex = ltrim($hex, "#");
+        if (strlen($hex) !== 6) {
+            $hex = "000000";
+        }
+        $r = hexdec(substr($hex, 0, 2));
+        $g = hexdec(substr($hex, 2, 2));
+        $b = hexdec(substr($hex, 4, 2));
+        $alpha = max(0.0, min(1.0, $alpha));
+        return "rgba({$r},{$g},{$b}," . rtrim(rtrim(sprintf("%.3f", $alpha), "0"), ".") . ")";
+    }
+}
+
+if (!function_exists("themeBuilderSanitizeSectionStyles")) {
+    function themeBuilderSanitizeSectionStyles($raw): array
+    {
+        if (!is_array($raw) || array_is_list($raw)) {
+            return [];
+        }
+
+        $out = [];
+
+        $bgType = $raw["bgType"] ?? null;
+        if (in_array($bgType, ["color", "image"], true)) {
+            $out["bgType"] = $bgType;
+        }
+
+        if (
+            isset($raw["bgColor"]) &&
+            is_string($raw["bgColor"]) &&
+            preg_match('/^#[0-9a-fA-F]{6}$/', $raw["bgColor"])
+        ) {
+            $out["bgColor"] = strtolower($raw["bgColor"]);
+        }
+
+        if (isset($raw["bgImage"]) && is_string($raw["bgImage"])) {
+            $url = trim($raw["bgImage"]);
+            if ($url === "") {
+                $out["bgImage"] = "";
+            } elseif (
+                strlen($url) <= 2048 &&
+                !preg_match('/[\s"\'()<>\\\\]/', $url) &&
+                preg_match('~^(https?://|/)~i', $url)
+            ) {
+                $out["bgImage"] = $url;
+            }
+        }
+
+        if (
+            isset($raw["bgSize"]) &&
+            in_array($raw["bgSize"], ["cover", "contain", "auto"], true)
+        ) {
+            $out["bgSize"] = $raw["bgSize"];
+        }
+
+        foreach (["bgFocusX", "bgFocusY", "overlayOpacity"] as $intKey) {
+            if (isset($raw[$intKey]) && is_numeric($raw[$intKey])) {
+                $out[$intKey] = max(
+                    0,
+                    min(100, (int) round((float) $raw[$intKey])),
+                );
+            }
+        }
+
+        foreach (["padTop", "padBottom"] as $padKey) {
+            if (isset($raw[$padKey]) && is_numeric($raw[$padKey])) {
+                $out[$padKey] = max(
+                    0,
+                    min(200, (int) round((float) $raw[$padKey])),
+                );
+            }
+        }
+
+        if (
+            isset($raw["overlayColor"]) &&
+            is_string($raw["overlayColor"]) &&
+            preg_match('/^#[0-9a-fA-F]{6}$/', $raw["overlayColor"])
+        ) {
+            $out["overlayColor"] = strtolower($raw["overlayColor"]);
+        }
+
+        foreach (["bgRepeat", "parallax", "fullWidth", "fullScreen"] as $boolKey) {
+            if (array_key_exists($boolKey, $raw)) {
+                $out[$boolKey] = (bool) $raw[$boolKey];
+            }
+        }
+
+        return $out;
+    }
+}
+
+if (!function_exists("themeBuilderSectionStyleDeclarations")) {
+    function themeBuilderSectionStyleDeclarations(array $styles): array
+    {
+        $styles = themeBuilderSanitizeSectionStyles($styles);
+        $declarations = [];
+
+        $bgColor = $styles["bgColor"] ?? "";
+        if ($bgColor !== "") {
+            $declarations[] = "background-color:" . $bgColor;
+        }
+
+        $bgType = $styles["bgType"] ?? "color";
+        $bgImage = $styles["bgImage"] ?? "";
+        if ($bgType === "image" && $bgImage !== "") {
+            $escaped = str_replace(
+                ['"', "'"],
+                ["%22", "%27"],
+                $bgImage,
+            );
+            $image = 'url("' . $escaped . '")';
+            $opacity = (int) ($styles["overlayOpacity"] ?? 0);
+            if ($opacity > 0) {
+                $overlay = themeBuilderHexToRgba(
+                    $styles["overlayColor"] ?? "#000000",
+                    $opacity / 100,
+                );
+                $declarations[] =
+                    "background-image:linear-gradient(" .
+                    $overlay .
+                    "," .
+                    $overlay .
+                    ")," .
+                    $image;
+            } else {
+                $declarations[] = "background-image:" . $image;
+            }
+            $declarations[] =
+                "background-size:" . ($styles["bgSize"] ?? "cover");
+            $declarations[] =
+                "background-repeat:" .
+                (!empty($styles["bgRepeat"]) ? "repeat" : "no-repeat");
+            $declarations[] =
+                "background-position:" .
+                (int) ($styles["bgFocusX"] ?? 50) .
+                "% " .
+                (int) ($styles["bgFocusY"] ?? 50) .
+                "%";
+            if (!empty($styles["parallax"])) {
+                $declarations[] = "background-attachment:fixed";
+            }
+        }
+
+        if (!empty($styles["fullScreen"])) {
+            $declarations[] = "min-height:100vh";
+        }
+
+        $padTop = (int) ($styles["padTop"] ?? 0);
+        if ($padTop > 0) {
+            $declarations[] = "padding-top:" . $padTop . "px";
+        }
+        $padBottom = (int) ($styles["padBottom"] ?? 0);
+        if ($padBottom > 0) {
+            $declarations[] = "padding-bottom:" . $padBottom . "px";
+        }
+
+        return $declarations;
+    }
+}
+
+if (!function_exists("renderBuilderSectionCss")) {
+    function renderBuilderSectionCss(array $layout): string
+    {
+        $sections = $layout["sections"] ?? [];
+        if (!is_array($sections) || array_is_list($sections)) {
+            return "";
+        }
+
+        $css = [];
+        foreach ($sections as $sectionKey => $sectionData) {
+            if (
+                !is_string($sectionKey) ||
+                !preg_match('/^[a-z0-9_-]+$/', $sectionKey) ||
+                !is_array($sectionData)
+            ) {
+                continue;
+            }
+            $styles = $sectionData["styles"] ?? null;
+            if (!is_array($styles)) {
+                continue;
+            }
+
+            $selector = '[data-bld-key="' . $sectionKey . '"]';
+            $declarations = themeBuilderSectionStyleDeclarations($styles);
+            if ($declarations !== []) {
+                $css[] =
+                    $selector . "{" . implode(";", $declarations) . "}";
+            }
+            if (!empty($styles["fullWidth"])) {
+                $css[] =
+                    $selector .
+                    " .container," .
+                    $selector .
+                    " .container-fluid{max-width:100%!important;width:100%!important;}";
+            }
+        }
+
+        return implode("\n", $css);
+    }
+}
+
 if (!function_exists("renderBuilderLayoutCss")) {
     function renderBuilderLayoutCss(array $layout): string
     {
@@ -974,6 +1188,7 @@ if (!function_exists("renderBuilderLayoutCss")) {
                         $customScope,
                     ),
                     renderBuilderBaseOverrideCss($layout),
+                    renderBuilderSectionCss($layout),
                 ]),
             ),
         );
@@ -984,5 +1199,56 @@ if (!function_exists("renderBuilderThemeColorCss")) {
     function renderBuilderThemeColorCss(array $vars): string
     {
         return renderBuilderColorVars($vars, ":root");
+    }
+}
+
+if (!function_exists("renderBuilderThemeStyleExtras")) {
+    // Font pairing + button style chosen in the Brand drawer. The settings blob
+    // stores plain tokens (font_pairing / button_style); this function turns
+    // them into the CSS that both the live site (index.php) and the builder
+    // canvas mirror applies.
+    function renderBuilderThemeStyleExtras($settings): string
+    {
+        if (!is_array($settings)) {
+            return "";
+        }
+
+        $fontPairings = [
+            "modern" => 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+            "elegant" => 'Georgia, "Times New Roman", serif',
+            "friendly" => '"Segoe UI", Verdana, Geneva, sans-serif',
+            "classic" => '"Courier New", Courier, monospace',
+        ];
+        $buttonRadii = ["square" => "0px", "rounded" => "8px", "pill" => "999px"];
+
+        $css = [];
+
+        $pairing = isset($settings["font_pairing"])
+            ? (string) $settings["font_pairing"]
+            : "";
+        if ($pairing !== "" && isset($fontPairings[$pairing])) {
+            $stack = $fontPairings[$pairing];
+            $css[] =
+                ":root { --font-body-family: " . $stack . "; --font-heading-family: " . $stack . "; }";
+            // Elements that set font-family inline (many theme menus do) are
+            // also included so the choice really applies site-wide.
+            $css[] =
+                'body, p, span, a, li, td, th, label, input, select, textarea, button, .btn, [style*="font-family"] { font-family: var(--font-body-family) !important; }';
+            $css[] =
+                "h1, h2, h3, h4, h5, h6 { font-family: var(--font-heading-family) !important; }";
+        }
+
+        $buttonStyle = isset($settings["button_style"])
+            ? (string) $settings["button_style"]
+            : "";
+        if ($buttonStyle !== "" && isset($buttonRadii[$buttonStyle])) {
+            $radius = $buttonRadii[$buttonStyle];
+            $css[] =
+                '.btn, a.btn, button.btn, input[type="submit"], button[type="submit"] { border-radius: ' .
+                $radius .
+                " !important; }";
+        }
+
+        return implode("\n", $css);
     }
 }

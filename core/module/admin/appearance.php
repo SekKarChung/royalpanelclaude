@@ -1631,7 +1631,7 @@ elseif (route(2) == "themes"):
                         <body>
                           <div class="card">
                             <h1>Theme Builder Migration Required</h1>
-                            <p>Database migration version 6 must be applied before the theme builder can load.</p>
+                            <p>Database migration version <?= htmlspecialchars((string) THEME_BUILDER_SCHEMA_VERSION, ENT_QUOTES, "UTF-8") ?> must be applied before the theme builder can load.</p>
                             <p><strong>Missing tables:</strong></p>
                             <ul>
                               <?php foreach (
@@ -1643,7 +1643,7 @@ elseif (route(2) == "themes"):
                                 ) ?></code></li>
                               <?php endforeach; ?>
                             </ul>
-                            <p>Run <code>core/module/admin/migrations/20260609_theme_builder_v6.sql</code> against your database, then reload this page.</p>
+                            <p>Run <code>core/module/admin/migrations/20260609_theme_builder_v7.sql</code> against your database, then reload this page.</p>
                           </div>
                         </body>
                         </html><?php exit();}
@@ -2848,10 +2848,12 @@ elseif (route(2) == "themes"):
                     header("Content-Type: application/json; charset=utf-8");
                     try {
                         $stmt = $conn->prepare(
-                            "SELECT version, checksum, published_by, published_at
-                             FROM theme_layout_versions
-                             WHERE theme_name=:theme AND page_slug=:page
-                             ORDER BY version DESC
+                            "SELECT v.version, v.checksum, v.published_by, v.published_at,
+                                    COALESCE(c.username, c.email, CONCAT('Admin #', v.published_by)) AS published_by_name
+                             FROM theme_layout_versions v
+                             LEFT JOIN clients c ON c.client_id = v.published_by
+                             WHERE v.theme_name=:theme AND v.page_slug=:page
+                             ORDER BY v.version DESC
                              LIMIT 50",
                         );
                         $stmt->execute([
@@ -3270,9 +3272,28 @@ elseif (route(2) == "themes"):
                         $source = "defaults";
                     }
 
+                    // Branding images live in the global settings row; the
+                    // Brand drawer shows them next to the colour controls.
+                    $branding = ["logo" => "", "favicon" => ""];
+                    try {
+                        $brandStmt = $conn->query(
+                            "SELECT site_logo, favicon FROM settings WHERE id = 1 LIMIT 1",
+                        );
+                        $brandRow = $brandStmt
+                            ? $brandStmt->fetch(PDO::FETCH_ASSOC)
+                            : null;
+                        if ($brandRow) {
+                            $branding["logo"] = (string) ($brandRow["site_logo"] ?? "");
+                            $branding["favicon"] = (string) ($brandRow["favicon"] ?? "");
+                        }
+                    } catch (Throwable $e) {
+                        // Branding is optional; colours still load without it.
+                    }
+
                     echo json_encode([
                         "success" => true,
                         "color_vars" => $colorVars,
+                        "branding" => $branding,
                         "source" => $source,
                         "checksum" => $row["checksum"] ?? null,
                         "updated_at" => $row["updated_at"] ?? null,
@@ -3290,7 +3311,10 @@ elseif (route(2) == "themes"):
                         ($_SERVER["HTTP_X_CSRF"] ?? ($input["_csrf"] ?? ""));
                     if (
                         empty($csrfHeader) ||
-                        $csrfHeader !== ($_SESSION["csrf_token"] ?? "")
+                        !hash_equals(
+                            (string) ($_SESSION["csrf_token"] ?? ""),
+                            (string) $csrfHeader
+                        )
                     ) {
                         http_response_code(403);
                         echo json_encode([
@@ -3321,7 +3345,39 @@ elseif (route(2) == "themes"):
                         exit();
                     }
 
+                    // Beyond colours, the same blob carries brand choices the
+                    // renderer applies as CSS: font pairing and button style.
+                    $allowedStyleChoices = [
+                        "font_pairing" => [
+                            "modern",
+                            "elegant",
+                            "friendly",
+                            "classic",
+                        ],
+                        "button_style" => ["square", "rounded", "pill"],
+                    ];
+
                     foreach ($colorVars as $name => $value) {
+                        if (array_key_exists($name, $allowedStyleChoices)) {
+                            if (
+                                !is_string($value) ||
+                                !in_array(
+                                    $value,
+                                    $allowedStyleChoices[$name],
+                                    true,
+                                )
+                            ) {
+                                http_response_code(422);
+                                echo json_encode([
+                                    "success" => false,
+                                    "code" => "STYLE_VALUE_INVALID",
+                                    "message" =>
+                                        "One or more brand style choices are invalid.",
+                                ]);
+                                exit();
+                            }
+                            continue;
+                        }
                         if (
                             !in_array($name, $allowedColorNames, true) ||
                             !is_string($value) ||
@@ -3617,6 +3673,907 @@ elseif (route(2) == "themes"):
                             500,
                         );
                     }
+                    exit();
+                } elseif ($builderAction == "upload-image") {
+                    while (ob_get_level() > 0) {
+                        ob_end_clean();
+                    }
+                    header("Content-Type: application/json; charset=utf-8");
+                    $csrfHeader =
+                        $_SERVER["HTTP_X_CSRF_TOKEN"] ??
+                        ($_SERVER["HTTP_X_CSRF"] ?? "");
+                    if (
+                        $csrfHeader === "" ||
+                        !hash_equals(
+                            (string) ($_SESSION["csrf_token"] ?? ""),
+                            (string) $csrfHeader,
+                        )
+                    ) {
+                        themeBuilderJsonError(
+                            "CSRF_INVALID",
+                            "Your session token expired. Refresh the builder and retry.",
+                            403,
+                        );
+                    }
+                    $upload = $_FILES["file"] ?? null;
+                    if (
+                        !is_array($upload) ||
+                        (int) ($upload["error"] ?? UPLOAD_ERR_NO_FILE) !==
+                            UPLOAD_ERR_OK
+                    ) {
+                        themeBuilderJsonError(
+                            "UPLOAD_MISSING",
+                            "No picture arrived. Choose a file and try again.",
+                            400,
+                        );
+                    }
+                    if ((int) ($upload["size"] ?? 0) > 4 * 1024 * 1024) {
+                        themeBuilderJsonError(
+                            "UPLOAD_TOO_LARGE",
+                            "That picture is larger than 4 MB. Pick a smaller one - the builder compresses automatically.",
+                            413,
+                        );
+                    }
+                    $uploadMimes = [
+                        "image/png" => "png",
+                        "image/jpeg" => "jpg",
+                        "image/gif" => "gif",
+                        "image/webp" => "webp",
+                    ];
+                    $uploadExt = null;
+                    if (class_exists("finfo")) {
+                        $finfo = new finfo(FILEINFO_MIME_TYPE);
+                        $detected = $finfo->file((string) $upload["tmp_name"]);
+                        if (isset($uploadMimes[$detected])) {
+                            $uploadExt = $uploadMimes[$detected];
+                        }
+                    }
+                    if ($uploadExt === null) {
+                        themeBuilderJsonError(
+                            "UPLOAD_TYPE",
+                            "Only PNG, JPG, GIF or WebP pictures can be used.",
+                            415,
+                        );
+                    }
+                    $uploadDir = PATH . "/uploads/builder";
+                    if (
+                        !is_dir($uploadDir) &&
+                        !@mkdir($uploadDir, 0775, true) &&
+                        !is_dir($uploadDir)
+                    ) {
+                        themeBuilderJsonError(
+                            "UPLOAD_DIR",
+                            "The uploads folder could not be created. Ask your developer to check folder permissions.",
+                            500,
+                        );
+                    }
+                    $uploadFile =
+                        bin2hex(random_bytes(12)) . "." . $uploadExt;
+                    if (
+                        !move_uploaded_file(
+                            (string) $upload["tmp_name"],
+                            $uploadDir . "/" . $uploadFile,
+                        )
+                    ) {
+                        themeBuilderJsonError(
+                            "UPLOAD_SAVE",
+                            "The picture could not be saved. Try again.",
+                            500,
+                        );
+                    }
+                    themeBuilderJsonResponse([
+                        "success" => true,
+                        "url" => site_url("uploads/builder/" . $uploadFile),
+                        "path" => "uploads/builder/" . $uploadFile,
+                    ]);
+                    exit();
+                } elseif ($builderAction == "list-uploads") {
+                    while (ob_get_level() > 0) {
+                        ob_end_clean();
+                    }
+                    header("Content-Type: application/json; charset=utf-8");
+                    $uploadItems = [];
+                    $uploadDir = PATH . "/uploads/builder";
+                    if (is_dir($uploadDir)) {
+                        $uploadPaths = glob($uploadDir . "/*") ?: [];
+                        $uploadPaths = array_values(
+                            array_filter(
+                                $uploadPaths,
+                                static function ($path): bool {
+                                    return is_file($path) &&
+                                        in_array(
+                                            strtolower(
+                                                pathinfo(
+                                                    $path,
+                                                    PATHINFO_EXTENSION,
+                                                ),
+                                            ),
+                                            ["png", "jpg", "jpeg", "gif", "webp"],
+                                            true,
+                                        );
+                                },
+                            ),
+                        );
+                        usort($uploadPaths, static function ($a, $b): int {
+                            return (int) filemtime($b) <=> (int) filemtime($a);
+                        });
+                        foreach (array_slice($uploadPaths, 0, 60) as $path) {
+                            $uploadItems[] = [
+                                "url" => site_url(
+                                    "uploads/builder/" . basename($path),
+                                ),
+                                "name" => basename($path),
+                                "uploaded_at" => date(
+                                    "Y-m-d H:i",
+                                    (int) filemtime($path),
+                                ),
+                            ];
+                        }
+                    }
+                    themeBuilderJsonResponse([
+                        "success" => true,
+                        "items" => $uploadItems,
+                    ]);
+                    exit();
+                } elseif ($builderAction == "version-layout") {
+                    while (ob_get_level() > 0) {
+                        ob_end_clean();
+                    }
+                    header("Content-Type: application/json; charset=utf-8");
+                    themeBuilderRequireCsrf([
+                        "_csrf" => (string) ($_GET["_csrf"] ?? ""),
+                    ]);
+                    $versionNumber = (int) ($_GET["version"] ?? 0);
+                    if ($versionNumber < 1) {
+                        themeBuilderJsonError(
+                            "VERSION_INVALID",
+                            "Unknown restore point.",
+                            422,
+                        );
+                    }
+                    $versionPage = strtolower(
+                        trim((string) ($_GET["page"] ?? "dashboard")),
+                    );
+                    if (!preg_match('/^[a-z0-9_-]{1,64}$/', $versionPage)) {
+                        themeBuilderJsonError(
+                            "PAGE_INVALID",
+                            "Unknown page.",
+                            422,
+                        );
+                    }
+                    try {
+                        $versionStmt = $conn->prepare(
+                            "SELECT layout_json, checksum, published_at
+                             FROM theme_layout_versions
+                             WHERE theme_name=:theme
+                               AND page_slug=:page
+                               AND version=:version
+                             LIMIT 1",
+                        );
+                        $versionStmt->execute([
+                            "theme" => $builderThemeName,
+                            "page" => $versionPage,
+                            "version" => $versionNumber,
+                        ]);
+                        $versionRow = $versionStmt->fetch(PDO::FETCH_ASSOC);
+                    } catch (Throwable $e) {
+                        themeBuilderJsonError(
+                            "VERSION_READ_FAILED",
+                            "Could not load that restore point.",
+                            500,
+                        );
+                    }
+                    if (!$versionRow) {
+                        themeBuilderJsonError(
+                            "VERSION_NOT_FOUND",
+                            "That restore point no longer exists.",
+                            404,
+                        );
+                    }
+                    $versionLayout = json_decode(
+                        (string) $versionRow["layout_json"],
+                        true,
+                    );
+                    if (!is_array($versionLayout)) {
+                        themeBuilderJsonError(
+                            "VERSION_INVALID",
+                            "That restore point is not readable.",
+                            500,
+                        );
+                    }
+                    if (function_exists("themeBuilderMigrateLayoutToCurrent")) {
+                        try {
+                            $migrated = themeBuilderMigrateLayoutToCurrent(
+                                $versionLayout,
+                            );
+                            if (is_array($migrated)) {
+                                $versionLayout = $migrated;
+                            }
+                        } catch (Throwable $e) {
+                            // Preview the stored layout as-is when migration fails.
+                        }
+                    }
+                    themeBuilderJsonResponse([
+                        "success" => true,
+                        "layout" => $versionLayout,
+                        "checksum" => (string) ($versionRow["checksum"] ?? ""),
+                        "published_at" => (string) (
+                            $versionRow["published_at"] ?? ""
+                        ),
+                    ]);
+                    exit();
+                } elseif ($builderAction == "pages-status") {
+                    while (ob_get_level() > 0) {
+                        ob_end_clean();
+                    }
+                    header("Content-Type: application/json; charset=utf-8");
+                    $pagesStatus = [];
+                    try {
+                        $stmt = $conn->prepare(
+                            "SELECT page_slug,
+                                    SUM(status = 'published') AS published_count,
+                                    SUM(status = 'draft') AS draft_count
+                             FROM theme_layouts
+                             WHERE theme_name = :theme
+                             GROUP BY page_slug",
+                        );
+                        $stmt->execute(["theme" => $builderThemeName]);
+                        foreach (
+                            $stmt->fetchAll(PDO::FETCH_ASSOC) as $statusRow
+                        ) {
+                            $pagesStatus[(string) $statusRow["page_slug"]] = [
+                                "published" =>
+                                    (int) ($statusRow["published_count"] ?? 0) > 0,
+                                "draft" =>
+                                    (int) ($statusRow["draft_count"] ?? 0) > 0,
+                            ];
+                        }
+                    } catch (Throwable $e) {
+                        themeBuilderJsonError(
+                            "PAGES_STATUS_FAILED",
+                            "Could not check the page statuses.",
+                            500,
+                        );
+                    }
+                    themeBuilderJsonResponse([
+                        "success" => true,
+                        "pages" => $pagesStatus,
+                    ]);
+                    exit();
+                } elseif ($builderAction == "compare-pages") {
+                    while (ob_get_level() > 0) {
+                        ob_end_clean();
+                    }
+                    header("Content-Type: application/json; charset=utf-8");
+                    themeBuilderRequireCsrf([
+                        "_csrf" => (string) ($_GET["_csrf"] ?? ""),
+                    ]);
+
+                    $cmpTemplate = themeBuilderTemplateForPage($builderPageSlug);
+                    $cmpGuestPages = [
+                        "login",
+                        "signup",
+                        "resetpassword",
+                        "verify",
+                    ];
+                    $cmpMode = in_array(
+                        $builderPageSlug,
+                        $cmpGuestPages,
+                        true,
+                    )
+                        ? "guest"
+                        : "auth";
+
+                    $cmpEmpty = [
+                        "html" => "",
+                        "css" => "",
+                        "has_layout" => false,
+                    ];
+                    if ($cmpTemplate === "custom.twig") {
+                        themeBuilderJsonResponse([
+                            "success" => true,
+                            "page" => $builderPageSlug,
+                            "css" => "",
+                            "live" => $cmpEmpty,
+                            "draft" => $cmpEmpty,
+                        ]);
+                    }
+
+                    $cmpTemplatePath =
+                        "core/temp/client/" .
+                        $builderThemeName .
+                        "/" .
+                        $cmpTemplate;
+                    if (!file_exists($cmpTemplatePath)) {
+                        themeBuilderJsonError(
+                            "PREVIEW_TEMPLATE_MISSING",
+                            "Template not found for this page.",
+                            404,
+                        );
+                    }
+
+                    require_once __DIR__ .
+                        "/../../lib/theme_builder_preview_data.php";
+                    require_once __DIR__ . "/../../lib/autoload.php";
+                    require_once __DIR__ . "/../../lib/layout_renderer.php";
+
+                    $cmpFetchLayout = function (
+                        string $status,
+                    ) use (
+                        $conn,
+                        $builderThemeName,
+                        $builderPageSlug,
+                    ): ?array {
+                        $stmt = $conn->prepare(
+                            "SELECT layout_json FROM theme_layouts
+                             WHERE theme_name=:theme
+                               AND page_slug=:page
+                               AND status=:status
+                             ORDER BY updated_at DESC, id DESC
+                             LIMIT 1",
+                        );
+                        $stmt->execute([
+                            "theme" => $builderThemeName,
+                            "page" => $builderPageSlug,
+                            "status" => $status,
+                        ]);
+                        $json = $stmt->fetchColumn();
+                        if (!is_string($json) || trim($json) === "") {
+                            return null;
+                        }
+                        $layout = json_decode($json, true);
+                        return is_array($layout) ? $layout : null;
+                    };
+
+                    $cmpColors = [];
+                    try {
+                        $colorStmt = $conn->prepare(
+                            "SELECT color_vars_json
+                             FROM theme_builder_theme_settings
+                             WHERE theme_name=:theme AND status='published'
+                             LIMIT 1",
+                        );
+                        $colorStmt->execute(["theme" => $builderThemeName]);
+                        $colorJson = $colorStmt->fetchColumn();
+                        if (is_string($colorJson) && $colorJson !== "") {
+                            $decodedColors = json_decode($colorJson, true);
+                            if (is_array($decodedColors)) {
+                                $cmpColors = $decodedColors;
+                            }
+                        }
+                    } catch (Throwable $e) {
+                        // Colours are optional; the comparison still renders.
+                    }
+
+                    try {
+                        $cmpLoader = new \Twig\Loader\FilesystemLoader(
+                            "core/temp/client/" . $builderThemeName,
+                        );
+                        $cmpTwig = new \Twig\Environment($cmpLoader, [
+                            "autoescape" => false,
+                        ]);
+                    } catch (Throwable $e) {
+                        themeBuilderJsonError(
+                            "PREVIEW_FAILED",
+                            "Could not prepare the page preview.",
+                            500,
+                        );
+                    }
+
+                    $cmpRender = function (
+                        ?array $layout,
+                    ) use (
+                        $cmpTwig,
+                        $cmpTemplate,
+                        $builderPageSlug,
+                        $cmpMode,
+                    ): array {
+                        $previewData = themeBuilderPreviewData(
+                            $builderPageSlug,
+                            $cmpMode,
+                        );
+                        $layoutCss = "";
+                        if (is_array($layout)) {
+                            try {
+                                $previewData[
+                                    "builder_sections"
+                                ] = renderBuilderSectionFragments(
+                                    $layout,
+                                    $previewData,
+                                    $cmpTwig,
+                                );
+                                $previewData[
+                                    "builder_node_overrides"
+                                ] = renderBuilderNodeOverrides($layout);
+                                $layoutCss = (string) renderBuilderLayoutCss(
+                                    $layout,
+                                );
+                            } catch (Throwable $e) {
+                                error_log(
+                                    "[builder:compare] " .
+                                        $builderPageSlug .
+                                        ": " .
+                                        $e->getMessage(),
+                                );
+                            }
+                        }
+                        ob_start();
+                        $rendered = $cmpTwig->render(
+                            $cmpTemplate,
+                            $previewData,
+                        );
+                        $stray = ob_get_clean();
+                        if (!empty($stray)) {
+                            error_log(
+                                "[builder:compare] Stray output: " .
+                                    substr((string) $stray, 0, 200),
+                            );
+                        }
+                        if ($builderPageSlug === "header") {
+                            $startMarker = "<!-- BLD:HEADER:START -->";
+                            $endMarker = "<!-- BLD:HEADER:END -->";
+                            $occurrence = $cmpMode === "guest" ? 2 : 1;
+                        } elseif ($builderPageSlug === "footer") {
+                            $startMarker = "<!-- BLD:FOOTER:START -->";
+                            $endMarker = "<!-- BLD:FOOTER:END -->";
+                            $occurrence = 1;
+                        } else {
+                            $startMarker = "<!-- BLD:CONTENT:START -->";
+                            $endMarker = "<!-- BLD:CONTENT:END -->";
+                            $occurrence = 1;
+                        }
+                        $fragment = themeBuilderExtractMarkedFragment(
+                            $rendered,
+                            $startMarker,
+                            $endMarker,
+                            $occurrence,
+                        );
+                        if ($fragment === null) {
+                            return [
+                                "html" => "",
+                                "css" => $layoutCss,
+                                "has_layout" => is_array($layout),
+                            ];
+                        }
+                        return [
+                            "html" => themeBuilderPrepareTrustedPreviewHtml(
+                                $fragment,
+                            ),
+                            "css" => $layoutCss,
+                            "has_layout" => is_array($layout),
+                        ];
+                    };
+
+                    $cmpLive = $cmpRender($cmpFetchLayout("published"));
+                    $cmpDraft = $cmpRender($cmpFetchLayout("draft"));
+
+                    $cmpBaseCss = "";
+                    if (function_exists("renderBuilderThemeColorCss")) {
+                        $cmpBaseCss .= renderBuilderThemeColorCss($cmpColors);
+                    }
+                    if (function_exists("renderBuilderThemeStyleExtras")) {
+                        $cmpBaseCss .=
+                            "\n" . renderBuilderThemeStyleExtras($cmpColors);
+                    }
+
+                    themeBuilderJsonResponse([
+                        "success" => true,
+                        "page" => $builderPageSlug,
+                        "css" => trim($cmpBaseCss),
+                        "live" => $cmpLive,
+                        "draft" => $cmpDraft,
+                    ]);
+                    exit();
+                } elseif ($builderAction == "version-preview") {
+                    while (ob_get_level() > 0) {
+                        ob_end_clean();
+                    }
+                    header("Content-Type: application/json; charset=utf-8");
+                    themeBuilderRequireCsrf([
+                        "_csrf" => (string) ($_GET["_csrf"] ?? ""),
+                    ]);
+
+                    $pvVersion = (int) ($_GET["version"] ?? 0);
+                    if ($pvVersion < 1) {
+                        themeBuilderJsonError(
+                            "VERSION_INVALID",
+                            "Unknown restore point.",
+                            422,
+                        );
+                    }
+
+                    $pvTemplate = themeBuilderTemplateForPage($builderPageSlug);
+                    if ($pvTemplate === "custom.twig") {
+                        themeBuilderJsonResponse([
+                            "success" => true,
+                            "page" => $builderPageSlug,
+                            "html" => "",
+                            "css" => "",
+                            "has_layout" => false,
+                        ]);
+                    }
+
+                    $pvGuestPages = [
+                        "login",
+                        "signup",
+                        "resetpassword",
+                        "verify",
+                    ];
+                    $pvMode = in_array(
+                        $builderPageSlug,
+                        $pvGuestPages,
+                        true,
+                    )
+                        ? "guest"
+                        : "auth";
+
+                    $pvTemplatePath =
+                        "core/temp/client/" .
+                        $builderThemeName .
+                        "/" .
+                        $pvTemplate;
+                    if (!file_exists($pvTemplatePath)) {
+                        themeBuilderJsonError(
+                            "PREVIEW_TEMPLATE_MISSING",
+                            "Template not found for this page.",
+                            404,
+                        );
+                    }
+
+                    try {
+                        $pvStmt = $conn->prepare(
+                            "SELECT layout_json FROM theme_layout_versions
+                             WHERE theme_name=:theme
+                               AND page_slug=:page
+                               AND version=:version
+                             LIMIT 1",
+                        );
+                        $pvStmt->execute([
+                            "theme" => $builderThemeName,
+                            "page" => $builderPageSlug,
+                            "version" => $pvVersion,
+                        ]);
+                        $pvJson = $pvStmt->fetchColumn();
+                    } catch (Throwable $e) {
+                        themeBuilderJsonError(
+                            "VERSION_READ_FAILED",
+                            "Could not load that restore point.",
+                            500,
+                        );
+                    }
+
+                    $pvLayout = null;
+                    if (is_string($pvJson) && trim($pvJson) !== "") {
+                        $pvDecoded = json_decode($pvJson, true);
+                        if (is_array($pvDecoded)) {
+                            if (
+                                function_exists(
+                                    "themeBuilderMigrateLayoutToCurrent",
+                                )
+                            ) {
+                                try {
+                                    $pvMigrated = themeBuilderMigrateLayoutToCurrent(
+                                        $pvDecoded,
+                                    );
+                                    if (is_array($pvMigrated)) {
+                                        $pvDecoded = $pvMigrated;
+                                    }
+                                } catch (Throwable $e) {
+                                    // Render the stored layout as-is.
+                                }
+                            }
+                            $pvLayout = $pvDecoded;
+                        }
+                    }
+                    if ($pvLayout === null) {
+                        themeBuilderJsonError(
+                            "VERSION_NOT_FOUND",
+                            "That restore point no longer exists.",
+                            404,
+                        );
+                    }
+
+                    require_once __DIR__ .
+                        "/../../lib/theme_builder_preview_data.php";
+                    require_once __DIR__ . "/../../lib/autoload.php";
+                    require_once __DIR__ . "/../../lib/layout_renderer.php";
+
+                    try {
+                        $pvLoader = new \Twig\Loader\FilesystemLoader(
+                            "core/temp/client/" . $builderThemeName,
+                        );
+                        $pvTwig = new \Twig\Environment($pvLoader, [
+                            "autoescape" => false,
+                        ]);
+                    } catch (Throwable $e) {
+                        themeBuilderJsonError(
+                            "PREVIEW_FAILED",
+                            "Could not prepare the page preview.",
+                            500,
+                        );
+                    }
+
+                    $pvPreviewData = themeBuilderPreviewData(
+                        $builderPageSlug,
+                        $pvMode,
+                    );
+                    $pvLayoutCss = "";
+                    try {
+                        $pvPreviewData[
+                            "builder_sections"
+                        ] = renderBuilderSectionFragments(
+                            $pvLayout,
+                            $pvPreviewData,
+                            $pvTwig,
+                        );
+                        $pvPreviewData[
+                            "builder_node_overrides"
+                        ] = renderBuilderNodeOverrides($pvLayout);
+                        $pvLayoutCss = (string) renderBuilderLayoutCss(
+                            $pvLayout,
+                        );
+                    } catch (Throwable $e) {
+                        error_log(
+                            "[builder:version-preview] " .
+                                $builderPageSlug .
+                                "/v" .
+                                $pvVersion .
+                                ": " .
+                                $e->getMessage(),
+                        );
+                    }
+
+                    ob_start();
+                    $pvRendered = $pvTwig->render(
+                        $pvTemplate,
+                        $pvPreviewData,
+                    );
+                    $pvStray = ob_get_clean();
+                    if (!empty($pvStray)) {
+                        error_log(
+                            "[builder:version-preview] Stray output: " .
+                                substr((string) $pvStray, 0, 200),
+                        );
+                    }
+
+                    if ($builderPageSlug === "header") {
+                        $pvStartMarker = "<!-- BLD:HEADER:START -->";
+                        $pvEndMarker = "<!-- BLD:HEADER:END -->";
+                        $pvOccurrence = $pvMode === "guest" ? 2 : 1;
+                    } elseif ($builderPageSlug === "footer") {
+                        $pvStartMarker = "<!-- BLD:FOOTER:START -->";
+                        $pvEndMarker = "<!-- BLD:FOOTER:END -->";
+                        $pvOccurrence = 1;
+                    } else {
+                        $pvStartMarker = "<!-- BLD:CONTENT:START -->";
+                        $pvEndMarker = "<!-- BLD:CONTENT:END -->";
+                        $pvOccurrence = 1;
+                    }
+
+                    $pvFragment = themeBuilderExtractMarkedFragment(
+                        $pvRendered,
+                        $pvStartMarker,
+                        $pvEndMarker,
+                        $pvOccurrence,
+                    );
+
+                    $pvColors = [];
+                    try {
+                        $pvColorStmt = $conn->prepare(
+                            "SELECT color_vars_json
+                             FROM theme_builder_theme_settings
+                             WHERE theme_name=:theme AND status='published'
+                             LIMIT 1",
+                        );
+                        $pvColorStmt->execute(["theme" => $builderThemeName]);
+                        $pvColorJson = $pvColorStmt->fetchColumn();
+                        if (
+                            is_string($pvColorJson) &&
+                            $pvColorJson !== ""
+                        ) {
+                            $pvDecodedColors = json_decode(
+                                $pvColorJson,
+                                true,
+                            );
+                            if (is_array($pvDecodedColors)) {
+                                $pvColors = $pvDecodedColors;
+                            }
+                        }
+                    } catch (Throwable $e) {
+                        // Colours are optional.
+                    }
+                    $pvBaseCss = "";
+                    if (function_exists("renderBuilderThemeColorCss")) {
+                        $pvBaseCss .= renderBuilderThemeColorCss($pvColors);
+                    }
+                    if (function_exists("renderBuilderThemeStyleExtras")) {
+                        $pvBaseCss .=
+                            "\n" . renderBuilderThemeStyleExtras($pvColors);
+                    }
+
+                    themeBuilderJsonResponse([
+                        "success" => true,
+                        "page" => $builderPageSlug,
+                        "version" => $pvVersion,
+                        "html" => $pvFragment === null
+                            ? ""
+                            : themeBuilderPrepareTrustedPreviewHtml(
+                                $pvFragment,
+                            ),
+                        "css" => trim($pvBaseCss . "\n" . $pvLayoutCss),
+                        "has_layout" => true,
+                    ]);
+                    exit();
+                } elseif ($builderAction == "save-branding") {
+                    while (ob_get_level() > 0) {
+                        ob_end_clean();
+                    }
+                    header("Content-Type: application/json; charset=utf-8");
+                    $csrfHeader =
+                        $_SERVER["HTTP_X_CSRF_TOKEN"] ??
+                        ($_SERVER["HTTP_X_CSRF"] ?? "");
+                    if (
+                        $csrfHeader === "" ||
+                        !hash_equals(
+                            (string) ($_SESSION["csrf_token"] ?? ""),
+                            (string) $csrfHeader,
+                        )
+                    ) {
+                        themeBuilderJsonError(
+                            "CSRF_INVALID",
+                            "Your session token expired. Refresh the builder and retry.",
+                            403,
+                        );
+                    }
+                    $brandingMimes = [
+                        "image/png" => "png",
+                        "image/jpeg" => "jpg",
+                        "image/gif" => "gif",
+                        "image/webp" => "webp",
+                    ];
+                    $brandingDir = PATH . "/uploads/builder";
+                    if (
+                        !is_dir($brandingDir) &&
+                        !@mkdir($brandingDir, 0775, true) &&
+                        !is_dir($brandingDir)
+                    ) {
+                        themeBuilderJsonError(
+                            "UPLOAD_DIR",
+                            "The uploads folder could not be created. Ask your developer to check folder permissions.",
+                            500,
+                        );
+                    }
+                    $brandingSaveOne = static function (
+                        string $field,
+                    ) use ($brandingMimes, $brandingDir): ?string {
+                        $brandFile = $_FILES[$field] ?? null;
+                        if (
+                            !is_array($brandFile) ||
+                            (int) ($brandFile["error"] ?? UPLOAD_ERR_NO_FILE) !==
+                                UPLOAD_ERR_OK
+                        ) {
+                            return null;
+                        }
+                        if ((int) ($brandFile["size"] ?? 0) > 4 * 1024 * 1024) {
+                            themeBuilderJsonError(
+                                "UPLOAD_TOO_LARGE",
+                                ucfirst($field) .
+                                    " is larger than 4 MB. Pick a smaller file.",
+                                413,
+                            );
+                        }
+                        $brandExt = null;
+                        if (class_exists("finfo")) {
+                            $finfo = new finfo(FILEINFO_MIME_TYPE);
+                            $detected = $finfo->file(
+                                (string) $brandFile["tmp_name"],
+                            );
+                            if (isset($brandingMimes[$detected])) {
+                                $brandExt = $brandingMimes[$detected];
+                            }
+                        }
+                        if ($brandExt === null) {
+                            themeBuilderJsonError(
+                                "UPLOAD_TYPE",
+                                ucfirst($field) .
+                                    " must be a PNG, JPG, GIF or WebP image.",
+                                415,
+                            );
+                        }
+                        $brandName =
+                            $field .
+                            "-" .
+                            bin2hex(random_bytes(12)) .
+                            "." .
+                            $brandExt;
+                        if (
+                            !move_uploaded_file(
+                                (string) $brandFile["tmp_name"],
+                                $brandingDir . "/" . $brandName,
+                            )
+                        ) {
+                            themeBuilderJsonError(
+                                "UPLOAD_SAVE",
+                                "The file could not be saved. Try again.",
+                                500,
+                            );
+                        }
+                        return "uploads/builder/" . $brandName;
+                    };
+                    $newLogo = $brandingSaveOne("logo");
+                    $newFavicon = $brandingSaveOne("favicon");
+                    if ($newLogo === null && $newFavicon === null) {
+                        themeBuilderJsonError(
+                            "UPLOAD_MISSING",
+                            "Choose a logo or favicon file first.",
+                            400,
+                        );
+                    }
+                    try {
+                        $conn->beginTransaction();
+                        $oldBrandStmt = $conn->query(
+                            "SELECT site_logo, favicon FROM settings WHERE id = 1 LIMIT 1 FOR UPDATE",
+                        );
+                        $oldBrandRow = $oldBrandStmt
+                            ? $oldBrandStmt->fetch(PDO::FETCH_ASSOC)
+                            : null;
+                        if ($newLogo !== null) {
+                            $conn->prepare(
+                                "UPDATE settings SET site_logo=:path WHERE id=1",
+                            )->execute(["path" => $newLogo]);
+                        }
+                        if ($newFavicon !== null) {
+                            $conn->prepare(
+                                "UPDATE settings SET favicon=:path WHERE id=1",
+                            )->execute(["path" => $newFavicon]);
+                        }
+                        $conn->commit();
+                        // Clean up replaced files that this builder wrote.
+                        foreach (
+                            ["site_logo" => $newLogo, "favicon" => $newFavicon]
+                            as $column => $newPath
+                        ) {
+                            $oldPath = (string) ($oldBrandRow[$column] ?? "");
+                            if (
+                                $newPath === null ||
+                                $oldPath === "" ||
+                                $oldPath === $newPath ||
+                                strpos($oldPath, "uploads/builder/") !== 0
+                            ) {
+                                continue;
+                            }
+                            $oldAbsolute = PATH . "/" . $oldPath;
+                            if (is_file($oldAbsolute)) {
+                                @unlink($oldAbsolute);
+                            }
+                        }
+                    } catch (Throwable $e) {
+                        if ($conn->inTransaction()) {
+                            $conn->rollBack();
+                        }
+                        error_log(
+                            "[builder:branding] {$builderThemeName}: " .
+                                $e->getMessage(),
+                        );
+                        themeBuilderJsonError(
+                            "BRANDING_SAVE_FAILED",
+                            "The logo could not be saved. Try again.",
+                            500,
+                        );
+                    }
+                    $brandStmt = $conn->query(
+                        "SELECT site_logo, favicon FROM settings WHERE id = 1 LIMIT 1",
+                    );
+                    $brandRow = $brandStmt
+                        ? $brandStmt->fetch(PDO::FETCH_ASSOC)
+                        : null;
+                    themeBuilderJsonResponse([
+                        "success" => true,
+                        "branding" => [
+                            "logo" => (string) ($brandRow["site_logo"] ?? ""),
+                            "favicon" => (string) ($brandRow["favicon"] ?? ""),
+                        ],
+                    ]);
                     exit();
                 } else {
                     while (ob_get_level() > 0) {

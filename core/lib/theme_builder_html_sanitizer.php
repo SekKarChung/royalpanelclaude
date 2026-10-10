@@ -231,9 +231,9 @@ function themeBuilderCleanNodeAttributes(
             continue;
         }
 
-        // Validate href, src, poster, and xlink:href with themeBuilderIsValidUrl()
+        // Validate href, src, poster, and xlink:href with themeBuilderIsSafeHrefUrl()
         if (in_array($lowerName, THEME_BUILDER_URL_ATTRIBUTES, true)) {
-            if (!themeBuilderIsValidUrl($attr->value)) {
+            if (!themeBuilderIsSafeHrefUrl($attr->value)) {
                 $attributesToRemove[] = $attr->name;
             }
             continue;
@@ -255,7 +255,7 @@ function themeBuilderCleanNodeAttributes(
     }
 }
 
-function themeBuilderIsValidUrl(string $url): bool
+function themeBuilderIsSafeHrefUrl(string $url): bool
 {
     $url = trim($url);
     if ($url === "") {

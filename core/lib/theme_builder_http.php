@@ -1,6 +1,17 @@
 <?php
 declare(strict_types=1);
 
+// Polyfill for PHP < 8.1
+if (!function_exists("array_is_list")) {
+    function array_is_list(array $array): bool
+    {
+        if ($array === []) {
+            return true;
+        }
+        return array_keys($array) === range(0, count($array) - 1);
+    }
+}
+
 final class ThemeBuilderHttpException extends RuntimeException
 {
     public string $errorCode;

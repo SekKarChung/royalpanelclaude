@@ -388,13 +388,12 @@ if (!function_exists("themeBuilderAssetManifest")) {
             "base" => [
                 "assets/css/bootstrap.min.css",
                 "assets/css/fontawesome-all.min.css",
-                "css/style.css",
             ],
             "audience" => [
                 "auth" => ["css/header_auth.css", "css/footer_Auth.css"],
                 "guest" => [
                     "css/header_non_auth_rewrite.css",
-                    "css/footer.css",
+                    "css/footer_NonAuth.css",
                 ],
             ],
             "pages" => [

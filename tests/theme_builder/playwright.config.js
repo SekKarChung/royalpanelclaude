@@ -4,7 +4,7 @@ const storageState = process.env.THEME_BUILDER_STORAGE_STATE || "";
 
 export default defineConfig({
   testDir: ".",
-  testMatch: /builder-editor\.spec\.js/,
+  testMatch: /builder-(editor|redesign)\.spec\.js/,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

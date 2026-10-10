@@ -87,8 +87,10 @@ $filePath = __DIR__ . $requestUri;
 // Block sensitive directories
 foreach ($blockedPrefixes as $prefix) {
     if (strpos($requestUri, $prefix) === 0) {
-        // For /core/temp/: only allow specific static asset extensions
-        if ($prefix === '/core/temp/') {
+        // For /core/temp/ and /uploads/: only allow specific static asset
+        // extensions (uploads serves builder/brand images in development,
+        // matching the production web server behaviour).
+        if ($prefix === '/core/temp/' || $prefix === '/uploads/') {
             $ext = strtolower(pathinfo($requestUri, PATHINFO_EXTENSION));
             $allowedStaticExts = ['css', 'js', 'woff', 'woff2', 'ttf', 'eot', 'svg', 'png', 'jpg', 'jpeg', 'gif', 'ico', 'webp', 'json', 'map', 'txt'];
             if (!in_array($ext, $allowedStaticExts, true)) {

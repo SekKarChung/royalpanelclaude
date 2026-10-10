@@ -34,7 +34,28 @@ window.smmBlocksPlugin = function (editor, opts) {
     if (DISABLED_TRANSACTION_BLOCKS[blockId]) {
       return null;
     }
+    definition = definition || {};
+    var existingAttrs = definition.attributes || {};
+    definition.attributes = Object.assign({}, existingAttrs, {
+      "data-id": blockId,
+    });
     return bm.add(blockId, definition);
+  }
+
+  // Stamp every registered block with a data-id attribute before the
+  // BlockManager renders its DOM. GrapesJS copies a block's "attributes"
+  // property onto the rendered .gjs-block element, which lets the page
+  // policy (applyPageBlockRestrictions) and click-to-add resolve a DOM
+  // block element back to its block model.
+  function stampBlockDataIds() {
+    bm.getAll().each(function (block) {
+      var blockAttributes = block.get("attributes") || {};
+      if (blockAttributes["data-id"]) return;
+      block.set(
+        "attributes",
+        Object.assign({}, blockAttributes, { "data-id": block.get("id") }),
+      );
+    });
   }
 
   /* =========================================================
@@ -2375,6 +2396,50 @@ window.smmBlocksPlugin = function (editor, opts) {
         blocksContainer.innerHTML = "";
         blocksContainer.appendChild(bm.render());
       }
+
+      // GrapesJS does not react to the 'hidden' model flag on rendered
+      // blocks, so apply it to the DOM here. The data-policy-hidden marker
+      // lets the block search keep respecting the policy.
+      blocksContainer
+        .querySelectorAll(".gjs-block")
+        .forEach(function (blockEl) {
+          var blockId = blockEl.getAttribute("data-id") || "";
+          var blockModel = blockId ? bm.get(blockId) : null;
+          var isHidden = !blockModel || Boolean(blockModel.get("hidden"));
+          blockEl.style.display = isHidden ? "none" : "";
+          blockEl.setAttribute("data-policy-hidden", isHidden ? "1" : "0");
+        });
+
+      // Hide category headers whose blocks are all hidden
+      blocksContainer
+        .querySelectorAll(".gjs-block-category")
+        .forEach(function (categoryEl) {
+          var anyVisible = Array.prototype.some.call(
+            categoryEl.querySelectorAll(".gjs-block"),
+            function (blockEl) {
+              return blockEl.style.display !== "none";
+            },
+          );
+          categoryEl.style.display = anyVisible ? "" : "none";
+        });
+    }
+
+    // Keep the header counter in sync with the blocks available on this page
+    var visibleCountEl = document.getElementById("blocksCount");
+    if (visibleCountEl) {
+      var visibleTotal =
+        (policy.visible_ids || []).length +
+        (advancedModeEnabled ? (policy.advanced_ids || []).length : 0);
+      visibleCountEl.textContent = String(visibleTotal);
+      visibleCountEl.title =
+        "Blocks available on this page: " +
+        (policy.visible_ids || []).length +
+        " basic" +
+        (advancedModeEnabled
+          ? " + " + (policy.advanced_ids || []).length + " developer"
+          : ". Switch to the Advanced tab to unlock " +
+            (policy.advanced_ids || []).length +
+            " developer blocks.");
     }
 
     // Zero-code empty state
@@ -3585,7 +3650,7 @@ window.smmBlocksPlugin = function (editor, opts) {
       tagName: "img",
       style: "max-width:100%;height:auto;display:block;border-radius:8px",
       attributes: {
-        src: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="400" height="200"%3E%3Crect width="400" height="200" fill="%23f3f4f6"/%3E%3Ctext x="200" y="110" text-anchor="middle" fill="%239ca3af" font-size="18" font-family="sans-serif"%3EClick to set image src%3C/text%3E%3C/svg%3E',
+        src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAZAAAADICAIAAABJdyC1AAAACXBIWXMAAA7EAAAOxAGVKw4bAAAEN0lEQVR4nO3aMU7jQABA0bDau1FTcUYqas4Fot4CKcrajjNOgpIP74liiZ3x4JU/9oSH94/PHUDBn1tPAGCUYAEZggVkCBaQIVhAhmABGYIFZAgWkCFYQIZgARmCBWQIFpAhWECGYAEZggVkCBaQIVhAhmABGYIFZAgWkCFYQIZgARmCBWQIFpAhWECGYAEZggVkCBaQIVhAhmABGYIFZAgWkCFYQIZgARmCBWQIFpAhWECGYAEZggVkCBaQIVhAhmABGYIFZAgWkCFYQIZgARmCBWQIFpAhWECGYAEZggVkCBaQIVhAhmABGYIFZAgWkCFYQIZgARmCBWQIFpAhWECGYAEZggVkCBaQIVhAhmABGYIFZAgWkCFYQIZgARmCBWQIFpAhWECGYAEZggVkCBaQIVhAhmABGYIFZAgWkCFYQIZgARmCBWQIFpAhWECGYAEZggVkCBaQIVhAhmABGYIFZAgWkCFYQIZgARl/bz2BpJfXt8Nvn58e55sOX5xsXdy0cqDx/X+MX/uDs84d1mb7a+nra/d/v+7kGnt5fZtU9TdPgx/DHdY289/8z0+P49fkneTs/jlRLBKsKxi8ulaeFleeMSf7nDzW4VCLbznjfnBe5MWn4MPXT05j5HCTo+x/Nxz+49gkF2eyf+/i1gvPxmRuiz/C4gwZ9/D+8XnrOZSMXHsr+6wUZHIJLV4Dly9+LQ6+dahjg6zvucnKUIvn5Ng5XHx9cPJnn42R8S3Sncca1o0tPmOuF+1ax5ovwA2aLN5dPuDl5idtfefdN5yNyfi74ydq64TZ80jICV/3KSMfjN7Q2XPY+saTZ4NvJVhXcLgm8h32F8mtLoz5Hd/hZG5+ua6sZ837cuxuaNz62eBbeSTcZv7gcOH9xeKA68u6W+0HnAwyvmpz7LiDkz+56boW1/sP/wzly6bJb9pn7rxjMWfR/RyDz0frz03jn3Cdt1I7MpOrf0o4H3Pr4QY/g1tcdN/vf2zT1slvmuHu1H+QB8nLCRY/2RU/uOQeCBY/3PodFi2CBWRYdAcyBAvIECwgQ7CADMECMgQLyBAsIEOwgAzBAjIEC8gQLCBDsIAMwQIyBAvIECwgQ7CADMECMgQLyBAsIEOwgAzBAjIEC8gQLCBDsIAMwQIyBAvIECwgQ7CADMECMgQLyBAsIEOwgAzBAjIEC8gQLCBDsIAMwQIyBAvIECwgQ7CADMECMgQLyBAsIEOwgAzBAjIEC8gQLCBDsIAMwQIyBAvIECwgQ7CADMECMgQLyBAsIEOwgAzBAjIEC8gQLCBDsIAMwQIyBAvIECwgQ7CADMECMgQLyBAsIEOwgAzBAjIEC8gQLCBDsIAMwQIyBAvIECwgQ7CADMECMgQLyBAsIEOwgAzBAjIEC8gQLCBDsIAMwQIyBAvIECwgQ7CADMECMgQLyBAsIEOwgIx/+PvCFgtAZz4AAAAASUVORK5CYII=',
         alt: "Image",
       },
     },
@@ -3635,6 +3700,11 @@ window.smmBlocksPlugin = function (editor, opts) {
       },
     },
   });
+
+  // Stamp the synchronously registered blocks before the BlockManager can
+  // render any DOM for them (deferred blocks are stamped again at the end
+  // of the deferred registration callback below).
+  stampBlockDataIds();
 
   /* =========================================================
      DEFERRED BLOCK REGISTRATION
@@ -3750,7 +3820,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // Recent Orders Table
-    bm.add("recent-orders-table", {
+    addBuilderBlock("recent-orders-table", {
       label: "Recent Orders",
       category: "Data Lists",
       media: icons.ordersTable,
@@ -3822,7 +3892,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // Services Preview
-    bm.add("services-preview", {
+    addBuilderBlock("services-preview", {
       label: "Services List",
       category: "Data Lists",
       media: icons.servicesList,
@@ -3914,7 +3984,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // Announcement Banner
-    bm.add("announcement-banner", {
+    addBuilderBlock("announcement-banner", {
       label: "Announcement Banner",
       category: "Marketing",
       media: icons.banner,
@@ -3955,7 +4025,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // FAQ Accordion
-    bm.add("faq-accordion", {
+    addBuilderBlock("faq-accordion", {
       label: "FAQ Accordion",
       category: "Marketing",
       media: icons.faq,
@@ -3992,7 +4062,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // News Slider
-    bm.add("news-slider", {
+    addBuilderBlock("news-slider", {
       label: "News Slider",
       category: "Marketing",
       media: icons.newsSlider,
@@ -4083,7 +4153,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // Divider
-    bm.add("divider", {
+    addBuilderBlock("divider", {
       label: "Divider",
       category: "Layout",
       media:
@@ -4101,7 +4171,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // Spacer
-    bm.add("spacer", {
+    addBuilderBlock("spacer", {
       label: "Spacer",
       category: "Layout",
       media: icons.spacer,
@@ -4113,7 +4183,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // ── Stats Row Preset (4 cards) ────────────────────────────
-    bm.add("stats-row-preset", {
+    addBuilderBlock("stats-row-preset", {
       label: "4-Card Stats Row",
       category: "Layout",
       media:
@@ -4138,7 +4208,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // ── Full Dashboard Starter Preset ─────────────────────────
-    bm.add("full-dashboard-preset", {
+    addBuilderBlock("full-dashboard-preset", {
       label: "Full Dashboard",
       category: "Layout",
       media:
@@ -4228,7 +4298,7 @@ window.smmBlocksPlugin = function (editor, opts) {
         },
       },
     });
-    bm.add("referral-widget", {
+    addBuilderBlock("referral-widget", {
       label: "Referral Widget",
       category: "Stats Cards",
       media:
@@ -4294,7 +4364,7 @@ window.smmBlocksPlugin = function (editor, opts) {
         },
       },
     });
-    bm.add("ticket-summary-card", {
+    addBuilderBlock("ticket-summary-card", {
       label: "Ticket Summary",
       category: "Stats Cards",
       media:
@@ -4371,7 +4441,7 @@ window.smmBlocksPlugin = function (editor, opts) {
         },
       },
     });
-    bm.add("api-key-card", {
+    addBuilderBlock("api-key-card", {
       label: "API Key",
       category: "Stats Cards",
       media:
@@ -4409,7 +4479,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // ── Pricing/Stats Banner ───────────────────────────────────
-    bm.add("stats-banner", {
+    addBuilderBlock("stats-banner", {
       label: "Stats Banner",
       category: "Sections",
       media:
@@ -4482,6 +4552,13 @@ window.smmBlocksPlugin = function (editor, opts) {
         ],
       },
     });
+
+    // Stamp the deferred blocks registered above (see stampBlockDataIds).
+    stampBlockDataIds();
+    var pageSelect = document.getElementById("tbPageSelect");
+    var activePage =
+      pageSelect && pageSelect.value ? pageSelect.value : "dashboard";
+    applyPageBlockRestrictions(activePage);
   }, 1);
 
   /* =========================================================
@@ -4531,7 +4608,9 @@ window.smmBlocksPlugin = function (editor, opts) {
     }
 
     var confirmed = window.confirm(
-      "Delete this block and all " + childCount + " child components?",
+      "Delete this block and all " +
+        childCount +
+        " elements inside it? You can undo with Ctrl+Z.",
     );
     if (confirmed) model.remove();
   }
@@ -4566,7 +4645,13 @@ window.smmBlocksPlugin = function (editor, opts) {
     }
 
     var type = model.get("type");
-    if (SMM_KNOWN_TYPES.indexOf(type) === -1) return;
+    if (SMM_KNOWN_TYPES.indexOf(type) === -1) {
+      // Layers/canvas dragging is reserved for whole custom blocks; inner
+      // parts and unmarked elements must stay fixed (GrapesJS defaults
+      // draggable to true, which would render a layer move handle).
+      model.set({ draggable: false });
+      return;
+    }
 
     var view = model.view;
     if (!view || !view.el) return;
@@ -5264,7 +5349,9 @@ window.smmBlocksPlugin = function (editor, opts) {
     if (!allowed) {
       component.remove();
       if (typeof opts.notify === "function") {
-        opts.notify("This block is not available on the selected page.");
+        opts.notify(
+          "This section isn't designed for this page. Try switching pages from the top bar.",
+        );
       }
       return;
     }
@@ -5273,7 +5360,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     if (!findSectionAncestor(component)) {
       component.remove();
       if (typeof opts.notify === "function") {
-        opts.notify("Blocks must be dropped inside an editable section.");
+        opts.notify("Drop it inside a highlighted area of the page.");
       }
       return;
     }
@@ -5330,5 +5417,5 @@ window.smmBlocksPlugin = function (editor, opts) {
   }
 
   // Deferred audit after async block registrations
-  setTimeout(auditRegisteredTraitContract, 0);
+  setTimeout(auditRegisteredTraitContract, 50);
 };

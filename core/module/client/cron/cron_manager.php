@@ -33,7 +33,7 @@ if (!empty($mainConfig["site_url"] ?? "")) {
             : "http";
     $BASE_URL = "$protocol://" . $_SERVER["HTTP_HOST"];
 } else {
-    $BASE_URL = "http://127.0.0.1:8080";
+    $BASE_URL = "http://127.0.0.1:8005";
 }
 
 // Define all cron jobs with their intervals (in seconds)

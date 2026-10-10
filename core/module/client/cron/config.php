@@ -9,7 +9,7 @@ if (!defined('SUBFOLDER')) {
     define('SUBFOLDER', false);
 }
 if (!defined('URL')) {
-    define('URL', 'http://127.0.0.1:8080');
+    define('URL', 'http://127.0.0.1:8005');
 }
 if (!defined('ADMIN_URL')) {
     define('ADMIN_URL', 'admin');

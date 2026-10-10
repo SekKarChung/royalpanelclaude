@@ -33,5 +33,15 @@ assert.doesNotMatch(
   /\(e\.key === "Delete" \|\| e\.key === "Backspace"\)/,
   "Backspace must not be a component deletion shortcut",
 );
+assert.match(
+  source,
+  /themeSettingsRevert: base \+ "\/theme-settings-revert"/,
+  "color scheme revert endpoint must be wired in getEndpoints",
+);
+assert.match(
+  source,
+  /restorePayload\.expected_checksum = restoreState\.savedChecksum/,
+  "history restore must send the current draft checksum",
+);
 
 console.log("editor_save_contract_test: PASS");

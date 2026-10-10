@@ -304,3 +304,64 @@ change canvas
 3. Confirm the Design inspector displays the correct node label and controls for that page.
 4. Confirm Header audience switching loads both authenticated and guest previews.
 5. Confirm links and forms inside the canvas do not navigate or submit.
+
+## Redesign (Simple mode / Pro tools) — UI/UX pass
+
+1. Open the builder; confirm the left icon rail shows Pages, Add, Brand, Outline (Pro tag) and Help, with Add active by default.
+2. Confirm the mode pill reads "Simple mode"; the Advanced tab, the Page outline tab, the Import HTML menu item and the Custom HTML block are hidden.
+3. Click the pill; confirm it becomes "Pro tools", the hidden items appear, and the first switch shows a one-time explanation toast.
+4. Confirm only one gold button is visible in the top bar (Go live); confirm the ⋯ menu holds Restore points, Brand & colours, grid overlay, dark canvas, Export and Import.
+5. Hover any area on the canvas; confirm a purple "+ Add section here" pill appears at its top; click it and confirm the Add search receives focus.
+6. Select any element; confirm the floating toolbar (move, duplicate, hide, delete, gold Edit) appears above it and the footer breadcrumb becomes clickable.
+7. Open the style editor; confirm the Content / Design / Show hide tabs (max 3). Confirm the Design tab shows Compact / Comfortable / Spacious, corner and depth presets, and that exact-value sliders are hidden in Simple mode only.
+8. In Text, pick a very light text colour on a light background and confirm the readability warning appears; fix it and confirm the praise message returns.
+9. In Content, set a link of type Website without https and confirm the ⚠ message on blur; switch to Phone and confirm the tel: prefix is stored.
+10. Change a picture's description; confirm the alt-text helper warns when empty and praises when filled.
+11. Switch the device to Phone; confirm items hidden on phone show as dashed ghost outlines with a "Hidden on phone" chip and remain selectable.
+12. Open Brand from the rail; confirm the eight presets, friendly colour names, and the readability line; pick a preset and confirm the canvas preview changes before saving.
+13. Confirm the Add drawer footer says "N more sections work on other pages" when sections are hidden on this page, and clicking it focuses the page selector.
+14. Open Help from the rail; confirm the drawer opens (not a modal), search filters answers, "Show getting started" reopens the welcome, and "Keyboard shortcuts" opens the shortcut sheet.
+15. On a fresh browser profile, confirm the welcome guide appears once, and "Show me where" runs the 3-step spotlight tour (page picker → canvas → Go live).
+16. Click Go live; confirm the review screen names the page, explains visitor impact and undo-ability, and only "Yes, go live" publishes.
+17. Trigger a session expiry (or use an old CSRF token); confirm the error is rewritten as plain language with a Refresh action.
+18. Confirm the checklist marks steps as they are completed (add a section, click to edit, try a suggestion, preview on a phone, go live).
+19. Click a theme element that shows the lock explanation; confirm no style controls render, that the panel offers "Edit: <name>" for the nearest editable part, and that the shortcut selects it. Save draft afterwards and confirm it succeeds (no "nested inside a theme part" error).
+20. In the Go-live review, confirm the pre-publish suggestions appear (missing picture descriptions, links without a destination, placeholder text) and never block publishing.
+21. After a fresh load, click any element in the canvas: the chip must stay "All changes saved" (selecting is not an edit). Change a text style (e.g., alignment) and confirm the chip flips to "Unsaved changes" so autosave persists it; undo restores the original and Save draft still succeeds.
+22. Switch the device to Phone with items hidden on phone: a red dashed banner reads "N items are hidden on phone"; clicking it selects and scrolls to the first hidden (ghost) item.
+23. In the Edit panel, confirm each design group ends with a "Reset spacing / text / background / corners / shadow" button that only resets that group (base theme elements return to their original values).
+24. Confirm the Text and Background colour rows show brand colour swatches (from Brand & colours) that apply the colour in one click, with the current colour outlined.
+25. Add an element by clicking it in the Add panel: the canvas scrolls to it and it flashes a purple outline briefly. Clicking a section not made for this page suggests a page where it does work.
+26. Click the active Add rail icon: the drawer collapses and reopens on the next click; collapse state survives a reload (panel layout remembered per admin).
+27. On Header, select an image; in Edit → Content confirm "Upload picture" and "My uploads" appear. Upload a photo larger than 1 MB: it is compressed in the browser, saved under uploads/builder, applied to the picture, and a success toast appears. Reopen "My uploads" and pick the same file from the grid.
+28. Upload an oversized or non-image file: a friendly error appears (no crash) and the picture keeps its previous source.
+29. Open Brand from the rail; pick a different Font pairing and Button style and confirm the canvas preview updates before saving; Apply and reload the builder to confirm the selection sticks.
+30. In Brand, upload a logo and a favicon; the previews update immediately, the canvas header logo swaps, and after a hard refresh of the public site both images are served from uploads/builder.
+31. Replace a logo a second time: the old uploads/builder file is removed (cleanup) and the new one is referenced.
+32. Open ⋯ → Restore points; click "Preview" on an older published version. The canvas shows that version with a banner ("Previewing restore point …"); Save draft and Go live are disabled; "Back to my draft" returns the current draft without marking it dirty; "Restore this version" loads it into the draft and shows a confirmation toast.
+33. With the device set to Phone or Tablet, click the rotate button; the frame turns landscape (Phone 667px / Tablet 1024px logical width) and the button shows pressed state; rotate back and confirm portrait widths return.
+34. In ⋯ More, toggle "Bigger text" and "Light canvas theme"; both apply instantly and survive a reload (remembered per admin).
+35. Select one of your own areas, open ⋯ → "Save to My blocks", name it and save; the Add drawer shows the My blocks list; clicking it inserts a copy on any other page, marks the page as unsaved, and Delete (×) removes it from the list after confirming the row disappears.
+36. Open a page with no custom areas yet; after the canvas loads, a one-time friendly nudge toast appears per page (Services gets the pricing suggestion).
+37. Hover elements on the canvas; a small chip names the element under the cursor; it never blocks clicking or selecting.
+38. On an empty service area, confirm the placeholder shows "A hero / Add features / Add pricing" buttons that add the matching ready-made block in one click.
+39. Open ⋯ → "Ready-made pages"; choose a layout from the new "Start from a ready-made layout" select; with "Replace this page" the custom areas are swapped for the template (Undo toast offered); with "Add to the bottom" the template is appended.
+40. In the Page outline (Pro tools), double-click a custom area name, rename it, press Enter; the outline label and the canvas chip keep the new name and it persists after reload. Built-in theme parts ignore renames.
+41. With unsaved changes, click the back arrow: the dialog offers "Save & leave", "Leave without saving" and "Stay here"; Save & leave saves first (HTTP 200) then navigates; Stay returns with edits intact.
+42. Simulate a checksum conflict on Go live (edit the same page in a second tab): the error toast includes a "Reload latest" action that reloads the page content.
+43. Open the Go-live review with changes present: a "This update includes" summary lists the number of sections with your content, theme elements changed and areas re-styled; an unchanged page shows no summary line.
+44. Open Help from the rail: "Replay the 30-second tour" restarts the spotlight guide, and "Contact support" opens the tickets page in a new tab.
+45. Force the i18n dictionary file to fail loading (rename the file in dev); the builder still shows the default English strings (fallback path) with no console errors.
+46. Click Go live on a page with no changes since the last publish: the review still opens and names the page (no regressions to the previously verified publish flow).
+47. Add an Image element from the Add panel and save immediately without uploading: the placeholder picture is accepted (draft saved, HTTP 200) and the picture shows "Click to set image src" until you upload or paste a URL. Clearing the picture URL and saving must also succeed.
+48. Open the Pages dropdown: after the builder loads, pages with a published version show a filled dot (●) and pages that only have a draft show an empty dot (○); publishing a page updates its dot without a reload.
+49. Click Go live with saved changes: the review now shows a "Before / after preview" with two panes ("Live now" and "After you go live"). Confirm the right pane matches the canvas and the left pane shows the currently published version; switch the Desktop / Phone tabs and confirm both panes resize.
+50. Open ⋯ → "Preview in a new tab": a new tab opens showing this page rendered with your saved draft (no editor chrome). First-time pop-up blocking shows a friendly warning instead of failing silently.
+51. Open ⋯ → "Preview on your phone": the modal shows a QR code and the editor address; "Copy link" copies it; opening the link on a phone (signed in as admin) loads the same builder page. If the QR image cannot load, the fallback note appears.
+52. Select a Row element: the Edit panel shows "Quick fixes" with "Stack the columns on top of each other"; clicking it stacks the columns live (grid rows become one column) and Undo restores. Select a text element: "Make the text larger" bumps the size one step each click (up to a limit); both changes mark the page unsaved and save normally.
+53. In Simple mode, edit something and watch the save chip: it reads "Saving automatically soon" (no countdown numbers); switch to Pro tools and the autosave countdown returns.
+54. In the Edit panel Size group, confirm Width now offers Auto / Full width / Narrow / Custom; "Narrow" centers the element with a reading-width cap. In Simple mode the Custom option and its px inputs are hidden; they appear in Pro tools only.
+55. With a production-style deployment (document root = public/), upload a logo from the Brand drawer and confirm it displays on the live site (uploads are served through the front controller with an image whitelist; PHP and unknown file types must return 404).
+56. Open Restore points on a page that has published versions (e.g. Login): each row shows a small live thumbnail of that version next to the date, author and buttons. Thumbnails load one by one (a "…" shimmer while loading); rows whose versions cannot be rendered show "No preview". Clicking Preview still opens the full version on the canvas.
+57. In the Edit panel, pick a colour with the colour input (or type a hex code). Reopen the same or another element's colour row: a "Recent" row of small dashed swatches appears under the brand swatches; clicking one applies it instantly, newest first, up to 8, and it survives a reload (stored per browser).
+58. Open Help from the rail: a "Video guides" section lists four clips (Change your headline, Add a new section, Change your brand colours, Go live safely). Until the files exist it shows "This clip has not been recorded yet" — to enable a clip, record a ~30 s screen capture, save it as `assets/videos/builder/<name>.mp4` (names: change-your-headline, add-a-section, change-brand-colours, go-live-safely), mirror it to `public/assets/videos/builder/`, and reload: the player appears and plays inline. Searching help hides the video section while a query is active.

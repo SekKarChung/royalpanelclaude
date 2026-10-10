@@ -14,6 +14,52 @@ if (!headers_sent()) {
     header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com https://code.jquery.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://kit.fontawesome.com https://cdnjs.cloudflare.com https://gitcdn.github.io https://unpkg.com https://cdn.datatables.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://cdnjs.cloudflare.com https://netdna.bootstrapcdn.com https://cdn.datatables.net https://gitcdn.github.io; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://cdnjs.cloudflare.com https://kurumedya.com https://ka-f.fontawesome.com; img-src 'self' data: *; connect-src 'self' https://kit.fontawesome.com https://ka-f.fontawesome.com; frame-src 'self' https://www.google.com;");
 }
 
+// ------------------------------------------------------------------
+// Public uploads (builder pictures, brand images, category icons)
+// The production web root is public/, which cannot serve the runtime
+// files under /uploads directly, so they are delivered here with a
+// strict image whitelist. Never serves PHP or unknown file types.
+// ------------------------------------------------------------------
+if (
+    isset($_SERVER["REQUEST_URI"]) &&
+    stripos((string) $_SERVER["REQUEST_URI"], "/uploads/") === 0
+) {
+    $uploadRel = explode(
+        "?",
+        rawurldecode((string) substr((string) $_SERVER["REQUEST_URI"], 9)),
+        2,
+    )[0];
+    $uploadRel = str_replace("\\", "/", $uploadRel);
+    $uploadExt = strtolower((string) pathinfo($uploadRel, PATHINFO_EXTENSION));
+    $uploadTypes = [
+        "png" => "image/png",
+        "jpg" => "image/jpeg",
+        "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "ico" => "image/x-icon",
+    ];
+    $uploadPath = __DIR__ . "/uploads/" . ltrim($uploadRel, "/");
+    if (
+        $uploadRel !== "" &&
+        strpos($uploadRel, "..") === false &&
+        strpos($uploadRel, "\0") === false &&
+        isset($uploadTypes[$uploadExt]) &&
+        is_file($uploadPath)
+    ) {
+        if (!headers_sent()) {
+            header("Content-Type: " . $uploadTypes[$uploadExt]);
+            header("X-Content-Type-Options: nosniff");
+            header("Cache-Control: public, max-age=604800");
+            header("Content-Length: " . (string) filesize($uploadPath));
+        }
+        readfile($uploadPath);
+        exit();
+    }
+    http_response_code(404);
+    exit();
+}
+
 // Required files and autoloaders
 require_once __DIR__ . "/core/lib/autoload.php";
 require_once __DIR__ . "/int/int.php";
@@ -756,6 +802,7 @@ if (
 
             $builderCssParts = [
                 renderBuilderThemeColorCss($builderThemeColors),
+                renderBuilderThemeStyleExtras($builderThemeColors),
             ];
 
             if (!function_exists("renderBuilderSectionFragments")) {

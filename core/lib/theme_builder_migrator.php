@@ -337,6 +337,15 @@ if (!function_exists("themeBuilderMigrateLayoutToCurrent")) {
                 "before" => $migratedBefore,
                 "after" => $migratedAfter,
             ];
+
+            // Section-level background/layout styles (validated + sanitized).
+            $sectionStyles =
+                is_array($section["styles"] ?? null)
+                    ? themeBuilderSanitizeSectionStyles($section["styles"])
+                    : [];
+            if ($sectionStyles !== []) {
+                $migratedSections[$sectionKey]["styles"] = $sectionStyles;
+            }
         }
 
         $layout["sections"] = $migratedSections;

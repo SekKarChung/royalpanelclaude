@@ -27,7 +27,7 @@ if (isset($_SERVER["HTTP_HOST"])) {
     $allowedHostsEnv = getenv("ALLOWED_HOSTS");
     if ($allowedHostsEnv === false || $allowedHostsEnv === "") {
         if ($isDev) {
-            $allowedHosts = ["localhost", "127.0.0.1", "127.0.0.1:8080", "127.0.0.1:8000"];
+            $allowedHosts = ["localhost", "127.0.0.1", "127.0.0.1:8080", "127.0.0.1:8000", "127.0.0.1:8005"];
         } else {
             $configFail("ALLOWED_HOSTS environment variable is required in production.");
         }
@@ -61,7 +61,7 @@ if (!defined("URL")) {
             ($isHttps ? "https" : "http") . "://" . $_SERVER["HTTP_HOST"],
         );
     } else {
-        define("URL", "http://127.0.0.1:8080");
+        define("URL", "http://127.0.0.1:8005");
     }
 }
 if (!defined("ADMIN_URL")) {
