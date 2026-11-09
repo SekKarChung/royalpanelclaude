@@ -15,9 +15,9 @@
  *   // Lock auto-releases when $cronLock goes out of scope (script end)
  *
  * Stale lock takeover:
- *   If a previous cron process was killed (e.g. PHP timeout, OOM killer),
- *   the lock becomes stale after CRON_LOCK_STALE_SECONDS. Any new instance
- *   can forcibly break it and proceed.
+ *   flock is released by the OS when a process dies, so a dead holder's lock is
+ *   simply re-acquired. A lock file whose recorded PID is still alive is always
+ *   respected — a live holder is never killed (S-CRON-05).
  *
  * Lock file location: PROJECT_ROOT/.cron_locks/<script_name>.lock
  */
@@ -61,51 +61,29 @@ class CronLock
         for ($attempt = 0; $attempt < 2; $attempt++) {
             $this->fp = @fopen($this->lockFile, 'c+');
             if (!$this->fp) {
-                return true; // Can't create lock file? Proceed anyway.
+                return false; // do not run unlocked when the lock dir is unwritable
             }
-
             if (@flock($this->fp, LOCK_EX | LOCK_NB)) {
-                // Acquired! Write our PID.
                 @ftruncate($this->fp, 0);
                 @rewind($this->fp);
                 @fwrite($this->fp, (string) getmypid());
                 @fflush($this->fp);
                 return true;
             }
-
-            // Lock held by someone else. Check staleness.
             $holderPid = 0;
             $raw = @file_get_contents($this->lockFile);
-            if ($raw !== false) {
-                $holderPid = (int) trim($raw);
-            }
-
-            $lockAge = 0;
-            $mtime = @filemtime($this->lockFile);
-            if ($mtime !== false) {
-                $lockAge = time() - $mtime;
-            }
-
+            if ($raw !== false) { $holderPid = (int) trim($raw); }
+            // A live flock holder can never be stale; only a dead/missing PID is stale.
             $holderAlive = $holderPid > 0 && self::isPidAlive($holderPid);
-            $isStale = (!$holderAlive) || ($lockAge > self::STALE_SECONDS);
-
-            if (!$isStale) {
+            if ($holderAlive) {
                 @fclose($this->fp);
                 $this->fp = null;
-                return false; // Another live instance holds the lock
+                return false;
             }
-
-            // Stale lock: kill the holder process (if alive) and retry
-            if ($holderAlive && $holderPid > 0) {
-                self::killProcessTree($holderPid);
-                usleep(500 * 1000); // 500ms for OS to release handles
-            }
-
+            // Dead holder: never force-kill; the OS already released its flock. Retry once.
             @fclose($this->fp);
             $this->fp = null;
-            // Second attempt will reopen and try flock again
         }
-
         return false;
     }
 
@@ -118,7 +96,6 @@ class CronLock
             @flock($this->fp, LOCK_UN);
             @fclose($this->fp);
             $this->fp = null;
-            @unlink($this->lockFile);
         }
     }
 
@@ -139,17 +116,5 @@ class CronLock
             return is_string($out) && strpos($out, (string) $pid) !== false;
         }
         return @posix_kill($pid, 0);
-    }
-
-    private static function killProcessTree(int $pid): void
-    {
-        if ($pid <= 0) {
-            return;
-        }
-        if (stripos(PHP_OS, 'WIN') === 0) {
-            @shell_exec("taskkill /F /T /PID {$pid} 2>NUL");
-        } else {
-            @shell_exec("kill -9 {$pid} 2>/dev/null");
-        }
     }
 }

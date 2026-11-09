@@ -1,15 +1,38 @@
 <?php
 try {
-$id = $_POST["id"];
-$user = $conn->prepare("SELECT * FROM clients WHERE client_id=:id ");
-$user->execute(["id" => $id]);
-$user = $user->fetch(PDO::FETCH_ASSOC);
-$access = json_decode($user["access"], true);
+$id = (int) ($_POST["id"] ?? 0);
+if ($id <= 0) {
+    echo json_encode(["status" => "error", "error" => "Invalid user ID."]);
+    exit;
+}
 
-$user2 = $conn->prepare("SELECT * FROM clients WHERE client_id=:id ");
-$user2->execute(["id" => $_COOKIE["u_id"]]);
-$user2 = $user2->fetch(PDO::FETCH_ASSOC);
-$access2 = json_decode($user2["access"], true);
+// The authenticated admin is the global $user loaded by int.php. Never trust
+// a cookie for authorization decisions.
+$actor = is_array($user ?? null) ? $user : [];
+$actorAccess = is_array($actor["access"] ?? null) ? $actor["access"] : [];
+$actorIsSuperAdmin = !empty($actorAccess["admins"]);
+
+$stmt = $conn->prepare("SELECT * FROM clients WHERE client_id=:id LIMIT 1");
+$stmt->execute(["id" => $id]);
+$target = $stmt->fetch(PDO::FETCH_ASSOC);
+if (!$target) {
+    echo json_encode(["status" => "error", "error" => "User not found."]);
+    exit;
+}
+
+$access = json_decode((string)($target["access"] ?? ""), true);
+if (!is_array($access)) {
+    $access = [];
+}
+
+if (!empty($access["admin_access"]) && !$actorIsSuperAdmin) {
+    echo json_encode(["status" => "error", "error" => "You do not have permission to edit an administrator account."]);
+    exit;
+}
+
+$h = static function ($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
+};
 
 $activePayments = $conn->prepare("SELECT id, method_name, method_extras FROM payment_methods WHERE method_type=:type ORDER BY method_line ASC");
 $activePayments->execute(['type' => 2]);
@@ -18,7 +41,7 @@ $allowedPmIds = isset($access['allowed_payment_methods']) && is_array($access['a
     ? $access['allowed_payment_methods']
     : array_column($activePayments, 'id');
 
-$csrf = '<input type="hidden" name="csrf_token" value="' . htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') . '">';
+$csrf = '<input type="hidden" name="csrf_token" value="' . $h($_SESSION['csrf_token'] ?? '') . '">';
 
 $sections = [];
 
@@ -29,15 +52,15 @@ $profileHtml .= '<div class="edit-user-section__body">';
 $profileHtml .= '<div class="row">';
 
 if ($settings["name_secret"] == 2) {
-    $profileHtml .= '<div class="col-xs-6"><div class="form-group"><label class="form-group__service-name">First Name</label><input type="text" class="form-control" name="first_name" value="' . htmlspecialchars($user["first_name"]) . '"></div></div>';
-    $profileHtml .= '<div class="col-xs-6"><div class="form-group"><label class="form-group__service-name">Last Name</label><input type="text" class="form-control" name="last_name" value="' . htmlspecialchars($user["last_name"]) . '"></div></div>';
+    $profileHtml .= '<div class="col-xs-6"><div class="form-group"><label class="form-group__service-name">First Name</label><input type="text" class="form-control" name="first_name" value="' . $h($target["first_name"]) . '"></div></div>';
+    $profileHtml .= '<div class="col-xs-6"><div class="form-group"><label class="form-group__service-name">Last Name</label><input type="text" class="form-control" name="last_name" value="' . $h($target["last_name"]) . '"></div></div>';
 }
 
 $profileHtml .= '</div>'; // end row
 
 $profileHtml .= '<div class="row">';
-$profileHtml .= '<div class="col-xs-6"><div class="form-group"><label>Username</label><input type="text" name="username" class="form-control" value="' . htmlspecialchars($user["username"]) . '"></div></div>';
-$profileHtml .= '<div class="col-xs-6"><div class="form-group"><label>E-mail</label><input type="text" name="email" value="' . htmlspecialchars($user["email"]) . '" class="form-control"></div></div>';
+$profileHtml .= '<div class="col-xs-6"><div class="form-group"><label>Username</label><input type="text" name="username" class="form-control" value="' . $h($target["username"]) . '"></div></div>';
+$profileHtml .= '<div class="col-xs-6"><div class="form-group"><label>E-mail</label><input type="text" name="email" value="' . $h($target["email"]) . '" class="form-control"></div></div>';
 $profileHtml .= '</div>'; // end row
 
 if ($settings["skype_area"] == 2) {
@@ -226,7 +249,7 @@ if ($settings["skype_area"] == 2) {
     $profileHtml .= '</select>';
     $profileHtml .= '<input type="text" name="phone_number" class="form-control" value="" placeholder="Phone number" maxlength="15">';
     $profileHtml .= '</div>';
-    $profileHtml .= '<input type="hidden" name="telephone" id="full_telephone" value="' . htmlspecialchars($user["telephone"]) . '">';
+    $profileHtml .= '<input type="hidden" name="telephone" id="full_telephone" value="' . $h($target["telephone"]) . '">';
     $profileHtml .= '</div>';
 }
 
@@ -240,33 +263,34 @@ $apiHtml .= '<div class="edit-user-section__body">';
 $apiHtml .= '<div class="form-group">';
 $apiHtml .= '<label>API Key</label>';
 $apiHtml .= '<div class="input-group">';
-$apiHtml .= '<input type="text" class="form-control" value="' . htmlspecialchars($user["apikey"]) . '" id="api_key" disabled>';
-$apiHtml .= '<span class="input-group-btn"><a href="/admin/clients/change_apikey/' . $user["client_id"] . '" class="btn btn-default"><i class="fa fa-random" data-toggle="tooltip" data-placement="bottom" title="Generate API Key"></i></a></span>';
+$apiHtml .= '<input type="text" class="form-control" value="' . $h($target["apikey"]) . '" id="api_key" disabled>';
+$apiHtml .= '<span class="input-group-btn"><button type="button" class="btn btn-default js-regenerate-apikey" data-url="' . $h(site_url("admin/clients/change_apikey/" . (int)$target["client_id"])) . '"><i class="fa fa-random" data-toggle="tooltip" data-placement="bottom" title="Generate API Key"></i></button></span>';
 $apiHtml .= '</div>';
 $apiHtml .= '</div>';
 $apiHtml .= '</div></div>';
 $sections[] = $apiHtml;
 
 // ======= SECTION: Financial Settings =======
-$debtSelected2 = ($user["balance_type"] == 2) ? 'selected' : '';
-$debtSelected1 = ($user["balance_type"] == 1) ? 'selected' : '';
-$debtLimitDisplay = ($user["balance_type"] == 2) ? 'display:none;' : '';
+$debtSelected2 = ($target["balance_type"] == 2) ? 'selected' : '';
+$debtSelected1 = ($target["balance_type"] == 1) ? 'selected' : '';
+$debtLimitDisplay = ($target["balance_type"] == 2) ? 'display:none;' : '';
 
 $financialHtml = '<div class="edit-user-section">';
 $financialHtml .= '<div class="edit-user-section__header"><i class="fa fa-money-bill"></i> Financial Settings</div>';
 $financialHtml .= '<div class="edit-user-section__body">';
 $financialHtml .= '<div class="row">';
 $financialHtml .= '<div class="col-xs-6"><div class="form-group"><label>Allow Negative Balance (Debt) <i class="fa fa-question-circle" data-toggle="tooltip" title="If Yes, this user can have a negative balance up to the Max Debt Amount. If No, the balance cannot go below 0."></i></label><select class="form-control" id="debit" name="balance_type"><option value="2" ' . $debtSelected2 . '>No (Balance cannot go below 0)</option><option value="1" ' . $debtSelected1 . '>Yes (Debt allowed up to max amount)</option></select></div></div>';
-$financialHtml .= '<div class="col-xs-6"><div class="form-group" id="debit_limit" style="' . $debtLimitDisplay . '"><label>Max Debt Amount</label><input type="text" name="debit_limit" class="form-control" value="' . htmlspecialchars($user["debit_limit"]) . '"></div></div>';
+$financialHtml .= '<div class="col-xs-6"><div class="form-group" id="debit_limit" style="' . $debtLimitDisplay . '"><label>Max Debt Amount</label><input type="text" name="debit_limit" class="form-control" value="' . $h($target["debit_limit"]) . '"></div></div>';
 $financialHtml .= '</div>';
 $financialHtml .= '</div></div>';
 $sections[] = $financialHtml;
 
-// ======= SECTION: Admin Access (only if current admin has admin rights) =======
-if ($access2["admins"] == 1) {
-    $adminAccessSelected0 = ($access["admin_access"] == 0) ? 'selected' : '';
-    $adminAccessSelected1 = (!empty($access["admin_access"])) ? 'selected' : '';
-    $adminLimitDisplay = (!empty($access["admin_access"])) ? '' : 'display:none;';
+// ======= SECTION: Admin Access (only for administrators who may edit permissions) =======
+if ($actorIsSuperAdmin) {
+    $hasAdminAccess = !empty($access["admin_access"]);
+    $adminAccessSelected0 = $hasAdminAccess ? '' : 'selected';
+    $adminAccessSelected1 = $hasAdminAccess ? 'selected' : '';
+    $adminLimitDisplay = $hasAdminAccess ? '' : 'display:none;';
 
     $adminHtml = '<div class="edit-user-section">';
     $adminHtml .= '<div class="edit-user-section__header"><i class="fa fa-shield-halved"></i> Admin Access</div>';
@@ -297,6 +321,9 @@ if ($access2["admins"] == 1) {
             ['key' => 'subscriptions', 'label' => 'Subscriptions'],
             ['key' => 'dripfeed', 'label' => 'Drip-feed'],
             ['key' => 'tasks', 'label' => 'Tasks'],
+            ['key' => 'refill', 'label' => 'Refill'],
+            ['key' => 'update-prices', 'label' => 'Update Prices'],
+            ['key' => 'kuponlar', 'label' => 'Coupon Codes'],
         ],
         'Financial' => [
             ['key' => 'payments', 'label' => 'Payments'],
@@ -309,9 +336,9 @@ if ($access2["admins"] == 1) {
             ['key' => 'tickets', 'label' => 'Support Requests'],
             ['key' => 'pages', 'label' => 'Pages'],
             ['key' => 'blog', 'label' => 'Blog'],
-            ['key' => 'seo', 'label' => 'SEO Settings'],
             ['key' => 'menu', 'label' => 'Menu Settings'],
             ['key' => 'subject', 'label' => 'Subject Headings'],
+            ['key' => 'broadcasts', 'label' => 'Broadcasts'],
         ],
         'System' => [
             ['key' => 'general_settings', 'label' => 'Settings'],
@@ -325,7 +352,7 @@ if ($access2["admins"] == 1) {
             ['key' => 'logs', 'label' => 'Logs'],
             ['key' => 'provider_logs', 'label' => 'Provider Logs'],
             ['key' => 'guard_logs', 'label' => 'Protection Logs'],
-            ['key' => 'admins', 'label' => 'Authorization Editing'],
+            ['key' => 'admins', 'label' => 'Manage administrator accounts'],
             ['key' => 'fake_order_settings', 'label' => 'Fake Order Settings'],
         ],
         'Other' => [
@@ -333,6 +360,25 @@ if ($access2["admins"] == 1) {
             ['key' => 'child_panels', 'label' => 'Child Panels'],
         ],
     ];
+
+    // Keys supported by the server-side whitelist but without a control in this
+    // grid must be submitted as hidden fields, otherwise saving would erase them.
+    // Keep in sync with clientsSanitizeAccess() in core/module/admin/clients.php.
+    $knownAccessKeys = [
+        'users', 'orders', 'subscriptions', 'dripfeed', 'tasks', 'services',
+        'payments', 'payments_settings', 'bank_accounts', 'payments_bonus',
+        'currency_settings', 'tickets', 'pages', 'blog', 'menu',
+        'subject', 'general_settings', 'providers', 'modules', 'themes',
+        'language', 'alert_settings', 'logs', 'provider_logs', 'guard_logs',
+        'admins', 'fake_order_settings', 'reports', 'child_panels',
+        'update-prices', 'kuponlar', 'refill', 'broadcasts',
+    ];
+    $renderedAccessKeys = [];
+    foreach ($permissionGroups as $perms) {
+        foreach ($perms as $perm) {
+            $renderedAccessKeys[] = $perm['key'];
+        }
+    }
 
     foreach ($permissionGroups as $groupName => $perms) {
         $adminHtml .= '<div class="perm-group">';
@@ -345,6 +391,12 @@ if ($access2["admins"] == 1) {
             $adminHtml .= '</label>';
         }
         $adminHtml .= '</div></div>';
+    }
+
+    foreach ($knownAccessKeys as $key) {
+        if (!in_array($key, $renderedAccessKeys, true) && !empty($access[$key])) {
+            $adminHtml .= '<input type="hidden" name="access[' . $key . ']" value="1">';
+        }
     }
 
     $adminHtml .= '</div></div>'; // end admin_limit, form-group
@@ -364,10 +416,12 @@ $pmHtml .= '</label>';
 $pmHtml .= '<div class="pm-grid">';
 
 foreach ($activePayments as $pm) {
-    $pmName = htmlspecialchars(json_decode($pm["method_extras"], true)["name"] ?? $pm["method_name"]);
-    $checked = in_array($pm["id"], $allowedPmIds) ? 'checked' : '';
+    $extras = json_decode((string)($pm["method_extras"] ?? ""), true);
+    $pmLabel = is_array($extras) && !empty($extras["name"]) ? $extras["name"] : ($pm["method_name"] ?? "");
+    $pmName = $h($pmLabel);
+    $checked = in_array($pm["id"], $allowedPmIds, false) ? 'checked' : '';
     $pmHtml .= '<label class="pm-checkbox">';
-    $pmHtml .= '<input type="checkbox" name="allowed_payment_methods[]" value="' . $pm["id"] . '" ' . $checked . '> ' . $pmName;
+    $pmHtml .= '<input type="checkbox" name="allowed_payment_methods[]" value="' . (int)$pm["id"] . '" ' . $checked . '> ' . $pmName;
     $pmHtml .= '</label>';
 }
 
@@ -377,7 +431,7 @@ $pmHtml .= '</div></div>';
 $sections[] = $pmHtml;
 
 // ======= BUILD FINAL OUTPUT =======
-$formAction = site_url("admin/clients/edit/" . $user["username"]);
+$formAction = site_url("admin/clients/edit/" . $target["username"]);
 
 $styles = '<style>
 .edit-user-form { padding: 0; }
@@ -455,35 +509,67 @@ function initPhoneFields() {
   var numInput = $("input[name=phone_number]");
   if (!fullTel.length || !ccSelect.length || !numInput.length) return;
   var val = fullTel.val() || "";
-  if (val) {
-    var sorted = COUNTRY_CODES.slice().sort(function(a,b){ return b.length - a.length; });
-    var matched = "";
-    var rest = val;
-    for (var i = 0; i < sorted.length; i++) {
-      if (val.indexOf(sorted[i]) === 0) {
-        matched = sorted[i];
-        rest = val.substring(sorted[i].length).replace(/^\s+/, "");
-        break;
-      }
-    }
-    if (matched) {
-      ccSelect.val(matched);
-      numInput.val(rest);
-    } else {
-      numInput.val(val.replace(/^\+/, ""));
+  if (!val) {
+    // No phone on file: leave the hidden value empty so editing other fields
+    // does not silently invent a "+60" phone that then fails validation.
+    return;
+  }
+  var sorted = COUNTRY_CODES.slice().sort(function(a,b){ return b.length - a.length; });
+  var matched = "";
+  var rest = val;
+  for (var i = 0; i < sorted.length; i++) {
+    if (val.indexOf(sorted[i]) === 0) {
+      matched = sorted[i];
+      rest = val.substring(sorted[i].length).replace(/^\s+/, "");
+      break;
     }
   }
-  updateTelephone();
+  if (matched) {
+    ccSelect.val(matched);
+    numInput.val(rest);
+    updateTelephone();
+  } else {
+    // Unrecognised format: show it as-is and preserve the stored value
+    // unless the administrator actually changes the field.
+    numInput.val(val.replace(/^\+/, ""));
+  }
 }
 
 function updateTelephone() {
   var cc = $("select[name=country_code]").val() || "";
   var num = $("input[name=phone_number]").val().replace(/\D/g, "");
-  $("#full_telephone").val(cc + num);
+  $("#full_telephone").val(num === "" ? "" : cc + num);
 }
 
-$("select[name=country_code], input[name=phone_number]").on("change keyup", updateTelephone);
+$("select[name=country_code], input[name=phone_number]").on("change keyup input", updateTelephone);
 initPhoneFields();
+
+// Regenerate API key via POST (the old GET link was rejected by the controller)
+$(document).off("click.clientsApiKey").on("click.clientsApiKey", ".js-regenerate-apikey", function () {
+  var $btn = $(this);
+  var url = $btn.data("url");
+  if (!url || $btn.prop("disabled")) return;
+  if (!confirm("Regenerate the API key? Existing integrations using the current key will stop working.")) return;
+  var token = $btn.closest("form").find('input[name="csrf_token"]').val() || "";
+  $btn.prop("disabled", true);
+  $.ajax({
+    url: url,
+    type: "POST",
+    dataType: "json",
+    data: { ajax: 1, csrf_token: token }
+  }).done(function (res) {
+    if (res && res.status === "success" && res.apikey) {
+      $("#api_key").val(res.apikey);
+      $.toast({ heading: "Success", text: res.m || "API key regenerated.", icon: "success", loader: true, loaderBg: "#9EC600" });
+    } else {
+      $.toast({ heading: "Unsuccessful", text: (res && (res.m || res.error)) || "Operation failed", icon: "error", loader: true, loaderBg: "#9EC600" });
+    }
+  }).fail(function () {
+    $.toast({ heading: "Error", text: "An unexpected error occurred.", icon: "error", loader: true, loaderBg: "#9EC600" });
+  }).always(function () {
+    $btn.prop("disabled", false);
+  });
+});
 
 // Re-init tooltips in modal
 $('[data-toggle="tooltip"]').tooltip();
@@ -495,8 +581,8 @@ $modalBody = '<div class="edit-user-form"><form class="form" action="' . $formAc
 
 $return = $styles . $modalBody . $script;
 
-echo json_encode(["content" => $return, "title" => "Edit User: " . htmlspecialchars($user["username"])]);
-} catch (Exception $e) {
-    echo json_encode(["error" => "Failed to load user: " . $e->getMessage()]);
+echo json_encode(["content" => $return, "title" => "Edit User: " . $h($target["username"])]);
+} catch (Throwable $e) {
     error_log("edit_user.php: " . $e->getMessage());
+    echo json_encode(["status" => "error", "error" => "Failed to load this user. Please try again."]);
 }

@@ -7,7 +7,7 @@ if (!function_exists('sm_modal_log')) {
     }
 }
 sm_modal_log('open_free_balance_modal', ['free_balance'=>isset($settings['free_balance'])?$settings['free_balance']:null]);
-$return = "<form class=\"form\" action=\"" . site_url("admin/settings/modules/module_balance") . "\" method=\"post\" data-xhr=\"true\">
+$return = "<form class=\"form\" action=\"" . site_url("admin/settings/modules/module_balance") . "\" method=\"post\" data-xhr=\"true\"><input type=\"hidden\" name=\"csrf_token\" value=\"" . htmlspecialchars($_SESSION["csrf_token"] ?? "", ENT_QUOTES, "UTF-8") . "\">
 
         <div class=\"modal-body\">
 

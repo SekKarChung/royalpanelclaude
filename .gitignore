@@ -39,6 +39,18 @@ uploads/
 .env.local
 .env.*.local
 
+# --- Local test artifacts (contain live session cookies) ---
+tests/theme_builder/.builder_state.json
+tests/theme_builder/.fixture_manifest.json
+# Authenticated Playwright storage states (never commit session cookies)
+.eb_state*.json
+.e2e_storage_state.json
+.e2e_fixture_storage_state.json
+
+# --- Local verification evidence and design previews ---
+artifacts/
+.design-recon/
+
 # --- OS Artifacts ---
 .DS_Store
 Thumbs.db
@@ -51,3 +63,11 @@ NUL
 *.swp
 *.swo
 *~
+
+# Local customer exports and private backend artifacts
+verify_clients_export.csv
+*.session.sql
+backend-private/
+
+# Private receipt storage
+/private/

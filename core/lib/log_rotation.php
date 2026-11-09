@@ -112,18 +112,24 @@ foreach ($rotatedFiles as $filepath) {
     if ($size > $MAX_LOG_FILE_SIZE) {
         echo "  [OVER limit] {$basename} is " . formatBytes($size) . " (limit: " . formatBytes($MAX_LOG_FILE_SIZE) . ")\n";
         if (!$DRY_RUN) {
-            // Truncate to last 25% of file (keep recent entries)
+            // Rotate to the last 25% via a temp file + rename; never truncate the live log handle.
             $handle = fopen($filepath, 'r');
             if ($handle) {
                 $keepBytes = (int)($size * 0.25);
                 fseek($handle, -$keepBytes, SEEK_END);
                 $tail = stream_get_contents($handle);
                 fclose($handle);
-                file_put_contents($filepath, $tail);
-                $newSize = filesize($filepath);
-                $saved = $size - $newSize;
-                $totalFreed += $saved;
-                echo "         Truncated to " . formatBytes($newSize) . " (saved " . formatBytes($saved) . ")\n";
+                $tmpPath = $filepath . '.tmp';
+                if ($tail === false || file_put_contents($tmpPath, $tail, LOCK_EX) === false || !rename($tmpPath, $filepath)) {
+                    @unlink($tmpPath);
+                    echo "         [ERROR] Could not rotate {$basename}; original left intact\n";
+                } else {
+                    clearstatcache(true, $filepath);
+                    $newSize = filesize($filepath);
+                    $saved = $size - $newSize;
+                    $totalFreed += $saved;
+                    echo "         Rotated to " . formatBytes($newSize) . " (saved " . formatBytes($saved) . ")\n";
+                }
             }
             $filesProcessed++;
         } else {

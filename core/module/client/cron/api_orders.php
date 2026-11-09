@@ -75,6 +75,65 @@ if (!$cronLock->acquire()) {
     exit();
 }
 
+/**
+ * Cancels an order the provider explicitly rejected and returns the money.
+ * Runs in its own transaction and re-checks the row under FOR UPDATE, so it can
+ * never refund twice or refund an order that already has a provider id.
+ */
+function apiOrdersFailAndRefund(PDO $conn, int $orderId, string $reason): bool
+{
+    try {
+        $conn->beginTransaction();
+        $stmt = $conn->prepare(
+            "SELECT order_id, client_id, order_charge, order_status, api_orderid
+               FROM orders WHERE order_id = :id FOR UPDATE"
+        );
+        $stmt->execute(["id" => $orderId]);
+        $row = $stmt->fetch();
+        $providerId = trim((string) ($row["api_orderid"] ?? ""));
+        if (
+            !$row ||
+            ($providerId !== "" && $providerId !== "0") ||
+            !in_array($row["order_status"], ["pending", "awaiting"], true)
+        ) {
+            $conn->rollBack();
+            return false;
+        }
+        $conn->prepare(
+            "UPDATE orders
+                SET order_status = 'canceled', order_detail = 'retry_exhausted',
+                    order_error = :err, order_remains = order_quantity,
+                    order_charge = 0, order_profit = 0, api_charge = 0,
+                    order_completed_at = NULL, last_check = NOW()
+              WHERE order_id = :id"
+        )->execute(["err" => substr($reason, 0, 255), "id" => $orderId]);
+        $conn->prepare(
+            "UPDATE clients SET balance = balance + :c1, spent = spent - :c2
+              WHERE client_id = :cid"
+        )->execute([
+            "c1" => $row["order_charge"],
+            "c2" => $row["order_charge"],
+            "cid" => $row["client_id"],
+        ]);
+        $conn->prepare(
+            "INSERT INTO client_report SET client_id = :cid, action = :act,
+                    report_ip = 'cron', report_date = :dt"
+        )->execute([
+            "cid" => $row["client_id"],
+            "act" => "Order #" . $orderId . " rejected by provider; refunded " . $row["order_charge"],
+            "dt" => date("Y-m-d H:i:s"),
+        ]);
+        $conn->commit();
+        return true;
+    } catch (Throwable $e) {
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
+        error_log("apiOrdersFailAndRefund failed for #{$orderId}: " . $e->getMessage());
+        return false;
+    }
+}
+
 // --- helpers ---
 $smmapi = new SMMApi();
 $fapi = class_exists("socialsmedia_api") ? new socialsmedia_api() : null;
@@ -101,11 +160,12 @@ try {
 }
 
 // Stale claim recovery: return abandoned cronprocessing rows to cronpending
+// (order_error is cleared too: a previous provider error must not pin a crashed claim forever)
 $conn->exec("
   UPDATE orders
-     SET order_detail = 'cronpending'
+     SET order_detail = 'cronpending',
+         order_error  = '-'
    WHERE order_detail = 'cronprocessing'
-     AND order_error = '-'
      AND last_check < DATE_SUB(NOW(), INTERVAL 5 MINUTE)
      AND subscriptions_type = '1'
      AND dripfeed = '1'
@@ -134,7 +194,7 @@ $orders = $conn->prepare("
   INNER JOIN service_api ON service_api.id     = services.service_api
   WHERE orders.dripfeed = :dripfeed
     AND orders.subscriptions_type = :subs
-    AND orders.order_error = :error
+    AND (orders.order_detail = 'cronpending' OR orders.last_check <= NOW())
     AND orders.order_detail IN (:detail_pending, :detail_limited)
     AND orders.last_error < 3
     AND (orders.order_status = 'pending' OR orders.order_status = 'awaiting')
@@ -148,7 +208,6 @@ try {
         "subs" => 1,
         "detail_pending" => "cronpending",
         "detail_limited" => "rate_limited",
-        "error" => "-",
     ]);
     $orders = $orders->fetchAll();
 } catch (Exception $e) {
@@ -338,8 +397,7 @@ foreach ($orders as $order) {
                     UPDATE orders
                        SET order_detail = 'rate_limited',
                            order_error = :error,
-                           last_check = {$retryUntilSql},
-                           last_error = last_error + 1
+                           last_check = {$retryUntilSql}
                      WHERE order_id = :id
                 ");
                 $rateUpdate->execute([
@@ -410,8 +468,7 @@ foreach ($orders as $order) {
                     UPDATE orders
                        SET order_detail = 'rate_limited',
                            order_error = :error,
-                           last_check = {$retryUntilSql},
-                           last_error = last_error + 1
+                           last_check = {$retryUntilSql}
                      WHERE order_id = :id
                 ");
                 $rateUpdate->execute([
@@ -438,10 +495,27 @@ foreach ($orders as $order) {
         // --- Transaction only for result persistence ---
         $conn->beginTransaction();
 
-        // Determine the new order_detail based on whether we got an order ID
-        $newDetail = $order_id !== "" ? "" : "cronpending";
+        // Determine the new order_detail based on whether we got an order ID.
+        // Ambiguous transport failures (timeout / 5xx / curl error) may mean the
+        // provider already accepted the order: never auto-retry those, a second
+        // "add" call would create a duplicate provider order we pay for twice.
+        $httpCode = is_array($get_order ?? null) ? (int) ($get_order["_http_code"] ?? 0) : 0;
+        $errorText = is_array($get_order ?? null) ? (string) ($get_order["error"] ?? "") : "";
+        $ambiguousFailure = $order_id === "" && (
+            $httpCode === 0 || $httpCode >= 500 || stripos($errorText, "curl error") !== false
+        );
+        $newDetail = $order_id !== ""
+            ? ""
+            : ($ambiguousFailure ? "submission_uncertain" : "cronpending");
+        if ($newDetail === "submission_uncertain") {
+            Logger::error("Provider submission outcome unknown — manual reconcile", [
+                "order_id" => (int) $order["order_id"],
+                "provider" => (int) ($order["service_api"] ?? 0),
+            ], "orders");
+        }
 
         // Persist result
+        $lastErrorSql = $order_id !== "" ? "0" : "last_error + 1";
         $update_order = $conn->prepare("
             UPDATE orders
                SET order_start          = :start,
@@ -451,7 +525,7 @@ foreach ($orders as $order) {
                    api_charge           = :api_charge,
                    api_currencycharge   = :api_currencycharge,
                    order_profit         = :profit,
-                   last_error           = 0,
+                   last_error           = {$lastErrorSql},
                    last_check           = NOW()
              WHERE order_id = :id
         ");
@@ -468,6 +542,20 @@ foreach ($orders as $order) {
 
         if ($ok) {
             $conn->commit();
+            $providerRejected =
+                $order_id === "" &&
+                $newDetail !== "submission_uncertain" && // unknown outcome: do not auto-refund
+                is_array($get_order ?? null) &&
+                isset($get_order["error"]) &&
+                !isset($get_order["order"]);
+            if ($providerRejected) {
+                $attempts = (int) $conn
+                    ->query("SELECT last_error FROM orders WHERE order_id = " . (int) $order["order_id"])
+                    ->fetchColumn();
+                if ($attempts >= 3) {
+                    apiOrdersFailAndRefund($conn, (int) $order["order_id"], (string) $error);
+                }
+            }
         } else {
             $conn->rollBack();
         }

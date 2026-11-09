@@ -48,32 +48,11 @@
   {% endif %}
 
   <script>
-    // Global client-side error logger â†’ writes to php_errors.log via client_error_logger.php
+    // Client-side diagnostics only: no network reporting is performed here.
+    // The legacy error-logger endpoint does not exist on this server, so the
+    // beacon was removed. Other scripts may still call the helper safely.
     (function() {
-      var endpoint = 'client_error_logger.php';
-      function post(payload) {
-        try {
-          var body = JSON.stringify(payload);
-          if (navigator.sendBeacon) {
-            var blob = new Blob([body], { type: 'application/json' });
-            navigator.sendBeacon(endpoint, blob);
-          } else if (window.fetch) {
-            fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body });
-          }
-        } catch (e) { /* no-op */ }
-      }
-      window.__logClientError = function(payload) { try { post(payload); } catch (e) {} };
-      window.addEventListener('error', function(e) {
-        try {
-          post({ type: 'error', message: e.message, file: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack, url: location.href });
-        } catch (_) {}
-      });
-      window.addEventListener('unhandledrejection', function(e) {
-        try {
-          var r = e.reason || {};
-          post({ type: 'unhandledrejection', message: (r && r.message) || String(r), stack: r && r.stack, url: location.href });
-        } catch (_) {}
-      });
+      window.__logClientError = function() {};
     })();
   </script>
 
@@ -385,7 +364,7 @@
         <div class="dropdown currency-dropdown">
           <a href="#" class="dropdown-toggle" role="button" aria-haspopup="true" aria-expanded="false" style="border: 1px solid var(--border-color); background: transparent;">
             <i class="fas fa-dollar-sign" style="color: var(--highlight);"></i>
-            <span class="header-dd-text" style="font-family: 'Courier New';">{% if user['lang'] == "ar" %}Ø¹Ù…Ù„Ø©{% else %}CURRENCY{% endif %}</span>
+            <span class="header-dd-text" style="font-family: 'Courier New';">{% if user['lang'] == "ar" %}&#1593;&#1605;&#1604;&#1577;{% else %}CURRENCY{% endif %}</span>
           </a>
           <ul class="dropdown-menu dropdown-max-height beforeauthdrop currency-btn" style="background: var(--card-bg); border: 1px solid var(--highlight);">
             {% for curr in site['currencies'] %}
@@ -405,16 +384,16 @@
           </button>
           <div class="dropdown-menu menu-dd dropdown-menu-right" style="background: var(--card-bg); border: 1px solid var(--highlight);">
             <a href="/blog" class="dropdown-item" style="color: var(--text-primary);">
-              <i class="fas fa-blog mr-2" style="color: var(--info);"></i>{% if user['lang'] == "ar" %}Ø§Ù„Ù…Ø¯ÙˆÙ†Ø©{% else %}BLOG_FEED{% endif %}
+              <i class="fas fa-blog mr-2" style="color: var(--info);"></i>{% if user['lang'] == "ar" %}&#1575;&#1604;&#1605;&#1583;&#1608;&#1606;&#1577;{% else %}BLOG_FEED{% endif %}
             </a>
             <a href="/terms" class="dropdown-item" style="color: var(--text-primary);">
-              <i class="fas fa-file-alt mr-2" style="color: var(--warning);"></i>{% if user['lang'] == "ar" %}Ø´Ø±ÙˆØ· Ø§Ù„Ø§Ø³ØªØ®Ø¯Ø§Ù…{% else %}PROTOCOLS{% endif %}
+              <i class="fas fa-file-alt mr-2" style="color: var(--warning);"></i>{% if user['lang'] == "ar" %}&#1588;&#1585;&#1608;&#1591; &#1575;&#1604;&#1575;&#1587;&#1578;&#1582;&#1583;&#1575;&#1605;{% else %}PROTOCOLS{% endif %}
             </a>
             <a href="/account" class="dropdown-item" style="color: var(--text-primary);">
-              <i class="fas fa-user mr-2" style="color: var(--success);"></i>{% if user['lang'] == "ar" %}Ø­Ø³Ø§Ø¨{% else %}USER_PROFILE{% endif %}
+              <i class="fas fa-user mr-2" style="color: var(--success);"></i>{% if user['lang'] == "ar" %}&#1581;&#1587;&#1575;&#1576;{% else %}USER_PROFILE{% endif %}
             </a>
             <a href="/logout" class="dropdown-item" style="color: var(--danger);">
-              <i class="fas fa-power-off mr-2"></i>{% if user['lang'] == "ar" %}ØªØ³Ø¬ÙŠÙ„ Ø®Ø±ÙˆØ¬{% else %}TERMINATE_SESSION{% endif %}
+              <i class="fas fa-power-off mr-2"></i>{% if user['lang'] == "ar" %}&#1578;&#1587;&#1580;&#1610;&#1604; &#1582;&#1585;&#1608;&#1580;{% else %}TERMINATE_SESSION{% endif %}
             </a>
           </div>
         </div>
@@ -428,7 +407,7 @@
       new google.translate.TranslateElement({pageLanguage: 'en'}, 'google_translate_element');
     }
   </script>
-  <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" defer></script>
+  <script type="text/javascript" src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" defer></script>
 </div>
 {{ builder_header_sections['header-main']['after']|default('')|raw }}
 <!-- BLD:HEADER:END -->
@@ -436,6 +415,19 @@
   <!-- Keep wrappers OPEN; page templates render inside .app-content and footer closes them -->
     <div class="sidebar-safe-wrapper">
       <div class="app-content" style="background-image: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06)); background-size: 100% 2px, 3px 100%;">
+{% if impersonation %}
+{# Inside .app-content: the fixed sidebar and topbar would cover a bar placed at the document top. #}
+<div class="impersonation-bar" role="alert" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;background:#1a1405;border-bottom:1px dashed #b45309;color:#fbbf24;font-family:'Courier New',monospace;font-size:13px;letter-spacing:1px;">
+  <span>
+    <i class="fas fa-user-secret" aria-hidden="true"></i>
+    Viewing as <strong>{{ impersonation.client_name }}</strong> — signed in as <strong>{{ impersonation.admin_name }}</strong>
+  </span>
+  <form method="post" action="{{ impersonation.exit_url }}" style="margin:0;display:flex;align-items:center;gap:10px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" style="cursor:pointer;background:transparent;border:1px dashed #b45309;color:#fbbf24;padding:4px 12px;font-family:'Courier New',monospace;font-size:13px;letter-spacing:1px;">Exit impersonation</button>
+  </form>
+</div>
+{% endif %}
 
 
 
@@ -788,7 +780,7 @@
 
       const isOpen = menu.classList.contains('show');
 
-      // Close all other dropdowns (skip order-form dropdowns â€” they have their own handler)
+      // Close all other dropdowns (skip order-form dropdowns - they have their own handler)
       document.querySelectorAll('.dropdown-menu.show').forEach(openMenu => {
         if (openMenu !== menu) {
           const openParent = openMenu.closest('.dropdown');
@@ -812,44 +804,20 @@
       }
     }
 
-    // Lightweight self-test to catch header issues without disrupting UX
+    // Lightweight non-mutating check of the header DOM structure.
+    // Never synthesizes clicks here: this used to toggle the first dropdown
+    // twice on every page load, disrupting real users.
     function runHeaderSelfTest() {
       try {
         var header = document.querySelector('.app-header, .header');
-        if (!header) {
-          if (window.__logClientError) window.__logClientError({ type: 'self_test', message: 'Header element not found', url: location.href });
-          return;
-        }
+        if (!header) return;
 
-        // Test: at least one dropdown opens and closes
-        var anyDropdown = document.querySelector('.app-header .dropdown, .header .dropdown');
-        if (anyDropdown) {
-          var t = anyDropdown.querySelector('.dropdown-toggle');
-          var m = anyDropdown.querySelector('.dropdown-menu');
-          if (t && m) {
-            var initiallyOpen = m.classList.contains('show');
-            try { t.click(); } catch(_) {}
-            setTimeout(function() {
-              var opened = m.classList.contains('show');
-              // Close back
-              try { t.click(); } catch(_) {}
-              if (!initiallyOpen && !opened) {
-                if (window.__logClientError) window.__logClientError({ type: 'self_test', message: 'Dropdown did not toggle', url: location.href });
-              }
-            }, 0);
-          } else if (window.__logClientError) {
-            window.__logClientError({ type: 'self_test', message: 'Dropdown structure missing', url: location.href });
-          }
-        }
-
-        // Test: sidebar toggle button exists for auth layout and does not throw
+        // Sidebar toggle button presence check for the authenticated layout.
         var sidebarBtn = document.getElementById('sidebarToggleBtn') || document.getElementById('sidebarToggle');
         if (document.querySelector('.app-container') && !sidebarBtn) {
-          if (window.__logClientError) window.__logClientError({ type: 'self_test', message: 'Sidebar toggle button not found', url: location.href });
+          console.warn('[HeaderSelfTest] Sidebar toggle button not found');
         }
-      } catch (err) {
-        if (window.__logClientError) window.__logClientError({ type: 'self_test', message: 'Self-test error: ' + err.message, stack: err.stack, url: location.href });
-      }
+      } catch (_) {}
     }
 
     // Handle clicks outside dropdowns
@@ -857,7 +825,7 @@
       if (e.target.closest('.dropdown')) return;
 
       document.querySelectorAll('.dropdown-menu.show').forEach(menu => {
-        // Do not close order-form dropdowns â€” they have their own handler
+        // Do not close order-form dropdowns - they have their own handler
         const parentDropdown = menu.closest('.dropdown');
         if (parentDropdown && parentDropdown.querySelector('[data-order-dropdown-toggle]')) return;
 

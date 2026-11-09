@@ -2,34 +2,37 @@
 
 // --- Reverse-proxy trust: only accept proxy headers from trusted sources ---
 function royalpanel_is_trusted_proxy(): bool {
+    static $cache = null;
+    if ($cache !== null) {
+        return $cache;
+    }
     $remoteAddr = $_SERVER["REMOTE_ADDR"] ?? "";
-    if ($remoteAddr === "" || $remoteAddr === "127.0.0.1" || $remoteAddr === "::1") {
-        return true; // localhost is always trusted
+    if ($remoteAddr === "") {
+        return $cache = false;
     }
     $trusted = getenv("TRUSTED_PROXIES");
     if ($trusted === false || $trusted === "") {
-        return false;
+        return $cache = false; // explicit opt-in only
     }
-    $trustedIps = explode(",", $trusted);
-    foreach ($trustedIps as $cidr) {
+    foreach (explode(",", $trusted) as $cidr) {
         $cidr = trim($cidr);
         if ($cidr === "") continue;
-        // Simple IP or CIDR match
         if (strpos($cidr, "/") === false) {
-            if ($remoteAddr === $cidr) return true;
-        } else {
-            // CIDR notation check
-            [$subnet, $bits] = explode("/", $cidr);
-            $bits = (int) $bits;
-            if ($bits > 0 && ip2long($remoteAddr) !== false && ip2long($subnet) !== false) {
-                $mask = -1 << (32 - $bits);
-                if ((ip2long($remoteAddr) & $mask) === (ip2long($subnet) & $mask)) {
-                    return true;
-                }
+            if ($remoteAddr === $cidr) return $cache = true;
+            continue;
+        }
+        [$subnet, $bits] = explode("/", $cidr);
+        $bits = (int) $bits;
+        $remoteLong = ip2long($remoteAddr);
+        $subnetLong = ip2long($subnet);
+        if ($bits > 0 && $bits <= 32 && $remoteLong !== false && $subnetLong !== false) {
+            $mask = -1 << (32 - $bits);
+            if (($remoteLong & $mask) === ($subnetLong & $mask)) {
+                return $cache = true;
             }
         }
     }
-    return false;
+    return $cache = false;
 }
 
 // Determine HTTPS only from trusted sources
@@ -55,20 +58,25 @@ function royalpanel_setcookie(string $name, string $value, int $expiry = 0): voi
 }
 
 function royalpanel_get_client_ip(): string {
-    // Only trust proxy headers when REMOTE_ADDR is a trusted reverse proxy
     if (royalpanel_is_trusted_proxy()) {
-        if (isset($_SERVER['HTTP_CF_CONNECTING_IP'])) {
-            return $_SERVER['HTTP_CF_CONNECTING_IP'];
+        if (!empty($_SERVER["HTTP_CF_CONNECTING_IP"])
+            && filter_var($_SERVER["HTTP_CF_CONNECTING_IP"], FILTER_VALIDATE_IP) !== false) {
+            return $_SERVER["HTTP_CF_CONNECTING_IP"];
         }
-        if (isset($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-            $ips = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
-            return trim($ips[0]);
+        if (!empty($_SERVER["HTTP_X_FORWARDED_FOR"])) {
+            $ips = array_values(array_filter(array_map("trim", explode(",", $_SERVER["HTTP_X_FORWARDED_FOR"]))));
+            // right-most address is the one appended by our proxy
+            $candidate = $ips ? end($ips) : "";
+            if (filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
+                return $candidate;
+            }
         }
-        if (isset($_SERVER['HTTP_X_REAL_IP'])) {
-            return $_SERVER['HTTP_X_REAL_IP'];
+        if (!empty($_SERVER["HTTP_X_REAL_IP"])
+            && filter_var($_SERVER["HTTP_X_REAL_IP"], FILTER_VALIDATE_IP) !== false) {
+            return $_SERVER["HTTP_X_REAL_IP"];
         }
     }
-    return $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    return $_SERVER["REMOTE_ADDR"] ?? "unknown";
 }
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -140,22 +148,11 @@ $config = require __DIR__ . "/config.php";
 $debugConfig = $config["debug"] ?? [];
 Logger::init($debugConfig);
 
-if ($debugConfig["enabled"] ?? false) {
-    if ($debugConfig["display_errors"] ?? false) {
-        error_reporting(E_ALL);
-        ini_set("display_errors", 1);
-        ini_set("display_startup_errors", 1);
-    } else {
-        error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
-        ini_set("display_errors", 1);
-        ini_set("display_startup_errors", 1);
-    }
-} else {
-    // Production: suppress all errors
-    error_reporting(0);
-    ini_set("display_errors", 0);
-    ini_set("display_startup_errors", 0);
-}
+error_reporting(E_ALL);
+$displayErrors = (bool) ($debugConfig["display_errors"] ?? false);
+ini_set("display_errors", $displayErrors ? "1" : "0");
+ini_set("display_startup_errors", $displayErrors ? "1" : "0");
+ini_set("log_errors", "1");
 
 // Still log errors to file as a fallback
 ini_set("log_errors", 1);
@@ -186,31 +183,48 @@ try {
         ["error" => $e->getMessage()],
         "db",
     );
+    http_response_code(500);
     die(
         "Database connection failed: " .
-        ($debugConfig["display_errors"] ?? false)
+        (($debugConfig["display_errors"] ?? false)
             ? $e->getMessage()
-            : "Please check your database configuration"
+            : "Please check your database configuration")
     );
 }
+
+// Keep SQL NOW() aligned with the configured business timezone.
+$conn->exec("SET time_zone = '" . date('P') . "'");
 
 if (
     !isset($_SESSION["neira_userlogin"]) &&
     isset($_COOKIE["u_id"], $_COOKIE["u_remember"], $_COOKIE["u_login"])
 ):
-    // SECURITY: Use remember token instead of password hash for auto-login
-    $rememberToken = $_COOKIE["u_remember"];
-    $sessionToken = $_SESSION["remember_token"] ?? null;
-
-    if ($sessionToken !== null && hash_equals($sessionToken, $rememberToken)) {
-        $row = $conn->prepare("SELECT * FROM clients WHERE client_id=:id");
-        $row->execute(["id" => $_COOKIE["u_id"]]);
-        $row = $row->fetch(PDO::FETCH_ASSOC);
-        if ($row) {
-            $access = json_decode($row["access"], true);
+    // SECURITY: validate the remember token against its SHA-256 hash stored server-side.
+    // The comparison below is constant-time (hash_equals) and the token must be unexpired.
+    $rememberId = (int) $_COOKIE["u_id"];
+    $row = $conn->prepare(
+        "SELECT * FROM clients
+          WHERE client_id = :id AND client_type != 1"
+    );
+    $row->execute(["id" => $rememberId]);
+    $row = $row->fetch(PDO::FETCH_ASSOC);
+    if (
+        $row &&
+        !empty($row["remember_token_hash"]) &&
+        !empty($row["remember_token_expires"]) &&
+        hash_equals(
+            (string) $row["remember_token_hash"],
+            hash("sha256", (string) $_COOKIE["u_remember"])
+        ) &&
+        strtotime((string) $row["remember_token_expires"]) > time()
+    ) {
+        $access = json_decode($row["access"] ?? "[]", true);
+        // Administrators must always sign in explicitly (OTP / admin session flags).
+        if (empty($access["admin_access"])) {
+            session_regenerate_id(true);
             $_SESSION["neira_userlogin"] = 1;
             $_SESSION["neira_userid"] = $row["client_id"];
-            // SECURITY: Never store password hash in session
+            $_SESSION["auth_version"] = (int) $row["auth_version"];
         }
     }
 endif;
@@ -238,10 +252,20 @@ if (isset($_GET["preview_theme"])) {
 
 define("THEME", $settings["site_theme"]);
 
+$twigCacheDir = __DIR__ . "/../core/temp/cache";
+if (!is_dir($twigCacheDir)) {
+    @mkdir($twigCacheDir, 0775, true);
+}
+$twigCache = false;
+if (is_dir($twigCacheDir) && is_writable($twigCacheDir)) {
+    $twigCache = $twigCacheDir;
+} else {
+    Logger::error("Twig cache directory is not writable; falling back to no-cache", ["dir" => $twigCacheDir], "app");
+}
 $loader = new \Twig\Loader\FilesystemLoader(__DIR__ . "/../core/temp/client/" . THEME);
 $twig = new \Twig\Environment($loader, [
     "debug" => false,
-    "cache" => __DIR__ . "/../core/temp/cache",
+    "cache" => $twigCache,
     "auto_reload" => true,
 ]);
 if (!isset($twig->getExtensions()["Twig\Extension\DebugExtension"])) {
@@ -270,6 +294,12 @@ if (!isset($_SESSION["neira_userid"]) || !isset($_SESSION["neira_userlogin"])) {
     $user = $conn->prepare("SELECT * FROM clients WHERE client_id=:id");
     $user->execute(["id" => $_SESSION["neira_userid"]]);
     $user = $user->fetch(PDO::FETCH_ASSOC);
+    if ($user !== false && ((int) $user['client_type'] === 1
+        || (int) ($_SESSION['auth_version'] ?? 0) < 1
+        || (int) ($_SESSION['auth_version'] ?? 0) !== (int) ($user['auth_version'] ?? 0))) {
+        unset($_SESSION['neira_userid'], $_SESSION['neira_userlogin'], $_SESSION['neira_adminlogin'], $_SESSION['otp_verified'], $_SESSION['admin_impersonation']);
+        $user = false;
+    }
     if ($user !== false) {
         $user["auth"] = $_SESSION["neira_userlogin"];
         $user["access"] = json_decode($user["access"] ?? "[]", true);
@@ -345,41 +375,7 @@ if (!$isAdmin && $clientIp !== "unknown" && $driver !== 'none' && $driver !== 'p
     }
 }
 
-// --- Timezone priority: User > Site > Default ---
-$final_timezone_offset = null;
-if ($user !== false && isset($user["timezone"])) {
-    // User timezone is stored as an offset string in the database (e.g. "-18000" for EST)
-    $final_timezone_offset = $user["timezone"];
-} elseif (!empty($settings["site_timezone"])) {
-    $final_timezone_offset = $settings["site_timezone"];
-}
-
-if ($final_timezone_offset !== null) {
-    // Attempt to find a timezone name that matches the offset
-    $timezone_identifiers = DateTimeZone::listIdentifiers();
-    $timezone_set = false;
-
-    // Optimization: Check if offset matches common timezones directly if possible or just iterate
-    foreach ($timezone_identifiers as $identifier) {
-        $date_time_zone = new DateTimeZone($identifier);
-        $date_time = new DateTime("now", $date_time_zone);
-
-        // Check if the offset matches
-        if ($date_time_zone->getOffset($date_time) == $final_timezone_offset) {
-            date_default_timezone_set($identifier);
-            $timezone_set = true;
-            break;
-        }
-    }
-
-    if (!$timezone_set) {
-        date_default_timezone_set("Asia/Kolkata"); // Fallback if offset not found
-    }
-} else {
-    date_default_timezone_set("Asia/Kolkata"); // Fallback if no timezone is set
-}
-// --- End Timezone ---
-
+// Business timestamps use the configured application timezone.
 if ($user !== false) {
     $user["u_balance"] = $user["balance"] ?? 0;
 }

@@ -15,13 +15,13 @@
         <div class="account-content">
             {% if error %}
             <div class="alert alert-dismissible alert-danger">
-                <button type="button" class="close" data-dismiss="alert">Ã—</button>
+                <button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>
                 {{ errorText }}
             </div>
             {% endif %}
             {% if success %}
             <div class="alert alert-dismissible alert-success">
-                <button type="button" class="close" data-dismiss="alert">Ã—</button>
+                <button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>
                 {{ successText }}
             </div>
             {% endif %}
@@ -31,6 +31,7 @@
                 <div class="d-card" data-bld-node="dashboard.cards">
                     <div class="d-card-body">
                         <form method="post" action="account/profile">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <div class="form-group">
                                 <label>{{ lang['account.username'] }}</label>
                                 <input class="form-control" type="text" value="{{ user['username'] }}" readonly data-bld-node="dashboard.fields">
@@ -150,6 +151,7 @@
                 <div class="d-card" data-bld-node="dashboard.cards">
                     <div class="d-card-body">
                         <form method="post" action="account">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <div class="form-group">
                                 <label>{{ lang['account.password.current'] }}</label>
                                 <input type="password" class="form-control" name="current_password" data-bld-node="dashboard.fields">
@@ -173,6 +175,7 @@
                 <div class="d-card" data-bld-node="dashboard.cards">
                     <div class="d-card-body">
                         <form method="post" action="account/newapikey">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <div class="form-group">
                                 <label>API Link</label>
                                 <input type="text" class="form-control" value="{{ site['url'] }}/api/v2" readonly data-bld-node="dashboard.fields">
@@ -193,6 +196,7 @@
                 <div class="d-card" data-bld-node="dashboard.cards">
                     <div class="d-card-body">
                         <form method="post" action="account/change_lang">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <div class="form-group">
                                 <label>{{ lang['account.changelang.title'] }}</label>
                                 <select class="form-control" name="lang" data-bld-node="dashboard.fields">
@@ -209,6 +213,7 @@
                 <div class="d-card mt-3" data-bld-node="dashboard.cards">
                     <div class="d-card-body">
                         <form method="post" action="account/timezone">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <div class="form-group">
                                 <label>{{ lang['account.timezone.title'] }}</label>
                                 <select class="form-control" name="timezone" data-bld-node="dashboard.fields">
@@ -233,28 +238,30 @@ document.addEventListener('DOMContentLoaded', function() {
     const navLinks = document.querySelectorAll('.account-nav a');
     const panes = document.querySelectorAll('.account-pane');
 
+    // Only these pane ids may be activated from the URL hash. Anything else
+    // falls back to the profile pane instead of being passed to querySelector,
+    // which would throw a DOMException for malformed selectors such as "#123".
+    const allowedTabs = ['profile', 'security', 'api', 'settings'];
+
     // Function to activate tab based on hash or data-tab
     function activateTab(targetSelector) {
-        if (!targetSelector) return;
-
-        if (!targetSelector.startsWith('#')) {
+        if (typeof targetSelector !== 'string' || !targetSelector.startsWith('#')) {
             return;
         }
 
-        let targetId = targetSelector;
+        const rawId = targetSelector.slice(1);
+        const targetId = allowedTabs.indexOf(rawId) !== -1 ? rawId : 'profile';
 
-        const targetLink = document.querySelector(`.account-nav a[data-tab="${targetId}"]`);
-        if (targetLink) {
-            // Deactivate current
-            navLinks.forEach(l => l.classList.remove('active'));
-            panes.forEach(p => p.classList.remove('active'));
+        // Deactivate current
+        navLinks.forEach(l => l.classList.remove('active'));
+        panes.forEach(p => p.classList.remove('active'));
 
-            // Activate target
+        // Activate target
+        const targetLink = document.querySelector('.account-nav a[data-tab="#' + targetId + '"]');
+        const targetPane = document.getElementById(targetId);
+        if (targetLink && targetPane) {
             targetLink.classList.add('active');
-            const targetPane = document.querySelector(targetId);
-            if (targetPane) {
-                targetPane.classList.add('active');
-            }
+            targetPane.classList.add('active');
         }
     }
 
@@ -289,7 +296,7 @@ document.addEventListener('DOMContentLoaded', function() {
             navLinks.forEach(l => l.classList.remove('active'));
             this.classList.add('active');
 
-            const target = document.querySelector(targetId);
+            const target = document.getElementById(targetId.replace(/^#/, ''));
             panes.forEach(p => p.classList.remove('active'));
 
             if(target){

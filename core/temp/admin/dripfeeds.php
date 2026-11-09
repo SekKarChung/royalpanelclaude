@@ -431,8 +431,8 @@
                      <div class="dropdown pull-right">
                        <button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Actions <span class="caret"></span></button>
                        <ul class="dropdown-menu">
-                           <li><a href="#" data-toggle="modal" data-target="#confirmChange" data-href="<?=site_url("admin/dripfeeds/dripfeed_completed/".$order["order_id"])?>">Complete</a></li>
-                           <li><a href="#" data-toggle="modal" data-target="#confirmChange" data-href="<?=site_url("admin/dripfeeds/dripfeed_canceled/".$order["order_id"])?>">Cancel and refund</a></li>
+                           <li><a href="#" data-toggle="modal" data-target="#confirmDripfeed" data-drip-action="<?=site_url("admin/dripfeeds/dripfeed_completed/".(int)$order["order_id"])?>" data-drip-name="complete this drip-feed">Complete</a></li>
+                           <li><a href="#" data-toggle="modal" data-target="#confirmDripfeed" data-drip-action="<?=site_url("admin/dripfeeds/dripfeed_canceled/".(int)$order["order_id"])?>" data-drip-name="cancel this drip-feed and refund the remaining runs">Cancel and refund</a></li>
                        </ul>
                      </div>
                   <?php endif; ?>
@@ -470,22 +470,33 @@
      </div>
    <?php endif; ?>
 </div>
-<div class="modal modal-center fade" id="confirmChange" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" data-backdrop="static">
+<div class="modal modal-center fade" id="confirmDripfeed" tabindex="-1" role="dialog" aria-labelledby="confirmDripfeedTitle" data-backdrop="static">
    <div class="modal-dialog modal-dialog-center" role="document">
       <div class="modal-content">
-         <div class="modal-body text-center">
-            <h4>Do you approve the transaction??</h4>
-            <div align="center">
-               <a class="btn btn-primary" href="" id="confirmYes">Yes</a>
-               <button type="button" class="btn btn-default" data-dismiss="modal">No</button>
+         <form id="confirmDripfeedForm" method="post" action="">
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+            <div class="modal-body text-center">
+               <h4 id="confirmDripfeedTitle">Do you approve the transaction?</h4>
+               <p id="confirmDripfeedBody"></p>
+               <div align="center">
+                  <button type="submit" class="btn btn-primary" id="confirmDripfeedYes">Yes</button>
+                  <button type="button" class="btn btn-default" data-dismiss="modal">No</button>
+               </div>
             </div>
-         </div>
+         </form>
       </div>
    </div>
 </div>
 
 <script>
 $(document).ready(function() {
+  // S-ADM-01: drip-feed cancel/complete now posts a CSRF-protected form
+  // instead of navigating a GET link.
+  $(document).on('show.bs.modal', '#confirmDripfeed', function(e) {
+    var $trigger = $(e.relatedTarget);
+    $('#confirmDripfeedForm').attr('action', $trigger.data('drip-action') || '');
+    $('#confirmDripfeedBody').text('Are you sure you want to ' + ($trigger.data('drip-name') || 'proceed') + '?');
+  });
   function updateBatchOperations() {
     var checkedCount = $('input.selectOrder:checked').length;
     $('.countOrders').text(checkedCount);

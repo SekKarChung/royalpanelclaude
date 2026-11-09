@@ -47,7 +47,8 @@
   <link rel="stylesheet" href="/assets/css/admin/tinytoggle.min.css">
   <link href="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote.min.css" rel="stylesheet">
    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.7.5/css/bootstrap-select.min.css">
-   <link rel="stylesheet" href="https://netdna.bootstrapcdn.com/bootstrap/3.0.0/css/bootstrap-glyphicons.css">
+   <!-- Bootstrap 3 glyphicons dropped: their font host is not in the CSP font-src allowlist.
+        Icon classes resolve through the Font Awesome sheets below instead. -->
    <link href="https://cdn.jsdelivr.net/npm/remixicon@2.5.0/fonts/remixicon.css" rel="stylesheet">
    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
    <!-- FontAwesome 6.5.2 (Latest) - Moved after 4.7 to ensure precedence for new icons like x-twitter -->
@@ -306,14 +307,10 @@ $a9 = countRow(['table'=>'services','where'=>['service_package'=>19]]);?>
 </ul>
 <ul id='w4' class='nav navbar-nav navbar-right'>
 <?php
+$e = htmlspecialchars((string) route(1), ENT_QUOTES, 'UTF-8');
 
-if( $user['admin_theme'] == 2 ):
-    echo "<li><a href='' >User</a></li>";
-else:
-    echo "<li><a href='' >User</a></li>";
-endif;
-
-$e = route(1);
+// Link to the client-facing panel (real destination instead of the old dead link)
+echo "<li><a href='" . htmlspecialchars(site_url(), ENT_QUOTES, 'UTF-8') . "' target='_blank' rel='noopener noreferrer'>View Panel</a></li>";
 
 if( $user['admin_theme'] == 2 ):
 echo "<li class='nav-dark-mode'><a href='/admin?theme=1&refer=".$e."'><i class='fa fa-sun'></i></a></li>";
@@ -321,20 +318,14 @@ else:
 echo "<li class='nav-dark-mode'><a href='/admin?theme=2&refer=".$e."'><i class='fa fa-moon'></i></a></li>";
 endif;
 ?>
-
-
-
- <li class="dropdown">
-              <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false"><i class="fa fa-user" aria-hidden="true"></i> <span class="caret"></span></a>
-              <ul class="dropdown-menu dropdown-max-height">
-
-
-				   <li class='<?php if( route(1) == 'account' ): echo 'active'; endif; ?>'><a href='<?php echo site_url('admin/account') ?>'>Admin Account</a></li>
-
-            <li><a href="<?php echo site_url('admin/logout'); ?>">Log Out </a></li></ul>
-
-
-
+  <li class="dropdown">
+    <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false"><i class="fa fa-user" aria-hidden="true"></i> <span class="caret"></span></a>
+    <ul class="dropdown-menu dropdown-max-height">
+      <li class='<?php if( route(1) == 'account' ): echo 'active'; endif; ?>'><a href='<?php echo site_url('admin/account') ?>'>Admin Account</a></li>
+      <li><a href="<?php echo site_url('admin/logout'); ?>">Log Out</a></li>
+    </ul>
+  </li>
+</ul>
 </div>
 </div>
 

@@ -170,9 +170,37 @@ if (0 > $user["spent"]):
     die();
 endif;
 
-if (isset($_GET["select_service_id"])) {
-    $_SESSION["data"]["services"] = $_GET["select_service_id"];
-    $_SESSION["data"]["categories"] = $_GET["category_id"];
+// Preselect a service (and its category) when arriving from the Services page.
+// The category may be omitted by older links, so resolve it from the service row
+// instead of writing NULL into the session form state.
+if (!empty($_GET["select_service_id"])) {
+    $selectedServiceId = filter_var(
+        $_GET["select_service_id"],
+        FILTER_VALIDATE_INT,
+    );
+    $selectedCategoryId = filter_var(
+        $_GET["category_id"] ?? null,
+        FILTER_VALIDATE_INT,
+    );
+    if ($selectedServiceId !== false && (int) $selectedServiceId > 0) {
+        $selectedServiceId = (int) $selectedServiceId;
+        $selectedCategoryId =
+            $selectedCategoryId !== false ? (int) $selectedCategoryId : 0;
+        if ($selectedCategoryId <= 0) {
+            $categoryLookup = $conn->prepare(
+                "SELECT category_id
+                 FROM services
+                 WHERE service_id = :service_id
+                 LIMIT 1",
+            );
+            $categoryLookup->execute(["service_id" => $selectedServiceId]);
+            $selectedCategoryId = (int) ($categoryLookup->fetchColumn() ?: 0);
+        }
+        $_SESSION["data"]["services"] = $selectedServiceId;
+        if ($selectedCategoryId > 0) {
+            $_SESSION["data"]["categories"] = $selectedCategoryId;
+        }
+    }
 }
 
 if (empty($_POST)):
@@ -234,17 +262,21 @@ if (empty($_POST)):
     $data["service_features"] = $allServicesInfo;
 
     // Fetch client's favorite services
+    $favoritesClientId = (int) ($user["client_id"] ?? 0);
     $favorites = [];
-    if (!empty($user["client_id"])) {
+    if ($favoritesClientId > 0) {
         $favStmt = $conn->prepare("SELECT service_id FROM client_favorites WHERE client_id = :cid");
-        $favStmt->execute(["cid" => (int)$user["client_id"]]);
+        $favStmt->execute(["cid" => $favoritesClientId]);
         $favorites = $favStmt->fetchAll(PDO::FETCH_COLUMN);
     }
     $GLOBALS["controllerData"]["favorite_services"] = array_map('intval', $favorites);
 
-    // Fetch full service details for favorites (used by "Favourite Services" category)
+    // Fetch full service details for favorites (used by "Favourite Services" category).
+    // Mirrors neworderFetchVisibleServices(): active category, visible service type, and
+    // secret service/category rows only for the clients they are assigned to. Client-level
+    // discounts are applied exactly like the checkout path so displayed prices match what
+    // will be charged.
     $favoriteServiceDetails = [];
-    @file_put_contents(PATH . "/logs/favorite_debug.log", date('[Y-m-d H:i:s]') . " neworder.php: favorites count=" . count($favorites) . " ids=" . json_encode($favorites) . " user=" . ((int)($user["client_id"] ?? 0)) . "\n", FILE_APPEND);
     if (!empty($favorites)) {
         $favPlaceholders = implode(',', array_fill(0, count($favorites), '?'));
         $favDetailStmt = $conn->prepare("
@@ -254,13 +286,28 @@ if (empty($_POST)):
                    s.category_id, c.category_name, s.name_lang,
                    COALESCE(cp.service_price, s.service_price) AS effective_price
             FROM services s
-            JOIN categories c ON c.category_id = s.category_id
-            LEFT JOIN clients_price cp ON cp.service_id = s.service_id AND cp.client_id = ?
+            JOIN categories c
+              ON c.category_id = s.category_id
+             AND c.category_type = 2
+            LEFT JOIN clients_service cs
+              ON cs.service_id = s.service_id
+             AND cs.client_id = ?
+            LEFT JOIN clients_category cc
+              ON cc.category_id = c.category_id
+             AND cc.client_id = ?
+            LEFT JOIN clients_price cp
+              ON cp.service_id = s.service_id
+             AND cp.client_id = ?
             WHERE s.service_id IN ({$favPlaceholders})
-              AND s.service_type IN (2, 4)
+              AND s.service_type = 2
+              AND (s.service_secret = 2 OR cs.client_id IS NOT NULL)
+              AND (c.category_secret = 2 OR cc.client_id IS NOT NULL)
             ORDER BY s.service_id ASC
         ");
-        $params = array_merge([$clientId], $favorites);
+        $params = array_merge(
+            [$favoritesClientId, $favoritesClientId, $favoritesClientId],
+            $favorites,
+        );
         $favDetailStmt->execute($params);
         $favRows = $favDetailStmt->fetchAll(PDO::FETCH_ASSOC);
         foreach ($favRows as $row) {
@@ -268,7 +315,12 @@ if (empty($_POST)):
             $name = is_array($localized) && !empty($localized[$user["lang"]])
                 ? (string) $localized[$user["lang"]]
                 : (string) $row["service_name"];
-            $baseRate = (float) $row["effective_price"];
+            $discounts = neworderApplyClientDiscounts(
+                $conn,
+                (float) $row["effective_price"],
+                $user,
+            );
+            $baseRate = (float) $discounts["rate"];
             $favoriteServiceDetails[] = [
                 "id" => (int) $row["service_id"],
                 "category_id" => (int) $row["category_id"],
@@ -288,7 +340,6 @@ if (empty($_POST)):
         }
     }
     $GLOBALS["controllerData"]["favorite_service_details"] = $favoriteServiceDetails;
-    @file_put_contents(PATH . "/logs/favorite_debug.log", date('[Y-m-d H:i:s]') . " neworder.php: favorite_service_details count=" . count($favoriteServiceDetails) . "\n", FILE_APPEND);
     // Get User Level System discount details for display on new order page
     $levelModuleQuery = $conn->prepare("SELECT status FROM modules WHERE id = 7 LIMIT 1");
     $levelModuleQuery->execute();
@@ -341,7 +392,15 @@ if ($_POST):
         (int) $user["client_id"],
         (int) $input["service_id"],
     );
-    if ($serviceDetail === null) {
+    // S-RT-03: an order may only be accepted for an existing, active service. The
+    // lookup already filters on service_type/category_type; this explicit guard keeps
+    // the contract visible and turns a soft-disabled or stale row into the normal
+    // validation error instead of a pricing warning/fatal (no extra query added).
+    if (
+        $serviceDetail === null ||
+        (int) ($serviceDetail["service_type"] ?? 0) !== 2 ||
+        (int) ($serviceDetail["category_type"] ?? 0) !== 2
+    ) {
         $_SESSION["data"]["neworder_error"] =
             $languageArray["error.neworder.service.not_found"] ??
             "The selected service is unavailable.";

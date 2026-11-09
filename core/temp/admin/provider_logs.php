@@ -74,6 +74,16 @@
                      </form>
                   </table>
                </div>
+               <?php if (($pageCount ?? 1) > 1): ?>
+                 <nav>
+                   <ul class="pagination">
+                     <?php for ($p = max(1, (int)$page - 4); $p <= min((int)$pageCount, (int)$page + 4); $p++): ?>
+                       <li class="<?= ($p === (int)$page) ? 'active' : '' ?>"><a href="<?= htmlspecialchars(site_url('admin/provider_logs') . '?page=' . $p, ENT_QUOTES, 'UTF-8') ?>"><?= $p ?></a></li>
+                     <?php endfor; ?>
+                   </ul>
+                 </nav>
+                 <p class="help-block">Showing <?= count($logs) ?> of <?= (int)$countLogs ?> provider alerts (<?= (int)$perPage ?> per page).</p>
+               <?php endif; ?>
             </div>
          </div>
       </div>

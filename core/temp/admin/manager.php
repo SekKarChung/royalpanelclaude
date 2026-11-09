@@ -343,6 +343,7 @@ I have read and confirm the above information.
         <?php endif; ?>
                         <div class="intro-y box">
                             <form method="post" action="/admin/manager/guard">
+             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
              <div class="m*j*r">
 
               <label>Guard System</label>

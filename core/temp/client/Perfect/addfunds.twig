@@ -250,13 +250,9 @@
     </div>
 
                   </div>
-               </div>
-            </div>
-         </div>
 
       </section>
    </div>
-</div>
 
 {% if kashier_code %}
 {{ kashier_code }}
@@ -266,7 +262,6 @@
 {{ builder_sections['page-main']['after']|default('')|raw }}
 </div>
 <!-- BLD:CONTENT:END -->
-{% include 'footer.twig' %}
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -325,3 +320,4 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 });
 </script>
+{% include 'footer.twig' %}

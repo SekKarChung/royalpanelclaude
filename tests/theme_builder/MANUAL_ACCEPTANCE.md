@@ -365,3 +365,69 @@ change canvas
 56. Open Restore points on a page that has published versions (e.g. Login): each row shows a small live thumbnail of that version next to the date, author and buttons. Thumbnails load one by one (a "…" shimmer while loading); rows whose versions cannot be rendered show "No preview". Clicking Preview still opens the full version on the canvas.
 57. In the Edit panel, pick a colour with the colour input (or type a hex code). Reopen the same or another element's colour row: a "Recent" row of small dashed swatches appears under the brand swatches; clicking one applies it instantly, newest first, up to 8, and it survives a reload (stored per browser).
 58. Open Help from the rail: a "Video guides" section lists four clips (Change your headline, Add a new section, Change your brand colours, Go live safely). Until the files exist it shows "This clip has not been recorded yet" — to enable a clip, record a ~30 s screen capture, save it as `assets/videos/builder/<name>.mp4` (names: change-your-headline, add-a-section, change-brand-colours, go-live-safely), mirror it to `public/assets/videos/builder/`, and reload: the player appears and plays inline. Searching help hides the video section while a query is active.
+
+## Visual Section Library
+
+| ID | Action | Expected | Actual | PASS/FAIL |
+|---|---|---|---|---|
+| VSL01 | Open Add sidebar on Dashboard | Ready-made sections appear before Basic elements | | |
+| VSL02 | Inspect section cards | Miniature layouts, readable captions, two columns | | |
+| VSL03 | Inspect Basic elements on first load | Category is collapsed | | |
+| VSL04 | Open Basic elements with Enter and Space | Category toggles and aria-expanded follows | | |
+| VSL05 | Search price | Pricing plans appears | | |
+| VSL06 | Search picture | Image appears and Basic elements opens | | |
+| VSL07 | Clear search | Previous category expansion state returns | | |
+| VSL08 | Search questions, then change Dashboard to FAQ | Query remains; compatible FAQ variants update | | |
+| VSL09 | Select a goal filter | Query, goal, and page policy all apply | | |
+| VSL10 | Click a section card | One section is added and selected | | |
+| VSL11 | Press Enter or Space on a card | One section is added per activation | | |
+| VSL12 | Drag a card into an allowed page area | One section is added without a second click insertion | | |
+| VSL13 | Drag into locked theme content | Existing rejection message appears; invalid insertion is removed | | |
+| VSL14 | Add, edit, save draft, and reload | Section content and style persist | | |
+| VSL15 | Undo and redo an insertion | Section count changes by exactly one | | |
+| VSL16 | Inspect 1440px, 1200px, and 1000px viewport widths | No sidebar horizontal overflow; previews retain proportions | | |
+| VSL17 | Inspect Phone and Tablet canvas previews | Existing section rendering is unchanged | | |
+| VSL18 | Toggle Pro tools | Custom HTML follows existing advanced policy and remains under Developer tools | | |
+| VSL19 | Inspect Saved sections | Existing saved-section insertion remains usable | | |
+| VSL20 | Inspect disabled transaction forms | No new order/login/payment form cards appear | | |
+| VSL21 | Compare source and public assets | All four changed asset pairs have identical hashes | | |
+| VSL22 | Inspect browser console and network | No new uncaught errors or missing library assets | | |
+
+## Usability V2 — Direct Editing and Predictable Placement
+
+| ID | Action | Expected | Actual | PASS/FAIL | Evidence |
+|---|---|---|---|---|---|
+| UV201 | Select `dashboard.profile-title` on Dashboard | Content textarea is visible without another click | Content textarea visible at once (single control) | PASS | `builder-usability.spec.js` direct editing |
+| UV202 | Type several characters with 20ms between keystrokes | Same field keeps focus and caret position | Focus and caret stayed in the field through the canvas commit | PASS | `builder-usability.spec.js` focus stability |
+| UV203 | Type a unique marker and immediately press Save draft | Save payload and reloaded content contain the full marker | Payload contained the marker; reloaded draft showed it | PASS | `builder-usability.spec.js` save flush |
+| UV204 | Edit item A, then select item B within 120ms | Only A receives the typed value | A updated; B kept its own text | PASS | `builder-usability.spec.js` owner binding |
+| UV205 | Dispatch compositionstart, input, then attempt Save | No partial text is committed; compositionend allows saving | Save was blocked (no request) mid-composition; saving worked after compositionend | PASS | `builder-usability.spec.js` IME protection |
+| UV206 | Record custom-root count, click a card's Preview | Dialog opens; root count does not change | "Welcome banner" preview opened; canvas count unchanged | PASS | `builder-usability.spec.js` larger preview; `usability-v2-section-preview-1440.png` |
+| UV207 | Click Add section in the preview | Exactly one section is added | Count +1, then restored | PASS | `builder-usability.spec.js` preview add |
+| UV208 | Open preview, press Escape | Dialog closes and focus returns to its opening button | Esc closed the dialog; focus returned to the Preview button | PASS | `builder-usability.spec.js` preview cancellation |
+| UV209 | Click a keyed section's before button, then add Hero | Hero becomes that section's first custom child before base content | First non-overlay child = hero root | PASS | `builder-usability.spec.js` before insertion |
+| UV210 | Click its after button, then add Features | Features appears after base content | Last non-overlay child = feature root (DOM synced to component order) | PASS | `builder-usability.spec.js` after insertion |
+| UV211 | Select a child of an existing custom Hero, add Features | Features is a sibling immediately after that Hero | Next sibling of hero = feature root | PASS | `builder-usability.spec.js` selection insertion |
+| UV212 | Add Pricing plans, select a child, add Hero | Hero is inserted into the registered page section, not nested inside Pricing | Hero sibling after pricing inside the keyed section | PASS | `builder-usability.spec.js` template boundaries |
+| UV213 | Duplicate/delete a custom Pricing template | Actions work; original keyed page section stays locked | Duplicate and delete changed the count by one; keyed section untouched (delete toast offers Undo) | PASS | `builder-usability.spec.js` template actions; one-click delete recovery contract |
+| UV214 | Locked theme protection during template actions | Original page section remains protected | Keyed section count and lock unchanged | PASS | same run; `round_b`/`v6` contracts PASS |
+| UV215 | Set a goal, enter nonsense, click Show all sections | Query clears; All is pressed; compatible cards return | Query empty, All active, hero card visible | PASS | `builder-usability.spec.js` search reset |
+| UV216 | Edit current page, choose another page, select Save & switch | Save completes before page load starts | save POST observed before `/builder/load?page=neworder`; marker persisted; back-switch lost theme overrides (pre-existing `applyBaseOverrides` bug) — FIXED, round-trip now preserves overrides | PASS | `builder-usability.spec.js` save & switch; `applyBaseOverrides(overrides, pageSlug)` fix |
+| UV217 | Abort the save request during Save & switch | Previous page remains selected and edits remain available | Select reverted to Dashboard; marker edit still present | PASS | `builder-usability.spec.js` save failure |
+| UV218 | Search for a section incompatible with the current page | It remains unavailable | "Services Grid" stayed hidden (`data-policy-hidden="1"`) | PASS | `builder-usability.spec.js` existing restrictions |
+| UV219 | Select items near canvas edges and scroll | Toolbar stays inside bounds or hides when selection leaves view | Toolbar clamped inside the canvas; hidden at top scroll, returned at bottom | PASS | `builder-usability.spec.js` toolbar clipping |
+| UV220 | Set 720, 900, 1024, 1280, 1440px viewports | Main actions remain visible with no topbar horizontal overflow | Zero document/topbar overflow at 720/900/1024/1280/1440; Save + Go live visible | PASS | `builder-usability.spec.js` narrow layout; topbar reflow at ≤1500px |
+| UV221 | Enlarge to 1920px | Layout remains overflow-free | 0px overflow; Save/Go live visible | PASS | viewport probe 1920x1080 |
+| UV222 | Toggle Light editor theme and Bigger editor text | Both apply and stay reversible | `bld-text-large` + `bld-chrome-light` on body; `aria-pressed="true"`; toggles reversible | PASS | acceptance evidence session |
+| UV223 | Compare source and public assets | All six changed asset pairs have identical hashes | 6/6 SHA-256 MATCH | PASS | mirror hash check: editor-interactions, section-library, friendly-inspector, editor-app, smm-blocks, builder.css |
+| UV224 | Inspect the saved payload | No preview or inspector UI metadata is persisted | 398-byte payload; none of friendlyInspector/bldSectionPreview/bldFloatingToolbar/bldChecklist/bld-checklist/fi-action/bldInsertDestination present | PASS | acceptance evidence session |
+| UV225 | Inspect the browser console during the flows | No new uncaught errors | 0 console errors, 0 page errors | PASS | acceptance evidence session + full e2e run |
+
+### Verification runs (Usability V2)
+
+- `npm run test:builder:js` — PASS (including 8 new usability contract assertions and `section_library_test` detailsById checks).
+- `npm run test:builder:php` — PASS.
+- `php -l core/temp/admin/appearance/themes-builder.php` — no syntax errors.
+- `npm run test:builder:e2e` — **30/30 passed** (builder-editor 2, builder-redesign 8, builder-usability 20).
+- Screenshots: `usability-v2-docked-inspector-1440.png`, `usability-v2-responsive-1024.png`, `usability-v2-section-preview-1440.png`.
+- Fixes recorded during acceptance: insert-lane DOM/component index sync for added blocks ("after" placement), topbar reflow extended to ≤1500px, checklist moved clear of the docked panel, topbar menus stacked above the ≤1280 panel overlay, and the pre-existing `applyBaseOverrides` stale-page bug fixed so switching pages keeps theme content overrides.

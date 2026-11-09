@@ -1,37 +1,17 @@
 <?php
-// Respect APP_DEBUG so developers can see fatal errors during development.
-if (getenv("APP_DEBUG") === "true") {
-    error_reporting(E_ALL);
-    ini_set("display_errors", "1");
-    ini_set("display_startup_errors", "1");
-} else {
-    error_reporting(0);
-    ini_set("display_errors", "0");
-    ini_set("display_startup_errors", "0");
-}
-
-// If OTP is enabled globally and the user is an admin, check OTP status
-if ($settings["otp"] == 2 && !empty($user["access"]["admin_access"])) {
-    // Don't redirect AJAX data endpoints - they need to return JSON, not HTML
-    $otpBypassRoutes = ['ajax_data', 'ajax_log'];
-    if (!in_array(route(1), $otpBypassRoutes, true)) {
-        // If the OTP has not been verified yet, redirect to the OTP page
-        if (!isset($_SESSION['otp_verified']) || $_SESSION['otp_verified'] !== true) {
-            // But if they aren't even logged in, send them to the login page first.
-            if (!isset($_SESSION["neira_adminlogin"])) {
-                 // Avoid redirect loop if already on the login page
-                 if (route(1) !== 'login') {
-                     header('Location:'.site_url('admin/login'));
-                     exit;
-                 }
-            } else {
-                 // Only redirect to OTP if they are actually logged in to the admin side
-                 if (route(0) !== 'otp') {
-                     header('Location:' . site_url('otp'));
-                     exit;
-                 }
-            }
-        }
+// The central bootstrap controls error reporting for all routes.
+if ((int) ($settings['otp'] ?? 1) === 2
+    && !empty($user['access']['admin_access'])
+    && ($_SESSION['otp_verified'] ?? false) !== true) {
+    if (in_array((string) route(1), ['ajax_data', 'ajax_log'], true)) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['status' => 'error', 'error' => 'Administrator verification required.']);
+        exit();
+    }
+    if ((string) route(1) !== 'login') {
+        header('Location:' . site_url(!empty($_SESSION['neira_adminlogin']) ? 'otp' : 'admin/login'));
+        exit();
     }
 }
 $themeBuilderJsonActions = [
@@ -44,6 +24,22 @@ $themeBuilderJsonActions = [
     "publish",
     "status",
     "revert",
+    "restore-version",
+    "history",
+    "export",
+    "upload-image",
+    "list-uploads",
+    "theme-settings-load",
+    "theme-settings-save",
+    "theme-settings-publish",
+    "theme-settings-revert",
+    "save-branding",
+    "preview-link",
+    "pages-status",
+    "policy",
+    "compare-pages",
+    "version-layout",
+    "version-preview",
 ];
 
 $isThemeBuilderJsonRequest =
@@ -86,6 +82,14 @@ if (
     }
 
     require admin_controller(route(1));
+} elseif (
+    !empty($_SESSION["admin_impersonation"]["admin_id"]) &&
+    (string) route(1) === "clients" &&
+    (string) route(2) === "exit_impersonation"
+) {
+    // Impersonation swaps $user to the client, so the normal gate above fails.
+    // Keep the hand-back endpoint reachable instead of trapping the operator.
+    require admin_controller("clients");
 } else {
     // If not a valid admin, send to login
     $route[1] = "login";

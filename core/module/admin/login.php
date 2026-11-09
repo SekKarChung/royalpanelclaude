@@ -28,34 +28,27 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $_SESSION["recaptcha"] = true;
         }
     } else {
-        // SECURITY: Login rate limiting — max 5 attempts per 60 seconds per IP
-        $rateLimitFile = sys_get_temp_dir() . '/admin_login_ratelimit_' . md5(GetIP()) . '.lock';
-        $rateLimitWindow = 60;
-        $rateLimitMax = 5;
-        $rateLimitAttempts = [];
-        if (file_exists($rateLimitFile)) {
-            $rateLimitAttempts = json_decode(file_get_contents($rateLimitFile), true) ?: [];
+        require_once PATH . '/core/lib/auth_rate_limit.php';
+        try {
+            $allowed = auth_rate_limit('admin:ip', (string) GetIP())
+                && auth_rate_limit('admin:account', strtolower(trim((string) ($_POST['username'] ?? ''))));
+        } catch (RuntimeException $exception) {
+            $allowed = false;
+            $errorText = "Authentication temporarily unavailable. Please try again later.";
         }
-        $rateLimitAttempts = array_values(array_filter($rateLimitAttempts, function($ts) use ($rateLimitWindow) {
-            return $ts > (time() - $rateLimitWindow);
-        }));
-        if (count($rateLimitAttempts) >= $rateLimitMax) {
+        if (!$allowed) {
             $error = 1;
-            $errorText = "Too many login attempts. Please try again later.";
-            Logger::warn("Admin login rate limit hit", ["ip" => GetIP()], "app");
+            if (empty($errorText)) $errorText = "Too many login attempts. Please try again later.";
         } else {
-            $rateLimitAttempts[] = time();
-            file_put_contents($rateLimitFile, json_encode($rateLimitAttempts), LOCK_EX);
-
         $username = trim($_POST["username"] ?? "");
         $pass = $_POST["password"] ?? "";
         $captcha = $_POST["g-recaptcha-response"] ?? "";
         $remember = isset($_POST["remember"]) ? (int) $_POST["remember"] : 0;
         $googlesecret = $settings["recaptcha_secret"] ?? "";
 
-        // Validate reCAPTCHA if enabled and session requires it
+        // Validate reCAPTCHA if enabled (no session gate: fresh sessions must solve it too)
         $captchaValid = true;
-        if ($settings["recaptcha"] == 2 && !empty($_SESSION["recaptcha"])) {
+        if ($settings["recaptcha"] == 2) {
             if (!empty($googlesecret) && !empty($captcha)) {
                 $captchaResponse = robot(
                     "https://www.google.com/recaptcha/api/siteverify?secret=$googlesecret&response=" .
@@ -72,8 +65,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         if (
             $settings["recaptcha"] == 2 &&
-            !$captchaValid &&
-            !empty($_SESSION["recaptcha"])
+            !$captchaValid
         ) {
             $error = 1;
             $errorText = "Please verify that you are not a robot.";
@@ -82,13 +74,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             }
         } elseif (!userdata_check("username", $username)) {
             $error = 1;
-            $errorText = "Username not found in the system.";
+            $errorText = "Login failed. Please check your credentials.";
             if ($settings["recaptcha"] == 2) {
                 $_SESSION["recaptcha"] = true;
             }
         } elseif (!userlogin_check($username, $pass)) {
             $error = 1;
-            $errorText = "Your information does not match.";
+            $errorText = "Login failed. Please check your credentials.";
             if ($settings["recaptcha"] == 2) {
                 $_SESSION["recaptcha"] = true;
             }
@@ -111,20 +103,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $row->execute(["username" => $username]);
             $row = $row->fetch(PDO::FETCH_ASSOC);
 
-            // Verify password: bcrypt-first, legacy MD5 fallback
-            $passwordOk = false;
-            if ($row) {
-                if (strpos($row["password"] ?? '', '$2y$') === 0) {
-                    $passwordOk = password_verify($pass, $row["password"]);
-                } else {
-                    $passwordOk = ($row["password"] === md5(sha1(md5($pass))));
-                    // Auto-upgrade legacy password to bcrypt
-                    if ($passwordOk) {
-                        $upd = $conn->prepare("UPDATE clients SET password=:pw WHERE client_id=:id");
-                        $upd->execute(['pw' => password_hash($pass, PASSWORD_BCRYPT), 'id' => $row['client_id']]);
-                    }
-                }
-            }
+            require_once PATH . '/core/lib/passwords.php';
+            $passwordOk = $row && royalpanel_verify_password($conn, $row, (string) $pass);
 
             if (!$row || !$passwordOk) {
                 $error = 1;
@@ -136,24 +116,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $access = json_decode($row["access"] ?? "{}", true);
 
                 $currentIp = GetIP();
-                $lastLoginIp = !empty($row["login_ip"])
-                    ? trim((string) $row["login_ip"])
-                    : "";
                 $otpEnabled = isset($settings["otp"]) && $settings["otp"] == 2;
-
-                // Normalize IPs for comparison
                 $currentIp = trim((string) $currentIp);
 
-                $ipIsTrusted =
-                    !empty($lastLoginIp) && $lastLoginIp === $currentIp;
-
                 if (!empty($access["admin_access"])) {
-                    // If OTP is enabled, only require it if the IP has changed
-                    if ($otpEnabled && !$ipIsTrusted) {
+                    // An IP address is audit data, not proof of administrator verification.
+                    if ($otpEnabled) {
+                        unset($_SESSION["otp_verified"], $_SESSION["admin_otp"], $_SESSION["neira_adminlogin"], $_SESSION["otp_pending_username"], $_SESSION["otp_pending_userid"], $_SESSION["otp_pending_email"], $_SESSION["otp_pending_remember"], $_SESSION["otp_pending_ip"]);
                         // Store minimal session data for OTP verification
                         $_SESSION["email"] = $row["email"]; // Required by otp.php bootstrap
                         $_SESSION["otp_pending_username"] = $username;
                         $_SESSION["otp_pending_userid"] = $row["client_id"];
+                        $_SESSION["otp_pending_auth_version"] = (int) $row["auth_version"];
                         $_SESSION["otp_pending_email"] = $row["email"];
                         $_SESSION["otp_pending_remember"] = $remember;
                         $_SESSION["otp_pending_ip"] = $currentIp;
@@ -168,7 +142,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                         try {
                             $otpCode = (string) random_int(100000, 999999);
                         } catch (Exception $e) {
-                            $otpCode = (string) mt_rand(100000, 999999);
+                            http_response_code(503);
+                            exit("Authentication temporarily unavailable.");
                         }
 
                         // Store OTP data in session
@@ -215,16 +190,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                             unset($_SESSION["otp_pending_ip"]);
                         }
                     } else {
-                        // OTP not required or IP is trusted - proceed with login
+                        // OTP is disabled; proceed with login
                         $_SESSION["neira_adminlogin"] = 1;
                         $_SESSION["neira_userlogin"] = 1;
                         $_SESSION["neira_userid"] = $row["client_id"];
+                        $_SESSION["auth_version"] = (int) $row["auth_version"];
                         $_SESSION["recaptcha"] = false;
 
-                        // Automatically verify OTP if trusted IP
-                        if ($ipIsTrusted) {
-                            $_SESSION["otp_verified"] = true;
-                        }
 
                         // Set remember me cookies
                         if ($remember) {
@@ -298,9 +270,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 }
             }
         }
-        // Clear rate limit file on successful login
         }
-        @unlink($rateLimitFile);
     }
 }
 
@@ -311,7 +281,7 @@ if (
     $_SESSION["neira_adminlogin"] &&
     (!isset($settings["otp"]) ||
         $settings["otp"] != 2 ||
-        isset($_SESSION["otp_verified"]))
+        ($_SESSION["otp_verified"] ?? false) === true)
 ) {
     header("Location: " . site_url("admin"));
     exit();

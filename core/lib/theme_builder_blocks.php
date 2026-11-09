@@ -82,12 +82,19 @@ if (!function_exists("themeBuilderAllowedComponentPropNames")) {
 if (!function_exists("themeBuilderBlockRegistry")) {
     function themeBuilderBlockRegistry(): array
     {
-        $allPages = array_keys(themeBuilderPages());
+        // Page keys such as "404" are numeric strings: PHP stores them as int
+        // array keys, so cast back to strings before comparing with the
+        // normalized page slug used by the policy/validator.
+        $allPages = array_map("strval", array_keys(themeBuilderPages()));
         $common = [
             "bld-section",
             "row-container",
             "column-block",
             "divider",
+            "smm-card",
+            "smm-badge",
+            "smm-list",
+            "smm-quote",
             "smm-text",
             "smm-heading",
             "smm-image",
@@ -169,6 +176,185 @@ if (!function_exists("themeBuilderBlockRegistry")) {
             "pages" => ["dashboard"],
             "reason" => "",
         ];
+
+        // Page-specific editorial sections accompany the existing working forms.
+        $editorialSections = [
+            "section-getting-started" => ["dashboard"],
+            "section-order-guide" => ["neworder", "massorder"],
+            "section-order-status-guide" => ["orders", "completed-orders", "refill"],
+            "section-funds-guide" => ["addfunds", "transferfunds"],
+            "section-support-guide" => ["tickets", "viewticket"],
+            "section-account-help" => ["login"],
+            "section-signup-intro" => ["signup"],
+            "section-account-security" => ["login", "signup", "resetpassword", "verify"],
+            "section-api-guide" => ["api"],
+            "section-referral-guide" => ["affiliates"],
+            "section-service-benefits" => ["services", "login", "signup"],
+            "section-help-intro" => ["faq", "tickets"],
+            "section-terms-intro" => ["terms"],
+            "section-news-intro" => ["blog"],
+            "section-article-callout" => ["blog", "blogpost"],
+            "section-subscription-guide" => ["subscriptions", "dripfeeds"],
+            "section-reseller-guide" => ["child-panels"],
+            "section-footer-help" => ["footer"],
+            "section-platform-showcase" => ["services", "dashboard", "neworder", "login", "signup"],
+            "section-how-it-works" => ["dashboard", "neworder", "massorder", "services", "login", "signup"],
+            "section-trust-guarantees" => ["services", "neworder", "addfunds", "orders", "refill", "login", "signup", "dashboard"],
+            "section-payment-methods" => ["addfunds", "transferfunds", "dashboard", "kupon"],
+            "section-reseller-benefits" => ["child-panels", "affiliates", "api", "services", "dashboard"],
+            "section-support-channels" => ["tickets", "viewticket", "faq", "orders", "refill", "404"],
+            "section-api-examples" => ["api"],
+            "section-coupon-guide" => ["kupon", "addfunds", "dashboard"],
+            "section-header-promo" => ["header", "dashboard", "services", "neworder"],
+            "section-footer-links" => ["footer"],
+        ];
+        foreach ($editorialSections as $id => $pages) {
+            $registry[$id] = [
+                "id" => $id, "status" => "safe", "pages" => $pages, "reason" => "",
+            ];
+        }
+
+        // Builder v7 ready-made section library (BUILDER_V7_SECTION_LIBRARY_SPEC.md).
+        // Every entry is a static, plain-text section; page lists follow the
+        // catalog tables in the spec.
+        $v7SectionPages = [
+            // Pack A - marketing, content, legal, chrome (16).
+            "section-hero-spotlight" => [
+                "services",
+                "dashboard",
+                "login",
+                "signup",
+                "neworder",
+                "massorder",
+                "orders",
+                "addfunds",
+                "api",
+            ],
+            "section-bento-features" => [
+                "services",
+                "dashboard",
+                "api",
+                "child-panels",
+                "affiliates",
+                "subscriptions",
+            ],
+            "section-testimonials" => [
+                "services",
+                "login",
+                "signup",
+                "dashboard",
+                "addfunds",
+                "child-panels",
+                "affiliates",
+                "faq",
+            ],
+            "section-pricing-plans" => [
+                "services",
+                "child-panels",
+                "affiliates",
+                "subscriptions",
+                "dripfeeds",
+            ],
+            "section-cta-band" => [
+                "services",
+                "faq",
+                "blog",
+                "blogpost",
+                "dashboard",
+                "neworder",
+                "addfunds",
+                "404",
+                "terms",
+                "api",
+                "child-panels",
+                "affiliates",
+            ],
+            "section-faq-split" => [
+                "faq",
+                "services",
+                "addfunds",
+                "terms",
+                "subscriptions",
+                "child-panels",
+            ],
+            "section-article-grid" => ["blog"],
+            "section-article-header" => ["blogpost"],
+            "section-newsletter-cta" => ["blog", "blogpost"],
+            "section-legal-toc" => ["terms"],
+            "section-footer-mega" => ["footer"],
+            "section-error-hero" => ["404"],
+            "section-contact-split" => ["faq", "terms", "footer", "404"],
+            "section-media-checklist" => [
+                "services",
+                "dashboard",
+                "child-panels",
+                "api",
+            ],
+            "section-stats-ribbon" => [
+                "services",
+                "dashboard",
+                "login",
+                "signup",
+                "faq",
+            ],
+            "section-trust-badges" => [
+                "login",
+                "signup",
+                "addfunds",
+                "orders",
+                "404",
+                "faq",
+                "dashboard",
+            ],
+            // Pack B - account, ordering, support, developer (18).
+            "section-welcome-panel" => ["dashboard"],
+            "section-quick-actions" => [
+                "dashboard",
+                "orders",
+                "addfunds",
+                "tickets",
+                "api",
+            ],
+            "section-order-timeline" => [
+                "neworder",
+                "massorder",
+                "subscriptions",
+                "dripfeeds",
+            ],
+            "section-order-format" => ["massorder", "neworder"],
+            "section-status-legend" => [
+                "orders",
+                "completed-orders",
+                "refill",
+                "dashboard",
+            ],
+            "section-payment-steps" => [
+                "addfunds",
+                "transferfunds",
+                "kupon",
+            ],
+            "section-bonus-banner" => ["addfunds", "kupon", "dashboard"],
+            "section-support-sla" => ["tickets", "viewticket", "faq"],
+            "section-before-contact" => ["tickets", "viewticket"],
+            "section-help-topics" => ["faq", "tickets", "viewticket"],
+            "section-api-quickstart" => ["api"],
+            "section-api-endpoints" => ["api"],
+            "section-affiliate-tiers" => ["affiliates"],
+            "section-referral-share" => ["affiliates", "dashboard"],
+            "section-subscription-benefits" => ["subscriptions", "dripfeeds"],
+            "section-reseller-compare" => ["child-panels"],
+            "section-empty-orders" => [
+                "orders",
+                "completed-orders",
+                "tickets",
+            ],
+            "section-account-highlights" => ["dashboard", "affiliates"],
+        ];
+        foreach ($v7SectionPages as $id => $pages) {
+            $registry[$id] = [
+                "id" => $id, "status" => "safe", "pages" => $pages, "reason" => "",
+            ];
+        }
 
         $dynamicBlocks = [
             "template-contact-section" => $allPages,

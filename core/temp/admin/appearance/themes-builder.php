@@ -39,6 +39,22 @@ $builderAssetVersion = static function (string $relativePath): string {
 
     return is_file($absolutePath) ? (string) filemtime($absolutePath) : "1";
 };
+// Cache-busted script URL and content type (Round 3 / F10): prefer the
+// minified build when `npm run build:builder` has produced it; plain
+// sources keep working when it has not.
+$builderScriptVersion = static function (string $relativePath) use (
+    $builderAssetVersion,
+): string {
+    $minRelative = preg_replace("/\.js$/", ".min.js", $relativePath);
+    $absoluteMin =
+        dirname(__DIR__, 4) .
+        DIRECTORY_SEPARATOR .
+        str_replace("/", DIRECTORY_SEPARATOR, (string) $minRelative);
+    $chosen =
+        $minRelative && is_file($absoluteMin) ? $minRelative : $relativePath;
+
+    return site_url($chosen) . "?v=" . $builderAssetVersion($chosen);
+};
 $csrfToken = htmlspecialchars(
     $_SESSION["csrf_token"] ?? "",
     ENT_QUOTES,
@@ -66,6 +82,34 @@ foreach (array_keys($builderAllPages) as $pageSlug) {
 $builderSections = array_map(static function ($page) {
     return $page["sections"] ?? ["page-main" => "Page Content"];
 }, $builderAllPages);
+$builderPreviewSnapshotStatus = [];
+if (
+    isset($builderSchemaStatus) &&
+    function_exists("themeBuilderPreviewSnapshotStatus")
+) {
+    $snapshotConn =
+        isset($conn) ? $conn : ($GLOBALS["conn"] ?? null);
+    if (is_object($snapshotConn)) {
+        try {
+            $builderPreviewSnapshotStatus = themeBuilderPreviewSnapshotStatus(
+                $snapshotConn,
+            );
+        } catch (Throwable $e) {
+            $builderPreviewSnapshotStatus = [
+                "ready" => false,
+                "reason" => "Preview snapshot availability could not be " .
+                    "checked.",
+            ];
+        }
+    }
+}
+if (!$builderPreviewSnapshotStatus) {
+    $builderPreviewSnapshotStatus = [
+        "ready" => false,
+        "reason" => "Preview snapshot availability was not reported " .
+            "by the server.",
+    ];
+}
 $bootstrap = [
     "siteUrl" => site_url(),
     "csrf" => $_SESSION["csrf_token"] ?? "",
@@ -83,6 +127,18 @@ $bootstrap = [
     "builderMode" => THEME_BUILDER_MODE,
     "builderBlockPolicies" => $builderBlockPolicies,
     "builderBaseNodes" => $builderBaseNodes,
+    // Data-list blocks render live rows on the storefront and ignore saved
+    // children; the builder mirrors that so preview snapshots are not saved.
+    "builderDynamicPreviewBlocks" =>
+        function_exists("themeBuilderDynamicRenderIgnoredTypes")
+            ? themeBuilderDynamicRenderIgnoredTypes()
+            : [],
+    // Optional preview snapshot table (F05/F06): availability is reported
+    // without joining the global schemaReady blocking gate.
+    "previewSnapshotReady" =>
+        (bool) ($builderPreviewSnapshotStatus["ready"] ?? false),
+    "previewSnapshotUnavailableReason" =>
+        $builderPreviewSnapshotStatus["reason"] ?? null,
     "schemaReady" => $builderSchemaStatus["ready"] ?? false,
     "schemaVersion" => $builderSchemaStatus["version"] ?? 0,
     "schemaMissing" => $builderSchemaStatus["missing"] ?? [],
@@ -131,8 +187,24 @@ try {
   ) ?>">
 </head>
 <body class="builder-active">
+<script>
+  // Apply the saved Simple/Pro mode before first paint so the Advanced tab
+  // and other Pro-only chrome can never flash in front of a non-technical
+  // user, and stay hidden even if the main editor script is slow to boot.
+  (function () {
+    var mode = "simple";
+    try {
+      mode = window.localStorage.getItem("rp_bld_mode") || "simple";
+    } catch (e) {}
+    document.body.classList.add(
+      mode === "pro" ? "bld-mode-pro" : "bld-mode-simple",
+    );
+  })();
+</script>
 
 <div class="builder-shell" id="builderShell">
+
+  <a href="#gjs-editor" class="bld-skip-link">Skip to canvas</a>
 
   <!-- ─── Top toolbar ─── -->
   <header class="builder-topbar" role="toolbar" aria-label="Builder toolbar">
@@ -153,7 +225,69 @@ try {
         <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
         <span id="tbModeLabel">Simple mode</span>
       </button>
-      <label class="sr-only" for="tbPageSelect">Page to edit</label>
+      <button type="button" class="tb-iconbtn tb-theme-toggle" id="tbThemeToggle" aria-pressed="false" title="Switch to the light editor" aria-label="Switch between light and dark editor">
+        <i class="fa-regular fa-sun" id="tbThemeToggleIcon" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="tb-right">
+      <button type="button" class="tb-command-trigger" id="tbCommandPalette" title="Search pages, elements, and actions (Ctrl/Cmd+K)">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+        <span>Search</span><kbd>Ctrl K</kbd>
+      </button>
+      <span class="tb-status tb-status-chip" id="tbStatus" data-state="idle" aria-live="polite" title="Your save state - click to review changes that are not live yet">
+        <span class="dot"></span><span class="label">All changes saved</span>
+        <span class="tb-status__pending" id="tbStatusPending" data-pending="0"></span>
+        <span class="last-save" aria-hidden="true"></span>
+      </span>
+      <span class="tb-status-ts" id="tbTimestamp"></span>
+
+      <button type="button" class="tb-iconbtn" id="tbUndo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo" disabled>
+        <i class="fa-solid fa-rotate-left"></i>
+      </button>
+      <button type="button" class="tb-iconbtn" id="tbRedo" title="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo" disabled>
+        <i class="fa-solid fa-rotate-right"></i>
+      </button>
+
+
+
+      <button type="button" class="tb-btn tb-btn--ghost" id="tbPreviewMode" aria-pressed="false" title="Preview the page without editor controls">
+        <i class="fa-regular fa-eye" aria-hidden="true"></i><span>Preview</span>
+      </button>
+      <button type="button" class="tb-btn" id="tbSave" title="Saves privately. Visitors do not see this until you Go live. (Ctrl/Cmd+S)">
+        <i class="fa-regular fa-floppy-disk"></i><span>Save</span>
+      </button>
+      <button type="button" class="tb-btn tb-btn--primary" id="tbPublish" title="Put your changes on the live website">
+        <i class="fa-solid fa-cloud-arrow-up"></i><span>Go live</span><span class="tb-count" id="tbPublishCount" hidden aria-live="polite"></span>
+      </button>
+      <div class="tb-more" id="tbMore">
+        <button type="button" class="tb-iconbtn" id="tbMoreToggle" aria-haspopup="menu" aria-expanded="false" title="More tools" aria-label="More tools">
+          <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+        </button>
+        <div class="tb-more-menu" id="tbMoreMenu" role="menu" hidden>
+          <div class="tb-more-menu__label" role="presentation">Preview</div>
+          <button type="button" id="tbPreviewTab" role="menuitem"><i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i><span><strong>Preview in a new tab</strong><small>See this page with your latest changes</small></span></button>
+          <button type="button" id="tbPhonePreview" role="menuitem"><i class="fa-solid fa-qrcode" aria-hidden="true"></i><span><strong>Preview on your phone</strong><small>Scan a code to see your saved draft</small></span></button>
+          <div class="tb-more-menu__label" role="presentation">Versions</div>
+          <button type="button" id="tbHistory" role="menuitem"><i class="fa-solid fa-timeline" aria-hidden="true"></i><span><strong>Restore points</strong><small>Go back to a version you saved before</small></span></button>
+          <button type="button" id="tbRevert" role="menuitem" class="is-danger"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span><strong>Go back to the live version</strong><small>Discard your unsaved draft changes</small></span></button>
+          <button type="button" id="tbColorScheme" role="menuitem" hidden><i class="fa-solid fa-palette" aria-hidden="true"></i><span><strong>Brand &amp; colours</strong><small>Open Brand from the left bar</small></span></button>
+          <div class="tb-more-menu__label tb-pro-only" role="presentation">View</div>
+          <button type="button" id="tbGridOverlay" role="menuitem" class="tb-pro-only" title="Show a 12-column grid over the page"><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span><strong>Grid overlay</strong><small>Line up your sections to a 12-column grid</small></span></button>
+          <button type="button" id="tbDarkCanvas" role="menuitem" class="tb-pro-only" title="Preview the page on a dark background"><i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i><span><strong>Dark canvas</strong><small>Preview with a dark page background</small></span></button>
+          <div class="tb-more-menu__label" role="presentation">Editor settings</div>
+          <button type="button" id="tbBiggerText" role="menuitem" aria-pressed="false" title="Make the editor text bigger"><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i><span><strong>Bigger editor text</strong><small>Increase the text size of this editor</small></span></button>
+          <button type="button" id="tbHelp" role="menuitem"><i class="fa-regular fa-circle-question" aria-hidden="true"></i><span><strong>Help &amp; guide</strong><small>Answers, tips and keyboard shortcuts</small></span></button>
+          <div class="tb-more-menu__label" role="presentation">Saved sections &amp; backup</div>
+          <button type="button" id="tbSaveMyBlock" role="menuitem" title="Save the selected section so you can reuse it on any page"><i class="fa-regular fa-bookmark" aria-hidden="true"></i><span><strong>Save as a reusable section</strong><small>Reuse the selected section later</small></span></button>
+          <button type="button" id="tbExport" role="menuitem"><i class="fa-solid fa-download" aria-hidden="true"></i><span><strong>Download backup</strong><small>Save a copy of this page to your computer</small></span></button>
+          <button type="button" id="tbImportHtml" role="menuitem" class="tb-pro-only"><i class="fa-solid fa-file-code" aria-hidden="true"></i><span><strong>Import HTML</strong><small>Paste HTML code (Pro tool)</small></span><em class="tb-menu-tag" title="Pro tool" aria-label="Pro tool"><i class="fa-solid fa-lock" aria-hidden="true"></i></em></button>
+        </div>
+      </div>
+    </div>
+    <div class="bld-workspace-bar" role="group" aria-label="Page and preview controls">
+      <div class="bld-workspace-page">
+      <label class="bld-workspace-label" for="tbPageSelect">Editing page</label>
       <select class="tb-page-select" id="tbPageSelect" aria-label="Select page to edit">
 <?php foreach ($builderPageMap as $slug => $label): ?>
         <option
@@ -169,28 +303,27 @@ try {
       <span class="tb-page-state" id="tbPageState" data-state="live" title="Current page status">
         <span class="dot" aria-hidden="true"></span><span class="label">Live</span>
       </span>
-      <select id="tbPreviewAudience" title="Preview the header the way guests and signed-in members see it" aria-label="Preview audience" style="display:none;margin-left:8px;">
-        <option value="auth">Authenticated client</option>
+      <select id="tbPreviewAudience" class="tb-audience-select" title="Preview the header or footer the way guests and signed-in members see it" aria-label="Preview audience">
+        <option value="auth">Signed-in member</option>
         <option value="guest">Guest visitor</option>
       </select>
-    </div>
-
-    <div class="tb-center">
+      </div>
+    <div class="tb-center bld-workspace-preview">
       <button type="button" class="tb-iconbtn" id="tbToggleBlocks" aria-pressed="true" title="Show or hide the Add panel" aria-label="Show or hide the Add panel">
         <i class="fa-solid fa-plus" aria-hidden="true"></i>
       </button>
-      <div class="tb-devices" role="tablist" aria-label="Device preview">
-        <button type="button" class="tb-device is-active" data-device="Desktop" aria-pressed="true" title="See the page as it looks on a computer (1920 px)">
+      <div class="tb-devices" role="group" aria-label="Device preview">
+        <button type="button" class="tb-device is-active" data-device="Desktop" aria-pressed="true" aria-label="Preview on desktop" title="See the page as it looks on a computer (1280 px)">
           <i class="fa-solid fa-desktop"></i><span>Desktop</span>
         </button>
-        <button type="button" class="tb-device" data-device="Tablet" aria-pressed="false" title="See the page as it looks on a tablet (768 px)">
+        <button type="button" class="tb-device" data-device="Tablet" aria-pressed="false" aria-label="Preview on tablet" title="See the page as it looks on a tablet (768 px)">
           <i class="fa-solid fa-tablet-screen-button"></i><span>Tablet</span>
         </button>
-        <button type="button" class="tb-device" data-device="Mobile" aria-pressed="false" title="See the page as it looks on a phone (375 px)">
+        <button type="button" class="tb-device" data-device="Mobile" aria-pressed="false" aria-label="Preview on phone" title="See the page as it looks on a phone (375 px)">
           <i class="fa-solid fa-mobile-screen-button"></i><span>Phone</span>
         </button>
       </div>
-      <button type="button" class="tb-iconbtn" id="tbRotateDevice" title="Rotate the device preview" aria-pressed="false" hidden>
+      <button type="button" class="tb-iconbtn" id="tbRotateDevice" title="Rotate the device preview" aria-label="Rotate device preview" aria-pressed="false" hidden>
         <i class="fa-solid fa-rotate" aria-hidden="true"></i>
       </button>
       <button type="button" class="tb-iconbtn" id="tbToggleInspector" aria-pressed="true" title="Show or hide the Edit panel" aria-label="Show or hide the Edit panel">
@@ -198,60 +331,6 @@ try {
       </button>
     </div>
 
-    <div class="tb-right">
-      <button type="button" class="tb-command-trigger" id="tbCommandPalette" title="Search pages, elements, and actions (Ctrl/Cmd+K)">
-        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-        <span>Search</span><kbd>Ctrl K</kbd>
-      </button>
-      <span class="tb-status" id="tbStatus" data-state="idle" aria-live="polite">
-        <span class="dot"></span><span class="label">All changes saved</span>
-        <span class="last-save" style="font-size:10px;color:var(--bld-fg-mute);margin-left:6px;"></span>
-      </span>
-      <span class="tb-status-ts" id="tbTimestamp" style="font-family:var(--bld-font-mono);font-size:10px;color:var(--bld-fg-mute);margin-left:8px;display:none;"></span>
-
-      <button type="button" class="tb-iconbtn" id="tbUndo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo" disabled>
-        <i class="fa-solid fa-rotate-left"></i>
-      </button>
-      <button type="button" class="tb-iconbtn" id="tbRedo" title="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo" disabled>
-        <i class="fa-solid fa-rotate-right"></i>
-      </button>
-
-
-
-      <button type="button" class="tb-btn tb-btn--ghost" id="tbPreviewMode" aria-pressed="false" title="Preview the page without editor controls">
-        <i class="fa-regular fa-eye" aria-hidden="true"></i><span>Preview</span>
-      </button>
-      <button type="button" class="tb-btn" id="tbSave" title="Save draft (Ctrl/Cmd+S)">
-        <i class="fa-regular fa-floppy-disk"></i><span>Save draft</span>
-      </button>
-      <button type="button" class="tb-btn tb-btn--primary" id="tbPublish" title="Put your changes on the live website">
-        <i class="fa-solid fa-cloud-arrow-up"></i><span>Go live</span><span class="tb-count" id="tbPublishCount" hidden aria-live="polite"></span>
-      </button>
-      <div class="tb-more" id="tbMore">
-        <button type="button" class="tb-iconbtn" id="tbMoreToggle" aria-haspopup="menu" aria-expanded="false" title="More tools" aria-label="More tools">
-          <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
-        </button>
-        <div class="tb-more-menu" id="tbMoreMenu" role="menu" hidden>
-          <div class="tb-more-menu__label" role="presentation">Preview</div>
-          <button type="button" id="tbPreviewTab" role="menuitem"><i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i><span><strong>Preview in a new tab</strong><small>See this page with your latest changes</small></span></button>
-          <button type="button" id="tbPhonePreview" role="menuitem" hidden><i class="fa-solid fa-qrcode" aria-hidden="true"></i><span><strong>Preview on your phone</strong><small>Coming soon</small></span></button>
-          <div class="tb-more-menu__label" role="presentation">Versions</div>
-          <button type="button" id="tbHistory" role="menuitem"><i class="fa-solid fa-timeline" aria-hidden="true"></i><span><strong>Restore points</strong><small>Go back to a version you saved before</small></span></button>
-          <button type="button" id="tbRevert" role="menuitem" class="is-danger"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span><strong>Go back to the live version</strong><small>Discard your unsaved draft changes</small></span></button>
-          <button type="button" id="tbColorScheme" role="menuitem" hidden><i class="fa-solid fa-palette" aria-hidden="true"></i><span><strong>Brand &amp; colours</strong><small>Open Brand from the left bar</small></span></button>
-          <div class="tb-more-menu__label" role="presentation">View</div>
-          <button type="button" id="tbGridOverlay" role="menuitem" title="Show a 12-column grid over the page"><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span><strong>Grid overlay</strong><small>Line up your sections to a 12-column grid</small></span></button>
-          <button type="button" id="tbDarkCanvas" role="menuitem" title="Preview the page on a dark background"><i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i><span><strong>Dark canvas</strong><small>Preview with a dark page background</small></span></button>
-          <div class="tb-more-menu__label" role="presentation">Editor settings</div>
-          <button type="button" id="tbBiggerText" role="menuitem" aria-pressed="false" title="Make the editor text bigger"><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i><span><strong>Bigger editor text</strong><small>Increase the text size of this editor</small></span></button>
-          <button type="button" id="tbLightChrome" role="menuitem" aria-pressed="false" title="Switch the editor to a light look"><i class="fa-regular fa-sun" aria-hidden="true"></i><span><strong>Light editor theme</strong><small>Switch the dark editor to light</small></span></button>
-          <button type="button" id="tbHelp" role="menuitem"><i class="fa-regular fa-circle-question" aria-hidden="true"></i><span><strong>Help &amp; guide</strong><small>Answers, tips and keyboard shortcuts</small></span></button>
-          <div class="tb-more-menu__label" role="presentation">Saved sections &amp; backup</div>
-          <button type="button" id="tbSaveMyBlock" role="menuitem" title="Save the selected section so you can reuse it on any page"><i class="fa-regular fa-bookmark" aria-hidden="true"></i><span><strong>Save as a reusable section</strong><small>Reuse the selected section later</small></span></button>
-          <button type="button" id="tbExport" role="menuitem"><i class="fa-solid fa-download" aria-hidden="true"></i><span><strong>Download backup</strong><small>Save a copy of this page to your computer</small></span></button>
-          <button type="button" id="tbImportHtml" role="menuitem" class="tb-pro-only"><i class="fa-solid fa-file-code" aria-hidden="true"></i><span><strong>Import HTML</strong><small>Paste HTML code (Pro tool)</small></span><em class="tb-menu-tag">Pro</em></button>
-        </div>
-      </div>
     </div>
   </header>
 
@@ -262,15 +341,16 @@ try {
     <nav class="builder-rail" id="builderRail" aria-label="Editor sections">
       <button type="button" class="rail-btn" data-rail-tab="pages" title="Choose which page to edit">
         <i class="fa-regular fa-file-lines" aria-hidden="true"></i><span>Pages</span>
+        <span class="rail-btn__ring" id="bldRailProgress" data-ring="0" data-done="0" title="Getting started: 0 of 4 done"><span class="sr-only">Getting started: 0 of 4 done</span></span>
       </button>
-      <button type="button" class="rail-btn is-active" data-rail-tab="add" title="Add ready-made sections and elements">
-        <i class="fa-solid fa-plus" aria-hidden="true"></i><span>Add</span>
+      <button type="button" class="rail-btn is-active" data-rail-tab="add" aria-current="page" title="Add ready-made sections and elements">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i><span>Add content</span>
       </button>
       <button type="button" class="rail-btn" data-rail-tab="brand" title="Colours and branding for the whole site">
-        <i class="fa-solid fa-palette" aria-hidden="true"></i><span>Brand</span>
+        <i class="fa-solid fa-palette" aria-hidden="true"></i><span>Site style</span>
       </button>
       <button type="button" class="rail-btn" data-rail-tab="layers" title="Page structure: see every part of the page (Pro tool)">
-        <i class="fa-solid fa-layer-group" aria-hidden="true"></i><span>Structure</span><em class="rail-pro-tag">Pro</em>
+        <i class="fa-solid fa-layer-group" aria-hidden="true"></i><span>Structure</span><em class="rail-pro-tag" title="Pro tool" aria-label="Pro tool"><i class="fa-solid fa-lock" aria-hidden="true"></i></em>
       </button>
       <span class="rail-spacer" aria-hidden="true"></span>
       <button type="button" class="rail-btn" data-rail-tab="help" title="Help, answers and tips">
@@ -280,25 +360,45 @@ try {
 
     <!-- LEFT: Blocks library -->
     <aside class="builder-panel builder-panel--left" aria-label="Add sections and elements">
+      <div id="bldContentLibrary" class="bld-side-view">
       <div class="panel-head">
-        <div class="panel-eyebrow">
-          <span>Add to your page</span>
-          <span class="count" id="blocksCount"> - </span>
+        <div class="panel-title">Build your page <span class="count" id="blocksCount"> - </span></div>
+        <p class="panel-description sr-only" id="bldLibraryHint">Start with a ready-made page, or add one section at a time.</p>
+        <div class="bld-insert-destination">
+          <span id="bldInsertDestination" role="status" aria-live="polite"></span>
+          <button type="button" id="bldClearInsertDestination" hidden>
+            Cancel position
+          </button>
+          <button type="button" id="bldToggleReplaceMode" class="bld-replace-toggle" hidden aria-pressed="false" title="Swap the selected section with a new template in one click">
+            <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span>Replace selected section</span>
+          </button>
         </div>
-        <div class="panel-title">Add elements</div>
-        <p class="panel-description">Click an element to add it, or drag it exactly where you want it.</p>
         <button type="button" class="bld-makeover-promo" id="tbMakeoverMenu" title="Build a starting layout with a few quick questions">
           <i class="fa-solid fa-wand-sparkles" aria-hidden="true"></i>
           <span><strong>Start from a ready-made page</strong><small>Answer 4 quick questions and we set up the layout</small></span>
         </button>
         <label class="panel-search">
           <i class="fa-solid fa-magnifying-glass"></i>
-          <span class="sr-only">Search elements</span>
-          <input type="search" id="blockSearch" placeholder="Search elements... try &quot;pricing&quot; or &quot;reviews&quot;" autocomplete="off">
+          <span class="sr-only">Search sections and basic elements</span>
+          <input type="search" id="blockSearch" placeholder="Search sections... try &quot;pricing&quot; or &quot;FAQ&quot;" autocomplete="off" aria-controls="blocksContainer">
+          <button type="button" id="bldClearSearch" class="bld-search-clear" aria-label="Clear section search" hidden>
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
         </label>
+        <div class="bld-goal-chips" id="bldGoalChips" role="group" aria-label="Filter sections">
+          <button type="button" class="bld-goal-chip is-active" data-goal="all" aria-pressed="true">All</button>
+          <button type="button" class="bld-goal-chip" data-goal="recommended" aria-pressed="false">Recommended</button>
+          <button type="button" class="bld-goal-chip" data-goal="favourites" aria-pressed="false">&#9733; Saved</button>
+          <button type="button" class="bld-goal-chip" data-goal="recent" aria-pressed="false">Recent</button>
+          <button type="button" class="bld-goal-chip" data-goal="attention" aria-pressed="false">Get attention</button>
+          <button type="button" class="bld-goal-chip" data-goal="sell" aria-pressed="false">Sell services</button>
+          <button type="button" class="bld-goal-chip" data-goal="trust" aria-pressed="false">Build trust</button>
+          <button type="button" class="bld-goal-chip" data-goal="help" aria-pressed="false">Help customers</button>
+          <button type="button" class="bld-goal-chip" data-goal="basics" aria-pressed="false">Basic elements</button>
+        </div>
       </div>
-      <div class="bld-quick-guide" id="bldQuickGuide">
-        <button type="button" class="bld-quick-guide__toggle" id="bldQuickGuideToggle" aria-expanded="true">
+      <div class="bld-quick-guide is-collapsed" id="bldQuickGuide">
+        <button type="button" class="bld-quick-guide__toggle" id="bldQuickGuideToggle" aria-expanded="false">
           <span><i class="fa-regular fa-lightbulb" aria-hidden="true"></i> Quick start</span>
           <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
         </button>
@@ -308,28 +408,38 @@ try {
           <li data-guide-step="save"><span>3</span><p><strong>Save, then go live</strong><small>Your draft stays private until you go live.</small></p></li>
         </ol>
       </div>
-      <div class="bld-quick-add" id="bldQuickAdd" aria-label="Popular sections">
-        <div class="bld-quick-add__head">
-          <span>Popular sections</span><small>One-click add</small>
-        </div>
-        <div class="bld-quick-add__grid">
-          <button type="button" data-quick-block="hero-section"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i><span>Hero</span></button>
-          <button type="button" data-quick-block="row-container"><i class="fa-solid fa-table-columns" aria-hidden="true"></i><span>Columns</span></button>
-          <button type="button" data-quick-block="feature-cards-row"><i class="fa-regular fa-clone" aria-hidden="true"></i><span>Features</span></button>
-          <button type="button" data-quick-block="stats-banner"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i><span>Stats</span></button>
-        </div>
-      </div>
-      <div class="panel-scroll" id="blocksContainer"></div>
+      <p class="bld-library-context" id="bldLibraryContext"></p>
+      <div class="bld-library-results" id="bldLibraryResults" role="status" aria-live="polite"></div>
+      <div class="panel-scroll bld-section-library" id="blocksContainer" aria-describedby="bldLibraryHint"></div>
       <div class="bld-my-blocks" id="bldMyBlocks" hidden>
         <div class="bld-my-blocks__head"><span>Saved sections</span><small>Saved by you</small></div>
         <div class="bld-my-blocks__grid" id="bldMyBlocksGrid"></div>
       </div>
-      <div class="bld-hidden-note" id="bldHiddenNote" hidden></div>
+      <button type="button" class="bld-hidden-note" id="bldHiddenNote" hidden></button>
       <div class="panel-empty-search" id="blockSearchEmpty" hidden>
         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-        <strong>No matching elements</strong>
-        <span>Try a shorter search.</span>
+        <strong>No matching sections or elements</strong>
+        <span>Try another search or choose All.</span>
+        <button type="button" class="tb-btn" id="bldResetLibrary">
+          Show all sections
+        </button>
       </div>
+      </div>
+      <section id="bldPageNavigator" class="bld-side-view" aria-label="Website pages" hidden>
+        <div class="panel-head">
+          <div class="panel-eyebrow">Your website</div>
+          <h2 class="panel-title">Choose a page</h2>
+          <p class="panel-description">Select a page to edit. Header and Footer are shared across your site.</p>
+          <label class="panel-search">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <span class="sr-only">Find a page</span>
+            <input type="search" id="bldPageSearch" placeholder="Find a page…" autocomplete="off" aria-controls="bldPageList">
+          </label>
+        </div>
+        <nav id="bldPageList" class="panel-scroll bld-page-list" aria-label="Choose a website page"></nav>
+        <p id="bldPageSearchEmpty" class="bld-page-empty" role="status" hidden>No pages match your search.</p>
+        <p class="bld-page-note">Edits stay private until you choose <strong>Go live</strong>.</p>
+      </section>
     </aside>
 
     <!-- CENTER: Canvas -->
@@ -340,6 +450,12 @@ try {
         <button type="button" id="canvasGuideDismiss" aria-label="Dismiss tip"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       </div>
       <div class="bld-hidden-banner" id="bldHiddenBanner" role="status" hidden></div>
+      <div class="bld-save-error" id="bldSaveErrorBanner" role="alert" hidden>
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        <span class="bld-save-error__text">Could not save your latest changes. Your edits are still on this screen.</span>
+        <button type="button" class="tb-btn" id="bldSaveErrorRetry">Retry saving</button>
+        <button type="button" class="tb-iconbtn" id="bldSaveErrorDismiss" aria-label="Hide this message"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      </div>
       <div class="bld-preview-banner" id="bldVersionPreviewBanner" role="status" hidden>
         <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
         <span><strong id="bldVersionPreviewLabel">Previewing a restore point</strong> - this is not your current draft.</span>
@@ -348,13 +464,15 @@ try {
       </div>
       <div id="builderErrorPanel" class="builder-error-panel" role="alert" aria-live="polite">
         <div class="builder-error-panel__header">
-          <span class="builder-error-panel__title">Builder error</span>
+          <span class="builder-error-panel__title">Something went wrong</span>
           <button type="button" class="builder-error-panel__close" aria-label="Dismiss" onclick="document.getElementById('builderErrorPanel').classList.remove('is-visible')">&times;</button>
         </div>
-        <pre class="builder-error-panel__details"></pre>
+        <p class="builder-error-panel__hint">Your saved pages are safe. Try the action again, or reload the builder. If it keeps happening, share the details below with support.</p>
+        <button type="button" class="builder-error-panel__toggle" id="builderErrorToggle" aria-expanded="false" aria-controls="builderErrorDetails">Show technical details</button>
+        <pre class="builder-error-panel__details" id="builderErrorDetails" hidden></pre>
       </div>
       <div class="canvas-frame">
-        <div id="gjs-editor" data-block-data-url="<?= htmlspecialchars(
+        <div id="gjs-editor" tabindex="-1" aria-label="Page canvas" data-block-data-url="<?= htmlspecialchars(
             site_url(
                 "admin/appearance/themes/" .
                     $builderTheme .
@@ -362,6 +480,16 @@ try {
             ),
             ENT_QUOTES,
         ) ?>"></div>
+        <div class="bld-canvas-skeleton" id="canvasSkeleton" aria-hidden="true">
+          <div class="bld-canvas-skeleton__bar"></div>
+          <div class="bld-canvas-skeleton__block bld-canvas-skeleton__block--hero"></div>
+          <div class="bld-canvas-skeleton__row">
+            <div class="bld-canvas-skeleton__block"></div>
+            <div class="bld-canvas-skeleton__block"></div>
+            <div class="bld-canvas-skeleton__block"></div>
+          </div>
+          <p class="bld-canvas-skeleton__label">Opening your page...</p>
+        </div>
         <div class="bld-loader" id="canvasLoader">
           <div class="bld-loader__ring" aria-hidden="true"></div>
           <div class="bld-loader__label">Preparing canvas</div>
@@ -397,16 +525,18 @@ try {
       <div class="panel-head">
         <div class="panel-eyebrow">
           <span>Edit panel</span>
-          <span class="count" id="inspectorTarget"> - </span>
+          <span class="count" id="inspectorTarget">Nothing selected</span>
+          <button type="button" class="tb-iconbtn bld-inspector-close" id="bldInspectorClose" aria-label="Close edit panel" title="Close edit panel"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
-        <div class="panel-title" id="inspectorTitle">Edit element</div>
-        <p class="panel-description">Select something on the page to change its text, pictures, colours, spacing and more.</p>
+        <div class="panel-title" id="inspectorTitle">Edit your page</div>
+        <p class="panel-description" id="inspectorDescription">Pick something on the page and its friendly edit tools appear here.</p>
       </div>
       <div class="selection-actions" id="selectionActions" hidden aria-label="Selected element actions">
         <button type="button" id="selectionMoveUp" title="Move element up" aria-label="Move element up"><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
         <button type="button" id="selectionMoveDown" title="Move element down" aria-label="Move element down"><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>
         <span class="selection-actions__divider" aria-hidden="true"></span>
         <button type="button" id="selectionDuplicate" title="Duplicate element (Ctrl/Cmd+D)" aria-label="Duplicate element"><i class="fa-regular fa-copy" aria-hidden="true"></i></button>
+        <button type="button" id="selectionReplace" title="Replace this section with another" aria-label="Replace this section"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></button>
         <button type="button" id="selectionDelete" class="is-danger" title="Delete element (Delete)" aria-label="Delete element"><i class="fa-regular fa-trash-can" aria-hidden="true"></i></button>
       </div>
       <nav class="panel-tabs" role="tablist">
@@ -418,12 +548,9 @@ try {
       <div class="panel-scroll">
         <div class="panel-pane" data-pane="design">
           <p class="fi-selection-help" id="selectionHelp">
-            Click an element on the page, then press the water-drop button that appears on it to open the floating style editor.
+            Nothing is selected. Click any text, picture, button or section on the page to edit it here.
           </p>
-          <button type="button" class="fi-open-style-button" id="openStyleEditorButton" disabled>
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 2.4C12 2.4 5.2 10.6 5.2 15.2a6.8 6.8 0 0 0 13.6 0C18.8 10.6 12 2.4 12 2.4Z"/></svg>
-            Open style editor
-          </button>
+          <div id="friendlyInspector"></div>
         </div>
         <div class="panel-pane" data-pane="layers" hidden>
           <div id="layersContainer"></div>
@@ -448,7 +575,7 @@ try {
       <button type="button" id="bldColorDrawerClose" class="tb-iconbtn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="bld-color-drawer__body">
-      <p style="margin:0 0 8px;font-size:11px;color:var(--bld-fg-mute);line-height:1.45;">Pick a ready-made look, or set your own colours below. The preview shows changes before anything is saved.</p>
+      <p class="bld-drawer-note">Pick a ready-made look, or set your own colours below. The preview shows changes before anything is saved.</p>
       <div class="bld-color-presets" id="bldColorPresets" role="group" aria-label="Colour presets"></div>
       <label class="bld-color-row"><span>Main colour<small>Buttons and highlights</small></span><input type="color" id="cssPrimary"   value="#ffd700" data-color-var="--smm-primary"></label>
       <label class="bld-color-row"><span>Dark bands<small>Header and footer sections</small></span><input type="color" id="cssSecondary" value="#1a1a2e" data-color-var="--smm-secondary"></label>
@@ -461,23 +588,23 @@ try {
       <div class="bld-brand-section">
         <div class="bld-brand-section__title">Font pairing</div>
         <div class="bld-font-grid" id="bldFontPairing" role="group" aria-label="Font pairing">
-          <button type="button" class="bld-font-card" data-pair="modern" style="font-family:Inter,-apple-system,'Segoe UI',sans-serif;"><span>Aa</span><small>Modern</small></button>
-          <button type="button" class="bld-font-card" data-pair="elegant" style="font-family:Georgia,'Times New Roman',serif;"><span>Aa</span><small>Elegant</small></button>
-          <button type="button" class="bld-font-card" data-pair="friendly" style="font-family:'Segoe UI',Verdana,sans-serif;"><span>Aa</span><small>Friendly</small></button>
-          <button type="button" class="bld-font-card" data-pair="classic" style="font-family:'Courier New',monospace;"><span>Aa</span><small>Classic</small></button>
+          <button type="button" class="bld-font-card" data-pair="modern"><span>Aa</span><small>Modern</small></button>
+          <button type="button" class="bld-font-card" data-pair="elegant"><span>Aa</span><small>Elegant</small></button>
+          <button type="button" class="bld-font-card" data-pair="friendly"><span>Aa</span><small>Friendly</small></button>
+          <button type="button" class="bld-font-card" data-pair="classic"><span>Aa</span><small>Classic</small></button>
         </div>
       </div>
       <div class="bld-brand-section">
         <div class="bld-brand-section__title">Button style</div>
         <div class="bld-btnstyle-row" id="bldButtonStyle" role="group" aria-label="Button style">
-          <button type="button" data-style="square" title="Square corners"><span style="border-radius:0;"></span><small>Square</small></button>
-          <button type="button" data-style="rounded" title="Softly rounded"><span style="border-radius:6px;"></span><small>Rounded</small></button>
-          <button type="button" data-style="pill" title="Fully rounded"><span style="border-radius:999px;"></span><small>Pill</small></button>
+          <button type="button" data-style="square" title="Square corners"><span></span><small>Square</small></button>
+          <button type="button" data-style="rounded" title="Softly rounded"><span></span><small>Rounded</small></button>
+          <button type="button" data-style="pill" title="Fully rounded"><span></span><small>Pill</small></button>
         </div>
       </div>
       <div class="bld-brand-section">
         <div class="bld-brand-section__title">Logo &amp; favicon</div>
-        <p style="margin:0 0 8px;font-size:10.5px;color:var(--bld-fg-mute);line-height:1.45;">These change your live site immediately. You will be asked to confirm.</p>
+        <p class="bld-drawer-note">These change your live site immediately. You will be asked to confirm.</p>
         <div class="bld-brand-uploads">
           <div class="bld-brand-upload">
             <img id="bldLogoPreview" alt="Current logo" hidden>
@@ -490,7 +617,7 @@ try {
             <input type="file" id="bldFaviconInput" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
           </div>
         </div>
-        <p id="bldBrandingStatus" aria-live="polite" style="margin:6px 0 0;font-size:10.5px;color:var(--bld-fg-mute);"></p>
+        <p id="bldBrandingStatus" class="bld-note bld-note--status" aria-live="polite"></p>
       </div>
     </div>
     <div class="bld-color-drawer__foot">
@@ -504,6 +631,21 @@ try {
         <button type="button" id="bldColorPublish" class="tb-btn tb-btn--primary">Make colours live</button>
       </div>
       <p id="bldColorStatus" aria-live="polite"></p>
+    </div>
+  </div>
+
+  <!-- Getting started checklist (floating; inside the shell so it layers
+       above the panels but below the colour drawer and modals) -->
+  <div class="bld-checklist is-minimized" id="bldChecklist" aria-label="Getting started checklist">
+    <button type="button" class="bld-checklist__head" id="bldChecklistToggle" aria-expanded="false">
+      <span class="bld-checklist__title"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Getting started <span class="bld-checklist__count" id="bldChecklistProgress">0/4</span></span>
+      <i class="fa-solid fa-chevron-up bld-checklist__chevron" id="bldChecklistChevron" aria-hidden="true"></i>
+    </button>
+    <div class="bld-checklist__body">
+      <label class="bld-checklist__item"><input type="checkbox" id="chkStep1" disabled> Add your first section</label>
+      <label class="bld-checklist__item"><input type="checkbox" id="chkStep2" disabled> Click something to edit it</label>
+      <label class="bld-checklist__item"><input type="checkbox" id="chkStep4" disabled> Check the phone view</label>
+      <label class="bld-checklist__item"><input type="checkbox" id="chkStep5" disabled> Save and go live</label>
     </div>
   </div>
 
@@ -534,7 +676,7 @@ try {
   <div class="bld-modal__card bld-welcome__card">
     <div class="bld-modal__eye">Visual website editor</div>
     <h2 class="bld-modal__title" id="bldWelcomeTitle">Build your page without code</h2>
-    <p class="bld-welcome__intro">Everything here is visual. Pick a page, add an element, click it to make changes, then go live when you are happy. Nothing you do can break the live site - your work stays private until you go live.</p>
+    <p class="bld-welcome__intro">Everything here is visual. Pick a page, add an element, click it to make changes, then go live when you are happy. Page layouts and brand colors stay in drafts until you choose Go live. Logo and favicon changes may apply immediately; review their confirmation before saving.</p>
     <div class="bld-welcome__steps">
       <div><span>1</span><i class="fa-regular fa-file-lines" aria-hidden="true"></i><strong>Pick a page</strong><small>Choose which page of your site to work on.</small></div>
       <div><span>2</span><i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i><strong>Click anything to edit</strong><small>Select an element and change it in plain words.</small></div>
@@ -563,11 +705,11 @@ try {
 
 <!-- HTML Import Modal -->
 <div class="bld-modal" id="bldImportModal" role="dialog" aria-modal="true" aria-labelledby="bldImportTitle" aria-hidden="true">
-  <div class="bld-modal__card" style="width:min(640px,95vw)">
+  <div class="bld-modal__card bld-modal__card--wide">
     <div class="bld-modal__eye">Import</div>
     <h2 class="bld-modal__title" id="bldImportTitle">Paste HTML</h2>
-    <textarea id="bldImportCode" style="width:100%;height:240px;font-family:var(--bld-font-mono);font-size:12px;background:var(--bld-bg-deep);color:var(--bld-fg);border:1px solid var(--bld-line);border-radius:var(--bld-radius);padding:10px;resize:vertical;box-sizing:border-box;" placeholder="Paste your HTML here..."></textarea>
-    <p style="font-size:11px;color:var(--bld-fg-mute);margin:6px 0 14px;">Imported HTML will be appended to the current canvas. Existing components are preserved.</p>
+    <textarea id="bldImportCode" class="bld-import-code" aria-label="HTML to import" placeholder="Paste your HTML here..."></textarea>
+    <p class="bld-note bld-note--tight">Imported HTML will be appended to the current canvas. Existing components are preserved.</p>
     <div class="bld-modal__actions">
       <button type="button" class="tb-btn" id="bldImportCancel">Cancel</button>
       <button type="button" class="tb-btn tb-btn--primary" id="bldImportConfirm">Import</button>
@@ -577,12 +719,12 @@ try {
 
 <!-- History Modal -->
 <div class="bld-modal" id="bldHistoryModal" role="dialog" aria-modal="true" aria-labelledby="bldHistoryTitle" aria-hidden="true">
-  <div class="bld-modal__card" style="width:min(620px,95vw)">
+  <div class="bld-modal__card bld-modal__card--history">
     <div class="bld-modal__eye">Restore</div>
     <h2 class="bld-modal__title" id="bldHistoryTitle">Restore points</h2>
-    <p style="font-size:12px;color:var(--bld-fg-mute);margin:0 0 10px;">These are versions of this page that were put live before. Restoring brings one back as your private draft - the live site only changes when you press <strong>Go live</strong>.</p>
-    <div class="bld-modal__body" id="bldHistoryBody" style="max-height:400px;overflow-y:auto;">
-      <p style="color:var(--bld-fg-mute);font-size:13px;text-align:center;padding:40px 0;">Loading restore points&hellip;</p>
+    <p class="bld-note">These are versions of this page that were put live before. Restoring brings one back as your private draft - the live site only changes when you press <strong>Go live</strong>.</p>
+    <div class="bld-modal__body bld-history-body" id="bldHistoryBody">
+      <p class="bld-note bld-note--center">Loading restore points&hellip;</p>
     </div>
     <div class="bld-modal__actions">
       <button type="button" class="tb-btn" id="bldHistoryClose">Close</button>
@@ -596,10 +738,18 @@ try {
     <div class="bld-modal__eye">Ready to publish</div>
     <h2 class="bld-modal__title" id="bldGoLiveTitle">Go live with your changes?</h2>
     <p class="bld-golive-intro">Here is a quick check of what will change. Nothing is public until you confirm.</p>
+    <div class="bld-golive-firsttime" id="bldGoLiveFirst" hidden>
+      <p class="bld-golive-firsttime__title"><i class="fa-solid fa-seedling" aria-hidden="true"></i> Your first time going live</p>
+      <ol class="bld-golive-firsttime__steps">
+        <li><strong>Look at the preview</strong><span>Left is the live page; right is your version.</span></li>
+        <li><strong>Check the phone view</strong><span>Press "Phone" above the previews to see the small-screen version.</span></li>
+        <li><strong>Press "Yes, go live"</strong><span>You can undo it later - every go-live is saved as a restore point.</span></li>
+      </ol>
+    </div>
     <div class="bld-golive-summary">
       <div class="bld-golive-row">
         <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
-        <div><strong>Page: <span id="bldGoLivePage">this page</span></strong><span>Your saved draft replaces the live version of this page. Only this page changes - every other page stays exactly as it is.</span></div>
+        <div><strong>Page: <span id="bldGoLivePage">this page</span></strong><span>Your saved draft replaces the live version of this page.</span></div>
       </div>
       <div class="bld-golive-row">
         <i class="fa-solid fa-users" aria-hidden="true"></i>
@@ -610,6 +760,7 @@ try {
         <div><strong>You can undo this</strong><span>Every go-live is saved as a restore point you can return to later.</span></div>
       </div>
     </div>
+    <div class="bld-golive-list" id="bldGoLiveList" hidden></div>
     <div class="bld-golive-checks" id="bldGoLiveChecks" aria-live="polite" hidden></div>
     <div class="bld-golive-compare" id="bldGoLiveCompare" hidden>
       <div class="bld-golive-compare__head">
@@ -634,6 +785,33 @@ try {
     <div class="bld-modal__actions">
       <button type="button" class="tb-btn" id="bldGoLiveCancel">Keep editing</button>
       <button type="button" class="tb-btn tb-btn--primary" id="bldGoLiveConfirm">Yes, go live</button>
+    </div>
+  </div>
+</div>
+
+<!-- First successful go-live celebration -->
+<div class="bld-modal" id="bldFirstLiveModal" role="dialog" aria-modal="true" aria-labelledby="bldFirstLiveTitle" aria-hidden="true">
+  <div class="bld-modal__card bld-modal__card--sm">
+    <div class="bld-modal__eye">Congratulations</div>
+    <h2 class="bld-modal__title" id="bldFirstLiveTitle">Your page is live</h2>
+    <p class="bld-note">Visitors can see your changes now. Take a look, or share the link with the world.</p>
+    <div class="bld-modal__actions">
+      <button type="button" class="tb-btn" id="bldFirstLiveCopy"><i class="fa-regular fa-copy" aria-hidden="true"></i> Copy link</button>
+      <button type="button" class="tb-btn tb-btn--primary" id="bldFirstLiveView"><i class="fa-solid fa-up-right-from-square" aria-hidden="true"></i> View my site</button>
+      <button type="button" class="tb-btn" id="bldFirstLiveClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Replace section picker (Round 3 / F5) -->
+<div class="bld-modal" id="bldReplaceModal" role="dialog" aria-modal="true" aria-labelledby="bldReplaceTitle" aria-hidden="true">
+  <div class="bld-modal__card bld-modal__card--wide">
+    <div class="bld-modal__eye">Swap sections</div>
+    <h2 class="bld-modal__title" id="bldReplaceTitle">Replace this section with...</h2>
+    <p class="bld-note">Pick a ready-made section that fits this page. Your other sections stay exactly as they are, and Undo is available afterwards.</p>
+    <div class="bld-replace-grid" id="bldReplaceGrid"></div>
+    <div class="bld-modal__actions">
+      <button type="button" class="tb-btn" id="bldReplaceCancel">Keep my section</button>
     </div>
   </div>
 </div>
@@ -681,22 +859,22 @@ try {
         <div class="bld-palette-grid">
           <label class="bld-palette-card is-selected">
             <input type="radio" name="mkPalette" value="gold" checked>
-            <span class="palette-swatches" aria-hidden="true"><span style="background:#ffd700"></span><span style="background:#1a1a2e"></span><span style="background:#10b981"></span></span>
+            <span class="palette-swatches" aria-hidden="true"><span class="bld-swatch--gold-1"></span><span class="bld-swatch--gold-2"></span><span class="bld-swatch--gold-3"></span></span>
             <strong>Gold dark</strong>
           </label>
           <label class="bld-palette-card">
             <input type="radio" name="mkPalette" value="cyan">
-            <span class="palette-swatches" aria-hidden="true"><span style="background:#06b6d4"></span><span style="background:#0f172a"></span><span style="background:#8b5cf6"></span></span>
+            <span class="palette-swatches" aria-hidden="true"><span class="bld-swatch--cyan-1"></span><span class="bld-swatch--cyan-2"></span><span class="bld-swatch--cyan-3"></span></span>
             <strong>Ocean</strong>
           </label>
           <label class="bld-palette-card">
             <input type="radio" name="mkPalette" value="purple">
-            <span class="palette-swatches" aria-hidden="true"><span style="background:#a855f7"></span><span style="background:#18181b"></span><span style="background:#ec4899"></span></span>
+            <span class="palette-swatches" aria-hidden="true"><span class="bld-swatch--purple-1"></span><span class="bld-swatch--purple-2"></span><span class="bld-swatch--purple-3"></span></span>
             <strong>Midnight</strong>
           </label>
           <label class="bld-palette-card">
             <input type="radio" name="mkPalette" value="emerald">
-            <span class="palette-swatches" aria-hidden="true"><span style="background:#10b981"></span><span style="background:#064e3b"></span><span style="background:#84cc16"></span></span>
+            <span class="palette-swatches" aria-hidden="true"><span class="bld-swatch--emerald-1"></span><span class="bld-swatch--emerald-2"></span><span class="bld-swatch--emerald-3"></span></span>
             <strong>Emerald</strong>
           </label>
         </div>
@@ -727,15 +905,15 @@ try {
       <span class="bld-makeover-step__num">4</span>
       <div class="bld-makeover-step__content">
         <h3>Ready when you are</h3>
-        <p style="margin:0;font-size:12px;color:var(--bld-fg-mute);">Press <strong>Apply makeover</strong> to preview the new colours on this page. You can still change everything afterwards, and nothing becomes public until you press Go live.</p>
-        <div style="margin-top:12px;">
-          <label class="fi-label" for="bldMakeoverTemplate" style="display:block;margin:0 0 6px;font-size:11px;color:var(--bld-fg-mute);text-transform:uppercase;letter-spacing:.5px;">Start from a ready-made layout (optional)</label>
-          <select id="bldMakeoverTemplate" style="width:100%;background:var(--bld-bg-deep);color:var(--bld-fg);border:1px solid var(--bld-line);border-radius:8px;padding:8px 10px;font-size:12px;">
+        <p class="bld-note bld-note--plain">Press <strong>Apply makeover</strong> to preview the new colours on this page. You can still change everything afterwards, and nothing becomes public until you press Go live.</p>
+        <div class="bld-makeover-template">
+          <label class="fi-label bld-makeover-template-label" for="bldMakeoverTemplate">Start from a ready-made layout (optional)</label>
+          <select id="bldMakeoverTemplate" class="bld-makeover-select">
             <option value="">- Keep my current content -</option>
           </select>
-          <div style="display:flex;gap:14px;margin-top:8px;font-size:11.5px;color:var(--bld-fg-soft);">
-            <label style="display:flex;align-items:center;gap:5px;"><input type="radio" name="mkTemplateMode" value="replace" checked> Replace this page</label>
-            <label style="display:flex;align-items:center;gap:5px;"><input type="radio" name="mkTemplateMode" value="append"> Add to the bottom</label>
+          <div class="bld-makeover-modes">
+            <label><input type="radio" name="mkTemplateMode" value="replace" checked> Replace this page</label>
+            <label><input type="radio" name="mkTemplateMode" value="append"> Add to the bottom</label>
           </div>
         </div>
       </div>
@@ -765,11 +943,11 @@ try {
 
 <!-- Save to My blocks -->
 <div class="bld-modal" id="bldMyBlockModal" role="dialog" aria-modal="true" aria-labelledby="bldMyBlockTitle" aria-hidden="true">
-  <div class="bld-modal__card" style="width:min(420px,95vw)">
+  <div class="bld-modal__card bld-modal__card--sm">
     <div class="bld-modal__eye">Saved sections</div>
     <h2 class="bld-modal__title" id="bldMyBlockTitle">Save this section for reuse</h2>
-    <p style="font-size:12px;color:var(--bld-fg-mute);margin:0 0 10px;">Give it a name. You can drop it onto any page later from the Add panel.</p>
-    <input type="text" id="bldMyBlockName" placeholder="e.g. Summer sale hero" maxlength="60" style="width:100%;box-sizing:border-box;background:var(--bld-bg-deep);color:var(--bld-fg);border:1px solid var(--bld-line);border-radius:8px;padding:9px 10px;font-size:13px;">
+    <p class="bld-note">Give it a name. You can drop it onto any page later from the Add panel.</p>
+    <input type="text" id="bldMyBlockName" class="bld-text-input" aria-label="Name for saved section" placeholder="e.g. Summer sale hero" maxlength="60">
     <div class="bld-modal__actions">
       <button type="button" class="tb-btn" id="bldMyBlockCancel">Cancel</button>
       <button type="button" class="tb-btn tb-btn--primary" id="bldMyBlockSave">Save section</button>
@@ -779,19 +957,20 @@ try {
 
 <!-- Phone preview -->
 <div class="bld-modal" id="bldPhoneModal" role="dialog" aria-modal="true" aria-labelledby="bldPhoneTitle" aria-hidden="true">
-  <div class="bld-modal__card bld-phone-card" style="width:min(430px,95vw)">
-    <div class="bld-modal__eye">Open on your phone</div>
-    <h2 class="bld-modal__title" id="bldPhoneTitle">Continue on your phone</h2>
-    <p class="bld-phone-intro">Scan the code with your phone camera, then sign in as an admin to keep editing. Your work stays private - only signed-in admins can open this.</p>
+  <div class="bld-modal__card bld-phone-card">
+    <div class="bld-modal__eye">Preview on your phone</div>
+    <h2 class="bld-modal__title" id="bldPhoneTitle">See your draft on your phone</h2>
+    <p class="bld-phone-intro">Point your phone camera at the code. You will see your saved draft, exactly as it will look after you go live. Nobody can change anything from this link.</p>
     <div class="bld-phone-body">
-      <div class="bld-phone-qr"><img id="bldPhoneQr" alt="QR code that opens this editor on your phone" width="168" height="168" loading="lazy"></div>
+      <div class="bld-phone-qr"><img id="bldPhoneQr" alt="QR code that opens a private preview of your draft on your phone" width="168" height="168"></div>
       <div class="bld-phone-link">
-        <label class="fi-label" for="bldPhoneUrl">Editor address</label>
+        <label class="fi-label" for="bldPhoneUrl">Preview address</label>
         <input type="text" id="bldPhoneUrl" readonly>
         <button type="button" class="tb-btn" id="bldPhoneCopy"><i class="fa-regular fa-copy" aria-hidden="true"></i> Copy link</button>
       </div>
     </div>
-    <p class="bld-phone-fallback" id="bldPhoneFallback" hidden>The QR image could not be loaded. Copy the link below instead.</p>
+    <p class="bld-phone-expiry" id="bldPhoneExpiry"></p>
+    <p class="bld-phone-fallback" id="bldPhoneFallback" hidden>The QR code could not be drawn. Copy the preview address instead.</p>
     <div class="bld-modal__actions">
       <button type="button" class="tb-btn" id="bldPhoneClose">Close</button>
     </div>
@@ -825,7 +1004,7 @@ try {
       </div>
       <div class="bld-help-item" data-help-keys="colour color brand palette theme">
         <strong>How do I change my colours?</strong>
-        <p>Open <b>Brand</b> on the left rail. Pick a preset or set your own colours, then press Save draft and Go live when you are happy.</p>
+        <p>Open <b>Brand</b> on the left rail. Pick a preset or set your own colours, then press Save and Go live when you are happy.</p>
       </div>
       <div class="bld-help-item" data-help-keys="publish live go public">
         <strong>What happens when I press Go live?</strong>
@@ -837,7 +1016,7 @@ try {
       </div>
       <div class="bld-help-item" data-help-keys="hidden phone mobile device disappear">
         <strong>Something disappeared on phone preview</strong>
-        <p>Some items are set to hide on small screens. Switch the device to Phone and look for dashed ghost outlines - select one and switch it back on in Edit › Show hide.</p>
+        <p>Some items are set to hide on small screens. Switch the device to Phone and look for dashed ghost outlines - select one and switch it back on in Edit › Visibility.</p>
       </div>
       <div class="bld-help-item" data-help-keys="safety break live site risk">
         <strong>Can I break my live website?</strong>
@@ -850,8 +1029,10 @@ try {
       </div>
     </div>
     <?php
-    // Video guide slots. The player switches on automatically as soon as the
-    // clip file exists (checked here so no failed requests hit the console).
+    // Video guide slots (Step 32-B): a video card renders only when its
+    // asset actually exists. Missing clips are simply omitted - no
+    // filenames or mirroring paths are exposed to the administrator; the
+    // text answers above cover the same topics.
     $builderHelpVideos = [
         ["id" => "change-your-headline", "title" => "Change your headline"],
         ["id" => "add-a-section", "title" => "Add a new section"],
@@ -861,59 +1042,54 @@ try {
         ],
         ["id" => "go-live-safely", "title" => "Go live safely"],
     ];
-    ?>
-    <div class="bld-help-videos" id="bldHelpVideos">
-      <p class="bld-help-videos__title"><i class="fa-solid fa-clapperboard" aria-hidden="true"></i> Video guides</p>
-      <?php foreach ($builderHelpVideos as $builderHelpVideo): ?>
-        <?php
+    $builderHelpAvailableVideos = [];
+    foreach ($builderHelpVideos as $builderHelpVideo) {
         $builderHelpVideoRel =
             "assets/videos/builder/" . $builderHelpVideo["id"] . ".mp4";
         $builderHelpVideoExists =
             (defined("PATH") &&
                 is_file(PATH . "/public/" . $builderHelpVideoRel)) ||
             (defined("PATH") && is_file(PATH . "/" . $builderHelpVideoRel));
-        ?>
+        if ($builderHelpVideoExists) {
+            $builderHelpVideo["rel"] = $builderHelpVideoRel;
+            $builderHelpAvailableVideos[] = $builderHelpVideo;
+        }
+    }
+    ?>
+    <?php if ($builderHelpAvailableVideos): ?>
+    <div class="bld-help-videos" id="bldHelpVideos">
+      <p class="bld-help-videos__title"><i class="fa-solid fa-clapperboard" aria-hidden="true"></i> Video guides</p>
+      <?php foreach ($builderHelpAvailableVideos as $builderHelpVideo): ?>
         <div class="bld-help-video" data-help-video="<?= htmlspecialchars(
             $builderHelpVideo["id"],
             ENT_QUOTES,
             "UTF-8",
         ) ?>">
-          <video controls preload="<?= $builderHelpVideoExists
-              ? "metadata"
-              : "none" ?>" src="<?= htmlspecialchars(
-    site_url($builderHelpVideoRel),
-    ENT_QUOTES,
-    "UTF-8",
-) ?>" aria-label="Video: <?= htmlspecialchars(
+          <video controls preload="metadata" src="<?= htmlspecialchars(
+              site_url($builderHelpVideo["rel"]),
+              ENT_QUOTES,
+              "UTF-8",
+          ) ?>" aria-label="Video: <?= htmlspecialchars(
     $builderHelpVideo["title"],
     ENT_QUOTES,
     "UTF-8",
-) ?>"<?= $builderHelpVideoExists ? "" : " hidden" ?>></video>
+) ?>"></video>
           <div class="bld-help-video__info"><strong><?= htmlspecialchars(
               $builderHelpVideo["title"],
               ENT_QUOTES,
               "UTF-8",
           ) ?></strong><span>30 seconds</span></div>
-          <?php if (!$builderHelpVideoExists): ?>
-            <p class="bld-help-video__missing">This clip has not been recorded yet. Save it as <code><?= htmlspecialchars(
-                $builderHelpVideoRel,
-                ENT_QUOTES,
-                "UTF-8",
-            ) ?></code> and mirror it to <code>public/<?= htmlspecialchars(
-    $builderHelpVideoRel,
-    ENT_QUOTES,
-    "UTF-8",
-) ?></code> to switch it on.</p>
-          <?php endif; ?>
         </div>
       <?php endforeach; ?>
     </div>
+    <?php endif; ?>
   </div>
   <div class="bld-help-drawer__foot">
     <button type="button" class="tb-btn" id="bldHelpTour"><i class="fa-solid fa-location-crosshairs" aria-hidden="true"></i> Replay the 30-second tour</button>
     <button type="button" class="tb-btn" id="bldHelpShortcuts"><i class="fa-solid fa-keyboard" aria-hidden="true"></i> Keyboard shortcuts</button>
     <a class="tb-btn" id="bldHelpSupport" href="<?= htmlspecialchars(site_url('admin/tickets'), ENT_QUOTES, 'UTF-8') ?>"><i class="fa-regular fa-life-ring" aria-hidden="true"></i> Contact support</a>
     <button type="button" class="tb-btn" id="bldHelpWelcome"><i class="fa-regular fa-lightbulb" aria-hidden="true"></i> Show getting started</button>
+    <button type="button" class="tb-btn" id="bldShowTipsAgain"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Show tips again</button>
   </div>
 </aside>
 
@@ -922,42 +1098,28 @@ try {
   <div class="bld-modal__card">
     <div class="bld-modal__eye">Editor guide</div>
     <h2 class="bld-modal__title" id="bldShortcutsTitle">Help &amp; keyboard shortcuts</h2>
-    <div class="bld-modal__body" style="column-count:2;column-gap:24px;">
-      <p style="column-span:all;margin-top:0;"><strong>New here?</strong> Add elements from the left, click anything on the page to edit it on the right, save your private draft, and go live only when it is ready for visitors.</p>
-      <table style="width:100%;font-size:12px;border-collapse:collapse">
-        <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Save draft</td><td><kbd>Ctrl/Cmd + S</kbd></td></tr>
-                <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Go live</td><td><kbd>Ctrl/Cmd + Shift + S</kbd></td></tr>
-        <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Duplicate selected section or element</td><td><kbd>Ctrl/Cmd + D</kbd></td></tr>
-        <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Search everything</td><td><kbd>Ctrl/Cmd + K</kbd></td></tr>
-        <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Move selected element</td><td><kbd>Alt + &uarr;/&darr;</kbd></td></tr>
-                <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Undo</td><td><kbd>Ctrl/Cmd + Z</kbd></td></tr>
-                <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Redo</td><td><kbd>Ctrl/Cmd + Shift + Z</kbd></td></tr>
-        <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Close modal</td><td><kbd>Escape</kbd></td></tr>
-        <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">This help</td><td><kbd>?</kbd></td></tr>
-        <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Delete selected section or element</td><td><kbd>Delete</kbd></td></tr>
-        <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Erase text</td><td><kbd>Backspace</kbd></td></tr>
-        <tr><td style="padding:4px 8px 4px 0;color:var(--bld-fg-mute)">Back to themes</td><td><kbd>Escape</kbd> (when no modal)</td></tr>
+    <div class="bld-modal__body bld-shortcuts-body">
+      <p class="bld-shortcuts-lead"><strong>New here?</strong> Add elements from the left, click anything on the page to edit it on the right, save your private draft, and go live only when it is ready for visitors.</p>
+      <table class="bld-shortcuts-table">
+        <tr><td>Save</td><td><kbd>Ctrl/Cmd + S</kbd></td></tr>
+                <tr><td>Go live</td><td><kbd>Ctrl/Cmd + Shift + S</kbd></td></tr>
+        <tr><td>Duplicate selected section or element</td><td><kbd>Ctrl/Cmd + D</kbd></td></tr>
+        <tr><td>Search everything</td><td><kbd>Ctrl/Cmd + K</kbd></td></tr>
+        <tr><td>Move selected element</td><td><kbd>Alt + &uarr;/&darr;</kbd></td></tr>
+                <tr><td>Undo</td><td><kbd>Ctrl/Cmd + Z</kbd></td></tr>
+                <tr><td>Redo</td><td><kbd>Ctrl/Cmd + Shift + Z</kbd></td></tr>
+        <tr><td>Close modal</td><td><kbd>Escape</kbd></td></tr>
+        <tr><td>This help</td><td><kbd>?</kbd></td></tr>
+        <tr><td>Delete selected section or element</td><td><kbd>Delete</kbd></td></tr>
+        <tr><td>Erase text</td><td><kbd>Backspace</kbd></td></tr>
+        <tr><td>Back to themes</td><td><kbd>Escape</kbd> (when no modal)</td></tr>
       </table>
-      <p style="margin:12px 0 0;font-size:11px;color:var(--bld-fg-mute);font-style:italic">Tip: Ctrl/Cmd + Z undoes recent content, layout, and design changes. Published versions are also available from Version History.</p>
+      <p class="bld-shortcuts-tip">Tip: Ctrl/Cmd + Z undoes recent content, layout, and design changes. Published versions are also available from Version History.</p>
     </div>
     <div class="bld-modal__actions">
       <button type="button" class="tb-btn" id="bldShowWelcome">Show getting started</button>
       <button type="button" class="tb-btn tb-btn--primary" id="bldShortcutsClose">Got it</button>
     </div>
-  </div>
-</div>
-
-<!-- Getting started checklist (floating) -->
-<div class="bld-checklist" id="bldChecklist" aria-label="Getting started checklist">
-  <button type="button" class="bld-checklist__head" id="bldChecklistToggle" aria-expanded="true">
-    <span class="bld-checklist__title"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Getting started <span class="bld-checklist__count" id="bldChecklistProgress">0/5</span></span>
-    <i class="fa-solid fa-chevron-down bld-checklist__chevron" id="bldChecklistChevron" aria-hidden="true"></i>
-  </button>
-  <div class="bld-checklist__body">
-    <label class="bld-checklist__item"><input type="checkbox" id="chkStep1" disabled> Add your first section</label>
-    <label class="bld-checklist__item"><input type="checkbox" id="chkStep2" disabled> Click something to edit it</label>
-    <label class="bld-checklist__item"><input type="checkbox" id="chkStep4" disabled> Check the phone view</label>
-    <label class="bld-checklist__item"><input type="checkbox" id="chkStep5" disabled> Save and go live</label>
   </div>
 </div>
 
@@ -975,61 +1137,134 @@ try {
   </div>
 </div>
 
-<!-- Floating style editor (opened from the canvas water-drop button) -->
-<div class="bld-style-modal" id="styleEditorModal" hidden role="dialog" aria-label="Edit styles">
-  <div class="bld-style-modal__card">
-    <div class="bld-style-modal__head">
-      <span class="bld-style-modal__icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="14" height="14" focusable="false"><path fill="currentColor" d="M12 2.4C12 2.4 5.2 10.6 5.2 15.2a6.8 6.8 0 0 0 13.6 0C18.8 10.6 12 2.4 12 2.4Z"/></svg>
-      </span>
-      <div class="bld-style-modal__titles">
-        <span class="bld-style-modal__eye">Edit styles</span>
-        <span class="bld-style-modal__target" id="styleEditorTarget">No element selected</span>
-      </div>
-      <button type="button" class="bld-style-modal__close" id="styleEditorClose" aria-label="Close style editor"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+<div class="bld-modal" id="bldSectionPreviewModal" role="dialog" aria-modal="true" aria-labelledby="bldSectionPreviewTitle" aria-describedby="bldSectionPreviewPurpose bldSectionPreviewNote" aria-hidden="true">
+  <div class="bld-modal__card bld-section-preview-card">
+    <div class="bld-modal__eye">Section preview</div>
+    <h2 class="bld-modal__title" id="bldSectionPreviewTitle"></h2>
+    <p id="bldSectionPreviewPurpose"></p>
+    <div class="bld-section-preview-controls" id="bldSectionPreviewDevices" role="group" aria-label="Section preview size" hidden>
+      <button type="button" data-preview-width="1000" class="is-active" aria-pressed="true">Desktop</button>
+      <button type="button" data-preview-width="375" aria-pressed="false">Phone</button>
+      <span>Preview the actual design</span>
     </div>
-    <div class="bld-style-modal__body">
-      <div id="friendlyInspector"></div>
+    <div id="bldSectionPreviewGraphic"></div>
+    <p class="bld-section-preview-note" id="bldSectionPreviewNote"></p>
+    <div class="bld-modal__actions">
+      <button type="button" class="tb-btn" id="bldSectionPreviewClose">Back to sections</button>
+      <button type="button" class="tb-btn tb-btn--primary" id="bldSectionPreviewAdd">Add section</button>
     </div>
   </div>
 </div>
 
 <!-- Too-small viewport gate -->
-<div class="bld-too-small" role="alertdialog" aria-labelledby="tsTitle">
+<div class="bld-too-small" role="alertdialog" aria-modal="true" aria-labelledby="tsTitle" aria-describedby="tsBody">
   <div class="bld-too-small__inner">
     <div class="bld-too-small__eye"> -  Builder requires a wider canvas  - </div>
     <h1 class="bld-too-small__title" id="tsTitle">A larger screen is needed.</h1>
-    <p class="bld-too-small__body">
-      The visual builder is engineered for a minimum viewport of <strong>900&nbsp;px</strong>.
-      Please switch to a desktop or external display to continue editing
-      <em><?= $builderThemeEsc ?></em>.
+    <p class="bld-too-small__body" id="tsBody">
+      Editing needs at least <strong>640&nbsp;px</strong> of width. You can still review
+      your saved draft of <em><?= $builderThemeEsc ?></em> on this device, exactly as
+      visitors will see it after you go live.
     </p>
+    <button type="button" class="tb-btn tb-btn--primary" id="tsReviewButton"><i class="fa-regular fa-eye" aria-hidden="true"></i> Review on this device</button>
   </div>
 </div>
+<script>
+(function () {
+  var viewport = window.matchMedia("(max-width: 639px)");
+  var reviewButton = document.getElementById("tsReviewButton");
+  var smallScreenGate = document.querySelector(".bld-too-small");
+  var isShowing = false;
+  var previousFocus = null;
+
+  function syncSmallScreenGate() {
+    if (viewport.matches) {
+      if (isShowing) return;
+      isShowing = true;
+      previousFocus = document.activeElement;
+      window.requestAnimationFrame(function () {
+        if (
+          isShowing &&
+          viewport.matches &&
+          reviewButton &&
+          reviewButton.getClientRects().length
+        ) {
+          reviewButton.focus({ preventScroll: true });
+        }
+      });
+      return;
+    }
+
+    if (!isShowing) return;
+    isShowing = false;
+    if (reviewButton && document.activeElement === reviewButton) {
+      var restoreTarget =
+        previousFocus &&
+        previousFocus !== document.body &&
+        previousFocus.isConnected &&
+        previousFocus.getClientRects().length
+          ? previousFocus
+          : document.getElementById("tbPreviewTab");
+      if (restoreTarget && typeof restoreTarget.focus === "function") {
+        restoreTarget.focus({ preventScroll: true });
+      }
+    }
+    previousFocus = null;
+  }
+
+  if (smallScreenGate) {
+    smallScreenGate.addEventListener("keydown", function (event) {
+      if (!isShowing || event.key !== "Tab") return;
+      var focusable = Array.prototype.filter.call(
+        smallScreenGate.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+        function (element) {
+          return element.getClientRects().length > 0;
+        },
+      );
+      if (!focusable.length) return;
+      var first = focusable[0];
+      var last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last ||
+          !smallScreenGate.contains(document.activeElement))
+      ) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  if (viewport.addEventListener) {
+    viewport.addEventListener("change", syncSmallScreenGate);
+  } else if (viewport.addListener) {
+    viewport.addListener(syncSmallScreenGate);
+  }
+  syncSmallScreenGate();
+})();
+</script>
 
 <!-- ─── Vendor scripts ─── -->
-<script src="<?= site_url("assets/vendor/grapesjs/grapes.min.js") ?>"></script>
+<script defer src="<?= site_url("assets/vendor/grapesjs/grapes.min.js") ?>"></script>
+<!-- Copy dictionary first: the inspector and blocks read window.BuilderI18n. -->
+<script defer src="<?= $builderScriptVersion("assets/js/builder/i18n-en.js") ?>"></script>
 <!-- preset-webpage removed: caused double panel render and drag-lag due to conflicting component lifecycle hooks -->
 <!-- Custom SMM blocks plugin (registered globally as window.smmBlocksPlugin) -->
-<script src="<?= htmlspecialchars(
-    $smmPlugin,
-    ENT_QUOTES,
-) ?>?v=<?= $builderAssetVersion("assets/js/builder/smm-blocks.js") ?>"></script>
-<script src="<?= site_url(
-    "assets/js/builder/base-node-utils.js",
-) ?>?v=<?= $builderAssetVersion(
-    "assets/js/builder/base-node-utils.js",
-) ?>"></script>
-<script src="<?= site_url(
-    "assets/js/builder/friendly-inspector.js",
-) ?>?v=<?= $builderAssetVersion(
-    "assets/js/builder/friendly-inspector.js",
-) ?>"></script>
-<script src="<?= site_url(
-    "assets/js/builder/editor-interactions.js",
-) ?>?v=<?= $builderAssetVersion(
-    "assets/js/builder/editor-interactions.js",
-) ?>"></script>
+<script defer src="<?= $builderScriptVersion("assets/js/builder/section-library.js") ?>"></script>
+<!-- Shared palette-aware design language for the ready-made section packs. -->
+<script defer src="<?= $builderScriptVersion("assets/js/builder/section-design-core.js") ?>"></script>
+<script defer src="<?= $builderScriptVersion("assets/js/builder/section-design-pack-a.js") ?>"></script>
+<script defer src="<?= $builderScriptVersion("assets/js/builder/section-design-pack-b.js") ?>"></script>
+<script defer src="<?= $builderScriptVersion("assets/js/builder/section-design-basics.js") ?>"></script>
+<script defer src="<?= $builderScriptVersion("assets/js/builder/smm-blocks.js") ?>"></script>
+<script defer src="<?= $builderScriptVersion("assets/js/builder/base-node-utils.js") ?>"></script>
+<script defer src="<?= $builderScriptVersion("assets/js/builder/friendly-inspector.js") ?>"></script>
+<script defer src="<?= $builderScriptVersion("assets/js/builder/editor-interactions.js") ?>"></script>
 
 <script id="themeBuilderBootstrap" type="application/json">
 <?= json_encode(
@@ -1037,17 +1272,13 @@ try {
     JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT,
 ) ?>
 </script>
-<script src="<?= site_url(
-    "assets/js/builder/i18n-en.js",
-) ?>?v=<?= $builderAssetVersion("assets/js/builder/i18n-en.js") ?>"></script>
-<script src="<?= site_url(
-    "assets/js/builder/bootstrap-guard.js",
+<script defer src="<?= $builderScriptVersion("assets/js/builder/bootstrap-guard.js") ?>"></script>
+<script defer src="<?= site_url(
+    "assets/vendor/qrcode-generator/qrcode.js",
 ) ?>?v=<?= $builderAssetVersion(
-    "assets/js/builder/bootstrap-guard.js",
+    "assets/vendor/qrcode-generator/qrcode.js",
 ) ?>"></script>
-<script src="<?= site_url(
-    "assets/js/builder/editor-app.js",
-) ?>?v=<?= $builderAssetVersion("assets/js/builder/editor-app.js") ?>"></script>
+<script defer src="<?= $builderScriptVersion("assets/js/builder/editor-app.js") ?>"></script>
 
 </body>
 </html>

@@ -294,6 +294,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try {
                     $conn->beginTransaction();
 
+                    // Re-check funds under a row lock before any debit (S-ORD-03).
+                    $lockStmt = $conn->prepare(
+                        "SELECT balance, debit_limit, balance_type FROM clients WHERE client_id = :cid FOR UPDATE"
+                    );
+                    $lockStmt->execute(["cid" => $user["client_id"]]);
+                    $locked = $lockStmt->fetch(PDO::FETCH_ASSOC);
+                    $insufficient = !$locked
+                        || ((int) $locked["balance_type"] === 2 && $price > (float) $locked["balance"])
+                        || ((int) $locked["balance_type"] === 1 && (float) $locked["balance"] - $price < -1 * (float) $locked["debit_limit"]);
+                    if ($insufficient) {
+                        $conn->rollBack();
+                        $order_details[] = [
+                            'service_id' => $service_id,
+                            'url' => $url,
+                            'quantity' => $quantity,
+                            'message' => "Not enough fund for '" . htmlspecialchars($service_detail["service_name"]) . "' order."
+                        ];
+                        massorder_log('warn', 'insufficient balance (locked re-check)', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'price' => $price ]);
+                        continue;
+                    }
+
                     // Insert order locally
                     $stmt = $conn->prepare("INSERT INTO orders SET
                         order_start = :start,
@@ -305,6 +326,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         order_quantity = :quantity,
                         order_charge = :price,
                         order_url = :url,
+                        order_url_norm = :url_norm,
+                        order_request_key = :request_key,
                         order_create = :create,
                         order_extras = :extras,
                         last_check = :last,
@@ -320,6 +343,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         "quantity" => $quantity,
                         "price"    => $price,
                         "url"      => $url,
+                        "url_norm" => neworderNormalizeLink($url),
+                        "request_key" => hash("sha256", ($_SESSION["massorder_request_key"] ?? ($_SESSION["csrf_token"] ?? "")) . "|" . $lineNumber),
                         "create"   => date("Y-m-d H:i:s"),
                         "extras"   => "",
                         "last"     => date("Y-m-d H:i:s"),
@@ -379,6 +404,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try {
                     $conn->beginTransaction();
 
+                    // Re-check funds under a row lock before any debit (S-ORD-03).
+                    $lockStmt = $conn->prepare(
+                        "SELECT balance, debit_limit, balance_type FROM clients WHERE client_id = :cid FOR UPDATE"
+                    );
+                    $lockStmt->execute(["cid" => $user["client_id"]]);
+                    $locked = $lockStmt->fetch(PDO::FETCH_ASSOC);
+                    $insufficient = !$locked
+                        || ((int) $locked["balance_type"] === 2 && $price > (float) $locked["balance"])
+                        || ((int) $locked["balance_type"] === 1 && (float) $locked["balance"] - $price < -1 * (float) $locked["debit_limit"]);
+                    if ($insufficient) {
+                        $conn->rollBack();
+                        $order_details[] = [
+                            'service_id' => $service_id,
+                            'url' => $url,
+                            'quantity' => $quantity,
+                            'message' => "Not enough fund for '" . htmlspecialchars($service_detail["service_name"]) . "' order."
+                        ];
+                        massorder_log('warn', 'insufficient balance (locked re-check, api)', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'price' => $price ]);
+                        continue;
+                    }
+
                     // Retrieve API details
                     $stmt_api = $conn->prepare("SELECT * FROM service_api WHERE id = :id");
                     $stmt_api->execute(["id" => $service_detail["service_api"]]);
@@ -411,6 +457,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         order_quantity = :quantity,
                         order_charge   = :price,
                         order_url      = :url,
+                        order_url_norm = :url_norm,
+                        order_request_key = :request_key,
                         order_create   = :create,
                         order_extras   = :extras,
                         last_check     = :last,
@@ -429,6 +477,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         "quantity"      => $quantity,
                         "price"         => $price,
                         "url"           => $url,
+                        "url_norm"      => neworderNormalizeLink($url),
+                        "request_key"   => hash("sha256", ($_SESSION["massorder_request_key"] ?? ($_SESSION["csrf_token"] ?? "")) . "|" . $lineNumber),
                         "create"        => date("Y-m-d H:i:s"),
                         "extras"        => "",
                         "last"          => date("Y-m-d H:i:s"),

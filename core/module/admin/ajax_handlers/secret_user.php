@@ -1,46 +1,119 @@
 <?php
-$id = $_POST["id"];
-if (!is_numeric($id) || $id <= 0) {
+$id = (int) ($_POST["id"] ?? 0);
+if ($id <= 0) {
     echo json_encode(["status" => "error", "error" => "Invalid ID provided"]);
     exit;
 }
-$services = $conn->prepare("SELECT * FROM services RIGHT JOIN categories ON categories.category_id=services.category_id WHERE services.service_secret='1' || categories.category_secret='1'  ");
+
+$userStmt = $conn->prepare("SELECT client_id FROM clients WHERE client_id=:id LIMIT 1");
+$userStmt->execute(["id" => $id]);
+if (!$userStmt->fetchColumn()) {
+    echo json_encode(["status" => "error", "error" => "User not found."]);
+    exit;
+}
+
+$services = $conn->prepare("SELECT * FROM services RIGHT JOIN categories ON categories.category_id=services.category_id WHERE services.service_secret='1' || categories.category_secret='1' ORDER BY categories.category_id ASC, services.service_id ASC");
 $services->execute();
 $services = $services->fetchAll(PDO::FETCH_ASSOC);
 $grouped = array_group_by($services, "category_id");
-$return = "<form class=\"form\" action=\"" . site_url("admin/clients/export") . "\" method=\"post\" data-xhr=\"true\">\r\n\r\n        <div class=\"modal-body\">\r\n\r\n\r\n\r\n        <div class=\"majer\">\r\n\r\n               <div>\r\n\r\n                  <div class=\"services-import__list-wrap services-import__list-active\">\r\n\r\n                     <div class=\"services-import__scroll-wrap\">";
+
+$token = htmlspecialchars($_SESSION["csrf_token"] ?? "", ENT_QUOTES, "UTF-8");
+$h = static function ($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
+};
+
+$return = '<div class="form">'
+    . '<div class="modal-body">'
+    . '<div class="majer">'
+    . '<div>'
+    . '<div class="services-import__list-wrap services-import__list-active">'
+    . '<div class="services-import__scroll-wrap">';
+
+$renderedGroups = 0;
 foreach ($grouped as $category) {
-    if (empty($category)) continue; // Skip empty categories
-    $row = ["table" => "clients_category", "where" => ["client_id" => $id, "category_id" => $category[0]["category_id"]]];
-    $return .= "<span>\r\n\r\n                            <div class=\"services-import__category\">\r\n\r\n                               <div class=\"services-import__category-title\">\r\n\r\n                                 <label> ";
-    if (isset($category[0]["category_secret"]) && $category[0]["category_secret"] == 1) {
-        $return .= "<small><i class=\"fa fa-lock\"></i></small> <input type=\"checkbox\"";
-        if (countRow($row)) {
-            $return .= "checked";
-        }
-        $return .= " class=\"tiny-toggle\" data-tt-palette=\"blue\" data-url=\"" . site_url("admin/clients/secret_category/" . $id) . "\" data-id=\"" . $category[0]["category_id"] . "\"> ";
+    if (empty($category) || !isset($category[0]["category_id"])) {
+        continue;
     }
-    $return .= (isset($category[0]["category_name"]) ? $category[0]["category_name"] : "Unknown Category") . " </label>\r\n\r\n                               </div>\r\n\r\n                            </div>\r\n\r\n                             <div class=\"services-import__packages\">\r\n\r\n                                <ul>";
-    for ($i = 0; $i < count($category); $i++) {
-        if (!isset($category[$i])) continue; // Skip if array element doesn't exist
-        $row = ["table" => "clients_service", "where" => ["client_id" => $id, "service_id" => $category[$i]["service_id"]]];
-        $return .= "<li id=\"service-" . (isset($category[$i]["service_id"]) ? $category[$i]["service_id"] : "") . "\">\r\n\r\n                                     <label>";
-        if (isset($category[$i]["service_secret"]) && $category[$i]["service_secret"] == 1) {
-            $return .= "<small><i class=\"fa fa-lock\"></i></small> ";
-        }
-        $serviceId = isset($category[$i]["service_id"]) ? $category[$i]["service_id"] : "";
-        $serviceName = isset($category[$i]["service_name"]) ? $category[$i]["service_name"] : "Unknown Service";
-        $return .= $serviceId . " - " . $serviceName . "\r\n\r\n                                        <span class=\"services-import__packages-price-edit\" >";
-        if (isset($category[$i]["service_secret"]) && $category[$i]["service_secret"] == 1) {
-            $return .= "<input type=\"checkbox\"";
-            if (countRow($row)) {
-                $return .= "checked";
-            }
-            $return .= "  class=\"tiny-toggle\" data-tt-palette=\"blue\" data-url=\"" . site_url("admin/clients/secret_service/" . $id) . "\" data-id=\"" . $serviceId . "\">";
-        }
-        $return .= "</span>\r\n\r\n                                     </label>\r\n\r\n                                    </li>";
+    $renderedGroups++;
+    $categoryId = (int)$category[0]["category_id"];
+    $return .= '<span>'
+        . '<div class="services-import__category">'
+        . '<div class="services-import__category-title">'
+        . '<label> ';
+    if (isset($category[0]["category_secret"]) && (int)$category[0]["category_secret"] === 1) {
+        $row = ["table" => "clients_category", "where" => ["client_id" => $id, "category_id" => $categoryId]];
+        $checked = countRow($row) ? " checked" : "";
+        $return .= '<small><i class="fa fa-lock"></i></small> '
+            . '<input type="checkbox" class="tiny-toggle" data-tt-palette="blue"'
+            . ' data-url="' . $h(site_url("admin/clients/secret_category/" . $id)) . '"'
+            . ' data-id="' . $categoryId . '"'
+            . ' data-token="' . $token . '"' . $checked . '> ';
     }
-    $return .= "</ul>\r\n\r\n                             </div>\r\n\r\n                          </span>";
+    $return .= $h($category[0]["category_name"] ?? "Unknown Category")
+        . '</label>'
+        . '</div>'
+        . '</div>'
+        . '<div class="services-import__packages">'
+        . '<ul>';
+
+    foreach ($category as $service) {
+        if (empty($service["service_id"])) {
+            continue;
+        }
+        $serviceId = (int)$service["service_id"];
+        $return .= '<li id="service-' . $serviceId . '">'
+            . '<label>';
+        if (isset($service["service_secret"]) && (int)$service["service_secret"] === 1) {
+            $return .= '<small><i class="fa fa-lock"></i></small> ';
+        }
+        $return .= $serviceId . ' - ' . $h($service["service_name"] ?? "Unknown Service")
+            . '<span class="services-import__packages-price-edit">';
+        if (isset($service["service_secret"]) && (int)$service["service_secret"] === 1) {
+            $row = ["table" => "clients_service", "where" => ["client_id" => $id, "service_id" => $serviceId]];
+            $checked = countRow($row) ? " checked" : "";
+            $return .= '<input type="checkbox" class="tiny-toggle" data-tt-palette="blue"'
+                . ' data-url="' . $h(site_url("admin/clients/secret_service/" . $id)) . '"'
+                . ' data-id="' . $serviceId . '"'
+                . ' data-token="' . $token . '"' . $checked . '>';
+        }
+        $return .= '</span>'
+            . '</label>'
+            . '</li>';
+    }
+
+    $return .= '</ul>'
+        . '</div>'
+        . '</span>';
 }
-$return .= "</div>\r\n\r\n                  </div>\r\n\r\n               </div>\r\n\r\n            </div>\r\n\r\n            <link rel=\"stylesheet\" type=\"text/css\" href=\"/css/admin/tinytoggle.min.css\">\r\n\r\n            <script>\r\n\r\n            // Load required scripts\r\n            function loadScriptsAndInit() {\r\n                if(typeof \$.fn.tinyToggle === 'undefined') {\r\n                    \$.getScript('/js/admin/jquery.tinytoggle.min.js', function() {\r\n                        \$.getScript('/js/admin/tinytoggle-fix.js', function() {\r\n                            window.initSecretToggle();\r\n                        });\r\n                    });\r\n                } else {\r\n                    if(typeof window.initSecretToggle === 'undefined') {\r\n                        \$.getScript('/js/admin/tinytoggle-fix.js', function() {\r\n                            window.initSecretToggle();\r\n                        });\r\n                    } else {\r\n                        window.initSecretToggle();\r\n                    }\r\n                }\r\n            }\r\n            \r\n            loadScriptsAndInit();\r\n            </script>\r\n\r\n        </div>\r\n\r\n          <div class=\"modal-footer\">\r\n\r\n            <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">Close</button>\r\n\r\n          </div>\r\n\r\n          </form>";
+
+if ($renderedGroups === 0) {
+    $return .= '<div class="alert alert-info" style="margin:15px;">No secret categories or services are defined yet. Mark a category or service as secret first.</div>';
+}
+
+$return .= '</div>'
+    . '</div>'
+    . '</div>'
+    . '</div>'
+    . '</div>'
+    . '<link rel="stylesheet" type="text/css" href="/assets/css/admin/tinytoggle.min.css">'
+    . '<script>'
+    . 'function loadScriptsAndInit() {'
+    . '  if (typeof $.fn.tinyToggle === "undefined") {'
+    . '    $.getScript("/assets/js/admin/jquery.tinytoggle.min.js", function () {'
+    . '      $.getScript("/assets/js/admin/tinytoggle-fix.js", function () { window.initSecretToggle(); });'
+    . '    });'
+    . '  } else if (typeof window.initSecretToggle === "undefined") {'
+    . '    $.getScript("/assets/js/admin/tinytoggle-fix.js", function () { window.initSecretToggle(); });'
+    . '  } else {'
+    . '    window.initSecretToggle();'
+    . '  }'
+    . '}'
+    . 'loadScriptsAndInit();'
+    . '</script>'
+    . '</div>'
+    . '<div class="modal-footer">'
+    . '<button type="button" class="btn btn-default" data-dismiss="modal">Close</button>'
+    . '</div>'
+    . '</div>';
+
 echo json_encode(["content" => $return, "title" => "User specific services"]);

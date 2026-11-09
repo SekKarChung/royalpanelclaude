@@ -4,11 +4,16 @@ $row = $conn->prepare("SELECT payments.*, payment_methods.method_name FROM payme
 $row->execute(["id" => $id]);
 $row = $row->fetch(PDO::FETCH_ASSOC);
 
-// Decode payment extra data
-$paymentExtra = null;
-if (!empty($row["payment_extra"])) {
-    $paymentExtra = json_decode($row["payment_extra"], true);
-}
+// Merge current and legacy metadata without disclosing filesystem paths.
+$decode = static function ($value): array {
+    if (is_array($value)) return $value;
+    if (!is_string($value) || $value === '') return [];
+    $decoded = json_decode($value, true);
+    return is_array($decoded) ? $decoded : [];
+};
+$paymentExtra = array_replace($decode($row['payment_extra'] ?? null), $decode($row['payment_note'] ?? null));
+$hasReceipt = !empty($paymentExtra['image']);
+unset($paymentExtra['image']);
 
 // Start building the form
 $return =
@@ -26,8 +31,15 @@ if (is_array($paymentExtra) && !empty($paymentExtra)) {
     $return .= "(No payment info available)";
 }
 
+if ($hasReceipt && !empty($row['payment_id'])) {
+    $url = site_url('admin/payments/receipt/' . (int) $row['payment_id']);
+    $receiptLink = '<a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '">Download receipt</a>';
+} else {
+    $receiptLink = '';
+}
+
 $return .=
-    "</textarea>\r\n            </div>\r\n          </div>\r\n\r\n          <div class=\"service-mode__block\">\r\n            <div class=\"form-group\">\r\n            <label>Payment Status</label>\r\n              <input class=\"form-control\" value=\"";
+    "</textarea>" . $receiptLink . "\r\n            </div>\r\n          </div>\r\n\r\n          <div class=\"service-mode__block\">\r\n            <div class=\"form-group\">\r\n            <label>Payment Status</label>\r\n              <input class=\"form-control\" value=\"";
 
 // Display payment status
 $status_text = "Unknown";

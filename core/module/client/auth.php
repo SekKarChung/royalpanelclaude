@@ -1,5 +1,26 @@
 <?php
 // auth.php
+// Legacy compatibility: rows created while signup HTML-encoded the password can still
+// authenticate once, then are transparently re-hashed from the raw bytes (S-AUTH-02).
+if (!function_exists("royalpanel_upgrade_legacy_encoded_password")) {
+    function royalpanel_upgrade_legacy_encoded_password($conn, string $username, string $pass): bool
+    {
+        $stmt = $conn->prepare("SELECT client_id, password FROM clients WHERE username=:u");
+        $stmt->execute(["u" => $username]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row || strpos((string) $row["password"], '$2y$') !== 0) {
+            return false;
+        }
+        $encoded = htmlentities($pass, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8");
+        if ($encoded === $pass || !password_verify($encoded, (string) $row["password"])) {
+            return false;
+        }
+        $conn->prepare("UPDATE clients SET password=:pw WHERE client_id=:id")
+            ->execute(["pw" => password_hash($pass, PASSWORD_BCRYPT), "id" => $row["client_id"]]);
+        return true;
+    }
+}
+
 $title = $settings["site_title"];
 
 if (!route(1)) {
@@ -31,43 +52,36 @@ if ($route[1] == "login" && $_POST) {
         $errorText =
             "Invalid security token. Please refresh the page and try again.";
     } else {
-        // SECURITY: Login rate limiting — max 5 attempts per 60 seconds per IP
-        $rateLimitFile = sys_get_temp_dir() . '/login_ratelimit_' . md5(GetIP()) . '.lock';
-        $rateLimitWindow = 60;
-        $rateLimitMax = 5;
-        $rateLimitAttempts = [];
-        if (file_exists($rateLimitFile)) {
-            $rateLimitAttempts = json_decode(file_get_contents($rateLimitFile), true) ?: [];
+        require_once PATH . '/core/lib/auth_rate_limit.php';
+        try {
+            $allowed = auth_rate_limit('client:ip', (string) GetIP())
+                && auth_rate_limit('client:account', strtolower(trim((string) ($_POST['username'] ?? ''))));
+        } catch (RuntimeException $exception) {
+            $allowed = false;
+            $errorText = "Authentication temporarily unavailable. Please try again later.";
         }
-        // Remove expired attempts
-        $rateLimitAttempts = array_values(array_filter($rateLimitAttempts, function($ts) use ($rateLimitWindow) {
-            return $ts > (time() - $rateLimitWindow);
-        }));
-        if (count($rateLimitAttempts) >= $rateLimitMax) {
+        if (!$allowed) {
             $error = 1;
-            $errorText = "Too many login attempts. Please try again later.";
-            Logger::warn("Login rate limit hit", ["ip" => GetIP()], "app");
+            if (empty($errorText)) $errorText = "Too many login attempts. Please try again later.";
         } else {
-            $rateLimitAttempts[] = time();
-            file_put_contents($rateLimitFile, json_encode($rateLimitAttempts), LOCK_EX);
-
-        $username = htmlentities($_POST["username"]);
-        $pass = htmlentities($_POST["password"]);
+        $username = trim((string) ($_POST["username"] ?? ""));
+        $pass = (string) ($_POST["password"] ?? "");
         $captcha = $_POST["g-recaptcha-response"] ?? "";
         $remember = htmlentities($_POST["remember"] ?? "");
         $googlesecret = $settings["recaptcha_secret"];
-        $captcha_control = robot(
-            "https://www.google.com/recaptcha/api/siteverify?secret=$googlesecret&response=" .
-                $captcha .
-                "&remoteip=" .
-                $_SERVER["REMOTE_ADDR"],
-        );
-        $captcha_control = json_decode($captcha_control);
+        $captcha_control = null;
+        if ($settings["recaptcha"] == 2) {
+            $captcha_control = robot(
+                "https://www.google.com/recaptcha/api/siteverify?secret=" . rawurlencode((string) $googlesecret)
+                . "&response=" . rawurlencode((string) $captcha)
+                . "&remoteip=" . rawurlencode((string) ($_SERVER["REMOTE_ADDR"] ?? ""))
+            );
+            $captcha_control = json_decode((string) $captcha_control);
+        }
 
         if (
             $settings["recaptcha"] == 2 &&
-            $captcha_control->success == false &&
-            $_SESSION["recaptcha"]
+            (empty($captcha_control) || empty($captcha_control->success))
         ) {
             $error = 1;
             $errorText = $languageArray["error.signin.recaptcha"];
@@ -76,19 +90,19 @@ if ($route[1] == "login" && $_POST) {
             }
         } elseif (empty($username)) {
             $error = 1;
-            $errorText = $languageArray["error.signin.username"];
+            $errorText = "Login failed. Please check your credentials.";
             if ($settings["recaptcha"] == 2) {
                 $_SESSION["recaptcha"] = true;
             }
         } elseif (!userdata_check("username", $username)) {
             $error = 1;
-            $errorText = $languageArray["error.signin.username"];
+            $errorText = "Login failed. Please check your credentials.";
             if ($settings["recaptcha"] == 2) {
                 $_SESSION["recaptcha"] = true;
             }
-        } elseif (!userlogin_check($username, $pass)) {
+        } elseif (!userlogin_check($username, $pass) && !royalpanel_upgrade_legacy_encoded_password($conn, $username, $pass)) {
             $error = 1;
-            $errorText = $languageArray["error.signin.notmatch"];
+            $errorText = "Login failed. Please check your credentials.";
             if ($settings["recaptcha"] == 2) {
                 $_SESSION["recaptcha"] = true;
             }
@@ -115,9 +129,11 @@ if ($route[1] == "login" && $_POST) {
 
             // Regenerate session ID to prevent session fixation
             session_regenerate_id(true);
+            unset($_SESSION["neira_adminlogin"], $_SESSION["otp_verified"], $_SESSION["admin_otp"]);
 
             $_SESSION["neira_userlogin"] = 1;
             $_SESSION["neira_userid"] = $row["client_id"];
+            $_SESSION["auth_version"] = (int) $row["auth_version"];
             // SECURITY: Never store password or hash in session
             $_SESSION["recaptcha"] = false;
             if ($access["admin_access"]):
@@ -131,7 +147,14 @@ if ($route[1] == "login" && $_POST) {
             if ($remember) {
                 // SECURITY: Use session-based remember-me instead of password hash in cookie
                 $rememberToken = bin2hex(random_bytes(32));
-                $_SESSION["remember_token"] = $rememberToken;
+                $conn->prepare(
+                    "UPDATE clients SET remember_token_hash = :h,
+                            remember_token_expires = DATE_ADD(NOW(), INTERVAL 7 DAY)
+                      WHERE client_id = :id"
+                )->execute([
+                    "h" => hash("sha256", $rememberToken),
+                    "id" => $row["client_id"],
+                ]);
 
                 if ($access["admin_access"]):
                     royalpanel_setcookie(
@@ -179,8 +202,6 @@ if ($route[1] == "login" && $_POST) {
             ]);
             exit;
         }
-        // Clear rate limit file on successful login
-        }
-        @unlink($rateLimitFile);
+        } // end rate-limit else
     } // end non-CSRF-error block
 } // end login handler

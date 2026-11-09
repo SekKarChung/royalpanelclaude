@@ -525,6 +525,101 @@ $result = themeBuilderValidateLayout($longContent, "Perfect", "dashboard");
 assertTrue(!$result["valid"], "35. Content exceeds 2000 characters rejected");
 assertErrorCode($result, "BASE_CONTENT_LIMIT", "35a. BASE_CONTENT_LIMIT");
 
+// ── 36-39. Instance identity fixtures (comprehensive audit Steps 33-34) ──
+function instanceFixtureComponent(string $instance, array $children = []): array
+{
+    return [
+        "type" => "smm-text",
+        "tagName" => "div",
+        "components" => $children,
+        "attributes" => [
+            "data-bld-instance" => $instance,
+            "data-bld-origin" => "custom",
+        ],
+    ];
+}
+
+// 36. Same ID in two different section slots fails.
+$dupAcross = $dashEmpty;
+$dupAcross["sections"]["account-dashboard"]["after"] = [
+    instanceFixtureComponent("bld-dup-across-0001"),
+];
+$dupAcross["sections"]["account-dashboard"]["before"] = [
+    instanceFixtureComponent("bld-dup-across-0001"),
+];
+$result = themeBuilderValidateLayout($dupAcross, "Perfect", "dashboard");
+assertTrue(!$result["valid"], "36. Duplicate instance ID across slots rejected");
+assertErrorCode(
+    $result,
+    "INSTANCE_ID_DUPLICATE",
+    "36a. INSTANCE_ID_DUPLICATE across slots",
+);
+
+// 37. Same ID in a nested descendant fails.
+$dupNested = $dashEmpty;
+$dupNested["sections"]["account-dashboard"]["after"] = [
+    instanceFixtureComponent("bld-dup-nested-0002", [
+        instanceFixtureComponent("bld-dup-nested-0002"),
+    ]),
+];
+$result = themeBuilderValidateLayout($dupNested, "Perfect", "dashboard");
+assertTrue(!$result["valid"], "37. Duplicate nested instance ID rejected");
+assertErrorCode(
+    $result,
+    "INSTANCE_ID_DUPLICATE",
+    "37a. INSTANCE_ID_DUPLICATE nested",
+);
+
+// 38. Unique valid IDs pass.
+$uniqueIds = $dashEmpty;
+$uniqueIds["sections"]["account-dashboard"]["after"] = [
+    instanceFixtureComponent("bld-unique-aaaa-0003", [
+        instanceFixtureComponent("bld-unique-bbbb-0004"),
+    ]),
+];
+$result = themeBuilderValidateLayout($uniqueIds, "Perfect", "dashboard");
+assertTrue($result["valid"], "38. Unique instance IDs accepted");
+
+// 39. A custom component claiming data-bld-key is rejected.
+$forgedKey = $dashEmpty;
+$forge = instanceFixtureComponent("bld-forged-key-0005");
+$forge["attributes"]["data-bld-key"] = "account-dashboard";
+$forgedKey["sections"]["account-dashboard"]["after"] = [$forge];
+$result = themeBuilderValidateLayout($forgedKey, "Perfect", "dashboard");
+assertTrue(!$result["valid"], "39. Forged registered section key rejected");
+assertErrorCode(
+    $result,
+    "REGISTERED_SECTION_ATTRIBUTE_FORBIDDEN",
+    "39a. REGISTERED_SECTION_ATTRIBUTE_FORBIDDEN",
+);
+
+// 40. Missing instance ID still fails with INSTANCE_ID_INVALID.
+$missingId = $dashEmpty;
+$missingId["sections"]["account-dashboard"]["after"] = [
+    ["type" => "smm-text", "tagName" => "div", "components" => []],
+];
+$result = themeBuilderValidateLayout($missingId, "Perfect", "dashboard");
+assertTrue(!$result["valid"], "40. Missing instance ID rejected");
+assertErrorCode(
+    $result,
+    "INSTANCE_ID_INVALID",
+    "40a. INSTANCE_ID_INVALID retained",
+);
+
+// 41. A fragment that escapes the synthetic HTML wrapper is still validated.
+$wrapperEscape = $orderEmpty;
+$wrapperEscape["sections"]["page-header"]["before"] = [
+    [
+        "type" => "text",
+        "tagName" => "div",
+        "components" => [],
+        "content" => "</div><script>alert(1)</script><div>",
+    ],
+];
+$result = themeBuilderValidateLayout($wrapperEscape, "Perfect", "neworder");
+assertTrue(!$result["valid"], "41. Synthetic wrapper escape rejected");
+assertErrorCode($result, "TAG_NOT_ALLOWED", "41a. Escaped script tag rejected");
+
 // ── Summary ──
 $total = $passCount + $failCount;
 fwrite(

@@ -146,6 +146,9 @@ function childPanelsCanTransition(string $from, string $to): bool
 
 function childPanelsCredentialKey(): string
 {
+    if (!extension_loaded('sodium') || !function_exists('sodium_crypto_secretbox')) {
+        throw new RuntimeException('Child-panel credential encryption is unavailable.');
+    }
     $encoded = getenv("CHILD_PANEL_CREDENTIAL_KEY");
     $key = is_string($encoded) ? base64_decode($encoded, true) : false;
     if ($key === false || strlen($key) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
@@ -158,17 +161,19 @@ function childPanelsCredentialKey(): string
 
 function childPanelsEncryptCredential(string $plaintext): string
 {
+    $key = childPanelsCredentialKey();
     $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
     $ciphertext = sodium_crypto_secretbox(
         $plaintext,
         $nonce,
-        childPanelsCredentialKey(),
+        $key,
     );
     return "v1:" . base64_encode($nonce . $ciphertext);
 }
 
 function childPanelsDecryptCredential(string $stored): string
 {
+    $key = childPanelsCredentialKey();
     if (substr($stored, 0, 3) !== "v1:") {
         throw new RuntimeException("Legacy plaintext credential detected");
     }
@@ -184,7 +189,7 @@ function childPanelsDecryptCredential(string $stored): string
     $plaintext = sodium_crypto_secretbox_open(
         $ciphertext,
         $nonce,
-        childPanelsCredentialKey(),
+        $key,
     );
     if ($plaintext === false) {
         throw new RuntimeException("Credential decryption failed");

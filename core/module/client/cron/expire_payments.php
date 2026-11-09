@@ -12,35 +12,47 @@
  */
 
 if (!defined("PATH")) {
-    // Allow standalone execution from cron_manager via HTTP or CLI
+    // Allow standalone execution from cron_manager via HTTP or CLI.
+    // S-CRON-09: minimal cron bootstrap — do NOT require int/int.php: it builds
+    // Twig without the autoloader and fatals before this job can run.
     $projectRoot = realpath(__DIR__ . "/../../../../");
     if (!is_file($projectRoot . "/int/config.php")) {
         die("Config not found\n");
     }
-    // SECURITY: Validate cron secret key for standalone HTTP access
-    $expireConfig = require $projectRoot . "/int/config.php";
-    // cli-server is still remotely reachable HTTP and must provide the key.
+    define("PATH", $projectRoot);
+    $config = require $projectRoot . "/int/config.php";
+
+    // SECURITY: Validate cron secret key for standalone HTTP access.
     if (php_sapi_name() !== "cli") {
         if (
             empty($_GET["key"]) ||
-            $_GET["key"] !== $expireConfig["cron_secret_key"]
+            !hash_equals((string) ($config["cron_secret_key"] ?? ""), (string) $_GET["key"])
         ) {
             http_response_code(401);
             exit("Unauthorized access");
         }
     }
-    require_once $projectRoot . "/int/config.php";
 
-    // Pre-load Logger class before int.php tries to use it
-    $debugPath = $projectRoot . "/core/lib/debug.php";
-    if (is_file($debugPath)) {
-        require_once $debugPath;
-        if (class_exists("Logger", false)) {
-            Logger::init(["enabled" => true, "log_level" => "INFO"]);
-        }
-    }
+    require_once $projectRoot . "/core/lib/debug.php";
+    require_once $projectRoot . "/core/lib/Database.php";
 
-    require_once $projectRoot . "/int/int.php";
+    Logger::init(["enabled" => true, "log_level" => "INFO"]);
+
+    $conn = new LoggedPDO(
+        "mysql:host=" .
+            $config["db"]["host"] .
+            ";dbname=" .
+            $config["db"]["name"] .
+            ";charset=" .
+            $config["db"]["charset"],
+        $config["db"]["user"],
+        $config["db"]["pass"],
+    );
+    $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $conn->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+
+    // The job reads settings.payment_expire_hours; load the row without the web bootstrap.
+    $settings = $conn->query("SELECT * FROM settings WHERE id = 1 LIMIT 1")->fetch(PDO::FETCH_ASSOC) ?: [];
 }
 
 require_once __DIR__ . "/cron_lock.php";
@@ -77,6 +89,22 @@ if (
 expire_payments_log("Starting expire check (threshold: {$expireHours} hours)");
 
 try {
+    $now = date("Y-m-d H:i:s");
+
+    // S-CRON-09: snapshot rows before expiring them so support can reconcile a late
+    // genuine gateway success (paymentFail() no longer blocks a later success via
+    // payment_delivery=2, so an expired row can still be paid out-of-band).
+    $candidates = $conn->prepare(
+        "SELECT payment_id, payment_method, payment_gateway_txn_id, payment_amount
+           FROM payments
+          WHERE payment_status = 1
+            AND payment_delivery = 1
+            AND payment_create_date < DATE_SUB(:now2, INTERVAL :hours HOUR)
+          LIMIT 5000",
+    );
+    $candidates->execute(["now2" => $now, "hours" => $expireHours]);
+    $expiringPayments = $candidates->fetchAll(PDO::FETCH_ASSOC);
+
     $stmt = $conn->prepare(
         "UPDATE payments
          SET payment_status = 4,
@@ -86,7 +114,6 @@ try {
            AND payment_delivery = 1
            AND payment_create_date < DATE_SUB(:now2, INTERVAL :hours HOUR)",
     );
-    $now = date("Y-m-d H:i:s");
     $stmt->execute([
         "now" => $now,
         "now2" => $now,
@@ -95,6 +122,18 @@ try {
     $count = $stmt->rowCount();
 
     expire_payments_log("Expired {$count} pending payment(s)");
+
+    // Log each expired row so a later gateway success can be reconciled by support.
+    foreach ($expiringPayments as $expiredPayment) {
+        if (class_exists("Logger", false)) {
+            Logger::cron("Expired pending payment (reconcile if gateway captured)", [
+                "payment_id" => (int) $expiredPayment["payment_id"],
+                "method" => (string) $expiredPayment["payment_method"],
+                "gateway_txn_id" => (string) $expiredPayment["payment_gateway_txn_id"],
+                "amount" => $expiredPayment["payment_amount"],
+            ]);
+        }
+    }
 
     // Emit structured JSON for cron_manager health reporting
     echo json_encode([

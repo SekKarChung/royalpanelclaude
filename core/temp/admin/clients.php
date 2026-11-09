@@ -247,7 +247,7 @@ th a.sort-header:hover { color: inherit; text-decoration: none; }
    </div>
    <div class="clients-toolbar__right">
       <a class="clients-export-link" data-toggle="modal" data-target="#modalDiv" data-action="export_user" style="color: #337ab7; cursor: pointer; text-decoration: none; margin-right: 12px; font-size: 16px; font-weight: 540;">Export</a>
-      <form action="" method="get" class="form-inline clients-search-form">
+      <form action="<?php echo site_url("admin/clients"); ?>" method="get" class="form-inline clients-search-form">
          <?php if (
              isset($sort_by) &&
              $sort_by !== ""
@@ -542,32 +542,26 @@ th a.sort-header:hover { color: inherit; text-decoration: none; }
                <td><?php echo isset($statusLabels[$client["client_type"]])
                    ? $statusLabels[$client["client_type"]]
                    : "Unknown"; ?></td>
-               <td><?php $rc_parts = explode(' ', $client["register_date"]); echo $rc_parts[0]; ?><br><small style="font-size:12px;"><?php echo $rc_parts[1] ?? ''; ?></small></td>
-               <td><?php $lc_parts = explode(' ', $client["login_date"]); echo $lc_parts[0]; ?><br><small style="font-size:12px;"><?php echo $lc_parts[1] ?? ''; ?></small></td>
+               <td><?php $rc_parts = explode(' ', (string)($client["register_date"] ?? '')); echo $rc_parts[0]; ?><br><small style="font-size:12px;"><?php echo $rc_parts[1] ?? ''; ?></small></td>
+               <td><?php $lc_parts = explode(' ', (string)($client["login_date"] ?? '')); echo $lc_parts[0]; ?><br><small style="font-size:12px;"><?php echo $lc_parts[1] ?? ''; ?></small></td>
 
                 <?php
                 $clientDiscountCount = $discountCounts[(int)$client["client_id"]] ?? 0;
                 ?>
-                <td><button type="button" class="btn btn-default btn-xs <?php if (!$clientDiscountCount) echo 'disabled'; ?>"
+                <td><button type="button" class="btn btn-default btn-xs"
                     style="cursor:pointer"
                     data-toggle="modal" data-target="#modalDiv"
                     data-id="<?php echo (int)$client["client_id"]; ?>"
-                    data-action="price_user">Set Discount
+                    data-action="price_user">Special Pricing
                     <?php if ($clientDiscountCount > 0): ?>
                       <span class="badge badge-xs"><?php echo $clientDiscountCount; ?></span>
                     <?php endif; ?>
                 </button></td>
 
                <td>
-                                                        <button type="button" class="btn btn-default btn-xs <?php if (
-                                                            $client[
-                                                                "coustm_rate"
-                                                            ] == 0
-                                                        ):
-                                                            echo "disabled";
-                                                        endif; ?>" style="cursor:pointer" data-toggle="modal" data-target="#modalDiv" data-id="<?php echo $client[
+                                                        <button type="button" class="btn btn-default btn-xs" style="cursor:pointer" data-toggle="modal" data-target="#modalDiv" data-id="<?php echo $client[
     "client_id"
-]; ?>" data-action="coustm_rate">Rates (<?php echo htmlspecialchars($client["coustm_rate"], ENT_QUOTES, 'UTF-8'); ?>%)</button>
+]; ?>" data-action="coustm_rate">Discount (<?php echo htmlspecialchars($client["coustm_rate"], ENT_QUOTES, 'UTF-8'); ?>%)</button>
                                                     </td>
 
 
@@ -732,10 +726,16 @@ $(document).ready(function() {
       return;
     }
 
+    var confirmText = null;
     if (actionType === 'delete') {
-      if (!confirm('Are you sure you want to delete ' + selectedIds.length + ' client(s)? This action cannot be undone.')) {
-        return;
-      }
+      confirmText = 'Are you sure you want to delete ' + selectedIds.length + ' client(s)? This action cannot be undone.';
+    } else if (actionType === 'del_price') {
+      confirmText = 'Remove every custom price for ' + selectedIds.length + ' client(s)? This cannot be undone.';
+    } else if (actionType === 'deactive') {
+      confirmText = 'Suspend ' + selectedIds.length + ' client(s)? They will not be able to place orders.';
+    }
+    if (confirmText && !confirm(confirmText)) {
+      return;
     }
 
     // Build form and submit

@@ -223,9 +223,16 @@ assert_test(
 );
 
 assert_test(
-    "CronLock kills stale process holders via killProcessTree",
-    strpos($cronLockCode, "killProcessTree") !== false,
-    "Terminates orphaned processes that hold stale locks",
+    "CronLock never kills a process holder",
+    strpos($cronLockCode, "killProcessTree") === false
+        && strpos($cronLockCode, "taskkill") === false,
+    "S-CRON-05: a live holder is always respected; stale locks only take the flock",
+);
+
+assert_test(
+    "CronLock fails closed when the lock file cannot be opened",
+    (bool) preg_match('/if \(!\$this->fp\)\s*\{\s*return false;/', $cronLockCode),
+    "An unwritable lock directory must never allow unlocked cron runs",
 );
 
 assert_test(

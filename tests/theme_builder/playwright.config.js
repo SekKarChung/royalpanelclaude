@@ -4,7 +4,10 @@ const storageState = process.env.THEME_BUILDER_STORAGE_STATE || "";
 
 export default defineConfig({
   testDir: ".",
-  testMatch: /builder-(editor|redesign)\.spec\.js/,
+  // Matches every builder spec including dotted names such as
+  // builder-endpoints.integration.spec.js (plan Step 36 verification:
+  // --list must include all newly added behavior specs).
+  testMatch: /builder-[a-z.-]+\.spec\.js/,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

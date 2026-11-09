@@ -216,7 +216,7 @@ $profileHtml .= '<option value="+967">+967 (YE) Yemen</option>';
 $profileHtml .= '<option value="+260">+260 (ZM) Zambia</option>';
 $profileHtml .= '<option value="+263">+263 (ZW) Zimbabwe</option>';
 $profileHtml .= '</select>';
-$profileHtml .= '<input type="text" name="phone_number" class="form-control" value="" placeholder="Phone number" maxlength="15">';
+$profileHtml .= '<input type="text" name="phone_number" class="form-control" value="" placeholder="Phone number" maxlength="15" pattern="[0-9]{7,13}" title="7 to 13 digits"' . ($settings["skype_area"] == 2 ? ' required' : '') . '>';
 $profileHtml .= '</div>';
 $profileHtml .= '<input type="hidden" name="telephone" id="full_telephone" value="">';
 $profileHtml .= '</div>';
@@ -254,8 +254,9 @@ $financialHtml .= '</div></div>';
 $sections[] = $financialHtml;
 
 // ======= SECTION: Admin Access =======
-if ($user["access"]["admins"] == 0) {
-    // If current user doesn't have admin access, hide the admin section but still include the field
+if (empty($user["access"]["admins"])) {
+    // Only administrators with the "Authorization Editing" permission may
+    // grant admin access; the server ignores this field for everyone else.
     $adminHtml = '<div style="display:none;">';
     $adminHtml .= '<select class="form-control" id="limit" name="access[admin_access]"><option value="0" selected>No</option><option value="1">Yes</option></select>';
     $adminHtml .= '</div>';
@@ -288,6 +289,9 @@ if ($user["access"]["admins"] == 0) {
             ['key' => 'subscriptions', 'label' => 'Subscriptions'],
             ['key' => 'dripfeed', 'label' => 'Drip-feed'],
             ['key' => 'tasks', 'label' => 'Tasks'],
+            ['key' => 'refill', 'label' => 'Refill'],
+            ['key' => 'update-prices', 'label' => 'Update Prices'],
+            ['key' => 'kuponlar', 'label' => 'Coupon Codes'],
         ],
         'Financial' => [
             ['key' => 'payments', 'label' => 'Payments'],
@@ -300,9 +304,9 @@ if ($user["access"]["admins"] == 0) {
             ['key' => 'tickets', 'label' => 'Support Requests'],
             ['key' => 'pages', 'label' => 'Pages'],
             ['key' => 'blog', 'label' => 'Blog'],
-            ['key' => 'seo', 'label' => 'SEO Settings'],
             ['key' => 'menu', 'label' => 'Menu Settings'],
             ['key' => 'subject', 'label' => 'Subject Headings'],
+            ['key' => 'broadcasts', 'label' => 'Broadcasts'],
         ],
         'System' => [
             ['key' => 'general_settings', 'label' => 'Settings'],
@@ -316,7 +320,7 @@ if ($user["access"]["admins"] == 0) {
             ['key' => 'logs', 'label' => 'Logs'],
             ['key' => 'provider_logs', 'label' => 'Provider Logs'],
             ['key' => 'guard_logs', 'label' => 'Protection Logs'],
-            ['key' => 'admins', 'label' => 'Authorization Editing'],
+            ['key' => 'admins', 'label' => 'Manage administrator accounts'],
             ['key' => 'fake_order_settings', 'label' => 'Fake Order Settings'],
         ],
         'Other' => [
@@ -354,9 +358,11 @@ $pmHtml .= '</label>';
 $pmHtml .= '<div class="pm-grid">';
 
 foreach ($activePayments as $pm) {
-    $pmName = htmlspecialchars(json_decode($pm["method_extras"], true)["name"] ?? $pm["method_name"]);
+    $extras = json_decode((string)($pm["method_extras"] ?? ""), true);
+    $pmLabel = is_array($extras) && !empty($extras["name"]) ? $extras["name"] : ($pm["method_name"] ?? "");
+    $pmName = htmlspecialchars($pmLabel, ENT_QUOTES, 'UTF-8');
     $pmHtml .= '<label class="pm-checkbox">';
-    $pmHtml .= '<input type="checkbox" name="allowed_payment_methods[]" value="' . $pm["id"] . '" checked> ' . $pmName;
+    $pmHtml .= '<input type="checkbox" name="allowed_payment_methods[]" value="' . (int)$pm["id"] . '" checked> ' . $pmName;
     $pmHtml .= '</label>';
 }
 
@@ -441,7 +447,7 @@ function updateTelephone(){
   $("#full_telephone").val(cc + num);
 }
 
-$("select[name='country_code'], input[name='phone_number']").on('change keyup', updateTelephone);
+$("select[name='country_code'], input[name='phone_number']").on('change keyup input', updateTelephone);
 updateTelephone();
 
 // Re-init tooltips in modal

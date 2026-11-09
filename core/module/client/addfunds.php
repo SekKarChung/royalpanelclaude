@@ -71,7 +71,21 @@ $gatewayHandlers = [
 ];
 
 // Add a gateway ID only after its initiator and callback fixtures pass.
-$certifiedGatewayIds = [26, 40, 43, 44, 45, 46];
+// Billplz and ToyyibPay remain unavailable for new payments until their
+// signed callbacks and immutable settlement snapshots pass integration tests.
+$certifiedGatewayIds = [26, 43, 45, 46];
+
+// Required non-empty `method_extras` columns per certified handler. A gateway
+// that is missing credentials is silently omitted from the client-facing list,
+// never rendered as a broken/erroring payment option.
+$gatewayCredentialRequirements = [
+    26 => ['stripe_publishable_key', 'stripe_secret_key', 'stripe_webhooks_secret'],
+    40 => ['secret_key', 'category_code'],
+    43 => ['merchant_id', 'secret_key'],
+    44 => ['api_key', 'collection_id', 'x_signature'],
+    45 => ['api_key', 'secret'],
+    46 => ['merchant_code', 'merchant_key'],
+];
 
 $PaytmQR = $conn->prepare("SELECT * FROM payment_methods WHERE id=:id ");
 $PaytmQR->execute(array("id" => 14));
@@ -106,12 +120,32 @@ foreach ($paymentRows as $paymentRow) {
     if (!in_array($id, $certifiedGatewayIds, true)) {
         continue;
     }
+    // Only offer a gateway that is active and has every required credential
+    // configured; skip (do not error) when any required column is empty.
+    if ((int) ($paymentRow['method_type'] ?? 0) !== 2) {
+        continue;
+    }
+    $rawExtras = $paymentRow['method_extras'] ?? [];
+    $extras = is_array($rawExtras) ? $rawExtras : (json_decode((string) $rawExtras, true) ?: []);
+    if (isset($gatewayCredentialRequirements[$id])) {
+        $missingCredential = false;
+        foreach ($gatewayCredentialRequirements[$id] as $requiredKey) {
+            if (
+                !isset($extras[$requiredKey]) ||
+                trim((string) $extras[$requiredKey]) === ''
+            ) {
+                $missingCredential = true;
+                break;
+            }
+        }
+        if ($missingCredential) {
+            continue;
+        }
+    }
     if ($allowed !== null && !in_array($id, $allowed, true)) {
         continue;
     }
 
-    $extras = json_decode($paymentRow['method_extras'], true);
-    $extras = is_array($extras) ? $extras : [];
     $paymentRow['_extras'] = $extras;
     $paymentsById[$id] = $paymentRow;
     $methodList[] = [
@@ -241,9 +275,9 @@ if ($_POST && isset($_POST['payment_bank'])) {
                 $error = 1;
                 $errorText = $languageArray['error.addfunds.bank.payment_bank_image'];
             } else {
-                $directory = PATH . '/assets/images/bank_payments';
+                $directory = PATH . '/private/bank_receipts';
                 if (!is_dir($directory)) {
-                    mkdir($directory, 0750, true);
+                    mkdir($directory, 0700, true);
                 }
                 $filename = bin2hex(random_bytes(16)) . '.' . $allowedMimeTypes[$mime];
                 $absolutePath = $directory . '/' . $filename;
@@ -251,7 +285,8 @@ if ($_POST && isset($_POST['payment_bank'])) {
                     $error = 1;
                     $errorText = $languageArray['error.addfunds.bank.payment_bank_image'];
                 } else {
-                    $storedRelativePath = 'assets/images/bank_payments/' . $filename;
+                    @chmod($absolutePath, 0600);
+                    $storedRelativePath = $filename;
                 }
             }
         }
@@ -292,7 +327,7 @@ if ($_POST && isset($_POST['payment_bank'])) {
             $errorText = $languageArray['error.addfunds.bank.fail'] ?? 'Payment processing failed. Please try again.';
             // Clean up orphaned upload
             if ($storedRelativePath !== null) {
-                $absolutePath = PATH . '/' . $storedRelativePath;
+                $absolutePath = PATH . '/private/bank_receipts/' . $storedRelativePath;
                 if (is_file($absolutePath)) {
                     @unlink($absolutePath);
                 }
@@ -302,7 +337,7 @@ if ($_POST && isset($_POST['payment_bank'])) {
 
     // Clean up uploaded receipt if any later step failed
     if ($error && $storedRelativePath !== null) {
-        $absolutePath = PATH . '/' . $storedRelativePath;
+        $absolutePath = PATH . '/private/bank_receipts/' . $storedRelativePath;
         if (is_file($absolutePath)) {
             @unlink($absolutePath);
         }

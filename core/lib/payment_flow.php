@@ -255,7 +255,7 @@ function paymentFail($conn, int $paymentId, string $reason, array $callbackData 
 {
     $stmt = $conn->prepare(
         'UPDATE payments
-         SET payment_status=2, payment_delivery=2, payment_note=:note,
+         SET payment_status=2, payment_note=:note,
              payment_update_date=:updated_at
          WHERE payment_id=:id AND payment_status NOT IN (3, 4)'
     );
@@ -309,4 +309,21 @@ function paymentRecordBonus($conn, int $mainPaymentId, int $clientId, float $bon
         'note' => $methodName . ' Transaction Bonus #' . $mainPaymentId,
         'ip' => $ip,
     ]);
+}
+
+/**
+ * Locks one payment row and reports whether it is still pending.
+ * Must be called inside an open transaction, before any balance write.
+ */
+function paymentLockPending($conn, int $paymentId): bool
+{
+    $stmt = $conn->prepare(
+        'SELECT payment_status, payment_delivery FROM payments WHERE payment_id=:id FOR UPDATE'
+    );
+    $stmt->execute(['id' => $paymentId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    return $row !== false
+        && (int) $row['payment_status'] === 1
+        && (int) $row['payment_delivery'] === 1;
 }

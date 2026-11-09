@@ -141,9 +141,11 @@ $offset = ($page * $to) - $to;
 $paginationArr = ["count" => $pageCount, "current" => $page, "next" => $page + 1, "previous" => $page - 1];
 
 // ── Main query ────────────────────────────────────────────────────────────
-$orderSql = "SELECT orders.*, services.service_name, services.service_id AS sid
+$orderSql = "SELECT orders.*,
+                    COALESCE(services.service_name, CONCAT('Service #', orders.service_id)) AS service_name,
+                    COALESCE(services.service_id, orders.service_id) AS sid
              FROM orders
-             INNER JOIN services ON services.service_id = orders.service_id
+             LEFT JOIN services ON services.service_id = orders.service_id
              WHERE {$where}
              ORDER BY orders.order_id DESC
              LIMIT :limit OFFSET :offset";

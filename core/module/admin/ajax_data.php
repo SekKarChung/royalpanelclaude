@@ -13,7 +13,7 @@ require_once PATH . "/core/lib/autoload.php";
 require_once PATH . "/int/int.php";
 require_once PATH . "/core/google/vendor/autoload.php";
 
-// Define KEY constant if not already defined (license check bypass)
+// Define the legacy compatibility flag; authentication is enforced below.
 if (!defined("KEY")) {
     define("KEY", true);
 }
@@ -28,7 +28,7 @@ if (empty($_SESSION["csrf_token"])) {
 }
 
 // Check if action is provided
-if (!isset($_POST["action"])) {
+if (!isset($_POST["action"]) || !is_string($_POST["action"])) {
     http_response_code(400);
     echo json_encode(["status" => "error", "error" => "No action specified"]);
     exit();
@@ -96,6 +96,12 @@ if (!in_array($action, $publicActions, true)) {
         exit();
     }
 
+    if ((int) ($settings['otp'] ?? 1) === 2 && ($_SESSION['otp_verified'] ?? false) !== true) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'error' => 'Administrator verification required.']);
+        exit();
+    }
+
     // ------------------------------------------------------------------
     // SECURITY: Per-action permission check
     // ------------------------------------------------------------------
@@ -104,6 +110,7 @@ if (!in_array($action, $publicActions, true)) {
     // not be able to retrieve those modals or mutate those resources.
     $actionPermissions = [
         // Providers: exposes API keys and URLs
+        "get_provider_status"  => "providers",
         "new_provider"         => "providers",
         "edit_provider"        => "providers",
         "providers_list"       => "providers",
@@ -127,21 +134,22 @@ if (!in_array($action, $publicActions, true)) {
         "delete_paymentmethod_display" => "payments",
         "bulk_payment_method_action"   => "payments",
         // Payment bonuses
-        "new_paymentbonus"     => "payment_bonus",
-        "edit_paymentbonus"    => "payment_bonus",
+        "new_paymentbonus"     => "payments_bonus",
+        "edit_paymentbonus"    => "payments_bonus",
         // Currency
         "add_currency"         => "currency_settings",
         "edit_currency"        => "currency_settings",
-        "coustm_rate"          => "currency_settings",
+        // Client discount modal belongs to the Clients module
+        "coustm_rate"          => "users",
         // Services
         "new_service"          => "services",
         "edit_service"         => "services",
         "edit_description"     => "services",
         "service-sortable"     => "services",
-        // Categories
-        "new_category"         => "category",
-        "edit_category"        => "category",
-        "category-sortable"    => "category",
+        // Categories are managed from the Services module
+        "new_category"         => "services",
+        "edit_category"        => "services",
+        "category-sortable"    => "services",
         // Subscriptions
         "new_subscriptions"    => "subscriptions",
         "edit_subscriptions"   => "subscriptions",
@@ -162,34 +170,40 @@ if (!in_array($action, $publicActions, true)) {
         "module_updates"       => "modules",
         "module_google_signin" => "modules",
         "module_invoices"      => "modules",
-        // Integrations: exposes reCAPTCHA secrets, OAuth keys
-        "edit_google"          => "integrations",
-        "edit_code"            => "integrations",
-        "edit_seo"             => "integrations",
+        // Integrations are managed from Settings > Integrations, guarded by "modules"
+        "edit_google"          => "modules",
+        "edit_code"            => "modules",
+        "edit_seo"             => "modules",
         // Orders
         "details"              => "orders",
         "order_errors"         => "orders",
         "order_comment"        => "orders",
         "order_details"        => "orders",
         "order_partial"        => "orders",
-        "all_numbers"          => "orders",
+        // Client contact list belongs to the Clients module
+        "all_numbers"          => "users",
         // Tickets
-        "new_ticket"           => "ticket",
-        "edit_ticket"          => "ticket",
+        "new_ticket"           => "tickets",
+        "edit_ticket"          => "tickets",
         // Payments
         "payment_edit"         => "payments",
         "payment_new"          => "payments",
         "payment_detail"       => "payments",
         "payment_complete_confirm" => "payments",
-        // News
-        "new_news"             => "news",
-        "edit_news"            => "news",
+        // Announcements are managed under Appearance, guarded by "pages"
+        "new_news"             => "pages",
+        "edit_news"            => "pages",
         // Subscriptions expiry
         "subscriptions_expiry" => "subscriptions",
         // Coupons
-        "yeni_kupon"           => "coupons",
+        "yeni_kupon"           => "kuponlar",
     ];
 
+    if (!array_key_exists($action, $actionPermissions)) {
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'error' => 'Unknown action.']);
+        exit();
+    }
     if (isset($actionPermissions[$action])) {
         $requiredPermission = $actionPermissions[$action];
         if (empty($userAccess[$requiredPermission])) {

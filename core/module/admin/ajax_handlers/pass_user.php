@@ -1,7 +1,41 @@
 <?php
-$id = $_POST["id"];
-$user = $conn->prepare("SELECT * FROM clients WHERE client_id=:id ");
-$user->execute(["id" => $id]);
-$user = $user->fetch(PDO::FETCH_ASSOC);
-$return = "<form class=\"form\" action=\"" . site_url("admin/clients/pass/" . $user["username"]) . "\" method=\"post\" data-xhr=\"true\"><input type=\"hidden\" name=\"csrf_token\" value=\"" . htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') . "\">\r\n\r\n        <div class=\"modal-body\">\r\n\r\n\r\n\r\n          <div class=\"form-group\">\r\n\r\n            <label>new password</label>\r\n\r\n            <div class=\"input-group\">\r\n\r\n              <input type=\"text\" class=\"form-control\" name=\"password\" value=\"\" id=\"user_password\">\r\n\r\n              <span class=\"input-group-btn\">\r\n\r\n                <button class=\"btn btn-default\" onclick=\"UserPassword()\" type=\"button\">\r\n\r\n                <span class=\"fa fa-random\" data-toggle=\"tooltip\" data-placement=\"bottom\" title=\"\" aria-hidden=\"true\" data-original-title=\"Create Password\"></span></button>\r\n\r\n              </span>\r\n\r\n            </div>\r\n\r\n          </div>\r\n\r\n\r\n\r\n        </div>\r\n\r\n\r\n\r\n          <div class=\"modal-footer\">\r\n\r\n            <button type=\"submit\" class=\"btn btn-primary\">Approve</button>\r\n\r\n            <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">Close</button>\r\n\r\n          </div>\r\n\r\n          </form>";
-echo json_encode(["content" => $return, "title" => "Edit Password"]);
+$id = (int) ($_POST["id"] ?? 0);
+$stmt = $conn->prepare("SELECT client_id, username FROM clients WHERE client_id=:id LIMIT 1");
+$stmt->execute(["id" => $id]);
+$target = $stmt->fetch(PDO::FETCH_ASSOC);
+
+if (!$target) {
+    echo json_encode([
+        "content" => '<div class="alert alert-danger">User not found.</div>',
+        "title" => "Edit Password",
+    ]);
+    exit;
+}
+
+$h = static function ($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
+};
+
+$return = '<form class="form" action="' . $h(site_url("admin/clients/pass/" . $target["username"])) . '" method="post" data-xhr="true">'
+    . '<input type="hidden" name="csrf_token" value="' . $h($_SESSION["csrf_token"] ?? "") . '">'
+    . '<div class="modal-body">'
+    . '<div class="form-group">'
+    . '<label>New password</label>'
+    . '<div class="input-group">'
+    . '<input type="text" class="form-control" name="password" value="" id="user_password" autocomplete="new-password">'
+    . '<span class="input-group-btn">'
+    . '<button class="btn btn-default" onclick="UserPassword()" type="button">'
+    . '<span class="fa fa-random" data-toggle="tooltip" data-placement="bottom" title="Create Password" aria-hidden="true"></span>'
+    . '</button>'
+    . '</span>'
+    . '</div>'
+    . '<small class="help-block">Minimum 8 characters.</small>'
+    . '</div>'
+    . '</div>'
+    . '<div class="modal-footer">'
+    . '<button type="submit" class="btn btn-primary">Update Password</button>'
+    . '<button type="button" class="btn btn-default" data-dismiss="modal">Close</button>'
+    . '</div>'
+    . '</form>';
+
+echo json_encode(["content" => $return, "title" => "Edit Password: " . $h($target["username"])]);

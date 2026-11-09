@@ -328,10 +328,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         } elseif (
             !password_verify($submittedOtp, (string) ($otpData["hash"] ?? ""))
         ) {
-            writeOtpLog(
-                "[OTP DEBUG] Wrong OTP submitted. Email: $email, Submitted: $submittedOtp, Expected hash: " .
-                    ($otpData["hash"] ?? "null"),
-            );
+            writeOtpLog("OTP verification failed.");
             $otpData["attempts"] = ((int) $otpData["attempts"]) + 1;
             $remaining = max(
                 $otpConfig["max_attempts"] - (int) $otpData["attempts"],
@@ -366,8 +363,15 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $row->execute(["email" => $email]);
             $row = $row->fetch(PDO::FETCH_ASSOC);
 
-            if (!$row) {
-                writeOtpLog("[OTP DEBUG] Account not found for email: $email");
+            $freshAccess = $row ? json_decode((string) ($row["access"] ?? ""), true) : null;
+            $pendingId = (int) ($_SESSION["otp_pending_userid"] ?? 0);
+            $sessionId = !empty($_SESSION["neira_userlogin"]) ? (int) ($_SESSION["neira_userid"] ?? 0) : 0;
+            $challengeVersion = $pendingId ? (int) ($_SESSION["otp_pending_auth_version"] ?? 0) : (int) ($_SESSION["auth_version"] ?? 0);
+            if (!$row || (int) $row["client_type"] === 1 || empty($freshAccess["admin_access"])
+                || (($pendingId ?: $sessionId) !== (int) $row["client_id"])
+                || $challengeVersion < 1 || $challengeVersion !== (int) $row['auth_version']) {
+                unset($_SESSION[$otpSessionKey]);
+                writeOtpLog("OTP account validation failed.");
                 $error = 1;
                 $errorText = "Account could not be found.";
             } else {
@@ -388,6 +392,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $_SESSION["neira_adminlogin"] = 1;
                 $_SESSION["neira_userlogin"] = 1;
                 $_SESSION["neira_userid"] = $row["client_id"];
+                $_SESSION["auth_version"] = (int) $row["auth_version"];
                 $_SESSION["recaptcha"] = false;
                 $_SESSION["otp_verified"] = true;
                 writeOtpLog(
@@ -429,6 +434,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $pendingVars = [
                     "otp_pending_username",
                     "otp_pending_userid",
+                    "otp_pending_auth_version",
                     "otp_pending_email",
                     "otp_pending_remember",
                     "otp_pending_ip",

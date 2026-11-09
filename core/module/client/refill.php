@@ -108,14 +108,18 @@ if( $searchVal !== '' ) {
         if (preg_match('/^[\d\s,]+$/', $searchTerm)) {
             $ids = $extractIds($searchTerm);
             if (!empty($ids)) {
-                $placeholders = [];
+                $refillPlaceholders = [];
+                $orderPlaceholders = [];
                 foreach (array_values($ids) as $i => $id) {
-                    $key = ":allid_{$i}";
-                    $placeholders[] = $key;
-                    $params[$key] = (int)$id;
+                    $rk = ':all_refill_' . $i;
+                    $ok = ':all_order_' . $i;
+                    $refillPlaceholders[] = $rk;
+                    $orderPlaceholders[] = $ok;
+                    $params[$rk] = (int)$id;
+                    $params[$ok] = (int)$id;
                 }
-                $idList = implode(',', $placeholders);
-                $where .= " AND (refill_status.id IN ($idList) OR refill_status.order_id IN ($idList))";
+                $where .= ' AND (refill_status.id IN (' . implode(',', $refillPlaceholders)
+                    . ') OR refill_status.order_id IN (' . implode(',', $orderPlaceholders) . '))';
             } else {
                 $where .= " AND 1=0";
             }

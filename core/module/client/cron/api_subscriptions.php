@@ -36,6 +36,9 @@ try {
     exit(1);
 }
 
+// S-CRON-04: keep SQL NOW() in the same timezone PHP writes timestamps in (APP_TIMEZONE).
+$conn->exec("SET time_zone = '" . date('P') . "'");
+
 // Fast ACK
 echo "OK\n";
 if (function_exists("fastcgi_finish_request")) {
@@ -56,6 +59,31 @@ $cronLock = new CronLock(basename(__FILE__));
 if (!$cronLock->acquire()) {
     exit();
 }
+
+// S-CRON-06: stale claim recovery — never leave paid work in cronprocessing forever.
+$conn->exec("
+  UPDATE orders
+     SET order_detail = 'cronpending', last_check = NOW()
+   WHERE order_detail = 'cronprocessing'
+     AND subscriptions_type = '2'
+     AND dripfeed = '1'
+     AND last_check < DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+");
+
+// S-CRON-10: cancel provider subscriptions whose service was disabled upstream
+// (the in-loop "service disabled" guard is unreachable because the SELECT only
+// returns 'Subscription reselling' services).
+$conn->exec("
+  UPDATE orders o
+    JOIN services s ON s.service_id = o.service_id
+     SET o.subscriptions_status = 'canceled',
+         o.order_error = 'Service disabled',
+         o.last_check = NOW()
+   WHERE o.subscriptions_type = '2'
+     AND o.subscriptions_status IN ('active','paused')
+     AND (o.subscriptions_parentid = 0 OR o.subscriptions_parentid IS NULL)
+     AND s.api_servicetype IN ('1', 1)
+");
 
 // --- helpers ---
 $smmapi = new SMMApi();
@@ -487,19 +515,40 @@ foreach ($orders as $order) {
             $conn->commit();
         } else {
             $conn->rollBack();
+            throw new RuntimeException("orders_update_failed");
         }
     } catch (Throwable $e) {
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
         debug_cron_log("Exception processing order: " . $e->getMessage());
-        $conn->rollBack();
-        // Put back to pending to retry
-        $conn
-            ->prepare(
-                "UPDATE orders SET order_detail='cronpending', last_check=:chk WHERE order_id=:id",
-            )
-            ->execute([
-                "chk" => date("Y-m-d H:i:s"),
-                "id" => $order["order_id"],
-            ]);
+        if (!empty($order_id)) {
+            // Provider subscription already exists: persist its id instead of
+            // re-submitting and creating a duplicate provider subscription.
+            try {
+                $conn->prepare(
+                    "UPDATE orders SET api_orderid=:orderid, order_detail='provider_created_local_failed', order_error='-', subscriptions_status='active', last_check=:chk WHERE order_id=:id",
+                )->execute([
+                    "orderid" => $order_id,
+                    "chk" => date("Y-m-d H:i:s"),
+                    "id" => $order["order_id"],
+                ]);
+            } catch (Throwable $persistError) {
+                debug_cron_log(
+                    "Failed to persist provider order id for #" . $order["order_id"] . ": " . $persistError->getMessage(),
+                );
+            }
+        } else {
+            // Put back to pending to retry
+            $conn
+                ->prepare(
+                    "UPDATE orders SET order_detail='cronpending', last_check=:chk WHERE order_id=:id",
+                )
+                ->execute([
+                    "chk" => date("Y-m-d H:i:s"),
+                    "id" => $order["order_id"],
+                ]);
+        }
     }
 }
 

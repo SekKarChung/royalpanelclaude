@@ -252,6 +252,15 @@ if (!function_exists("themeBuilderNormalizeStableCssRules")) {
             }
 
             $selector = $selectors[0];
+            // GrapesJS also serializes class selectors as plain strings.
+            // Normalize the accepted stable class shape before migration.
+            if (is_string($selector)) {
+                $selector = ["name" => $selector, "type" => 1];
+            }
+            if (!is_array($selector)) {
+                $droppedCount++;
+                continue;
+            }
             $selectorType = (int) ($selector["type"] ?? 1);
             if ($selectorType !== 1) {
                 $droppedCount++;
@@ -267,6 +276,7 @@ if (!function_exists("themeBuilderNormalizeStableCssRules")) {
             $rule["style"] = themeBuilderNormalizeStyleShape(
                 $rule["style"] ?? [],
             );
+            $rule["selectors"] = [["name" => $selectorName, "type" => 1]];
             $stable[] = $rule;
         }
 

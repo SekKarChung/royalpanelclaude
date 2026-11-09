@@ -36,13 +36,13 @@
 
                           <?php if($settings["alert_apibalance"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_apibalance')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+                       <a href="<?=site_url('admin/settings/alert/off/alert_apibalance')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 <span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_apibalance')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <a href="<?=site_url('admin/settings/alert/on/alert_apibalance')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
@@ -63,13 +63,13 @@
 
               <?php if($settings["alert_newmanuelservice"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_newmanuelservice')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+                       <a href="<?=site_url('admin/settings/alert/off/alert_newmanuelservice')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 <span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_newmanuelservice')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <a href="<?=site_url('admin/settings/alert/on/alert_newmanuelservice')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
@@ -90,13 +90,13 @@
 
                  <?php if($settings["alert_newpayment"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_newpayment')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+                       <a href="<?=site_url('admin/settings/alert/off/alert_newpayment')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 <span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_newpayment')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <a href="<?=site_url('admin/settings/alert/on/alert_newpayment')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
@@ -116,13 +116,13 @@
 
                  <?php if($settings["alert_newbankpayment"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_newbankpayment')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+                       <a href="<?=site_url('admin/settings/alert/off/alert_newbankpayment')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 <span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_newbankpayment')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <a href="<?=site_url('admin/settings/alert/on/alert_newbankpayment')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
@@ -143,13 +143,13 @@
 
              <?php if($settings["alert_failorder"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_failorder')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+                       <a href="<?=site_url('admin/settings/alert/off/alert_failorder')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 <span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_failorder')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <a href="<?=site_url('admin/settings/alert/on/alert_failorder')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
@@ -171,13 +171,13 @@
 
                     <?php if($settings["alert_serviceapialert"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_serviceapialert')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+                       <a href="<?=site_url('admin/settings/alert/off/alert_serviceapialert')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 <span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_serviceapialert')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <a href="<?=site_url('admin/settings/alert/on/alert_serviceapialert')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
@@ -196,13 +196,13 @@
 
                           <?php if($settings["alert_newticket"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_newticket')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+                       <a href="<?=site_url('admin/settings/alert/off/alert_newticket')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 <span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_newticket')?>?csrf=<?=$_SESSION['csrf_token']?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <a href="<?=site_url('admin/settings/alert/on/alert_newticket')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
@@ -385,4 +385,33 @@ function showMe(blockId) {
           element.style.display = 'none';
      }
 }
+
+// S-ADM-06: notification on/off toggles are POST + CSRF; never put the token in a URL.
+(function () {
+    function submitPost(action) {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        var token = meta ? (meta.getAttribute("content") || "") : "";
+        var form = document.createElement("form");
+        form.method = "post";
+        form.action = action;
+        form.style.display = "none";
+        var input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "csrf_token";
+        input.value = token;
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+    }
+    window.addEventListener("click", function (e) {
+        var el = e.target;
+        while (el && el.tagName !== "A") { el = el.parentElement; }
+        if (!el) return;
+        var href = el.getAttribute("href") || "";
+        if (!/\/admin\/settings\/alert\/(on|off)\//.test(href)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        submitPost(href);
+    }, true);
+})();
 </script>

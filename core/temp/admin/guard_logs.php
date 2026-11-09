@@ -53,6 +53,7 @@
                         </tr>
                      </thead>
                      <form id="changebulkForm" action="<?php echo site_url("admin/guard_logs/multi-action") ?>" method="post">
+                       <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                        <tbody>
                          <?php if( !$logs ): ?>
                            <tr>
@@ -66,7 +67,12 @@
                              <td><?php echo $log["action"] ?></td>
                              <td><?php echo date("H:i:s d.m.Y"); ?></td>
                              <td><?php $s = $log["ip"]; echo "<a href='https://ipapi.co/$s/json/'><i class='fa fa-search'></i> view </a>"; ?></td>
-                             <td> <a href="<?php echo site_url("admin/guard_logs/delete/".$log["id"]) ?>" style="font-size:12px">delete</a> </td>
+                             <td>
+                               <form method="post" action="<?php echo site_url("admin/guard_logs/delete/".(int)$log["id"]) ?>" style="display:inline">
+                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                                 <button type="submit" style="font-size:12px; background:none; border:none; color:#337ab7; padding:0; cursor:pointer;">delete</button>
+                               </form>
+                             </td>
                           </tr>
                         <?php endforeach; ?>
                        </tbody>

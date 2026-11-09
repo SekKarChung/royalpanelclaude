@@ -154,7 +154,7 @@ final class Twig_Extension_Core extends Twig_Extension
             new Twig_Filter('capitalize', 'twig_capitalize_string_filter', array('needs_environment' => true)),
             new Twig_Filter('upper', 'twig_upper_filter', array('needs_environment' => true)),
             new Twig_Filter('lower', 'twig_lower_filter', array('needs_environment' => true)),
-            new Twig_Filter('striptags', 'strip_tags'),
+            new Twig_Filter('striptags', 'twig_striptags_filter'),
             new Twig_Filter('trim', 'twig_trim_filter'),
             new Twig_Filter('nl2br', 'nl2br', array('pre_escape' => 'html', 'is_safe' => array('html'))),
 
@@ -419,7 +419,9 @@ function twig_date_converter(Twig_Environment $env, $date = null, $timezone = nu
     }
 
     if (null === $date || 'now' === $date) {
-        return new DateTime($date, false !== $timezone ? $timezone : $env->getExtension('Twig_Extension_Core')->getTimezone());
+        // PHP 8.1+ deprecates passing null to DateTime's string parameter.
+        // Twig has always treated a null date as "now".
+        return new DateTime('now', false !== $timezone ? $timezone : $env->getExtension('Twig_Extension_Core')->getTimezone());
     }
 
     $asString = (string) $date;
@@ -523,7 +525,7 @@ function twig_urlencode_filter($url)
         return http_build_query($url, '', '&', PHP_QUERY_RFC3986);
     }
 
-    return rawurlencode($url);
+    return rawurlencode((string) $url);
 }
 
 /**
@@ -680,6 +682,10 @@ function twig_join_filter($value, $glue = '')
  */
 function twig_split_filter(Twig_Environment $env, $value, $delimiter, $limit = null)
 {
+    // Older Twig versions relied on PHP's implicit null-to-string conversion.
+    // Preserve that empty-string behavior without PHP 8.1+ deprecation notices.
+    $value = (string) $value;
+
     if (!empty($delimiter)) {
         return null === $limit ? explode($delimiter, $value) : explode($delimiter, $value, $limit);
     }
@@ -1231,8 +1237,22 @@ function twig_title_string_filter(Twig_Environment $env, $string)
 function twig_capitalize_string_filter(Twig_Environment $env, $string)
 {
     $charset = $env->getCharset();
+    $string = (string) $string;
 
     return mb_strtoupper(mb_substr($string, 0, 1, $charset), $charset).mb_strtolower(mb_substr($string, 1, null, $charset), $charset);
+}
+
+/**
+ * Preserve Twig's historical empty-string behavior for null values on PHP 8.1+.
+ *
+ * @param mixed       $value         The value to strip
+ * @param string|null $allowedTags   Optional allowed tags
+ *
+ * @return string
+ */
+function twig_striptags_filter($value, $allowedTags = null)
+{
+    return strip_tags((string) $value, (string) $allowedTags);
 }
 
 /**

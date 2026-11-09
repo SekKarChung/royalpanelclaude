@@ -1,0 +1,154 @@
+import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+
+// A visible-controls journey that represents a first-time owner. It covers
+// the simple path from the welcome guide through editing, section insertion,
+// brand presets, device previews, saving, and publishing on the fixture app.
+// Keep it last: publishing changes the Perfect fixture theme.
+const storageState = process.env.THEME_BUILDER_STORAGE_STATE || "";
+const fixtureDsn = process.env.THEME_BUILDER_TEST_DSN || "";
+const mutationTests = process.env.THEME_BUILDER_MUTATION_TESTS === "1";
+test.skip(
+  !storageState || !fixtureDsn || !mutationTests,
+  "Set authenticated state and the dedicated mutation fixture",
+);
+
+test.afterAll(() => {
+  if (!storageState || !fixtureDsn || !mutationTests) return;
+  execFileSync("php", ["tests/theme_builder/reset_perfect_fixture.php"], {
+    cwd: process.cwd(),
+    stdio: "inherit",
+  });
+});
+
+test("first-time owner customizes, previews, saves, and publishes a page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(
+    "/admin/appearance/themes/Perfect/builder?page=dashboard&debug=1",
+  );
+  await expect(page.locator("#canvasLoader")).toBeHidden();
+  await page.evaluate(() => {
+    localStorage.removeItem("royalpanel.builder.welcome.v1");
+  });
+  await page.reload();
+
+  const welcome = page.locator("#bldWelcomeModal");
+  await expect(welcome).toHaveAttribute("aria-hidden", "false");
+  await page.locator("#bldWelcomeStart").click();
+  await expect(welcome).toHaveAttribute("aria-hidden", "true");
+
+  const frame = page.frameLocator("iframe.gjs-frame");
+  const profileTitle = frame.locator(
+    '[data-bld-node="dashboard.profile-title"]',
+  );
+  await profileTitle.click();
+  const content = page.locator(
+    "#friendlyInspector textarea[data-fi-action='content']",
+  );
+  await expect(content).toBeVisible();
+  await content.fill("Your account at a glance");
+  await expect(profileTitle).toContainText("Your account at a glance");
+
+  // Add a ready-made section by clicking its named card in the Add drawer.
+  const heroCard = page.locator(
+    '#blocksContainer .gjs-block[data-id="hero-section"]',
+  );
+  await expect(heroCard).toBeVisible();
+  await heroCard.click();
+  const hero = frame.locator('[data-bld-block-id="hero-section"] h1').last();
+  await expect(hero).toBeVisible();
+  await hero.click();
+  await expect(content).toBeVisible();
+  await content.fill("Grow your social presence");
+  await expect(hero).toContainText("Grow your social presence");
+
+  // Change the visual theme with a named preset and inspect every viewport.
+  await page.locator('#builderRail [data-rail-tab="brand"]').click();
+  await page.locator('#bldColorPresets [data-preset="ocean"]').click();
+  await expect(page.locator("#cssPrimary")).toHaveValue("#06b6d4");
+  for (const [device, className] of [
+    ["Tablet", "bld-device-tablet"],
+    ["Mobile", "bld-device-mobile"],
+    ["Desktop", "bld-device-desktop"],
+  ]) {
+    await page.locator(`.tb-device[data-device="${device}"]`).click();
+    await expect(frame.locator("body")).toHaveClass(new RegExp(className));
+  }
+
+  // Keep Brand open while saving: the global actions must remain usable when
+  // the responsive toolbar wraps onto multiple rows.
+  const toolbarBottom = await page
+    .locator(".builder-topbar")
+    .evaluate((toolbar) => toolbar.getBoundingClientRect().bottom);
+  const drawerTop = await page
+    .locator("#bldColorDrawer")
+    .evaluate((drawer) => parseFloat(getComputedStyle(drawer).top));
+  expect(drawerTop).toBeGreaterThanOrEqual(toolbarBottom);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const toolbar = document.querySelector(".builder-topbar");
+        const drawer = document.querySelector("#bldColorDrawer");
+        return (
+          parseFloat(getComputedStyle(drawer).top) -
+          toolbar.getBoundingClientRect().bottom
+        );
+      }),
+    )
+    .toBeGreaterThanOrEqual(0);
+  await page.setViewportSize({ width: 720, height: 900 });
+  await expect(page.locator(".builder-shell")).toBeVisible();
+  await expect(page.locator(".bld-too-small")).toBeHidden();
+  await expect(page.locator("#tbSave")).toBeVisible();
+  await expect(page.locator("#bldBreadcrumbPath")).toBeVisible();
+  const footerMetrics = await page.locator(".canvas-footer").evaluate((footer) => ({
+    clientHeight: footer.clientHeight,
+    scrollHeight: footer.scrollHeight,
+    clientWidth: footer.clientWidth,
+    scrollWidth: footer.scrollWidth,
+  }));
+  expect(footerMetrics.scrollHeight).toBeLessThanOrEqual(
+    footerMetrics.clientHeight + 1,
+  );
+  expect(footerMetrics.scrollWidth).toBeLessThanOrEqual(
+    footerMetrics.clientWidth + 1,
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  const saveResponsePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes("/builder/save?page=dashboard") &&
+      response.request().method() === "POST",
+  );
+  await page.locator("#tbSave").click();
+  const saveResponse = await saveResponsePromise;
+  expect(saveResponse.status()).toBe(200);
+  expect((await saveResponse.json()).success).toBe(true);
+
+  const publishResponsePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes("/builder/publish?page=dashboard") &&
+      response.request().method() === "POST",
+  );
+  await page.locator("#tbPublish").click();
+  await expect(page.locator("#bldGoLiveModal")).toHaveAttribute(
+    "aria-hidden",
+    "false",
+  );
+  await expect(page.locator("#bldGoLiveConfirm")).toBeEnabled();
+  await page.locator("#bldGoLiveConfirm").click();
+  const publishResponse = await publishResponsePromise;
+  expect(publishResponse.status()).toBe(200);
+  const publishResult = await publishResponse.json();
+  expect(publishResult.success).toBe(true);
+
+  const status = await page.request.get(
+    "/admin/appearance/themes/Perfect/builder/status?page=dashboard",
+  );
+  expect(status.status()).toBe(200);
+  const statusResult = await status.json();
+  expect(statusResult.published.checksum).toBe(publishResult.checksum);
+});

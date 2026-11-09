@@ -33,6 +33,9 @@ try {
     exit("DB error");
 }
 
+// S-CRON-04: keep SQL NOW() in the same timezone PHP writes timestamps in (APP_TIMEZONE).
+$pdo->exec("SET time_zone = '" . date('P') . "'");
+
 /* Quick ack so cron-job.org doesn't wait */
 echo "OK\n";
 if (function_exists("fastcgi_finish_request")) {
@@ -106,14 +109,14 @@ $claim = $pdo->prepare("
 ");
 $incDelivery = $pdo->prepare("
   UPDATE orders
-     SET dripfeed_delivery = dripfeed_delivery + 1,
-         last_error = 0,
-         order_error = '-',
-         dripfeed_status = CASE
+     SET dripfeed_status = CASE
              WHEN dripfeed_delivery + 1 >= dripfeed_runs THEN 'completed'
              ELSE dripfeed_status
-         END
-   WHERE order_id = :id
+         END,
+         dripfeed_delivery = dripfeed_delivery + 1,
+         last_error = 0,
+         order_error = '-'
+   WHERE order_id = :id AND dripfeed_status = 'active' AND dripfeed_delivery < dripfeed_runs
 ");
 $insertChild = $pdo->prepare("
   INSERT INTO orders
@@ -209,25 +212,45 @@ foreach ($parents as $p) {
 
     // Failure guard: do not insert child when provider returned no order ID
     if ($apiOrderId === "") {
-        $failure = $pdo->prepare(
-            "UPDATE orders
-           SET last_error = last_error + 1,
-               order_error = :error,
-               last_check = NOW(),
-               dripfeed_status = CASE
-                   WHEN last_error + 1 >= 3 THEN 'canceled'
-                   ELSE dripfeed_status
-               END
-           WHERE order_id = :id",
-        );
-        $failure->execute([
-            "error" => substr($errTxt, 0, 255),
-            "id" => $p["order_id"],
-        ]);
-        Logger::cron("dripfeed_provider_failure", [
-            "order_id" => (int) $p["order_id"],
-            "error" => substr($errTxt, 0, 255),
-        ]);
+        $pdo->beginTransaction();
+        try {
+            $lockRow = $pdo->prepare(
+                "SELECT client_id, order_charge, dripfeed_runs, dripfeed_delivery, dripfeed_status
+                   FROM orders WHERE order_id = :id FOR UPDATE"
+            );
+            $lockRow->execute(["id" => $p["order_id"]]);
+            $row = $lockRow->fetch(PDO::FETCH_ASSOC);
+            if ($row && $row["dripfeed_status"] === "active") {
+                $pdo->prepare(
+                    "UPDATE orders
+                        SET dripfeed_status = CASE WHEN last_error + 1 >= 3 THEN 'canceled' ELSE dripfeed_status END,
+                            last_error = last_error + 1, order_error = :error, last_check = NOW()
+                      WHERE order_id = :id"
+                )->execute(["error" => substr($errTxt, 0, 255), "id" => $p["order_id"]]);
+                $state = $pdo->prepare("SELECT last_error, dripfeed_status FROM orders WHERE order_id = :id");
+                $state->execute(["id" => $p["order_id"]]);
+                $state = $state->fetch(PDO::FETCH_ASSOC);
+                $runs = (int) $row["dripfeed_runs"];
+                $remaining = max(0, $runs - (int) $row["dripfeed_delivery"]);
+                if ($state && $state["dripfeed_status"] === "canceled" && $runs > 0
+                    && $remaining > 0 && (float) $row["order_charge"] > 0) {
+                    $refund = round((float) $row["order_charge"] / $runs * $remaining, 4);
+                    $pdo->prepare(
+                        "UPDATE clients SET balance = balance + :b, spent = spent - :s WHERE client_id = :cid"
+                    )->execute(["b" => $refund, "s" => $refund, "cid" => (int) $row["client_id"]]);
+                    $pdo->prepare(
+                        "INSERT INTO client_report SET client_id = :cid, action = :a, report_ip = 'cron', report_date = NOW()"
+                    )->execute([
+                        "cid" => (int) $row["client_id"],
+                        "a" => $refund . " refunded for auto-canceled drip-feed #" . (int) $p["order_id"] . ".",
+                    ]);
+                }
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            Logger::cron("dripfeed_failure_refund_error", ["order_id" => (int) $p["order_id"], "error" => $e->getMessage()]);
+        }
         continue;
     }
 

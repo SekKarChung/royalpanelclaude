@@ -38,15 +38,15 @@
                                         </td>
                                         <td style="vertical-align: middle; text-align: center; padding: 1rem;">
                                             {% if update.action_type == 'price_decreased' %}
-                                                <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">ðŸ“‰ Price Decreased</span>
+                                                <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;"><i class="fas fa-arrow-down" aria-hidden="true"></i> Price Decreased</span>
                                             {% elseif update.action_type == 'price_increased' %}
-                                                <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">ðŸ“ˆ Price Increased</span>
+                                                <span class="badge" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;"><i class="fas fa-chart-line" aria-hidden="true"></i> Price Increased</span>
                                             {% elseif update.action_type == 'added' %}
-                                                <span class="badge" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">âœ¨ Service Added</span>
+                                                <span class="badge" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6; border: 1px solid rgba(59, 130, 246, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;"><i class="fas fa-plus-circle" aria-hidden="true"></i> Service Added</span>
                                             {% elseif update.action_type == 'disabled' %}
-                                                <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">âŒ Service Disabled</span>
+                                                <span class="badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;"><i class="fas fa-times-circle" aria-hidden="true"></i> Service Disabled</span>
                                             {% elseif update.action_type == 'enabled' %}
-                                                <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">âœ… Service Enabled</span>
+                                                <span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;"><i class="fas fa-check-circle" aria-hidden="true"></i> Service Enabled</span>
                                             {% else %}
                                                 <span class="badge" style="background: rgba(255, 255, 255, 0.05); color: var(--text-primary); border: 1px solid var(--border-color); padding: 5px 10px; font-size: 0.8rem; border-radius: 4px; display: inline-block;">{{ update.action_type }}</span>
                                             {% endif %}
@@ -80,27 +80,5 @@
         </section>
     </div>
 </div>
-
-<script>
-document.querySelectorAll('#updates-page tbody .badge').forEach(function (badge) {
-    var label = badge.textContent.replace(/[^\x00-\x7F]/g, '').trim();
-    var icon = {
-        'Price Decreased': 'fa-arrow-down',
-        'Price Increased': 'fa-chart-line',
-        'Service Added': 'fa-plus-circle',
-        'Service Disabled': 'fa-times-circle',
-        'Service Enabled': 'fa-check-circle'
-    }[label];
-
-    if (icon) {
-        badge.textContent = '';
-        var iconElement = document.createElement('i');
-        iconElement.className = 'fas ' + icon;
-        iconElement.setAttribute('aria-hidden', 'true');
-        badge.appendChild(iconElement);
-        badge.appendChild(document.createTextNode(' ' + label));
-    }
-});
-</script>
 
 {% include 'footer.twig' %}

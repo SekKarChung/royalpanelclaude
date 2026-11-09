@@ -33,8 +33,8 @@ if($_SESSION["neira_userlogin"] == 1 ):
           // Only active subscriptions are pausable; expired must not be paused
           $row = $conn->prepare("SELECT orders.*, services.api_servicetype, services.service_api, service_api.api_url, service_api.api_key
                                   FROM orders
-                                  INNER JOIN services ON services.service_id = orders.service_id
-                                  INNER JOIN service_api ON service_api.id = services.service_api
+                                  LEFT JOIN services ON services.service_id = orders.service_id
+                                  LEFT JOIN service_api ON service_api.id = services.service_api
                                   WHERE orders.order_id=:id && orders.client_id=:cid && orders.subscriptions_status=:status ");
           $row->execute(array("id" => $order_id, "cid" => $user["client_id"], "status" => "active"));
           if ($row->rowCount()):
@@ -56,8 +56,8 @@ if($_SESSION["neira_userlogin"] == 1 ):
       elseif (route(1) == "resume"):
           $row = $conn->prepare("SELECT orders.*, services.api_servicetype, services.service_api, service_api.api_url, service_api.api_key
                                   FROM orders
-                                  INNER JOIN services ON services.service_id = orders.service_id
-                                  INNER JOIN service_api ON service_api.id = services.service_api
+                                  LEFT JOIN services ON services.service_id = orders.service_id
+                                  LEFT JOIN service_api ON service_api.id = services.service_api
                                   WHERE orders.order_id=:id && orders.client_id=:cid && orders.subscriptions_status=:status ");
           $row->execute(array("id" => $order_id, "cid" => $user["client_id"], "status" => "paused"));
           if ($row->rowCount()):
@@ -75,8 +75,8 @@ if($_SESSION["neira_userlogin"] == 1 ):
       elseif (route(1) == "stop"):
           $row = $conn->prepare("SELECT orders.*, services.api_servicetype, services.service_api, service_api.api_url, service_api.api_key
                                   FROM orders
-                                  INNER JOIN services ON services.service_id = orders.service_id
-                                  INNER JOIN service_api ON service_api.id = services.service_api
+                                  LEFT JOIN services ON services.service_id = orders.service_id
+                                  LEFT JOIN service_api ON service_api.id = services.service_api
                                   WHERE orders.order_id=:id && orders.client_id=:cid && ( orders.subscriptions_status=:status || orders.subscriptions_status=:status2 ) ");
           $row->execute(array("id" => $order_id, "cid" => $user["client_id"], "status" => "paused", "status2" => "active"));
           if ($row->rowCount()):
@@ -151,7 +151,7 @@ if($_SESSION["neira_userlogin"] == 1 ):
   $where = ($page * $to) - $to;
   $paginationArr = ["count" => $pageCount, "current" => $page, "next" => $page + 1, "previous" => $page - 1];
 
-  $orders = $conn->prepare("SELECT * FROM orders INNER JOIN services ON services.service_id = orders.service_id WHERE 1=1 $search_where ORDER BY orders.order_id DESC LIMIT $where,$to ");
+  $orders = $conn->prepare("SELECT orders.*, COALESCE(services.service_name, CONCAT('Service #', orders.service_id)) AS service_name FROM orders LEFT JOIN services ON services.service_id = orders.service_id WHERE 1=1 $search_where ORDER BY orders.order_id DESC LIMIT $where,$to ");
   $orders->execute($search_params);
   $orders = $orders->fetchAll(PDO::FETCH_ASSOC);
 

@@ -9,7 +9,7 @@ try {
     $current_page = $_REQUEST["page"] ?? "";
 
     // Fetch broadcasts with priority sorting and date filtering
-    if (!isset($conn) || !($conn instanceof PDO)) {
+    if (!is_object($conn) || !method_exists($conn, "prepare")) {
         echo json_encode(["error" => "Database not available"]);
         exit();
     }

@@ -1,6 +1,6 @@
 <?php
 
-if ($settings["enable_transfer_funds"] == 2) {
+if ((int) ($settings["enable_transfer_funds"] ?? 1) !== 2) {
     header("Location: " . site_url(""));
     exit();
 }
@@ -14,14 +14,17 @@ unset($_SESSION["error_msg"]);
 $title .= $languageArray["transferfunds.title"];
 if ($_SESSION["neira_userlogin"] != 1 || $user["client_type"] == 1) {
     Header("Location:" . site_url("logout"));
+        exit();
 }
 
 if ($_SESSION["neira_userlogin"] == 1):
     if ($settings["sms_verify"] == 2 && $user["sms_verify"] != 2) {
         header("Location:" . site_url("verify/sms"));
+        exit();
     }
     if ($settings["mail_verify"] == 2 && $user["mail_verify"] != 2) {
         header("Location:" . site_url("verify/mail"));
+        exit();
     }
 endif;
 
@@ -45,7 +48,9 @@ if ($_POST && $_POST["username"]) {
         endforeach;
 
         $receiver_username = $_POST["username"];
-        $amount = htmlentities($_POST["amount"]);
+        $amountRaw = trim((string) ($_POST["amount"] ?? ""));
+        // Plain decimal only, at most 2 decimals; rejects 1e3, 0x1A, INF, negatives.
+        $amount = preg_match('/^\d{1,9}(\.\d{1,2})?$/', $amountRaw) ? $amountRaw : "";
 
         $fees = $conn->prepare("SELECT fundstransfer_fees FROM settings");
         $fees->execute([]);
@@ -60,7 +65,7 @@ if ($_POST && $_POST["username"]) {
             $errorText = $languageArray["transferfunds.bank.amountNotNumeric"];
         } else {
             $receiver = $conn->prepare(
-                "SELECT * FROM clients WHERE username=:username && client_id !=:id",
+                "SELECT * FROM clients WHERE username=:username && client_id !=:id && client_type != 1",
             );
             $receiver->execute([
                 "username" => $receiver_username,
@@ -75,25 +80,37 @@ if ($_POST && $_POST["username"]) {
                 $errorText =
                     $languageArray["transferfunds.bank.usernameNotFound"];
             } else {
-                $afterFees = $amount - ($amount * $fees) / 100;
+                if (!is_numeric($fees) || !preg_match('/^\d{1,3}(?:\.\d{1,8})?$/', (string) $fees)
+                    || bccomp((string) $fees, '100', 8) > 0) {
+                    $error = 1;
+                    $errorText = 'Transfer fee configuration is invalid.';
+                } else {
+                $net = bcdiv(bcmul($amount, bcsub('100', (string) $fees, 8), 10), '100', 10);
+                $afterFees = bcadd($net, '0.005', 2);
 
                 // Wrap transfer in transaction with FOR UPDATE to prevent
                 // race conditions (balance loophole)
                 try {
                     $conn->beginTransaction();
 
-                    // Lock sender row and re-check balance inside transaction
-                    $lock = $conn->prepare(
-                        "SELECT balance FROM clients WHERE client_id = :id FOR UPDATE",
-                    );
-                    $lock->execute(["id" => $client["client_id"]]);
-                    $freshSender = $lock->fetch(PDO::FETCH_ASSOC);
-
-                    if (
-                        !$freshSender ||
-                        (float) $freshSender["balance"] < (float) $amount
-                    ) {
-                        throw new RuntimeException("Insufficient balance");
+                    // A consistent lock order prevents opposing transfers deadlocking.
+                    $ids = [(int) $client['client_id'], (int) $receiver_id];
+                    sort($ids, SORT_NUMERIC);
+                    $lock = $conn->prepare('SELECT * FROM clients WHERE client_id=:id FOR UPDATE');
+                    $locked = [];
+                    foreach ($ids as $id) {
+                        $lock->execute(['id' => $id]);
+                        $locked[$id] = $lock->fetch(PDO::FETCH_ASSOC);
+                    }
+                    $freshSender = $locked[(int) $client['client_id']] ?? null;
+                    $freshReceiver = $locked[(int) $receiver_id] ?? null;
+                    if (!$freshSender || !$freshReceiver || (int) $freshSender['client_type'] === 1
+                        || (int) $freshReceiver['client_type'] === 1
+                        || ((int) $settings['sms_verify'] === 2 && (int) $freshSender['sms_verify'] !== 2)
+                        || ((int) $settings['mail_verify'] === 2 && (int) $freshSender['mail_verify'] !== 2)
+                        || bccomp($afterFees, '0', 2) <= 0
+                        || bccomp((string) $freshSender['balance'], $amount, 8) < 0) {
+                        throw new RuntimeException('Transfer is unavailable.');
                     }
 
                     // Deduct from sender
@@ -147,22 +164,8 @@ if ($_POST && $_POST["username"]) {
                             "Transfered funds from " . $client["username"],
                         "date" => date("Y-m-d H:i:s"),
                         "date2" => date("Y-m-d H:i:s"),
-                        "balance" => $receiver["balance"],
+                        "balance" => $freshReceiver["balance"],
                         "client_id" => $receiver["client_id"],
-                    ]);
-
-                    sendMail([
-                        "subject" => "Funds received",
-                        "body" =>
-                            "Hello " .
-                            $receiver_username .
-                            ", " .
-                            $client["username"] .
-                            " Transfered $" .
-                            $afterFees .
-                            " to your wallet.  " .
-                            site_url("login"),
-                        "mail" => $receiver["email"],
                     ]);
 
                     $conn
@@ -180,7 +183,27 @@ if ($_POST && $_POST["username"]) {
                             "dt" => date("Y-m-d H:i:s"),
                         ]);
 
+                    $conn->prepare('INSERT INTO client_report SET client_id=:cid, action=:act, report_ip=:ip, report_date=:dt')
+                        ->execute(['cid' => $receiver_id, 'act' => 'Received transfer from ' . $client['username'], 'ip' => GetIP(), 'dt' => date('Y-m-d H:i:s')]);
                     $conn->commit();
+                    try {
+                    sendMail([
+                        "subject" => "Funds received",
+                        "body" =>
+                            "Hello " .
+                            $receiver_username .
+                            ", " .
+                            $client["username"] .
+                            " Transfered $" .
+                            $afterFees .
+                            " to your wallet.  " .
+                            site_url("login"),
+                        "mail" => $receiver["email"],
+                    ]);
+
+                    } catch (Throwable $e) {
+                        Logger::error('Transfer notification failed', ['exception_class' => get_class($e)], 'error');
+                    }
 
                     $success = 1;
                     $successText = str_replace(
@@ -191,7 +214,7 @@ if ($_POST && $_POST["username"]) {
                     $_SESSION["success_msg"] = $successText;
                     header("Location:" . site_url("transferfunds"));
                     exit();
-                } catch (Exception $e) {
+                } catch (Throwable $e) {
                     if ($conn->inTransaction()) {
                         $conn->rollBack();
                     }
@@ -199,6 +222,7 @@ if ($_POST && $_POST["username"]) {
                     $errorText =
                         $languageArray["transferfunds.bank.enoughBalance"] ??
                         "Transaction failed. Please try again.";
+                }
                 }
             }
         }

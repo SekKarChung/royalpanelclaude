@@ -34,8 +34,8 @@ die();
   $email          = mb_strtolower(htmlentities(trim($_POST["email"])));
   $username       = mb_strtolower(htmlentities(trim($_POST["username"])));
   $phone          = htmlentities(trim($_POST["telephone"]));
-  $pass           = htmlentities($_POST["password"]);
-  $pass_again     = htmlentities($_POST["password_again"]);
+  $pass           = (string) $_POST["password"];
+  $pass_again     = (string) $_POST["password_again"];
   $terms          = htmlentities($_POST["terms"]);
   $captcha        = $_POST['g-recaptcha-response'] ?? '';
   $googlesecret   = $settings["recaptcha_secret"];
@@ -73,7 +73,7 @@ die();
   }elseif( $settings["skype_area"] == 2 && !empty($phone) && !preg_match('/^\+?[0-9]{7,15}$/', preg_replace('/[\s\-\(\)]/', '', $phone)) ){
     $error      = 1;
     $errorText  = $languageArray["error.signup.telephone"];
-  }elseif( strlen($pass) < 8 ){
+  }elseif( (strlen($pass) < 8 || strlen($pass) > 72 || strpos($pass, "\0") !== false) ){
     $error      = 1;
     $errorText  = $languageArray["error.signup.password"];
   }elseif( $pass != $pass_again ){
@@ -84,7 +84,7 @@ die();
     $errorText  = $languageArray["error.signup.terms"];
   }else{
     $apikey = CreateApiKey($_POST);
-    $referral_code = substr(md5(microtime()),rand(0,26),5);
+    $referral_code = substr(bin2hex(random_bytes(8)), 0, 8);
 
     $conn->beginTransaction();
     $insert = $conn->prepare("INSERT INTO clients SET

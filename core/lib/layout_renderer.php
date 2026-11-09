@@ -16,6 +16,30 @@ if (!function_exists("array_is_list")) {
     }
 }
 
+/**
+ * Recursively HTML-escape string values in builder component props.
+ * Keys listed in $htmlSafeKeys are left untouched (they may contain
+ * intentional markup from the builder's rich-text editor).
+ */
+if (!function_exists("escapeBuilderProps")) {
+    function escapeBuilderProps(
+        array $props,
+        array $htmlSafeKeys = ["content", "html"],
+    ): array {
+        $escaped = [];
+        foreach ($props as $key => $value) {
+            if (is_string($value) && !in_array($key, $htmlSafeKeys, true)) {
+                $escaped[$key] = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8");
+            } elseif (is_array($value)) {
+                $escaped[$key] = escapeBuilderProps($value, $htmlSafeKeys);
+            } else {
+                $escaped[$key] = $value;
+            }
+        }
+        return $escaped;
+    }
+}
+
 if (!function_exists("renderDashboardLayout")) {
     function renderDashboardLayout(
         $layoutJson,
@@ -74,6 +98,7 @@ if (!function_exists("renderBuilderChildren")) {
         $components,
         array $userData,
         $twig = null,
+        bool $strict = false,
     ): string {
         if (is_string($components)) {
             return renderBuilderCleanContent($components);
@@ -85,10 +110,33 @@ if (!function_exists("renderBuilderChildren")) {
 
         $html = "";
         foreach ($components as $component) {
-            $html .= renderBuilderComponent($component, $userData, $twig);
+            $html .= renderBuilderComponent($component, $userData, $twig, $strict);
         }
 
         return $html;
+    }
+}
+
+if (!function_exists("themeBuilderDynamicRenderIgnoredTypes")) {
+    /**
+     * Dynamic blocks whose template renders live data from the database. Their
+     * saved child components are preview-only snapshots: the storefront
+     * renderer ignores them (`children` is always empty), so the builder must
+     * not serialize them either.
+     *
+     * @return list<string>
+     */
+    function themeBuilderDynamicRenderIgnoredTypes(): array
+    {
+        return [
+            "recent-orders-table",
+            "services-preview",
+            "faq-accordion",
+            "news-slider",
+            "referral-widget",
+            "ticket-summary-card",
+            "api-key-card",
+        ];
     }
 }
 
@@ -97,6 +145,7 @@ if (!function_exists("renderBuilderComponent")) {
         $component,
         array $userData,
         $twig = null,
+        bool $strict = false,
     ): string {
         if (is_string($component)) {
             return renderBuilderCleanContent($component);
@@ -143,6 +192,7 @@ if (!function_exists("renderBuilderComponent")) {
             $component["components"] ?? [],
             $userData,
             $twig,
+            $strict,
         );
         $content = isset($component["content"])
             ? renderBuilderCleanContent((string) $component["content"])
@@ -201,21 +251,13 @@ if (!function_exists("renderBuilderComponent")) {
                     $userData["_news_items"] ?? ($userData["newsList"] ?? []);
 
                 $props = is_array($component["props"] ?? null)
-                    ? $component["props"]
+                    ? escapeBuilderProps($component["props"])
                     : [];
                 $maxItems = max(1, min(50, (int) ($props["max_items"] ?? 8)));
 
                 $templateChildren = in_array(
                     $type,
-                    [
-                        "recent-orders-table",
-                        "services-preview",
-                        "faq-accordion",
-                        "news-slider",
-                        "referral-widget",
-                        "ticket-summary-card",
-                        "api-key-card",
-                    ],
+                    themeBuilderDynamicRenderIgnoredTypes(),
                     true,
                 )
                     ? ""
@@ -272,7 +314,7 @@ if (!function_exists("renderBuilderComponent")) {
                     "[builder:component-render] {$type} failed: " .
                         $e->getMessage(),
                 );
-                if (isset($strict) && $strict) {
+                if ($strict) {
                     throw $e;
                 }
                 return "";
@@ -709,7 +751,20 @@ if (!function_exists("renderBuilderCleanContent")) {
     function renderBuilderCleanContent(string $content): string
     {
         try {
-            return themeBuilderSanitizeCustomHtmlFragment($content);
+            $html = themeBuilderSanitizeCustomHtmlFragment($content);
+
+            // Defense-in-depth for layouts published before the sanitizer
+            // fix: strip stray control bytes and neutralize active URL schemes
+            // even if a stored fragment already contains a serialized
+            // javascript: href.
+            $html = preg_replace('/[\x00-\x1F\x7F]/', '', $html);
+            $html = preg_replace(
+                '/(\s(?:href|src|action|formaction|poster|xlink:href)\s*=\s*)(["\']?)\s*(?:javascript|vbscript|data):[^"\'\s>]*/i',
+                '$1$2#',
+                $html
+            );
+
+            return $html;
         } catch (Throwable $error) {
             error_log("[builder:content-sanitize] " . $error->getMessage());
             return "";
@@ -756,11 +811,12 @@ if (!function_exists("renderBuilderSectionFragments")) {
                 $renderSlot = static function (
                     array $components,
                     string $slot,
-                ) use ($userData, $twig, $pageSlug, $sectionKey): string {
+                ) use ($userData, $twig, $pageSlug, $sectionKey, $strict): string {
                     $slotHtml = renderBuilderChildren(
                         $components,
                         $userData,
                         $twig,
+                        $strict,
                     );
                     if (trim($slotHtml) === "") {
                         return "";
@@ -850,11 +906,10 @@ if (!function_exists("renderBuilderNodeOverrides")) {
                     ) &&
                     is_string($override["content"] ?? null)
                 ) {
-                    $node["content"] = htmlspecialchars(
-                        $override["content"],
-                        ENT_QUOTES | ENT_SUBSTITUTE,
-                        "UTF-8",
-                    );
+                    // Leave escaping to Twig's autoescaping (the validator
+                    // already forbids HTML/Twig markup in override content);
+                    // escaping here too would double-encode "&" and quotes.
+                    $node["content"] = (string) $override["content"];
                 }
 
                 $allowedAttributes = themeBuilderAllowedBaseAttributes(
@@ -866,11 +921,10 @@ if (!function_exists("renderBuilderNodeOverrides")) {
                 if (is_array($attributes)) {
                     foreach ($allowedAttributes as $name) {
                         if (is_string($attributes[$name] ?? null)) {
-                            $node["attributes"][$name] = htmlspecialchars(
-                                $attributes[$name],
-                                ENT_QUOTES | ENT_SUBSTITUTE,
-                                "UTF-8",
-                            );
+                            // Twig autoescaping handles the output; attribute
+                            // values were validated on save.
+                            $node["attributes"][$name] =
+                                (string) $attributes[$name];
                         }
                     }
                 }

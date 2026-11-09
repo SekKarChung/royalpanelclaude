@@ -86,8 +86,8 @@ if ($request === "refill") {
     $stmt = $conn->prepare(
         "SELECT o.*, s.service_name, s.refill_type, s.refill_period, sa.api_key, sa.api_url
          FROM orders o
-         INNER JOIN services s ON s.service_id = o.service_id
-         INNER JOIN service_api sa ON sa.id = o.order_api
+         LEFT JOIN services s ON s.service_id = o.service_id
+         LEFT JOIN service_api sa ON sa.id = o.order_api
          WHERE o.order_id = :order_id AND o.client_id = :client_id
          LIMIT 1",
     );
@@ -100,6 +100,18 @@ if ($request === "refill") {
             "error",
             "Not Found",
             "Order not found or access denied.",
+        );
+    }
+
+    if (($order["refill_type"] ?? null) === null
+        || empty($order["api_key"]) || empty($order["api_url"])) {
+        // Historical order whose service/provider row was removed — keep it visible
+        // but explain why refill cannot be requested (S-RT-03).
+        ordersJsonResponse(
+            422,
+            "error",
+            "Service unavailable",
+            "Service no longer available.",
         );
     }
 
@@ -233,13 +245,25 @@ if ($request === "cancel") {
     $stmt = $conn->prepare(
         "SELECT o.*, s.service_name, s.cancel_type, sa.api_key, sa.api_url
          FROM orders o
-         INNER JOIN services s ON s.service_id = o.service_id
-         INNER JOIN service_api sa ON sa.id = o.order_api
+         LEFT JOIN services s ON s.service_id = o.service_id
+         LEFT JOIN service_api sa ON sa.id = o.order_api
          WHERE o.order_id = :order_id AND o.client_id = :client_id
          LIMIT 1",
     );
     $stmt->execute(["order_id" => $orderId, "client_id" => $clientId]);
     $order = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($order
+        && (($order["cancel_type"] ?? null) === null
+            || empty($order["api_key"]) || empty($order["api_url"]))) {
+        // Historical order whose service/provider row was removed (S-RT-03).
+        ordersJsonResponse(
+            422,
+            "error",
+            "Service unavailable",
+            "Service no longer available.",
+        );
+    }
 
     // 2. Eligibility check
     $cancelStatuses = ["pending", "processing", "inprogress"];

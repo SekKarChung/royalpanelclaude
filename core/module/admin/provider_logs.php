@@ -10,8 +10,22 @@
   endif;
 
 
-  $logs = $conn->prepare("SELECT * FROM serviceapi_alert ORDER BY id DESC ");
-  $logs->execute(array());
+  // S-RT-01: paginate. serviceapi_alert holds ~407k rows / ~93 MB, and loading
+  // the whole table with fetchAll() exceeded the PHP memory limit on every view
+  // (HTTP 200 with a fatal body). Render 100 rows per page instead.
+  $page      = max(1, (int) ($_GET["page"] ?? 1));
+  $perPage   = 100;
+  $countLogs = (int) $conn->query("SELECT COUNT(*) FROM serviceapi_alert")->fetchColumn();
+  $pageCount = max(1, (int) ceil($countLogs / $perPage));
+  if ($page > $pageCount) {
+      $page = $pageCount;
+  }
+  $offset = ($page - 1) * $perPage;
+
+  $logs = $conn->prepare("SELECT * FROM serviceapi_alert ORDER BY id DESC LIMIT :lim OFFSET :off");
+  $logs->bindValue(":lim", $perPage, PDO::PARAM_INT);
+  $logs->bindValue(":off", $offset, PDO::PARAM_INT);
+  $logs->execute();
   $logs = $logs->fetchAll(PDO::FETCH_ASSOC);
 
 

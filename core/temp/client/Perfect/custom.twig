@@ -3,7 +3,7 @@
 {{ builder_sections['page-main']['before']|default('')|raw }}
 <div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
     {% if builder_node_overrides['custom.content']['content'] is defined and builder_node_overrides['custom.content']['content'] != '' %}
-        {{ builder_node_overrides['custom.content']['content']|raw }}
+        {{ builder_node_overrides['custom.content']['content'] }}
     {% else %}
         <div class="container" style="padding: 120px 0; text-align: center;">
             <h2>{{ title }}</h2>

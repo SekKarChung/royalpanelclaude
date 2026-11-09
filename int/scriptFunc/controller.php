@@ -11,7 +11,7 @@ use PHPMailer\PHPMailer\Exception;
 function CreateApiKey($data)
 {
     global $conn;
-    $apikey = md5($data["email"] . $data["username"] . rand(9999, 2324332));
+    $apikey = bin2hex(random_bytes(16)); // 128-bit CSPRNG key, same 32-char hex format
     $row = $conn->prepare("SELECT * FROM clients WHERE apikey = :key");
     $row->execute(["key" => $apikey]);
     if ($row->rowCount()) {
@@ -321,19 +321,8 @@ function userlogin_check($username, $pass)
         return false;
     }
 
-    // Try bcrypt first (new hashes start with $2y$)
-    if (strpos($row["password"], '$2y$') === 0) {
-        $ok = password_verify($pass, $row["password"]);
-    } else {
-        // Legacy MD5 fallback
-        $ok = ($row["password"] === md5($pass));
-        // Auto-upgrade legacy password to bcrypt on successful login
-        if ($ok) {
-            $newHash = password_hash($pass, PASSWORD_BCRYPT);
-            $upd = $conn->prepare("UPDATE clients SET password=:pw WHERE client_id=:id");
-            $upd->execute(['pw' => $newHash, 'id' => $row['client_id']]);
-        }
-    }
+    require_once PATH . '/core/lib/passwords.php';
+    $ok = royalpanel_verify_password($conn, $row, (string) $pass);
 
     Logger::info(
         "Login attempt",
@@ -780,7 +769,7 @@ function monthPayments($ay, $year, $extra = null)
         $where = rtrim($where, "OR") . ")";
     }
     $first = $year . "-" . $ay . "-1 00:00:00";
-    $last = $year . "-" . $ay . "-31 23:59:59";
+    $last = date("Y-m-t 23:59:59", strtotime($year . "-" . $ay . "-01"));
     $query =
         "SELECT SUM(payment_amount) FROM payments WHERE payment_delivery = '2' AND payment_status = '3' AND payment_create_date <= :last AND payment_create_date >= :first" .
         $where;
@@ -806,7 +795,7 @@ function dayCharge($day, $ay, $year, $extra = null)
         }
         foreach ($extra["status"] as $statu) {
             if ($statu != "cron" && $statu != "fail") {
-                $where .= " order_status = '" . $statu . "' OR";
+                $where .= " order_status = " . $conn->quote((string) $statu) . " OR";
             }
         }
         $where = rtrim($where, "OR") . ")";
@@ -818,7 +807,7 @@ function dayCharge($day, $ay, $year, $extra = null)
     ) {
         $where .= " AND (";
         foreach ($extra["services"] as $service) {
-            $where .= " service_id = '" . $service . "' OR";
+            $where .= " service_id = " . $conn->quote((string) (int) $service) . " OR";
         }
         $where = rtrim($where, "OR") . ")";
     }
@@ -849,7 +838,7 @@ function monthCharge($month, $year, $extra = null)
         }
         foreach ($extra["status"] as $statu) {
             if ($statu != "cron" && $statu != "fail") {
-                $where .= " order_status = '" . $statu . "' OR";
+                $where .= " order_status = " . $conn->quote((string) $statu) . " OR";
             }
         }
         $where = rtrim($where, "OR") . ")";
@@ -861,12 +850,12 @@ function monthCharge($month, $year, $extra = null)
     ) {
         $where .= " AND (";
         foreach ($extra["services"] as $service) {
-            $where .= " service_id = '" . $service . "' OR";
+            $where .= " service_id = " . $conn->quote((string) (int) $service) . " OR";
         }
         $where = rtrim($where, "OR") . ")";
     }
     $first = $year . "-" . $month . "-1 00:00:00";
-    $last = $year . "-" . $month . "-31 23:59:59";
+    $last = date("Y-m-t 23:59:59", strtotime($year . "-" . $month . "-01"));
     $query =
         "SELECT SUM(order_charge) FROM orders WHERE order_create <= :last AND order_create >= :first AND dripfeed = '1' AND subscriptions_type = '1'" .
         $where;
@@ -892,7 +881,7 @@ function monthChargeNet($month, $year, $extra = null)
         }
         foreach ($extra["status"] as $statu) {
             if ($statu != "cron" && $statu != "fail") {
-                $where .= " order_status = '" . $statu . "' OR";
+                $where .= " order_status = " . $conn->quote((string) $statu) . " OR";
             }
         }
         $where = rtrim($where, "OR") . ")";
@@ -904,12 +893,12 @@ function monthChargeNet($month, $year, $extra = null)
     ) {
         $where .= " AND (";
         foreach ($extra["services"] as $service) {
-            $where .= " service_id = '" . $service . "' OR";
+            $where .= " service_id = " . $conn->quote((string) (int) $service) . " OR";
         }
         $where = rtrim($where, "OR") . ")";
     }
     $first = $year . "-" . $month . "-1 00:00:00";
-    $last = $year . "-" . $month . "-31 23:59:59";
+    $last = date("Y-m-t 23:59:59", strtotime($year . "-" . $month . "-01"));
     $query1 =
         "SELECT SUM(order_profit) FROM orders WHERE order_create <= :last AND order_create >= :first AND dripfeed = '1' AND subscriptions_type = '1' AND order_api != '0'" .
         $where;
@@ -943,7 +932,7 @@ function dayOrders($day, $month, $year, $extra = null)
         }
         foreach ($extra["status"] as $statu) {
             if ($statu != "cron" && $statu != "fail") {
-                $where .= " order_status = '" . $statu . "' OR";
+                $where .= " order_status = " . $conn->quote((string) $statu) . " OR";
             }
         }
         $where = rtrim($where, "OR") . ")";
@@ -955,7 +944,7 @@ function dayOrders($day, $month, $year, $extra = null)
     ) {
         $where .= " AND (";
         foreach ($extra["services"] as $service) {
-            $where .= " service_id = '" . $service . "' OR";
+            $where .= " service_id = " . $conn->quote((string) (int) $service) . " OR";
         }
         $where = rtrim($where, "OR") . ")";
     }
@@ -984,7 +973,7 @@ function monthOrders($month, $year, $extra = null)
         }
         foreach ($extra["status"] as $statu) {
             if ($statu != "cron" && $statu != "fail") {
-                $where .= " order_status = '" . $statu . "' OR";
+                $where .= " order_status = " . $conn->quote((string) $statu) . " OR";
             }
         }
         $where = rtrim($where, "OR") . ")";
@@ -996,12 +985,12 @@ function monthOrders($month, $year, $extra = null)
     ) {
         $where .= " AND (";
         foreach ($extra["services"] as $service) {
-            $where .= " service_id = '" . $service . "' OR";
+            $where .= " service_id = " . $conn->quote((string) (int) $service) . " OR";
         }
         $where = rtrim($where, "OR") . ")";
     }
     $first = $year . "-" . $month . "-1 00:00:00";
-    $last = $year . "-" . $month . "-31 23:59:59";
+    $last = date("Y-m-t 23:59:59", strtotime($year . "-" . $month . "-01"));
     $query =
         "SELECT order_id FROM orders WHERE order_create <= :last AND order_create >= :first" .
         $where;

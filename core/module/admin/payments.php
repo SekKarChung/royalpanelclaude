@@ -5,6 +5,44 @@ if (empty($user["access"]["payments"]) || !$user["access"]["payments"]):
     exit();
 endif;
 
+// Receipt files are never served by the web server. Legacy files remain
+// available only through this authorization gate until migration is complete.
+if ((string) route(2) === 'receipt') {
+    $id = filter_var(route(3), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!$id || empty($_SESSION['neira_adminlogin'])
+        || ((int) ($settings['otp'] ?? 1) === 2 && ($_SESSION['otp_verified'] ?? false) !== true)) {
+        http_response_code(403); exit('Forbidden');
+    }
+    $stmt = $conn->prepare('SELECT payment_note, payment_extra FROM payments WHERE payment_id=:id');
+    $stmt->execute(['id' => $id]);
+    $receiptRow = $stmt->fetch(PDO::FETCH_ASSOC);
+    $noteData = json_decode((string) ($receiptRow['payment_note'] ?? ''), true);
+    $extraData = json_decode((string) ($receiptRow['payment_extra'] ?? ''), true);
+    $metadata = array_replace(is_array($extraData) ? $extraData : [], is_array($noteData) ? $noteData : []);
+    $image = $metadata['image'] ?? '';
+    $root = PATH . '/private/bank_receipts';
+    if (is_string($image) && preg_match('~^assets/images/bank_payments/([^/]+)$~', $image, $matches)) {
+        $root = PATH . '/assets/images/bank_payments';
+        $image = $matches[1];
+    }
+    $realRoot = realpath($root);
+    $path = is_string($image) && preg_match('/\A[a-zA-Z0-9._-]+\z/', $image) && $realRoot !== false
+        ? realpath($realRoot . DIRECTORY_SEPARATOR . $image) : false;
+    if (!$path || !is_file($path) || strncmp($path, $realRoot . DIRECTORY_SEPARATOR, strlen($realRoot . DIRECTORY_SEPARATOR)) !== 0) {
+        http_response_code(404); exit('Receipt not found');
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($path);
+    if (!in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true)) {
+        http_response_code(404); exit('Receipt not found');
+    }
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . filesize($path));
+    header('Content-Disposition: attachment; filename="receipt-' . (int) $id . '"');
+    header('Cache-Control: private, no-store');
+    header('X-Content-Type-Options: nosniff');
+    readfile($path); exit();
+}
+
 if (!route(2)):
     $route[2] = "online";
 endif;
@@ -108,7 +146,12 @@ if ($_POST):
         $payment = $payment->fetch(PDO::FETCH_ASSOC);
         $bank = $_POST["bank"] ?? null;
         $status = $_POST["status"] ?? null;
-        $note = $_POST["note"] ?? "";
+        $note = (string) ($_POST["note"] ?? "");
+        $bankMetadata = json_decode((string) ($payment["payment_note"] ?? ""), true);
+        if (is_array($bankMetadata)) {
+            $bankMetadata['admin_note'] = $note;
+            $note = json_encode($bankMetadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
         if (
             (int) $payment["payment_status"] === 3 ||
             (int) $payment["payment_delivery"] === 2
@@ -141,26 +184,41 @@ if ($_POST):
         else:
             if ($status == "3" && $payment["payment_delivery"] == 1):
                 $conn->beginTransaction();
-                $update = $conn->prepare(
-                    "UPDATE payments SET payment_status=:status, payment_bank=:bank, payment_delivery=:delivery, payment_note=:note, payment_update_date=:date, client_balance=:balance WHERE payment_id=:id ",
+                // Lock the row and re-assert the pending state before crediting:
+                // two concurrent confirm requests must not credit twice.
+                $claim = $conn->prepare(
+                    "SELECT payment_id FROM payments
+                      WHERE payment_id=:id AND payment_status=1 AND payment_delivery=1
+                      FOR UPDATE"
                 );
-                $update = $update->execute([
-                    "id" => $id,
-                    "status" => 3,
-                    "delivery" => 2,
-                    "bank" => $bank,
-                    "note" => $note,
-                    "date" => date("Y-m-d H:i:s"),
-                    "balance" => $payment["balance"],
-                ]);
+                $claim->execute(["id" => $id]);
+                if (!$claim->fetchColumn()) {
+                    $conn->rollBack();
+                    $error = 1;
+                    $errorText = "Payment was already processed.";
+                    $icon = "error";
+                } else {
+                $updateStmt = $conn->prepare(
+                    "UPDATE payments SET payment_status=:status, payment_bank=:bank, payment_delivery=:delivery, payment_note=:note, payment_update_date=:date, client_balance=:balance WHERE payment_id=:id AND payment_status=1 AND payment_delivery=1",
+                );
+                $updateOk =
+                    $updateStmt->execute([
+                        "id" => $id,
+                        "status" => 3,
+                        "delivery" => 2,
+                        "bank" => $bank,
+                        "note" => $note,
+                        "date" => date("Y-m-d H:i:s"),
+                        "balance" => $payment["balance"],
+                    ]) && $updateStmt->rowCount() === 1;
                 $update2 = $conn->prepare(
                     "UPDATE clients SET balance = balance + :amount WHERE client_id = :id",
                 );
-                $update2 = $update2->execute([
+                $balanceOk = $updateOk && $update2->execute([
                     "id" => $payment["client_id"],
                     "amount" => $payment["payment_amount"],
                 ]);
-                if ($update2 && $update):
+                if ($balanceOk):
                     $newPaymentId = (int) $id;
                     $bonusApplied = 0.0;
 
@@ -219,6 +277,7 @@ if ($_POST):
                     $errorText = "Operation failed";
                     $icon = "error";
                 endif;
+                }
             else:
                 if (!$status):
                     $status = $payment["payment_status"];

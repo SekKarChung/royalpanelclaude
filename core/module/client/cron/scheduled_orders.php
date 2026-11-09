@@ -24,6 +24,9 @@ try {
     exit(1);
 }
 
+// S-CRON-04: keep SQL NOW() in the same timezone PHP writes timestamps in (APP_TIMEZONE).
+$conn->exec("SET time_zone = '" . date('P') . "'");
+
 $module = $conn->prepare('SELECT status FROM modules WHERE id = 13 LIMIT 1');
 $module->execute();
 $moduleStatus = $module->fetchColumn();

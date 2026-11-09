@@ -1290,7 +1290,11 @@ $return .= <<<JS
             $.ajax({
                 url: \$form.attr('action'),
                 type: 'POST',
-                data: \$form.serialize() + '&csrf_token=' + encodeURIComponent(window.CSRF_TOKEN || ''),
+                data: (function () {
+                    var payload = \$form.serializeArray();
+                    payload.push({ name: 'csrf_token', value: window.CSRF_TOKEN || '' });
+                    return \$.param(payload);
+                })(),
                 dataType: 'json',
                 success: function(resp) {
                     if (resp.s === 'success' || resp.t === 'success') {

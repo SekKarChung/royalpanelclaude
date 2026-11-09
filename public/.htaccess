@@ -23,6 +23,9 @@ RewriteEngine On
 # 3. SECURITY: Disable directory listings
 Options -Indexes
 
+# Block legacy receipt assets before static-file handling.
+RewriteRule ^assets/images/bank_payments(?:/|$) - [F,L,NC]
+
 # 4. ROUTING: If the requested file/directory exists, serve it directly
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
@@ -41,4 +44,9 @@ RewriteRule ^ index.php [QSA,L]
     Header always set X-XSS-Protection "1; mode=block"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    # Builder preview frames are sandboxed (opaque origin): allow the icon
+    # webfonts to load there.
+    <FilesMatch "\.(woff2?|ttf|eot)$">
+    Header always set Access-Control-Allow-Origin "*"
+    </FilesMatch>
 </IfModule>

@@ -33,18 +33,19 @@
 									<h4>{{ lang['transferfunds.bank.transferToFriendsSmall'] }}</h4>
         {% if (error) %}
           <div class="alert alert-dismissible alert-danger">
-            <button type="button" class="close" data-dismiss="alert">Ã—</button>
+            <button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>
             {{ errorText }}
           </div>
         {% endif %}
         {% if success or success_msg %}
           <div class="alert alert-dismissible alert-success">
-            <button type="button" class="close" data-dismiss="alert">Ã—</button>
+            <button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>
             {{ successText ?? success_msg }}
           </div>
         {% endif %}
 
-              <form method="post" action="transferfunds">
+              <form method="post" action="transferfunds" onsubmit="var btn=this.querySelector('button[type=submit]');if(btn){btn.disabled=true;btn.textContent='Wait...';}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
       <div class="form-group">
                       <label for="method" class="control-label">{{ lang['smmspot.transferfunds.payment.telephone.title'] }}</label>
@@ -53,10 +54,10 @@
 
                   <div class="form-group">
                       <label for="method" class="control-label">{{ lang['transferfunds.amount'] }}</label>
-                      <input data-bld-node="transfer.fields" class="form-control" name="amount" value="{{ data['amount'] }}">
+                      <input data-bld-node="transfer.fields" class="form-control" name="amount" value="{{ data['amount'] }}" min="0.01" step="0.01" required>
                   </div>
 
-                <button data-bld-node="transfer.submit-button" type="submit" class="btn btn-primary" onclick="this.disabled=true;this.innerHTML='Wait...';this.form.submit();">{{ builder_node_overrides['transfer.submit-button']['content']|default('Transfer') }}</button>
+                <button data-bld-node="transfer.submit-button" type="submit" class="btn btn-primary">{{ builder_node_overrides['transfer.submit-button']['content']|default('Transfer') }}</button>
               </form>
 
 									</div>
@@ -66,8 +67,6 @@
                </section>
             </div>
          </div>
-      </div>
-
 
 {{ builder_sections['page-main']['after']|default('')|raw }}
 </div>

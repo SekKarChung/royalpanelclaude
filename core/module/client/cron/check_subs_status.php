@@ -101,12 +101,28 @@ if (!function_exists("debug_subs_log")) {
     }
 }
 
-// 1. Select ACTIVE or PAUSED subscription orders
+// 1. Select ACTIVE subscription orders. Paused subscriptions are enforced locally
+// (see subscriptions.php pause action) and must never be polled or billed here.
 // subscriptions_type=2 (API), api_orderid != 0
 // ONLY for 'Subscription reselling' services (not regular 'Subscription')
 // Check orders that haven't been checked in last 1 minute
 debug_subs_log("Script Started. Checking for orders...");
 Logger::cron("Checking subscription status orders");
+
+// S-CRON-10: cancel provider subscriptions whose service was disabled upstream.
+// The in-loop "service disabled" guard below is unreachable because the SELECT
+// only returns 'Subscription reselling' rows; this set-based cleanup covers it.
+$conn->exec("
+  UPDATE orders o
+    JOIN services s ON s.service_id = o.service_id
+     SET o.subscriptions_status = 'canceled',
+         o.order_error = 'Service disabled',
+         o.last_check = NOW()
+   WHERE o.subscriptions_type = '2'
+     AND o.subscriptions_status IN ('active','paused')
+     AND (o.subscriptions_parentid = 0 OR o.subscriptions_parentid IS NULL)
+     AND s.api_servicetype IN ('1', 1)
+");
 
 $stmt = $conn->prepare("
     SELECT orders.*,
@@ -118,7 +134,7 @@ $stmt = $conn->prepare("
     INNER JOIN service_api ON service_api.id = services.service_api
     WHERE orders.subscriptions_type = 2
       AND orders.api_orderid != 0
-      AND orders.subscriptions_status IN ('active', 'paused')
+      AND orders.subscriptions_status = 'active'
       AND services.service_api != 0
       AND services.api_servicetype = 'Subscription reselling'
       AND (orders.subscriptions_parentid = 0 OR orders.subscriptions_parentid IS NULL)
@@ -147,6 +163,7 @@ if (!$orders) {
 foreach ($orders as $order) {
     $order_id = $order["order_id"];
     $api_order_id = $order["api_orderid"];
+    $insufficientFlagged = false;
 
     debug_subs_log("Checking Order #$order_id (API ID: $api_order_id)");
 
@@ -277,9 +294,15 @@ foreach ($orders as $order) {
 
                 $c_id = $child["id"] ?? ($child["order"] ?? 0);
                 $c_link = $child["link"] ?? "";
-                $c_status = isset($child["status"])
-                    ? strtolower($child["status"])
-                    : "pending";
+                // S-CRON-08: normalize provider wording into the strict order_status enum.
+                $childStatusMap = [
+                    "pending" => "pending", "in progress" => "inprogress",
+                    "inprogress" => "inprogress", "processing" => "processing",
+                    "active" => "inprogress", "completed" => "completed",
+                    "complete" => "completed", "partial" => "partial",
+                    "canceled" => "canceled", "cancelled" => "canceled", "cancel" => "canceled",
+                ];
+                $c_status = $childStatusMap[strtolower(trim((string) ($child["status"] ?? "")))] ?? "pending";
 
                 if (empty($c_id)) {
                     continue;
@@ -339,9 +362,7 @@ foreach ($orders as $order) {
                     $remains = isset($child_api_response["remains"])
                         ? (int) $child_api_response["remains"]
                         : 0;
-                    $child_status = isset($child_api_response["status"])
-                        ? strtolower($child_api_response["status"])
-                        : $c_status;
+                    $child_status = $childStatusMap[strtolower(trim((string) ($child_api_response["status"] ?? "")))] ?? $c_status;
 
                     $svc_stmt = $conn->prepare(
                         "SELECT service_price, api_detail FROM services WHERE service_id = :sid",
@@ -416,25 +437,54 @@ foreach ($orders as $order) {
                             $lockStmt->execute(["cid" => $order["client_id"]]);
                             $currentBalance = (float) $lockStmt->fetchColumn();
 
-                            if ($currentBalance < $user_charge) {
-                                throw new Exception(
-                                    "Insufficient balance: {$currentBalance} < {$user_charge}",
+                            $limits = $conn->prepare(
+                                "SELECT balance_type, debit_limit FROM clients WHERE client_id = :cid LIMIT 1",
+                            );
+                            $limits->execute(["cid" => $order["client_id"]]);
+                            $l = $limits->fetch(PDO::FETCH_ASSOC) ?: ["balance_type" => 2, "debit_limit" => 0];
+                            $allowNegative = (int) $l["balance_type"] === 1
+                                && ($currentBalance - $user_charge) >= -1 * (float) $l["debit_limit"];
+                            if (!$allowNegative && $currentBalance < $user_charge) {
+                                // S-CRON-07: never drop a delivered post. Record the delivery,
+                                // flag the parent for admin follow-up, skip the charge.
+                                $insufficientFlagged = true;
+                                $user_charge = 0.0;
+                                $conn
+                                    ->prepare(
+                                        "INSERT INTO client_report SET client_id = :cid, action = :a, report_ip = 'cron', report_date = NOW()",
+                                    )
+                                    ->execute([
+                                        "cid" => $order["client_id"],
+                                        "a" => "Unpaid subscription delivery flagged (order #" . $order_id . ") — insufficient balance.",
+                                    ]);
+                                debug_subs_log(
+                                    "Insufficient balance for #$order_id child $c_id — delivery recorded, charge skipped.",
+                                );
+                            } else {
+                                $conn
+                                    ->prepare(
+                                        "UPDATE clients SET balance = balance - :charge1, spent = spent + :charge2 WHERE client_id = :cid",
+                                    )
+                                    ->execute([
+                                        "charge1" => $user_charge,
+                                        "charge2" => $user_charge,
+                                        "cid" => $order["client_id"],
+                                    ]);
+
+                                // S-CRON-11: ledger row for every cron balance mutation.
+                                $conn
+                                    ->prepare(
+                                        "INSERT INTO client_report SET client_id = :cid, action = :a, report_ip = 'cron', report_date = NOW()",
+                                    )
+                                    ->execute([
+                                        "cid" => $order["client_id"],
+                                        "a" => $user_charge . " charged for subscription delivery (order #" . $order_id . ").",
+                                    ]);
+
+                                debug_subs_log(
+                                    "Deducted $user_charge from client {$order["client_id"]}.",
                                 );
                             }
-
-                            $conn
-                                ->prepare(
-                                    "UPDATE clients SET balance = balance - :charge1, spent = spent + :charge2 WHERE client_id = :cid",
-                                )
-                                ->execute([
-                                    "charge1" => $user_charge,
-                                    "charge2" => $user_charge,
-                                    "cid" => $order["client_id"],
-                                ]);
-
-                            debug_subs_log(
-                                "Deducted $user_charge from client {$order["client_id"]}.",
-                            );
                         }
 
                         // Re-check for duplicate (race condition guard)
@@ -612,7 +662,13 @@ foreach ($orders as $order) {
                 "in progress",
             ])
         ) {
-            $new_status = "active";
+            // Never resurrect a paused subscription: pause is enforced locally.
+            $new_status = $order["subscriptions_status"] === "paused" ? "paused" : "active";
+        }
+
+        // S-CRON-07: a delivery that could not be billed keeps the parent flagged for admins.
+        if ($insufficientFlagged) {
+            $new_status = "limit";
         }
 
         // Logic for Canceled/Expired/Completed - if changed from Active

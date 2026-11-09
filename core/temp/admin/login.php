@@ -7,9 +7,9 @@
     <title><?= $settings["site_name"] ?></title>
     <link href="<?= URL ?>/assets/css/admin/custom.css" rel="stylesheet">
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/font-awesome/4.7.0/css/font-awesome.min.css">
-    <link href="https://maxcdn.bootstrapcdn.com/font-awesome/4.7.0/css/font-awesome.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
-    <script src="https://kit.fontawesome.com/8dc6670d84.js" crossorigin="anonymous"></script>
+    <!-- The Font Awesome kit answered its own asset fetch with a failure and the
+         Font Awesome 4.7 sheet above already covers every class used on this page. -->
   </head>
   <body style="padding-top: 40px;">
     <div class="container">

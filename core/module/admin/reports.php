@@ -190,7 +190,9 @@ function reportDayPayments($day, $ay, $year, $extra = null) {
     $params['first'] = $first;
     $params['last'] = $last;
 
-    $query = "SELECT SUM(payment_amount) FROM payments WHERE payment_delivery = '2' AND payment_status = '3' AND payment_create_date <= :last AND payment_create_date >= :first" . $where;
+    // S-ADM-02: internal credit ledger rows (payment_method <= 0: signup free balance,
+    // bonuses, refunds) are not money received and must not count as income.
+    $query = "SELECT SUM(payment_amount) FROM payments WHERE payment_delivery = '2' AND payment_status = '3' AND payment_method > 0 AND payment_create_date <= :last AND payment_create_date >= :first" . $where;
     $stmt  = $conn->prepare($query);
     $stmt->execute($params);
     $row    = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -221,7 +223,8 @@ function reportMonthPayments($ay, $year, $extra = null) {
     $params['first'] = $first;
     $params['last'] = $last;
 
-    $query = "SELECT SUM(payment_amount) FROM payments WHERE payment_delivery = '2' AND payment_status = '3' AND payment_create_date <= :last AND payment_create_date >= :first" . $where;
+    // S-ADM-02: exclude internal credit ledger rows (payment_method <= 0) from income.
+    $query = "SELECT SUM(payment_amount) FROM payments WHERE payment_delivery = '2' AND payment_status = '3' AND payment_method > 0 AND payment_create_date <= :last AND payment_create_date >= :first" . $where;
     $stmt  = $conn->prepare($query);
     $stmt->execute($params);
     $row    = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -491,7 +494,9 @@ $paymentDist = $conn->prepare("
     FROM payments p
     LEFT JOIN payment_methods pm ON p.payment_method = pm.id
     WHERE p.payment_create_date >= :date_start AND p.payment_create_date <= :date_end
-    AND p.payment_status = 3 $payFilterWhere
+    AND p.payment_status = 3
+    AND p.payment_method > 0
+    $payFilterWhere
     GROUP BY p.payment_method
 ");
 $paymentDist->execute($payFilterParams);
@@ -568,14 +573,12 @@ if(is_array($providerStats)){
 }
 
 // 7. Ticket Stats
-// Using created_at if available, otherwise last_update, otherwise no filter (safe fallback)
+// Ticket rows expose `lastupdate_time` (there is no `last_update` column in this schema).
 try {
-    // Check if column exists (or just try query)
-    // 'last_update' is standard in this panel for tickets
     $ticketStats = $conn->prepare("
         SELECT status, COUNT(*) as count
         FROM tickets
-        WHERE YEAR(last_update) = :year
+        WHERE YEAR(lastupdate_time) = :year
         GROUP BY status
     ");
     $ticketStats->execute(['year' => $year]);

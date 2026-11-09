@@ -43,7 +43,7 @@ ob_start();
         <p class="card-description">
             <ul>
                 <li>
-                    API callback address: <code><?php echo site_url('payment/senangpay'); ?></code>
+                    API callback address: <code><?php echo site_url('senangpay'); ?></code>
                 </li>
             </ul>
         </p>

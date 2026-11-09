@@ -95,13 +95,9 @@ function themeBuilderRequireCsrf(array $input = []): void
 
 function themeBuilderReadJsonBody(): array
 {
+    $rawBody = (string) file_get_contents("php://input");
     try {
-        $decoded = json_decode(
-            (string) file_get_contents("php://input"),
-            true,
-            512,
-            JSON_THROW_ON_ERROR,
-        );
+        $decoded = json_decode($rawBody, true, 512, JSON_THROW_ON_ERROR);
     } catch (JsonException $error) {
         themeBuilderJsonError(
             "JSON_INVALID",
@@ -110,7 +106,11 @@ function themeBuilderReadJsonBody(): array
         );
     }
 
-    if (!is_array($decoded) || array_is_list($decoded)) {
+    // Accept a JSON object, including the empty object {}. A top-level JSON
+    // array or scalar is not a valid builder request (assoc decoding makes {}
+    // and [] look identical, so inspect the raw first non-space character).
+    $looksLikeObject = str_starts_with(ltrim($rawBody), "{");
+    if (!is_array($decoded) || !$looksLikeObject) {
         themeBuilderJsonError(
             "JSON_OBJECT_REQUIRED",
             "The request body must be a JSON object.",

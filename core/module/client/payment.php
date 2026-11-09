@@ -1,7 +1,15 @@
 <?php
+require_once __DIR__ . '/../../lib/payment_flow.php';
 
 $method_name = route(1);
 $siteCurrencyCode = siteCurrencyCode();
+
+// This legacy endpoint does not authenticate 2Checkout callbacks safely.
+if (strtolower((string) $method_name) === '2checkout') {
+    http_response_code(410);
+    exit('Payment method unavailable');
+}
+
 
 // Perfect Money was retired. Keep historical payment records intact, but never
 // accept a new initiation or callback on its legacy route.
@@ -10,6 +18,13 @@ if (strtolower((string) $method_name) === "perfectmoney"):
     header("Location:" . site_url("addfunds"));
     exit();
 endif;
+
+// Only the reviewed Stripe branch is reachable through this legacy dispatcher.
+// Other certified gateways use their dedicated callback routes.
+if (strtolower((string) $method_name) !== 'stripe') {
+    http_response_code(410);
+    exit('Payment method unavailable');
+}
 
 if (
     !countRow([
@@ -75,6 +90,11 @@ if ($method_name == "shopier"):
             $extra = $_POST;
             $extra = json_encode($extra);
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery, payment_extra=:extra WHERE payment_id=:id ",
             );
@@ -86,11 +106,11 @@ if ($method_name == "shopier"):
                 "id" => $payment["payment_id"],
             ]);
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
             $insert = $conn->prepare(
                 "INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ",
@@ -309,6 +329,11 @@ elseif ($method_name == "paytr"):
             $extra = $_POST;
             $extra = json_encode($extra);
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery, payment_extra=:extra WHERE payment_id=:id ",
             );
@@ -320,11 +345,11 @@ elseif ($method_name == "paytr"):
                 "id" => $payment["payment_id"],
             ]);
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
             $insert = $conn->prepare(
                 "INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ",
@@ -432,7 +457,7 @@ elseif ($method_name == "paytr"):
     echo "OK";
     die();
 elseif ($method_name == "paywant"):
-    $apiSecret = $extras["apiSecret"];
+    $apiSecret = (string) ($extras["apiSecret"] ?? "");
     $SiparisID = $_POST["SiparisID"];
     $ExtraData = $_POST["ExtraData"];
     $UserID = $_POST["UserID"];
@@ -443,6 +468,7 @@ elseif ($method_name == "paywant"):
     $NetKazanc = $_POST["NetKazanc"];
     $Hash = $_POST["Hash"];
     $order_id = $_POST["ExtraData"];
+    $apiKey = (string) ($extras["apiKey"] ?? "");
     $hashKontrol = base64_encode(
         hash_hmac(
             "sha256",
@@ -452,6 +478,10 @@ elseif ($method_name == "paywant"):
             true,
         ),
     );
+    if ($apiKey === "" || !hash_equals($hashKontrol, (string) ($Hash ?? ""))) {
+        http_response_code(403);
+        exit("bad hash");
+    }
     if ($Status == 100):
         if (
             countRow([
@@ -480,6 +510,11 @@ elseif ($method_name == "paywant"):
             $extra = $_POST;
             $extra = json_encode($extra);
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery, payment_extra=:extra WHERE payment_id=:id ",
             );
@@ -491,11 +526,11 @@ elseif ($method_name == "paywant"):
                 "id" => $payment["payment_id"],
             ]);
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
             $insert = $conn->prepare(
                 "INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ",
@@ -653,6 +688,11 @@ elseif ($method_name == "shoplemo"):
             $extra = $_POST;
             $extra = json_encode($extra);
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery, payment_extra=:extra WHERE payment_id=:id ",
             );
@@ -664,11 +704,11 @@ elseif ($method_name == "shoplemo"):
                 "id" => $payment["payment_id"],
             ]);
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
             $insert = $conn->prepare(
                 "INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ",
@@ -870,6 +910,11 @@ elseif ($method_name == "coinpayments"):
                 $payment_bonus = $payment_bonus->fetch(PDO::FETCH_ASSOC);
                 $amount = $payment["payment_amount"];
                 $conn->beginTransaction();
+                if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                    $conn->rollBack();
+                    http_response_code(200);
+                    exit("OK"); // duplicate or late callback: already processed
+                }
 
                 $update = $conn->prepare(
                     "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -882,11 +927,11 @@ elseif ($method_name == "coinpayments"):
                 ]);
 
                 $balance = $conn->prepare(
-                    "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                    "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
                 );
                 $balance = $balance->execute([
                     "id" => $payment["client_id"],
-                    "balance" => $payment["balance"] + $amount,
+                    "amount" => $amount,
                 ]);
 
                 $insert = $conn->prepare(
@@ -1083,7 +1128,7 @@ elseif ($method_name == "cardlink"):
         "https://cardlink.link/api/v1/bill/status?id=$id",
     );
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-    curl_setopt($ch, CURLOPT_GET, 1);
+    curl_setopt($ch, CURLOPT_HTTPGET, true); // GET; CURLOPT_GET does not exist in PHP 8
     curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
     curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
@@ -1097,101 +1142,107 @@ elseif ($method_name == "cardlink"):
     curl_close($ch);
     $result = json_decode($result, 1);
 
-    $_POST["ORDERID"] = $_REQUEST["InvId"];
+    $invId = (string) ($_REQUEST["InvId"] ?? "");
+    if ($invId === "" || !is_array($result) || ($result["status"] ?? "") !== "SUCCESS") {
+        http_response_code(403);
+        exit("Cardlink payment not verified");
+    }
+    // Bind the verified bill to the local pending row before reading any amount.
+    $billId     = (string) ($result["bill_id"] ?? $result["id"] ?? "");
+    $billOrder  = (string) ($result["order_id"] ?? "");
+    $billAmount = (float) ($result["amount"] ?? $result["paid_amount"] ?? 0);
+    if ($billId === "" || $billOrder === "" || $billAmount <= 0) {
+        http_response_code(403);
+        exit("Cardlink response is missing bill identifiers");
+    }
 
-    $getfrompay = $conn->prepare(
-        "SELECT * FROM payments WHERE payment_extra=:payment_extra",
-    );
-    $getfrompay->execute(["payment_extra" => $_POST["ORDERID"]]);
-    $getfrompay = $getfrompay->fetch(PDO::FETCH_ASSOC);
+    try {
+        $conn->beginTransaction();
+        $payStmt = $conn->prepare(
+            "SELECT payments.*, clients.referral FROM payments
+              INNER JOIN clients ON clients.client_id = payments.client_id
+              WHERE payments.payment_method = 10 AND payments.payment_extra = :extra
+              LIMIT 1 FOR UPDATE",
+        );
+        $payStmt->execute(["extra" => $invId]);
+        $pendingPayment = $payStmt->fetch(PDO::FETCH_ASSOC);
 
-    $user = $conn->prepare("SELECT * FROM clients WHERE client_id=:client_id");
-    $user->execute(["client_id" => $getfrompay["client_id"]]);
-    $user = $user->fetch(PDO::FETCH_ASSOC);
+        $feePercent = is_numeric($extra["fee"] ?? null) ? (float) $extra["fee"] : 0.0;
+        $expectedCharge = round(((float) ($pendingPayment["payment_amount"] ?? 0)) * (1 + $feePercent / 100), 2);
+        if (
+            !$pendingPayment ||
+            !hash_equals($billOrder, (string) $pendingPayment["payment_privatecode"]) ||
+            abs($billAmount - $expectedCharge) > 0.02
+        ) {
+            $conn->rollBack();
+            http_response_code(403);
+            exit("Cardlink order/amount mismatch");
+        }
+        if (
+            (int) $pendingPayment["payment_status"] !== 1 ||
+            (int) $pendingPayment["payment_delivery"] !== 1
+        ) {
+            $conn->rollBack();
+            http_response_code(200);
+            exit("OK"); // idempotent replay: already processed
+        }
 
-    if (
-        countRow([
-            "table" => "payments",
-            "where" => [
-                "client_id" => $user["client_id"],
-                "payment_method" => 10,
-                "payment_status" => 1,
-                "payment_delivery" => 1,
-                "payment_extra" => $_POST["ORDERID"],
-            ],
-        ])
-    ):
-        if (@$result["status"] == "SUCCESS") {
-            $payment = $conn->prepare(
-                "SELECT * FROM payments INNER JOIN clients ON clients.client_id=payments.client_id WHERE payments.payment_extra=:extra ",
-            );
-            $payment->execute(["extra" => $_POST["ORDERID"]]);
-            $payment = $payment->fetch(PDO::FETCH_ASSOC);
-            $amount = $payment["payment_amount"];
-            $conn->beginTransaction();
-
-            $update = $conn->prepare(
-                "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
-            );
-            $update = $update->execute([
-                "balance" => $payment["balance"],
+        $creditAmount = (float) $pendingPayment["payment_amount"];
+        $updateStmt = $conn->prepare(
+            "UPDATE payments SET client_balance=:balance, payment_status=:status,
+                 payment_delivery=:delivery, payment_gateway_txn_id=:txn, payment_update_date=:updated
+             WHERE payment_id=:id AND payment_status=1 AND payment_delivery=1",
+        );
+        $updateOk =
+            $updateStmt->execute([
+                "balance" => $pendingPayment["client_balance"],
                 "status" => 3,
                 "delivery" => 2,
-                "id" => $payment["payment_id"],
-            ]);
-
-            $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
-            );
-            $balance = $balance->execute([
-                "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
-            ]);
-
-            $insert = $conn->prepare(
-                "INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ",
-            );
-
-            $insert = $insert->execute([
-                "c_id" => $payment["client_id"],
-                "action" =>
-                    "New " .
-                    $amount .
-                    " " .
-                    $siteCurrencyCode .
-                    " payment has been made with " .
-                    $method["method_name"],
-                "ip" => GetIP(),
-                "date" => date("Y-m-d H:i:s"),
-            ]);
-            if ($update && $balance) {
-                $conn->commit();
-                referralCommission(
-                    $payment,
-                    $payment["payment_amount"],
-                    $method["id"],
-                );
-                header("location:" . site_url());
-                echo "OK";
-            } else {
-                $conn->rollBack();
-                header("location:" . site_url());
-                echo "NO";
-            }
-        } else {
-            $update = $conn->prepare(
-                "UPDATE payments SET payment_status=:payment_status WHERE client_id=:client_id and payment_method=:payment_method and payment_delivery=:payment_delivery and payment_extra=:payment_extra",
-            );
-            $update->execute([
-                "payment_status" => 2,
-                "client_id" => $user["client_id"],
-                "payment_method" => "10",
-                "payment_delivery" => 1,
-                "payment_extra" => $_POST["ORDERID"],
-            ]);
+                "txn" => "cardlink:" . $billId,
+                "updated" => date("Y-m-d H:i:s"),
+                "id" => $pendingPayment["payment_id"],
+            ]) && $updateStmt->rowCount() === 1;
+        $balanceStmt = $conn->prepare(
+            "UPDATE clients SET balance = balance + :amount WHERE client_id=:id",
+        );
+        $balanceOk = $updateOk && $balanceStmt->execute([
+            "id" => $pendingPayment["client_id"],
+            "amount" => $creditAmount,
+        ]);
+        if (!$balanceOk) {
+            $conn->rollBack();
+            http_response_code(500);
+            exit("Cardlink credit failed");
         }
-    endif;
-    exit();
+        $conn->prepare(
+            "INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date",
+        )->execute([
+            "c_id" => $pendingPayment["client_id"],
+            "action" =>
+                "New " .
+                $creditAmount .
+                " " .
+                $siteCurrencyCode .
+                " payment has been made with " .
+                $method["method_name"],
+            "ip" => GetIP(),
+            "date" => date("Y-m-d H:i:s"),
+        ]);
+        $conn->commit();
+    } catch (Throwable $e) {
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
+        Logger::error("Cardlink completion failed", ["error" => $e->getMessage()], "payment");
+        http_response_code(500);
+        exit("Cardlink credit failed");
+    }
+
+    if ($creditAmount > 0) {
+        referralCommission($pendingPayment, $creditAmount, (int) $method["id"]);
+    }
+    header("location:" . site_url());
+    exit("OK");
 elseif ($method_name == "wish_money"):
     $referenceId = $_REQUEST["payment_id"];
 
@@ -1275,6 +1326,11 @@ elseif ($method_name == "wish_money"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -1287,11 +1343,11 @@ elseif ($method_name == "wish_money"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -1361,7 +1417,7 @@ elseif ($method_name == "stripe"):
 
     $payload = @file_get_contents("php://input");
     $sig_header = $_SERVER["HTTP_STRIPE_SIGNATURE"];
-    $endpoint_secret = $extra["webhook_secret"] ?? "";
+    $endpoint_secret = (string) ($extra["stripe_webhooks_secret"] ?? "");
 
     if ($endpoint_secret === "") {
         Logger::error("Stripe webhook secret not configured", [], "stripe");
@@ -1536,6 +1592,11 @@ elseif ($method_name == "webmoney"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -1548,11 +1609,11 @@ elseif ($method_name == "webmoney"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -1675,6 +1736,11 @@ elseif ($method_name == "payeer"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -1687,11 +1753,11 @@ elseif ($method_name == "payeer"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -1819,6 +1885,11 @@ elseif ($method_name == "kashier"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -1831,11 +1902,11 @@ elseif ($method_name == "kashier"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -1990,6 +2061,11 @@ elseif ($method_name == "opay"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -2002,11 +2078,11 @@ elseif ($method_name == "opay"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -2126,6 +2202,11 @@ elseif ($method_name == "esewa"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -2138,11 +2219,11 @@ elseif ($method_name == "esewa"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -2292,6 +2373,11 @@ elseif ($method_name == "khalti"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery , payment_note=:payment_note WHERE payment_id=:id ",
@@ -2305,11 +2391,11 @@ elseif ($method_name == "khalti"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -2415,6 +2501,11 @@ elseif ($method_name == "mollie"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery , payment_note=:payment_note WHERE payment_id=:id ",
@@ -2428,11 +2519,11 @@ elseif ($method_name == "mollie"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -2547,6 +2638,11 @@ elseif ($method_name == "mercadopago"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -2559,11 +2655,11 @@ elseif ($method_name == "mercadopago"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -2687,6 +2783,11 @@ elseif ($method_name == "youcan"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -2699,11 +2800,11 @@ elseif ($method_name == "youcan"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -2837,6 +2938,11 @@ elseif ($method_name == "thawani"):
             $payment = $payment->fetch(PDO::FETCH_ASSOC);
             $amount = $payment["payment_amount"];
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
 
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -2849,11 +2955,11 @@ elseif ($method_name == "thawani"):
             ]);
 
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
 
             $insert = $conn->prepare(
@@ -2964,6 +3070,11 @@ elseif ($method_name == "perfectmoney"):
                 $amount = $payment["payment_amount"];
 
                 $conn->beginTransaction();
+                if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                    $conn->rollBack();
+                    http_response_code(200);
+                    exit("OK"); // duplicate or late callback: already processed
+                }
 
                 $update = $conn->prepare(
                     "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -2976,11 +3087,11 @@ elseif ($method_name == "perfectmoney"):
                 ]);
 
                 $balance = $conn->prepare(
-                    "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                    "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
                 );
                 $balance = $balance->execute([
                     "id" => $payment["client_id"],
-                    "balance" => $payment["balance"] + $amount,
+                    "amount" => $amount,
                 ]);
 
                 $insert = $conn->prepare(
@@ -3126,6 +3237,11 @@ elseif ($method_name == "paypal"):
                 $payment = $payment->fetch(PDO::FETCH_ASSOC);
                 $amount = $payment["payment_amount"];
                 $conn->beginTransaction();
+                if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                    $conn->rollBack();
+                    http_response_code(200);
+                    exit("OK"); // duplicate or late callback: already processed
+                }
 
                 $update = $conn->prepare(
                     "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -3138,11 +3254,11 @@ elseif ($method_name == "paypal"):
                 ]);
 
                 $balance = $conn->prepare(
-                    "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                    "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
                 );
                 $balance = $balance->execute([
                     "id" => $payment["client_id"],
-                    "balance" => $payment["balance"] + $amount,
+                    "amount" => $amount,
                 ]);
 
                 $insert = $conn->prepare(
@@ -3255,6 +3371,11 @@ elseif ($method_name == "paytm"):
                 $payment_bonus = $payment_bonus->fetch(PDO::FETCH_ASSOC);
                 $amount = $payment["payment_amount"];
                 $conn->beginTransaction();
+                if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                    $conn->rollBack();
+                    http_response_code(200);
+                    exit("OK"); // duplicate or late callback: already processed
+                }
 
                 $update = $conn->prepare(
                     "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery WHERE payment_id=:id ",
@@ -3267,11 +3388,11 @@ elseif ($method_name == "paytm"):
                 ]);
 
                 $balance = $conn->prepare(
-                    "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                    "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
                 );
                 $balance = $balance->execute([
                     "id" => $payment["client_id"],
-                    "balance" => $payment["balance"] + $amount,
+                    "amount" => $amount,
                 ]);
 
                 $insert = $conn->prepare(
@@ -3350,18 +3471,23 @@ elseif ($method_name == "paytm"):
     endif;
     header("location:" . site_url());
 elseif ($method_name == "weepay"):
-    $apiSecret = $extras["secret_key"];
-    $status = $_POST["paymentStatus"];
-    $status2 = $_POST["isSuccessful"];
-    $code = $_POST["errorCode"];
-    $secret = $_POST["secretKey"];
-    $order_id = $_GET["token"];
+    $apiSecret = (string) ($extras["secret_key"] ?? "");
+    $status = (string) ($_POST["paymentStatus"] ?? "");
+    $status2 = (string) ($_POST["isSuccessful"] ?? "");
+    $code = (string) ($_POST["errorCode"] ?? "");
+    $secret = (string) ($_POST["secretKey"] ?? "");
+    $order_id = (string) ($_GET["token"] ?? "");
 
-    print_r($_POST);
-
+    // NOTE: Weepay must remain disabled (S-PAY-00) until a server-side order-status
+    // verification API is implemented. This callback only accepts a correctly
+    // configured shared secret plus an explicit paid status.
     if (
-        empty($code) &&
-        ($status2 = true && $status == true && $secret == $apiSecret)
+        $code === "" &&
+        $status === "1" &&
+        $status2 === "1" &&
+        $apiSecret !== "" &&
+        hash_equals($apiSecret, $secret) &&
+        $order_id !== ""
     ):
         if (
             countRow([
@@ -3390,6 +3516,11 @@ elseif ($method_name == "weepay"):
             $extra = $_POST;
             $extra = json_encode($extra);
             $conn->beginTransaction();
+            if (!paymentLockPending($conn, (int) $payment["payment_id"])) {
+                $conn->rollBack();
+                http_response_code(200);
+                exit("OK"); // duplicate or late callback: already processed
+            }
             $update = $conn->prepare(
                 "UPDATE payments SET client_balance=:balance, payment_status=:status, payment_delivery=:delivery, payment_extra=:extra WHERE payment_id=:id ",
             );
@@ -3401,11 +3532,11 @@ elseif ($method_name == "weepay"):
                 "id" => $payment["payment_id"],
             ]);
             $balance = $conn->prepare(
-                "UPDATE clients SET balance=:balance WHERE client_id=:id ",
+                "UPDATE clients SET balance = balance + :amount WHERE client_id=:id ",
             );
             $balance = $balance->execute([
                 "id" => $payment["client_id"],
-                "balance" => $payment["balance"] + $amount,
+                "amount" => $amount,
             ]);
             $insert = $conn->prepare(
                 "INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ",

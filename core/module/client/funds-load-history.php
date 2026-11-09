@@ -1,40 +1,54 @@
 <?php
+// DEPRECATED legacy page: /addfunds supersedes this route (S-PAY-02). POST is retired.
 
   //unset($_SESSION["kashier_code"]);
 
 $title .= $languageArray["addfunds.title"];
 
-if( $_SESSION["neira_userlogin"] != 1  || $user["client_type"] == 1  ){
-    Header("Location:".site_url('logout'));
+if (empty($_SESSION["neira_userlogin"]) || (int) ($user["client_type"] ?? 0) === 1) {
+    header("Location:" . site_url("logout"));
+    exit();
+}
+// addfunds.php supersedes this legacy page. Never let it create payments.
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    http_response_code(410);
+    exit("This endpoint has been retired. Use /addfunds.");
 }
 
-if($_SESSION["neira_userlogin"] == 1 ):
-    if($settings["sms_verify"] == 2 && $user["sms_verify"] != 2){
-        header("Location:".site_url('verify/sms'));
-    }
-    if($settings["mail_verify"] == 2 && $user["mail_verify"] != 2 ){
-        header("Location:".site_url('verify/mail'));
-    }
-    endif;
+if ($settings["sms_verify"] == 2 && $user["sms_verify"] != 2) {
+    header("Location:" . site_url("verify/sms"));
+    exit();
+}
+if ($settings["mail_verify"] == 2 && $user["mail_verify"] != 2) {
+    header("Location:" . site_url("verify/mail"));
+    exit();
+}
+
+// This retired route has no client template; send browsers to the supported page.
+header("Location:" . site_url("addfunds"));
+exit();
 
 
 
 
-if($_SESSION["khalti_code"]){
+if (!empty($_SESSION["khalti_code"])) {
     $khalti_code = $_SESSION["khalti_code"];
     unset($_SESSION["khalti_code"]);
 }
 $PaytmQR = $conn->prepare("SELECT * FROM payment_methods WHERE id=:id ");
 $PaytmQR->execute(array("id" => 14));
-$PaytmQR = $PaytmQR->fetch(PDO::FETCH_ASSOC);
-$PaytmQRimg = json_decode($PaytmQR['method_extras'], true);
-$PaytmQRimage = $PaytmQRimg["merchant_key"];
+$PaytmQR = $PaytmQR->fetch(PDO::FETCH_ASSOC) ?: [];
+$rawExtras = $PaytmQR["method_extras"] ?? null;
+$PaytmQRimg = is_array($rawExtras) ? $rawExtras : (json_decode((string) $rawExtras, true) ?: []);
+$PaytmQRimage = $PaytmQRimg["merchant_key"] ?? "";
 $paymentsList = $conn->prepare("SELECT * FROM payment_methods WHERE method_type=:type && id!=:id AND LOWER(method_get) != 'perfectmoney' ORDER BY method_line ASC ");
 $paymentsList-> execute(array("type"=>2,"id"=>7 ));
 $paymentsList = $paymentsList->fetchAll(PDO::FETCH_ASSOC);
 
 // Filter payment methods by user's allowed payment methods
-$userAccess = json_decode($user["access"] ?? '{}', true);
+// $user["access"] is already json_decode()d by int.php; never json_decode an array.
+$accessRaw = $user["access"] ?? [];
+$userAccess = is_array($accessRaw) ? $accessRaw : (json_decode((string) $accessRaw, true) ?: []);
 if (!empty($userAccess["allowed_payment_methods"]) && is_array($userAccess["allowed_payment_methods"])) {
     $paymentsList = array_filter($paymentsList, function($pm) use ($userAccess) {
         return in_array($pm["id"], $userAccess["allowed_payment_methods"]);
@@ -43,15 +57,16 @@ if (!empty($userAccess["allowed_payment_methods"]) && is_array($userAccess["allo
 }
 
 foreach ($paymentsList as $index => $payment) {
-    $extra = json_decode($payment["method_extras"],true);
-    $methodList[$index]["method_name"] = $extra["name"];
-     $methodList[$index]["content"] = @$extra["content"];
+    $methodExtrasRaw = $payment["method_extras"] ?? null;
+    $extra = is_array($methodExtrasRaw) ? $methodExtrasRaw : (json_decode((string) $methodExtrasRaw, true) ?: []);
+    $methodList[$index]["method_name"] = $extra["name"] ?? ($payment["method_name"] ?? "");
+    $methodList[$index]["content"] = @$extra["content"];
     $methodList[$index]["id"] = $payment["id"];
 }
 
-if($_POST["paytmqr_orderid"] !="" ){
-            $paytmqr_orderid = $_POST["paytmqr_orderid"];
-        }
+if (($_POST["paytmqr_orderid"] ?? "") != "") {
+    $paytmqr_orderid = $_POST["paytmqr_orderid"];
+}
   $payments = $conn->prepare("SELECT * FROM payments INNER JOIN payment_methods WHERE payments.payment_method  = payment_methods.id && payments.client_id=:c_id && payments.payment_status =:status  ORDER BY payments.payment_id DESC LIMIT 5");
   $payments->execute(array("c_id" => $user["client_id"], "status" => 3));
   $payments = $payments->fetchAll(PDO::FETCH_ASSOC);
@@ -85,13 +100,24 @@ if( $_POST && $_POST["payment_bank"] ):
     $gonderen = htmlentities($_POST["payment_gonderen"]);
     $payment_file = $_FILES["payment_bank_image"];
     $method_id= 7;
-     if ($_FILES["payment_bank_image"] && ($_FILES["payment_bank_image"]["type"] == "image/jpeg" || $_FILES["payment_bank_image"]["type"] == "image/jpg" || $_FILES["payment_bank_image"]["type"] == "image/png" || $_FILES["payment_bank_image"]["type"] == "image/gif")):
-        $image_name = $_FILES["payment_bank_image"]["name"];
-        $uzanti = substr($image_name, -4, 4);
-        $payment_bank_image = "images/bank_payments/" . md5(rand(10, 999)) . ".png";
-        $upload_image = move_uploaded_file($_FILES["payment_bank_image"]["tmp_name"], $payment_bank_image);
-        $_POST['payment_bank_image'] = $payment_bank_image;
-    endif;
+    $payment_bank_image = "";
+    $allowedReceiptMime = ["image/jpeg" => "jpg", "image/png" => "png", "image/gif" => "gif"];
+    if (
+        isset($_FILES["payment_bank_image"]) &&
+        $_FILES["payment_bank_image"]["error"] === UPLOAD_ERR_OK &&
+        $_FILES["payment_bank_image"]["size"] > 0 &&
+        $_FILES["payment_bank_image"]["size"] <= 5 * 1024 * 1024
+    ) {
+        $receiptTmp = $_FILES["payment_bank_image"]["tmp_name"];
+        $receiptMime = (new finfo(FILEINFO_MIME_TYPE))->file($receiptTmp);
+        if (isset($allowedReceiptMime[$receiptMime]) && @getimagesize($receiptTmp) !== false) {
+            $receiptTarget = "images/bank_payments/" . bin2hex(random_bytes(16)) . "." . $allowedReceiptMime[$receiptMime];
+            if (move_uploaded_file($receiptTmp, $receiptTarget)) {
+                $payment_bank_image = $receiptTarget;
+                $_POST["payment_bank_image"] = $payment_bank_image;
+            }
+        }
+    }
     $extras   = json_encode($_POST);
 
     if( open_bankpayment($user["client_id"]) == 2  ){
@@ -489,7 +515,7 @@ elseif( $_POST && $_POST["payment_type"] ):
                 // All methods return an Array by default or you can set the format to 'json' to get a JSON response.
                 Twocheckout::format('json');
 
-                $icid = md5(rand(1,999999));
+                $icid = bin2hex(random_bytes(16));
                 $getcur = $extra['currency'];
                 $lastcur = 1;
                 $tc_amount = str_replace(',', '.', $amount_fee);
@@ -511,7 +537,7 @@ elseif( $_POST && $_POST["payment_type"] ):
 
          elseif ($method_id == 10):
 
-        // $icid = md5(rand(1,999999));
+        // $icid = bin2hex(random_bytes(16));
         $icid = $paymentCode;
         $getcur = $extra['currency'];
         $lastcur = 1;
@@ -731,7 +757,7 @@ $data = json_encode($post_vals);
                 $checkSum = "";
                 $paramList = array();
 
-                $icid = md5(rand(1,999999));
+                $icid = bin2hex(random_bytes(16));
                 $getcur = $extra['currency'];
 
                 /*$lastcur = isset($currentcur->error) ? defined($getcur.'_') ? constant($getcur.'_') : die('There\'s a problem with currency. Please contact with admin.') : $currentcur->rates->$getcur;*/
@@ -902,7 +928,7 @@ elseif ($method_id == 14):
 
 elseif($method_id==19):
                 $m_shop = $extra["m_shop"];
-                $m_orderid = md5(rand(1,999999));
+                $m_orderid = bin2hex(random_bytes(16));
                 $m_amount = number_format($amount, 2, '.', '');
                 $m_curr = siteCurrencyCode();
                 $m_desc = base64_encode('Payeer Orders');

@@ -29,6 +29,9 @@ if (!function_exists("themeBuilderValidateLayout")) {
             "component_count" => 0,
             "page" => $normPage,
             "allowed_types" => themeBuilderAllowedBlockTypes($normPage),
+            // One shared instance-ID map across every before/after slot and
+            // nested child (Step 33).
+            "seen_instances" => [],
         ];
 
         $schemaVer = isset($layout["bld-schema-version"])
@@ -459,6 +462,23 @@ if (!function_exists("themeBuilderValidateComponents")) {
                 ];
             }
 
+            // Registered section wrappers are envelope keys, not arbitrary
+            // custom components: a custom node claiming data-bld-key would
+            // impersonate the protected registry boundary (Step 33-B).
+            $origin = (string) ($attributes["data-bld-origin"] ?? "");
+            if (
+                $type !== "bld-section" &&
+                $origin === "custom" &&
+                array_key_exists("data-bld-key", $attributes)
+            ) {
+                $state["errors"][] = [
+                    "code" => "REGISTERED_SECTION_ATTRIBUTE_FORBIDDEN",
+                    "path" => $componentPath . ".attributes.data-bld-key",
+                    "message" =>
+                        "Custom components may not claim a registered section key.",
+                ];
+            }
+
             foreach ($attributes as $name => $value) {
                 $nameLower = strtolower((string) $name);
                 if (in_array($nameLower, ["srcdoc", "formaction"], true)) {
@@ -645,6 +665,23 @@ if (!function_exists("themeBuilderValidateComponents")) {
                 ];
             }
 
+            // Unique instance IDs across the whole layout (Step 33), only
+            // when the ID passed the existing syntax validation.
+            if (preg_match('/^bld-[a-z0-9-]{8,64}$/', $instance)) {
+                if (isset($state["seen_instances"][$instance])) {
+                    $state["errors"][] = [
+                        "code" => "INSTANCE_ID_DUPLICATE",
+                        "path" => $componentPath,
+                        "message" =>
+                            "Instance ID is already used at " .
+                            $state["seen_instances"][$instance] .
+                            ".",
+                    ];
+                } else {
+                    $state["seen_instances"][$instance] = $componentPath;
+                }
+            }
+
             // Reject data-gjs-* attributes (except data-gjs-type)
             foreach ($attributes as $name => $value) {
                 if (
@@ -809,9 +846,26 @@ if (!function_exists("themeBuilderValidateHtmlFragment")) {
         }
         libxml_clear_errors();
 
-        $root = $dom->getElementsByTagName("div")->item(0);
-        if ($root) {
-            themeBuilderWalkDomNode($root, $path, $state);
+        // With LIBXML_HTML_NOIMPLIED the synthetic wrapper and any elements
+        // that escape it end up as document-level siblings. Validate every
+        // top-level element, not only the first one: a fragment such as
+        // "</div><script>…</script><div>" must not bypass the tag checks.
+        $topLevel = [];
+        foreach ($dom->childNodes as $topNode) {
+            if ($topNode instanceof DOMElement) {
+                $topLevel[] = $topNode;
+            }
+        }
+        $root = $topLevel[0] ?? null;
+        if (!$root) {
+            return;
+        }
+        foreach ($root->childNodes as $rootChild) {
+            themeBuilderWalkDomNode($rootChild, $path, $state);
+        }
+        $topLevelCount = count($topLevel);
+        for ($siblingIndex = 1; $siblingIndex < $topLevelCount; $siblingIndex++) {
+            themeBuilderWalkDomNode($topLevel[$siblingIndex], $path, $state);
         }
     }
 }

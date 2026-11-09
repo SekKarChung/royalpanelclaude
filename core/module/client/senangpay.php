@@ -57,7 +57,7 @@ try {
         $conn,
         (int) $payment['payment_id'],
         $transactionId,
-        (float) $amountParam,
+        (float) $payment['payment_gateway_amount'],
         'MYR',
         [
             'gateway' => 'senangpay',
@@ -69,7 +69,15 @@ try {
         $settings
     );
 } catch (Throwable $e) {
-    error_log('SenangPay completion failed for ' . $orderId . ': ' . $e->getMessage());
+    Logger::error(
+        "SenangPay completion failed",
+        [
+            "payment_id" => (int) $payment['payment_id'],
+            "order_id" => $orderId,
+            "error" => $e->getMessage(),
+        ],
+        "payment"
+    );
 }
 
 header('location:' . site_url('addfunds'));

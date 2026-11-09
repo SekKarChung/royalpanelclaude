@@ -41,7 +41,7 @@
 						</div>
 						<div class="terms-content">
 						{% if builder_node_overrides['terms.content']['content'] is defined and builder_node_overrides['terms.content']['content'] != '' %}
-{{ builder_node_overrides['terms.content']['content']|raw }}
+{{ builder_node_overrides['terms.content']['content'] }}
 						{% else %}
 						<nav class="terms-jump-nav" aria-label="Jump to a section">
 							<span class="terms-jump-label">On this page</span>

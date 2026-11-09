@@ -96,12 +96,9 @@ class Logger
             self::$startTime = microtime(true);
         }
 
-        // Install error/exception handlers if enabled
-        if (self::config('enabled', true)) {
-            set_error_handler([self::class, 'handleError']);
-            set_exception_handler([self::class, 'handleException']);
-            register_shutdown_function([self::class, 'handleShutdown']);
-        }
+        set_error_handler([self::class, 'handleError']);
+        set_exception_handler([self::class, 'handleException']);
+        register_shutdown_function([self::class, 'handleShutdown']);
     }
 
     /**
@@ -130,9 +127,8 @@ class Logger
      */
     private static function shouldLog(string $level): bool
     {
-        if (!self::isEnabled()) {
-            return false;
-        }
+        if (in_array($level, [self::ERROR, self::FATAL], true)) return true;
+        if (!self::isEnabled()) return false;
         $configLevel = strtoupper(self::config('log_level', 'DEBUG'));
         $configOrder = self::$levelOrder[$configLevel] ?? 0;
         $levelOrder  = self::$levelOrder[$level] ?? 0;
@@ -239,7 +235,7 @@ class Logger
         $entry = [
             'timestamp'  => date('Y-m-d H:i:s.v'),
             'level'      => $level,
-            'message'    => $message,
+            'message'    => in_array($level, [self::ERROR, self::FATAL], true) ? 'Operational error' : $message,
             'category'   => $category,
             'request_id' => self::$requestId,
             'elapsed_ms' => round(self::elapsed() * 1000, 2),
@@ -262,7 +258,7 @@ class Logger
 
         // Add request URI
         if (isset($_SERVER['REQUEST_URI'])) {
-            $entry['uri'] = $_SERVER['REQUEST_URI'];
+            $entry['uri'] = '/[redacted]';
         }
         if (isset($_SERVER['REQUEST_METHOD'])) {
             $entry['method'] = $_SERVER['REQUEST_METHOD'];
@@ -313,13 +309,21 @@ class Logger
      */
     public static function handleException(\Throwable $e): void
     {
-        self::log(self::FATAL, 'Uncaught ' . get_class($e) . ': ' . $e->getMessage(), [
-            'file'  => $e->getFile(),
-            'line'  => $e->getLine(),
-            'trace' => $e->getTraceAsString(),
-            'code'  => $e->getCode(),
-            'previous' => $e->getPrevious() ? get_class($e->getPrevious()) . ': ' . $e->getPrevious()->getMessage() : null,
+        self::log(self::FATAL, 'Uncaught exception', [
+            'exception_class' => get_class($e), 'file' => basename($e->getFile()), 'line' => $e->getLine(),
         ], 'error');
+        $message = 'An internal error occurred. Reference: ' . self::getRequestId();
+        if (PHP_SAPI === 'cli') {
+            fwrite(STDERR, $message . PHP_EOL);
+            exit(1);
+        }
+        if (!headers_sent()) {
+            http_response_code(500);
+            header('Cache-Control: no-store');
+            header('Content-Type: text/plain; charset=utf-8');
+        }
+        echo $message;
+
     }
 
     /**
@@ -329,7 +333,7 @@ class Logger
     {
         $error = error_get_last();
         if ($error && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) {
-            self::log(self::FATAL, 'Fatal Error: ' . $error['message'], [
+            self::log(self::FATAL, 'Fatal error', [
                 'file' => $error['file'],
                 'line' => $error['line'],
                 'type' => self::errorTypeName($error['type']),
@@ -410,10 +414,10 @@ class Logger
         $result = [];
         foreach ($data as $k => $v) {
             $lk = strtolower((string) $k);
-            if (is_array($v)) {
-                $result[$k] = self::maskSensitive($v);
-            } elseif (in_array($lk, $sensitiveKeys, true)) {
+            if (preg_match('/pass|secret|token|api.?key|authorization|cookie|credential|private.?key|cvv|card.?number|request.?body/i', $lk) || in_array($lk, ['error', 'exception', 'trace', 'sql', 'query', 'dsn', 'uri', 'url', 'body'], true) || in_array($lk, $sensitiveKeys, true)) {
                 $result[$k] = '***redacted***';
+            } elseif (is_array($v)) {
+                $result[$k] = self::maskSensitive($v);
             } elseif (is_string($v) && strlen($v) > 512) {
                 $result[$k] = substr($v, 0, 512) . '… [truncated]';
             } else {

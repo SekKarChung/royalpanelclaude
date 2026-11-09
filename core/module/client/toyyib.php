@@ -1,4 +1,14 @@
 <?php
+// Fail closed while this gateway's authenticated settlement is being remediated.
+// A server callback receives a retryable response; no wallet state is changed.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    http_response_code(503);
+    header('Retry-After: 300');
+    exit('Payment processing temporarily unavailable');
+}
+header('Location: ' . site_url('addfunds'));
+exit();
+
 
 $orderId = isset($_REQUEST['order_id']) ? trim($_REQUEST['order_id']) : '';
 $statusId = isset($_REQUEST['status_id']) ? (string) $_REQUEST['status_id'] : '';

@@ -148,7 +148,7 @@
                         </div>
                         <div class="col-md-4 text-right">
                                     <a class="btn btn-xs btn-default fullScreenButton">
-                                        <span class="glyphicon glyphicon-fullscreen"></span>
+                                        <span class="fa fa-expand"></span>
                                         Edit Full Screen </a>
                                 </div>
                   </div>

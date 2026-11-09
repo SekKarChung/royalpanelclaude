@@ -44,7 +44,9 @@ $isFixed = ((int)$bonus['bonus_type'] === 1);
 $selPerc  = $isFixed ? '' : ' selected';
 $selFixed = $isFixed ? ' selected' : '';
 
-$deleteUrl = htmlspecialchars(site_url("admin/settings/payment-bonuses/delete/" . $id . "?csrf_token=" . urlencode($_SESSION['csrf_token'] ?? '')), ENT_QUOTES, 'UTF-8');
+// S-ADM-06: delete is a POST + CSRF action; the token is submitted in the request
+// body by the shared .deactivate-integration-btn handler (never in a URL).
+$deleteUrl = site_url("admin/settings/payment-bonuses/delete/" . $id);
 
 $return = '
 <form class="form" action="' . site_url("admin/settings/payment-bonuses/edit/" . $id) . '" method="post" data-xhr="true">
@@ -82,7 +84,9 @@ $return = '
   <div class="modal-footer">
     <button type="submit" class="btn btn-primary">Update Bonus</button>
     <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
-    <a id="delete-row" data-url="' . $deleteUrl . '" class="btn btn-link pull-right text-danger" style="cursor:pointer;">
+    <a class="btn btn-link pull-right text-danger deactivate-integration-btn" style="cursor:pointer;"
+       data-post-url="' . htmlspecialchars($deleteUrl, ENT_QUOTES, 'UTF-8') . '"
+       data-confirm-text="Are you sure you want to delete this bonus?">
       Remove Bonus
     </a>
   </div>

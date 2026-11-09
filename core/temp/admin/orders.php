@@ -454,6 +454,19 @@
   display: block !important;
 }
 
+/* Touch and keyboard users cannot hover, so the same submenus also open on
+   click via the .open class toggled in assets/js/admin/script.js. */
+.bulkbar__panel .dropdown-submenu.open > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu.open > .submenu_drop,
+.service-block__action .dropdown-menu > li.dropdown-submenu.open > .dropdown-menu,
+.service-block__action .dropdown-menu > li.dropdown-submenu.open > .submenu_drop {
+  display: block !important;
+}
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu,
+.service-block__action .dropdown-submenu > a.dropdown_menu {
+  cursor: pointer;
+}
+
 /* Consolidated submenu styles remain below */
 
 
@@ -1022,7 +1035,7 @@ function showToast(message, type, duration) {
             </div>
           </div>
           <div class="orders-toolbar__right">
-      <a id="exportCsvLink" data-toggle="modal" data-target="#modalDiv" style="color: #337ab7; cursor: pointer;margin-right: 12px; text-decoration: none; font-size: 16px; font-weight: 530; line-height: 34px; display: inline-block;">Export</a>
+      <a id="exportCsvLink" style="color: #337ab7; cursor: pointer;margin-right: 12px; text-decoration: none; font-size: 16px; font-weight: 530; line-height: 34px; display: inline-block;">Export</a>
   <form id="ordersSearchForm" method="get"
         action="<?= site_url("admin/orders/1/" . $status) ?>"
         class="form-inline orders-search-form">
@@ -1152,27 +1165,40 @@ function showToast(message, type, duration) {
                     <ul class="dropdown-menu">
                       <?php if ($status != "canceled"): ?>
                       <li class="dropdown-submenu">
-                        <a class="dropdown_menu">Change status</a>
+                        <a class="dropdown_menu" href="#" role="button" aria-haspopup="true" aria-expanded="false">Change status</a>
                         <ul class="dropdown-menu submenu_drop">
                           <li><a href="#" class="bulk-change-status" data-status="pending">Pending</a></li>
                           <li><a href="#" class="bulk-change-status" data-status="inprogress">In Progress</a></li>
                           <li><a href="#" class="bulk-change-status" data-status="processing">Processing</a></li>
                           <li><a href="#" class="bulk-change-status" data-status="completed">Completed</a></li>
+                          <li><a href="#" class="bulk-change-status" data-status="partial">Partial</a></li>
+                          <li role="separator" class="divider"></li>
+                          <li><a href="#" class="bulk-change-status" data-status="error">Error</a></li>
+                          <li><a href="#" class="bulk-change-status" data-status="fail">Fail</a></li>
                         </ul>
                       </li>
                       <?php endif; ?>
                       <li id="bulk-resend-item" style="display: none;"><a href="#" class="bulk-resend">Resend</a></li>
                       <?php if ($status != "canceled"): ?>
+                      <li><a href="#" class="bulk-start-count">Set start count</a></li>
+                      <li role="separator" class="divider"></li>
                       <li>
                         <a href="#" class="bulk-cancel-refund">Cancel and refund</a>
                       </li>
                       <?php endif; ?>
+                      <li role="separator" class="divider"></li>
+                      <li><a href="#" class="bulk-export-selected">Export selected (CSV)</a></li>
                       <li class="dropdown-submenu submenu-right">
-                        <a class="dropdown_menu">Copy to clipboard</a>
+                        <a class="dropdown_menu" href="#" role="button" aria-haspopup="true" aria-expanded="false">Copy to clipboard</a>
                         <ul class="dropdown-menu submenu_drop">
                           <li><a href="#" class="bulk-copy" data-copy="order_id">Order ID</a></li>
                           <li><a href="#" class="bulk-copy" data-copy="external_id">External ID</a></li>
                           <li><a href="#" class="bulk-copy" data-copy="link">Link</a></li>
+                          <li><a href="#" class="bulk-copy" data-copy="user">User names</a></li>
+                          <li><a href="#" class="bulk-copy" data-copy="service_id">Service IDs</a></li>
+                          <li><a href="#" class="bulk-copy" data-copy="service_name">Service names</a></li>
+                          <li><a href="#" class="bulk-copy" data-copy="charge">Charges</a></li>
+                          <li><a href="#" class="bulk-copy" data-copy="status">Statuses</a></li>
                           <li role="separator" class="divider"></li>
                           <li><a href="#" class="bulk-copy" data-copy="all">All column data</a></li>
                           <li><a href="#" class="bulk-copy" data-copy="all_with_provider">All column with provider</a></li>
@@ -1389,10 +1415,12 @@ function showToast(message, type, duration) {
                       <?php endif; ?>
                     </div>
 
-                    <?php if (
-                        !empty($order["order_extras"]) &&
-                        $order["order_extras"] != "[]"
-                    ) {
+                    <?php
+                    // Only offer the viewer when the order actually carries comments;
+                    // order_extras may hold other keys (e.g. provider_quantity) only.
+                    $extrasArr = json_decode((string) $order["order_extras"], true);
+                    $hasComments = is_array($extrasArr) && !empty($extrasArr["comments"]);
+                    if ($hasComments) {
                         echo ' <a href="#" class="btn btn-default btn-xs" data-toggle="modal" data-target="#modalDiv" data-action="order_comment" data-id="' .
                             $order["order_id"] .
                             '">Comments</a>';
@@ -1493,7 +1521,7 @@ function showToast(message, type, duration) {
    <?php /* BUG 10 FIX: Reuse $eff computed above at line 1387 instead of recalculating inconsistently */ ?>
    <?php if ($eff != "canceled" && $eff != "partial" && $eff != "completed"): ?>
      <li class="dropdown dropdown-submenu">
-        <a class="dropdown_menu">Change Order Status</a>
+        <a class="dropdown_menu" href="#" role="button" aria-haspopup="true" aria-expanded="false">Change Order Status</a>
         <ul class="dropdown-menu submenu_drop">
             <li><a href="#" class="ajax-action" data-action-url="<?= site_url(
                 "admin/orders/order_inprogress/" . $order["order_id"],
@@ -1682,6 +1710,31 @@ function showToast(message, type, duration) {
     </div>
 </div>
 
+<div class="modal modal-center fade" id="bulkStartCountModal" tabindex="-1" role="dialog" aria-labelledby="bulkStartCountLabel" data-backdrop="static">
+    <div class="modal-dialog modal-dialog-center" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="bulkStartCountLabel">Set Start Count</h4>
+            </div>
+            <div class="modal-body">
+                <p>Set the start count for <strong id="bulkStartCountOrders">0</strong> selected orders.</p>
+                <div class="form-group">
+                    <label for="bulkStartCountValue">Start count</label>
+                    <input type="number" class="form-control" id="bulkStartCountValue" min="0" step="1" value="0">
+                    <p class="help-block">This only updates the start count shown in the panel; it does not contact the provider.</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmBulkStartCountBtn">
+                    <span class="btn-text">Save Start Count</span>
+                    <i class="fa fa-spinner fa-spin" style="display: none;"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 
 <?php include "footer.php"; ?>
 
@@ -1837,8 +1890,10 @@ $(document).ready(function() {
       if (individualResendOrderId) {
           // --- Individual Resend ---
           $.ajax({
-              url: '<?= site_url("admin/orders/order_resend") ?>/' + individualResendOrderId + '?csrf_token=' + encodeURIComponent(csrfToken),
-              type: 'GET',
+              // S-ADM-06: POST + body CSRF token (never in the URL).
+              url: '<?= site_url("admin/orders/order_resend") ?>/' + individualResendOrderId,
+              type: 'POST',
+              data: { csrf_token: csrfToken },
               dataType: 'json',
               success: function(response) {
                   if (response.success) {
@@ -1861,8 +1916,10 @@ $(document).ready(function() {
           // --- Status Change ---
           var orderId = $rowToUpdate ? $rowToUpdate.data('order-id') : null;
           $.ajax({
-              url: actionUrlToConfirm + (actionUrlToConfirm.indexOf('?') > -1 ? '&' : '?') + 'csrf_token=' + encodeURIComponent(csrfToken),
-              type: 'GET',
+              // S-ADM-06: POST + body CSRF token (never in the URL).
+              url: actionUrlToConfirm,
+              type: 'POST',
+              data: { csrf_token: csrfToken },
               dataType: 'json',
               success: function(response) {
                   if (response && response.success && response.order_id == orderId) {
@@ -1909,7 +1966,14 @@ $(document).ready(function() {
       e.preventDefault();
       var $form = $(this);
       var actionUrl = $form.attr('action');
-      var orderId = $form.find('input[name="id"]').val() || actionUrl.split('/').pop();
+      // Some modal partials (errors, comment) render a form with no action; without this
+      // guard the split below throws and the submit appears to do nothing at all.
+      if (!actionUrl) {
+          $('#modalDiv').modal('hide');
+          showToast('This form has no save target and cannot be submitted from here.', 'error');
+          return;
+      }
+      var orderId = ($form.find('input[name="id"]').val() || '').toString() || actionUrl.split('/').pop();
 
       $('#loading-overlay').css('display', 'flex');
       $('#modalDiv').modal('hide');
@@ -2091,6 +2155,98 @@ $(document).ready(function() {
     });
   });
 
+  // Bulk: set the start count for the selected orders.
+  var bulkStartCountIds = [];
+  $(document).on('click', '.bulk-start-count', function(e) {
+    e.preventDefault();
+    bulkStartCountIds = [];
+    var selectedStarts = [];
+    $('.selectOrder:checked').each(function() {
+      var $row = $(this).closest('tr');
+      bulkStartCountIds.push($row.data('order-id'));
+      selectedStarts.push(String($row.data('start')));
+    });
+    if (!bulkStartCountIds.length) {
+      showToast('Please select at least one order.', 'error');
+      return;
+    }
+    var commonStart = selectedStarts.length &&
+      selectedStarts.every(function(value) { return value === selectedStarts[0]; })
+      ? selectedStarts[0]
+      : '0';
+    $('#bulkStartCountOrders').text(bulkStartCountIds.length);
+    $('#bulkStartCountValue').val(commonStart);
+    $('#bulkStartCountModal').modal('show');
+  });
+
+  $('#bulkStartCountModal').on('shown.bs.modal', function() {
+    $('#bulkStartCountValue').trigger('focus').trigger('select');
+  });
+
+  $('#bulkStartCountModal').on('hidden.bs.modal', function() {
+    bulkStartCountIds = [];
+    var $btn = $('#confirmBulkStartCountBtn');
+    $btn.prop('disabled', false).find('.btn-text').show();
+    $btn.find('.fa-spinner').hide();
+  });
+
+  $('#bulkStartCountValue').on('keydown', function(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('#confirmBulkStartCountBtn').trigger('click');
+    }
+  });
+
+  $('#confirmBulkStartCountBtn').on('click', function() {
+    var $btn = $(this);
+    var rawValue = $('#bulkStartCountValue').val();
+    var startCount = Number(rawValue);
+    if (
+      rawValue === '' ||
+      !isFinite(startCount) ||
+      startCount < 0 ||
+      Math.floor(startCount) !== startCount
+    ) {
+      showToast('Enter a whole number of 0 or more.', 'error');
+      return;
+    }
+    if (!bulkStartCountIds.length) {
+      showToast('Please select at least one order.', 'error');
+      return;
+    }
+    $btn.prop('disabled', true).find('.btn-text').hide();
+    $btn.find('.fa-spinner').show();
+    $('#bulkStartCountModal').modal('hide');
+    $('#loading-overlay').css('display', 'flex');
+
+    $.ajax({
+      url: '<?= site_url("admin/orders/bulk_start_count") ?>',
+      type: 'POST',
+      data: {
+        ids: bulkStartCountIds,
+        start_count: startCount,
+        csrf_token: csrfToken
+      },
+      dataType: 'json',
+      success: function(response) {
+        if (response && response.success) {
+          showToast(response.message || 'Start count updated.', 'success');
+          setTimeout(function() { location.reload(); }, 750);
+        } else {
+          alert((response && response.message) || 'An error occurred.');
+        }
+      },
+      error: function() {
+        alert('A server error occurred.');
+      },
+      complete: function() {
+        $('#loading-overlay').hide();
+        $btn.prop('disabled', false).find('.btn-text').show();
+        $btn.find('.fa-spinner').hide();
+      }
+    });
+  });
+
 
 </script>
 
@@ -2235,6 +2391,44 @@ $(function () {
     link.download = 'orders_export_' + new Date().toISOString().slice(0,10) + '.csv';
     link.click();
     showToast('CSV exported successfully (' + (rows.length - 1) + ' orders)', 'success');
+  });
+
+  // Export ONLY the selected orders (same columns as the full-page export).
+  $(document).on('click', '.bulk-export-selected', function(e) {
+    e.preventDefault();
+    var $checked = $('.selectOrder:checked');
+    if (!$checked.length) {
+      showToast('Select at least one order to export.', 'error');
+      return;
+    }
+    var rows = [];
+    var headers = ['Order ID','External ID','User','Charge','Link','Start','Qty','Service ID','Service Name','Status','Remains','Created','Mode','Provider'];
+    rows.push(headers.join(','));
+    $checked.each(function() {
+      var $tr = $(this).closest('tr');
+      rows.push([
+        csvEscape($tr.data('order-id')),
+        csvEscape($tr.data('external-id')),
+        csvEscape($tr.data('user')),
+        csvEscape($tr.data('charge')),
+        csvEscape($tr.data('link')),
+        csvEscape($tr.data('start')),
+        csvEscape($tr.data('qty')),
+        csvEscape($tr.data('service-id')),
+        csvEscape($tr.data('service-name')),
+        csvEscape($tr.data('status')),
+        csvEscape($tr.data('remains')),
+        csvEscape($tr.data('created')),
+        csvEscape($tr.data('mode')),
+        csvEscape($tr.data('provider'))
+      ].join(','));
+    });
+    var blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'orders_selected_export_' + new Date().toISOString().slice(0,10) + '.csv';
+    link.click();
+    showToast('Exported ' + $checked.length + ' selected order(s) to CSV.', 'success');
   });
 });
 </script>

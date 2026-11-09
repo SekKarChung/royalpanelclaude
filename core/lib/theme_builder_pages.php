@@ -35,6 +35,31 @@ if (!function_exists("themeBuilderIsRuntimeLayoutSupported")) {
     }
 }
 
+if (!function_exists("themeBuilderPageAliases")) {
+    function themeBuilderPageAliases(): array
+    {
+        return [
+            "account" => "dashboard",
+            "new-order" => "neworder",
+            "new_order" => "neworder",
+            "mass-order" => "massorder",
+            "mass_order" => "massorder",
+            "child_panels" => "child-panels",
+            "childpanels" => "child-panels",
+            "add-funds" => "addfunds",
+            "add_funds" => "addfunds",
+            "reset-password" => "resetpassword",
+            "reset_password" => "resetpassword",
+            "transfer-funds" => "transferfunds",
+            "transfer_funds" => "transferfunds",
+            "view-ticket" => "viewticket",
+            "view_ticket" => "viewticket",
+            "blog-post" => "blogpost",
+            "blog_post" => "blogpost",
+        ];
+    }
+}
+
 if (!function_exists("themeBuilderPages")) {
     function themeBuilderPages(): array
     {
@@ -268,27 +293,39 @@ if (!function_exists("themeBuilderPages")) {
             ],
         ];
 
+        // Custom-page rows are read once per request: themeBuilderPages() is
+        // called by the resolver, section map, block registry and renderer,
+        // so an uncached query here becomes an N+1 on every storefront page.
+        static $dbPagesCache = null;
         global $conn;
-        if (isset($conn)) {
+        if ($dbPagesCache === null && isset($conn)) {
             try {
                 $stmt = $conn->prepare("SELECT page_get, page_name FROM pages");
                 $stmt->execute();
-                $dbPages = $stmt->fetchAll(PDO::FETCH_ASSOC);
-                foreach ($dbPages as $dbPage) {
-                    $slug = $dbPage["page_get"];
-                    if (!isset($pages[$slug])) {
-                        $pages[$slug] = [
-                            "label" => $dbPage["page_name"],
-                            "template" => "custom.twig",
-                            "css" => null,
-                            "sections" => [
-                                "page-main" => "Page Content",
-                            ],
-                        ];
-                    }
-                }
-            } catch (Exception $e) {
-                // Fail-safe logic for unit testing or bootstrap sequence
+                $dbPagesCache = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            } catch (Throwable $e) {
+                // Fail-safe logic for unit testing or bootstrap sequence;
+                // retry on the next call.
+                $dbPagesCache = null;
+            }
+        }
+        foreach (($dbPagesCache ?? []) as $dbPage) {
+            $slug = strtolower(trim((string) ($dbPage["page_get"] ?? "")));
+            if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/', $slug)) {
+                continue;
+            }
+            if (isset(themeBuilderPageAliases()[$slug]) || isset($pages[$slug])) {
+                continue;
+            }
+            if (!isset($pages[$slug])) {
+                $pages[$slug] = [
+                    "label" => $dbPage["page_name"],
+                    "template" => "custom.twig",
+                    "css" => null,
+                    "sections" => [
+                        "page-main" => "Page Content",
+                    ],
+                ];
             }
         }
 
@@ -313,25 +350,7 @@ if (!function_exists("themeBuilderResolvePageSlug")) {
         $slug = strtolower(trim((string) $page));
         $slug = preg_replace("/[^a-z0-9_-]/", "", $slug) ?? "";
 
-        $aliases = [
-            "account" => "dashboard",
-            "new-order" => "neworder",
-            "new_order" => "neworder",
-            "mass-order" => "massorder",
-            "mass_order" => "massorder",
-            "child_panels" => "child-panels",
-            "childpanels" => "child-panels",
-            "add-funds" => "addfunds",
-            "add_funds" => "addfunds",
-            "reset-password" => "resetpassword",
-            "reset_password" => "resetpassword",
-            "transfer-funds" => "transferfunds",
-            "transfer_funds" => "transferfunds",
-            "view-ticket" => "viewticket",
-            "view_ticket" => "viewticket",
-            "blog-post" => "blogpost",
-            "blog_post" => "blogpost",
-        ];
+        $aliases = themeBuilderPageAliases();
 
         $slug = $aliases[$slug] ?? $slug;
         return isset(themeBuilderPages()[$slug]) ? $slug : null;
@@ -372,6 +391,11 @@ if (!function_exists("themeBuilderTemplateToSlug")) {
     {
         $map = [];
         foreach (themeBuilderPages() as $slug => $page) {
+            // Custom pages share custom.twig; their requested slug is preserved
+            // by the router, so they must not be reverse-mapped here (F02).
+            if ($page["template"] === "custom.twig") {
+                continue;
+            }
             $templateKey = preg_replace("/\.twig$/", "", $page["template"]);
             if ($templateKey !== "") {
                 $map[$templateKey] = $slug;
@@ -458,6 +482,33 @@ if (!function_exists("themeBuilderSectionsForPage")) {
         $slug = themeBuilderNormalizePageSlug($page);
         return themeBuilderPages()[$slug]["sections"] ?? [
             "page-main" => "Page Content",
+        ];
+    }
+}
+
+if (!function_exists("themeBuilderFallbackFaqItems")) {
+    /**
+     * Safe default FAQ items for the faq-accordion builder block and the
+     * storefront renderer. The historic `faq` table does not exist in this
+     * schema, so the block must never query it. If a real FAQ source is added
+     * later, replace this fallback with that query.
+     */
+    function themeBuilderFallbackFaqItems(): array
+    {
+        return [
+            [
+                "question" => "How long does delivery take?",
+                "answer" => "Most orders start within minutes.",
+            ],
+            [
+                "question" => "Are services safe?",
+                "answer" => "Yes, all methods are account-safe.",
+            ],
+            [
+                "question" => "What if my order fails?",
+                "answer" =>
+                    "Request a refill or refund from the orders page.",
+            ],
         ];
     }
 }

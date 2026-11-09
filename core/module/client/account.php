@@ -18,7 +18,7 @@ if (!isset($site['languages']) || !is_array($site['languages'])) {
     $site['languages'] = [];
 
     // Get languages from database if possible
-    if (isset($conn) && $conn instanceof PDO) {
+    if (isset($conn) && is_object($conn) && method_exists($conn, "prepare")) {
         try {
             $langStmt = $conn->prepare('SELECT * FROM languages WHERE language_type=:type');
             $langStmt->execute(['type' => 2]);
@@ -71,7 +71,7 @@ if (isset($user["apikey"]) && function_exists('private_str')) {
 
 if(isset($_SESSION["apikey_success"])):
     $success    = 1;
-    $successText= "API key has been generated: <br>".$_SESSION["apikey_success"];
+    $successText= "API key has been generated: ".$_SESSION["apikey_success"];
     unset($_SESSION["apikey_success"]);
 endif;
 
@@ -91,23 +91,39 @@ header("Location:".site_url($redirectUrl));
 exit;
  }
 
+// CSRF: every POST on the account page must carry the session token.
+$accountCsrfValid = true;
+if (($_SERVER["REQUEST_METHOD"] ?? "") === "POST") {
+    if (
+        empty($_POST["csrf_token"]) ||
+        empty($_SESSION["csrf_token"]) ||
+        !hash_equals($_SESSION["csrf_token"], (string) $_POST["csrf_token"])
+    ) {
+        $accountCsrfValid = false;
+        $error = 1;
+        $errorText = "Invalid security token. Please refresh the page and try again.";
+    }
+}
+
 if( route(1) == "newapikey" ){
-    $conn->beginTransaction();
-    $insert= $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
-    $insert= $insert->execute(array("c_id"=>$user["client_id"],"action"=>"API Key değiştirildi","ip"=>GetIP(),"date"=>date("Y-m-d H:i:s") ));
-    $apikey = CreateApiKey(["email"=>$user["email"],"username"=>$user["username"]]);
-    $update = $conn->prepare("UPDATE clients SET apikey=:key WHERE client_id=:id ");
-    $update = $update->execute(array("id"=>$user["client_id"],"key"=>$apikey ));
-    if( $update && $insert ):
-      $conn->commit();
-      $_SESSION["apikey_success"] = $apikey;
-    else:
-      $conn->rollBack();
-    endif;
+    if (($_SERVER["REQUEST_METHOD"] ?? "") === "POST" && $accountCsrfValid) {
+        $conn->beginTransaction();
+        $insert= $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
+        $insert= $insert->execute(array("c_id"=>$user["client_id"],"action"=>"API Key değiştirildi","ip"=>GetIP(),"date"=>date("Y-m-d H:i:s") ));
+        $apikey = CreateApiKey(["email"=>$user["email"],"username"=>$user["username"]]);
+        $update = $conn->prepare("UPDATE clients SET apikey=:key WHERE client_id=:id ");
+        $update = $update->execute(array("id"=>$user["client_id"],"key"=>$apikey ));
+        if( $update && $insert ):
+          $conn->commit();
+          $_SESSION["apikey_success"] = $apikey;
+        else:
+          $conn->rollBack();
+        endif;
+    }
     $_SESSION['account_active_tab'] = 'api';
     header('Location:'.site_url('account'));
     exit;
-}elseif( route(1) == "change_lang" && $_POST ){
+}elseif( route(1) == "change_lang" && $_POST && $accountCsrfValid ){
     $lang     = $_POST["lang"];
 
      $_SESSION['lang'] = $lang;
@@ -127,7 +143,7 @@ if( route(1) == "newapikey" ){
 
 
 
-}elseif( route(1) == "timezone" && $_POST ){
+}elseif( route(1) == "timezone" && $_POST && $accountCsrfValid ){
     $timezone = $_POST["timezone"];
     $update   = $conn->prepare("UPDATE clients SET timezone=:timezone WHERE client_id=:id ");
     $update   = $update->execute(array("id"=>$user["client_id"],"timezone"=>$timezone ));
@@ -135,7 +151,7 @@ if( route(1) == "newapikey" ){
     $_SESSION['account_active_tab'] = 'settings';
     header("Location:".site_url('account'));
     exit;
-}elseif( route(1) == "profile" && $_POST ){
+}elseif( route(1) == "profile" && $_POST && $accountCsrfValid ){
     $company  = isset($_POST["company"]) ? trim($_POST["company"]) : '';
     $update   = $conn->prepare("UPDATE clients SET company=:company WHERE client_id=:id ");
     $update   = $update->execute(array("id"=>$user["client_id"],"company"=>$company ));
@@ -143,23 +159,18 @@ if( route(1) == "newapikey" ){
     $_SESSION['account_active_tab'] = 'profile';
     header("Location:".site_url('account'));
     exit;
-}elseif( route(0) == "account" && $_POST ){
+}elseif( route(0) == "account" && $_POST && $accountCsrfValid ){
 
   $pass     = $_POST["current_password"];
   $new_pass = $_POST["password"];
   $new_again= $_POST["confirm_password"];
 
-  // Verify current password (bcrypt-first with legacy MD5 fallback)
-  $currentPwOk = false;
-  if (strpos($user["password"] ?? '', '$2y$') === 0) {
-    $currentPwOk = password_verify($pass, $user["password"]);
-  } else {
-    $currentPwOk = ($user["password"] === md5(sha1(md5($pass))));
-  }
+  require_once PATH . '/core/lib/passwords.php';
+  $currentPwOk = royalpanel_verify_password($conn, $user, (string) $pass);
   if( !$currentPwOk ){
     $error    = 1;
     $errorText= $languageArray["error.account.password.notmach"];
-  }elseif( strlen($new_pass) < 8 ){
+  }elseif( (strlen($new_pass) < 8 || strlen($new_pass) > 72 || strpos($new_pass, "\0") !== false) ){
     $error    = 1;
     $errorText= $languageArray["error.account.password.length"];
   }elseif( $new_pass != $new_again ){
@@ -169,13 +180,14 @@ if( route(1) == "newapikey" ){
     $conn->beginTransaction();
       $insert= $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
       $insert= $insert->execute(array("c_id"=>$user["client_id"],"action"=>"User password changed","ip"=>GetIP(),"date"=>date("Y-m-d H:i:s") ));
-      $update = $conn->prepare("UPDATE clients SET password=:pass WHERE client_id=:id ");
+      $update = $conn->prepare("UPDATE clients SET password=:pass, auth_version=auth_version+1, remember_token_hash=NULL, remember_token_expires=NULL WHERE client_id=:id ");
       $update = $update->execute(array("id"=>$user["client_id"],"pass"=>password_hash($new_pass, PASSWORD_BCRYPT) ));
         if( $update && $insert ):
           // SECURITY: Password hash is never stored in cookies or session.
           // The secure remember-me token in int/int.php handles persistent login.
 
           $conn->commit();
+          $_SESSION['auth_version'] = (int) $user['auth_version'] + 1;
           $success    = 1;
           $successText= $languageArray["error.account.password.success"];
 

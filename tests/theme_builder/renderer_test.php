@@ -366,6 +366,134 @@ foreach ($supportCases as $case) {
 }
 
 // ── Summary ──
+// ── 11. Strict component rendering (F19): nested block failures must
+// propagate in strict mode and stay tolerant by default. ──
+$throwingTwig = new class {
+    public function getLoader()
+    {
+        return new class {
+            public function exists($name)
+            {
+                return true;
+            }
+        };
+    }
+
+    public function render($template, $context = [])
+    {
+        throw new RuntimeException("TWIG_DOUBLE_FAILURE");
+    }
+};
+
+function buildFailingBlockComponent(): array
+{
+    return [
+        "type" => "recent-orders-table",
+        "tagName" => "div",
+        "attributes" => [
+            "data-gjs-type" => "recent-orders-table",
+            "data-bld-origin" => "custom",
+            "data-bld-block-id" => "recent-orders-table",
+        ],
+        "props" => [],
+    ];
+}
+
+function buildFailingBlockLayout(array $after): array
+{
+    return [
+        "bld-schema-version" => THEME_BUILDER_SCHEMA_VERSION,
+        "bld-mode" => THEME_BUILDER_MODE,
+        "bld-page" => "dashboard",
+        "bld-theme" => "Perfect",
+        "sections" => [
+            "account-dashboard" => [
+                "before" => [],
+                "after" => $after,
+            ],
+        ],
+        "base-overrides" => [],
+        "gjs-styles" => [],
+    ];
+}
+
+// Top-level block failure in strict mode.
+$topLevelThrown = null;
+try {
+    renderBuilderSectionFragments(
+        buildFailingBlockLayout([buildFailingBlockComponent()]),
+        $userData,
+        $throwingTwig,
+        true,
+    );
+} catch (Throwable $e) {
+    $topLevelThrown = $e;
+}
+assertTrue(
+    $topLevelThrown !== null,
+    "11a. Strict rendering rethrows a top-level block template failure",
+);
+$strictFailureSource = $topLevelThrown;
+while (
+    $strictFailureSource !== null &&
+    strpos($strictFailureSource->getMessage(), "TWIG_DOUBLE_FAILURE") === false
+) {
+    $strictFailureSource = $strictFailureSource->getPrevious();
+}
+assertTrue(
+    $strictFailureSource !== null,
+    "11b. Strict exception chain identifies the block template failure",
+);
+
+// Tolerant mode keeps the previous behavior (no throw).
+$tolerantFragments = renderBuilderSectionFragments(
+    buildFailingBlockLayout([buildFailingBlockComponent()]),
+    $userData,
+    $throwingTwig,
+    false,
+);
+assertTrue(
+    isset($tolerantFragments["account-dashboard"]),
+    "11c. Tolerant rendering still returns the section",
+);
+
+// The same block nested inside a custom section must also fail in strict mode.
+$nestedComponent = [
+    "type" => "bld-section",
+    "tagName" => "div",
+    "attributes" => [
+        "data-bld-type" => "section",
+        "data-bld-origin" => "custom",
+        "data-bld-instance" => "bld-nested00000001",
+    ],
+    "components" => [buildFailingBlockComponent()],
+];
+$nestedThrown = null;
+try {
+    renderBuilderSectionFragments(
+        buildFailingBlockLayout([$nestedComponent]),
+        $userData,
+        $throwingTwig,
+        true,
+    );
+} catch (Throwable $e) {
+    $nestedThrown = $e;
+}
+assertTrue(
+    $nestedThrown !== null,
+    "11d. Nested block template failure is detected in strict mode",
+);
+$nestedTolerant = renderBuilderSectionFragments(
+    buildFailingBlockLayout([$nestedComponent]),
+    $userData,
+    $throwingTwig,
+    false,
+);
+assertTrue(
+    isset($nestedTolerant["account-dashboard"]),
+    "11e. Nested tolerant rendering still returns the section",
+);
+
 $total = $passCount + $failCount;
 fwrite(
     STDERR,

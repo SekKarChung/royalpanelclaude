@@ -343,13 +343,21 @@ $hasFeatureCheck =
 assertTrue($hasFeatureCheck, "JS: Feature detection before using APIs");
 echo "  ✓ JS uses feature detection (typeof checks)\n";
 
-echo "\n--- 7.4 sendBeacon Fallback ---\n";
+echo "\n--- 7.4 Client error reporting safety ---\n";
+// The legacy header error logger beacons to a non-existent endpoint
+// (client_error_logger.php -> 404) and was removed by the frontend audit
+// (FRONTEND_IMPLEMENTATION_PLAN.md F-07). Diagnostics stay local; the helper
+// remains defined because other scripts call it.
 assertTrue(
-    strpos($headerTwig, "sendBeacon") !== false,
-    "JS: Uses sendBeacon for logging",
+    strpos($headerTwig, "sendBeacon") === false &&
+        strpos($headerTwig, "client_error_logger") === false,
+    "JS: Header error logging no longer beacons to a non-existent endpoint",
 );
-assertTrue(strpos($headerTwig, "fetch") !== false, "JS: Falls back to fetch");
-echo "  ✓ JS error logging has sendBeacon → fetch fallback chain\n";
+assertTrue(
+    strpos($headerTwig, "__logClientError") !== false,
+    "JS: window.__logClientError diagnostics helper remains defined (local no-op)",
+);
+echo "  ✓ JS error logging is local-only (no 404 beacons)\n";
 
 // ==========================================================================
 echo "\n=== PART 8: LOADING & EMPTY STATES ===\n\n";

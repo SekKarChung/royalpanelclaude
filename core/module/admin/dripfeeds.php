@@ -140,16 +140,30 @@ $titleAdmin = "Drip-feed";
 
 
   if( route(2) ==  "dripfeed_canceled" || route(2) ==  "dripfeed_completed" ):
-    $id     = route(3);
+    // S-ADM-01: this action refunds client balance, so it must be a CSRF-protected POST.
+    if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
+        || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
+        || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+      header("Location:" . site_url("admin/dripfeeds"));
+      exit();
+    }
+    $id = (int) route(3);
     $status_to_set = (route(2) == "dripfeed_canceled") ? "canceled" : "completed";
-    if( !is_numeric($id) ):
+    if( $id <= 0 ):
       header("Location:".site_url("admin/dripfeeds"));
       exit();
     endif;
-    $order  = $conn->prepare("SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id=:id AND orders.dripfeed_status='active' ");
-    $order ->execute(array("id"=>$id));
-    $order  = $order->fetch(PDO::FETCH_ASSOC);
+
+    // S-ADM-01: lock the row and verify it is still active inside the transaction,
+    // so two concurrent requests cannot both refund the same remaining runs.
+    $conn->beginTransaction();
+    $orderStmt = $conn->prepare(
+        "SELECT * FROM orders WHERE order_id = :id AND dripfeed_status = 'active' FOR UPDATE"
+    );
+    $orderStmt->execute(["id" => $id]);
+    $order = $orderStmt->fetch(PDO::FETCH_ASSOC);
     if( !$order || (int)$order["dripfeed_runs"] === 0 ):
+      $conn->rollBack();
       header("Location:".site_url("admin/dripfeeds"));
       exit();
     endif;
@@ -158,66 +172,85 @@ $titleAdmin = "Drip-feed";
     $per_run_price  = (float)$order["dripfeed_totalcharges"] / (float)$order["dripfeed_runs"];
     $refund_amount  = $per_run_price * $remaining_runs;
 
-    $conn->beginTransaction();
-    $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status WHERE order_id=:id ");
-    $update = $update->execute(array("status"=>$status_to_set,"id"=>$id));
+    $update = $conn->prepare(
+        "UPDATE orders SET dripfeed_status=:status
+          WHERE order_id=:id AND dripfeed_status='active'"
+    );
+    $update->execute(["status" => $status_to_set, "id" => $id]);
+    if( $update->rowCount() !== 1 ):
+      $conn->rollBack();
+      header("Location:".site_url("admin/dripfeeds"));
+      exit();
+    endif;
 
     if ($refund_amount > 0) {
         $update2= $conn->prepare("UPDATE clients SET balance=balance+:refund1, spent=spent-:refund2 WHERE client_id=:id ");
-        $update2= $update2->execute(array("id"=>$order["client_id"],"refund1"=>$refund_amount,"refund2"=>$refund_amount));
-    } else {
-        $update2 = true;
+        $update2->execute(array("id"=>$order["client_id"],"refund1"=>$refund_amount,"refund2"=>$refund_amount));
     }
 
-    if( $update && $update2 ):
-      $conn->commit();
-      $_SESSION["client"]["data"]["success"] = 1;
-      $_SESSION["client"]["data"]["successText"] = "Order status updated successfully.";
-    else:
-      $conn->rollBack();
-      $_SESSION["client"]["data"]["error"] = 1;
-      $_SESSION["client"]["data"]["errorText"] = "Failed to update order status.";
-    endif;
+    $conn->prepare("INSERT INTO client_report (client_id, action, report_ip, report_date) VALUES (:c,:a,:ip,NOW())")
+         ->execute(array(
+             "c"  => $order["client_id"],
+             "a"  => "Dripfeed #" . $id . " " . $status_to_set . "; refund " . $refund_amount,
+             "ip" => GetIP(),
+         ));
+
+    $conn->commit();
+    $_SESSION["client"]["data"]["success"] = 1;
+    $_SESSION["client"]["data"]["successText"] = "Order status updated successfully.";
     header("Location:".site_url("admin/dripfeeds"));
     exit();
 
   elseif( route(2) == "multi-action" ):
-    if ( empty($_POST['csrf_token']) || $_SESSION['csrf_token'] != $_POST['csrf_token'] ) {
+    // S-ADM-01: replace the loose token comparison with the standard POST + hash_equals guard.
+    if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
+        || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
+        || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
        header("Location:".site_url("admin/dripfeeds"));
        exit();
     }
-    $orders   = $_POST["order"];
-    $action   = $_POST["bulkStatus"];
+    $orders   = (isset($_POST["order"]) && is_array($_POST["order"])) ? $_POST["order"] : array();
+    $action   = (string) ($_POST["bulkStatus"] ?? "");
     if( $action == "canceled" || $action == "completed" ):
       $status_to_set = $action;
       if (!empty($orders)):
         foreach ($orders as $id => $value):
-          if( !is_numeric($id) ) continue;
-          $order  = $conn->prepare("SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id=:id AND orders.dripfeed_status='active' ");
+          $id = (int) $id;
+          if( $id <= 0 ) continue;
+          // S-ADM-01: same lock/guard as the single-order path to prevent double refunds.
+          $conn->beginTransaction();
+          $order  = $conn->prepare("SELECT * FROM orders WHERE order_id=:id AND dripfeed_status='active' FOR UPDATE");
           $order ->execute(array("id"=>$id));
           $order  = $order->fetch(PDO::FETCH_ASSOC);
-          if( !$order || (int)$order["dripfeed_runs"] === 0 ) continue;
+          if( !$order || (int)$order["dripfeed_runs"] === 0 ):
+            $conn->rollBack();
+            continue;
+          endif;
 
           $remaining_runs = (int)$order["dripfeed_runs"] - (int)$order["dripfeed_delivery"];
           $per_run_price  = (float)$order["dripfeed_totalcharges"] / (float)$order["dripfeed_runs"];
           $refund_amount  = $per_run_price * $remaining_runs;
 
-          $conn->beginTransaction();
-          $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status WHERE order_id=:id ");
-          $update = $update->execute(array("status"=>$status_to_set,"id"=>$id));
+          $update = $conn->prepare("UPDATE orders SET dripfeed_status=:status WHERE order_id=:id AND dripfeed_status='active'");
+          $update->execute(array("status"=>$status_to_set,"id"=>$id));
+          if( $update->rowCount() !== 1 ):
+            $conn->rollBack();
+            continue;
+          endif;
 
           if ($refund_amount > 0) {
               $update2= $conn->prepare("UPDATE clients SET balance=balance+:refund1, spent=spent-:refund2 WHERE client_id=:id ");
-              $update2= $update2->execute(array("id"=>$order["client_id"],"refund1"=>$refund_amount,"refund2"=>$refund_amount));
-          } else {
-              $update2 = true;
+              $update2->execute(array("id"=>$order["client_id"],"refund1"=>$refund_amount,"refund2"=>$refund_amount));
           }
 
-          if( $update && $update2 ):
-            $conn->commit();
-          else:
-            $conn->rollBack();
-          endif;
+          $conn->prepare("INSERT INTO client_report (client_id, action, report_ip, report_date) VALUES (:c,:a,:ip,NOW())")
+               ->execute(array(
+                   "c"  => $order["client_id"],
+                   "a"  => "Dripfeed #" . $id . " " . $status_to_set . " (bulk); refund " . $refund_amount,
+                   "ip" => GetIP(),
+               ));
+
+          $conn->commit();
         endforeach;
         $_SESSION["client"]["data"]["success"] = 1;
         $_SESSION["client"]["data"]["successText"] = "Bulk action completed successfully.";

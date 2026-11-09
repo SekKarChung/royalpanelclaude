@@ -70,7 +70,9 @@ $('.providers').html(result);
 </script>
 <?php } ?>
 
-<script type="text/javascript" src="https://kit.fontawesome.com/1bf8354f0a.js"></script>
+<!-- The Font Awesome kit used to be requested here; it answered 403 and added
+     nothing. header.php loads Font Awesome 4.7 and 6.5.2 from cdnjs, which is
+     what actually renders the admin icons. -->
 <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.20.1/moment.min.js"></script>
 <script type="text/javascript" src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js"></script>
 <script src="https://unpkg.com/sweetalert/dist/sweetalert.min.js"></script>

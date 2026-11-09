@@ -44,6 +44,7 @@ RewriteRule ^(.*)$ index.php [F,L]
 # BLOCK malicious user agents or suspicious characters
 RewriteCond %{ENV:IS_CRON} !1
 RewriteCond %{REQUEST_URI} !^/api/v2/?$ [NC]
+RewriteCond %{REQUEST_URI} !^/(payment|toyyib|billplz|senangpay|curlec|fiuu)(/|$) [NC]
 RewriteCond %{HTTP_USER_AGENT} ^$ [OR]
 RewriteCond %{HTTP_USER_AGENT} ^(-|\.|') [OR]
 RewriteCond %{HTTP_USER_AGENT} ^(.*)(<|>|%3C|%3E)(.*) [NC,OR]
@@ -83,6 +84,9 @@ RewriteRule ^int(/.*)?$     - [F,L]
 RewriteRule ^core(/.*)?$    - [F,L]
 RewriteRule ^logs(/.*)?$    - [F,L]
 RewriteRule ^tests(/.*)?$   - [F,L]
+RewriteRule ^(backups|artifacts|test-results|node_modules|\.pnpm-store)(/.*)?$ - [F,L]
+RewriteRule ^(_test_reports|prune_orphan_client_links|copy_theme_assets|dev_router)\.php$ - [F,L]
+RewriteRule ^[^/]+\.(json|md|bat|ps1|cjs|py)$ - [F,L]
 RewriteRule ^\.cron_locks(/.*)?$ - [F,L]
 
 # Block uploads directory (served via authenticated /tickets/download/<id>)
@@ -146,6 +150,11 @@ Header always set X-Frame-Options SAMEORIGIN
 Header always set X-XSS-Protection "1; mode=block"
 Header always set Referrer-Policy "strict-origin-when-cross-origin"
 Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+# Sandboxed builder preview frames have an opaque (null) origin, so the icon
+# webfonts need an explicit CORS allowance to render inside previews.
+<FilesMatch "\.(woff2?|ttf|eot)$">
+Header always set Access-Control-Allow-Origin "*"
+</FilesMatch>
 </IfModule>
 
 # ------------------------------------------------------------------

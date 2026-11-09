@@ -1,5 +1,5 @@
 <?php
-$id = (int)$_POST["id"];
+$id = (int) ($_POST["id"] ?? 0);
 if ($id <= 0) {
     echo json_encode(["content" => "Invalid order ID", "title" => "Error"]);
     exit;
@@ -7,14 +7,24 @@ if ($id <= 0) {
 $row = $conn->prepare("SELECT * FROM orders WHERE order_id=:id ");
 $row->execute(["id" => $id]);
 $row = $row->fetch(PDO::FETCH_ASSOC);
-$arr = json_decode($row["order_extras"], true);
-$comments = isset($arr["comments"]) ? $arr["comments"] : "";
+if (!$row) {
+    echo json_encode(["content" => "Order not found", "title" => "Error"]);
+    exit;
+}
+$arr = json_decode((string) ($row["order_extras"] ?? ""), true);
+if (!is_array($arr)) {
+    $arr = [];
+}
+$comments = $arr["comments"] ?? "";
 
-// If comments is an array, convert to readable string
+// Comments are stored as one array entry per line (see neworderBuildOrderExtras).
 if (is_array($comments)) {
-    $displayText = print_r($comments, true);
+    $displayText = implode("\n", array_map("strval", $comments));
 } else {
-    $displayText = (string)$comments;
+    $displayText = (string) $comments;
+}
+if (trim($displayText) === "") {
+    $displayText = "No comments on this order.";
 }
 
 $return = "<form>\r\n        <div class=\"modal-body\">\r\n          <div class=\"service-mode__block\">\r\n            <div class=\"form-group\">\r\n            <label>Comments</label>\r\n              <textarea class=\"form-control\" rows=\"8\" readonly>";

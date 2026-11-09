@@ -42,19 +42,19 @@
 									<div class="d-card-body">
 									{% if error %}
 									<div class="alert alert-dismissible alert-danger {% if site['rtl'] %} rtl-alert {% endif %}">
-									  <button type="button" class="close" data-dismiss="alert">Ã—</button>
+									  <button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>
 									  {{ errorText }}
 									</div>
 								  {% elseif success %}
 									<div class="alert alert-dismissible alert-success {% if site['rtl'] %} rtl-alert {% endif %}">
-									  <button type="button" class="close" data-dismiss="alert">Ã—</button>
+									  <button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>
 									  {{ successText }}
 									</div>
 								  {% endif %}
 								 <form method="post" action="kupon">
 										<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 										<div class="form-group">
-										  <label for="kuponadi" class="control-label">{% if user['lang'] == "ar" %}Ø±Ù…Ø² Ø§Ù„ÙƒÙˆØ¨ÙˆÙ†{% else %}Coupon Code{% endif %}</label>
+										  <label for="kuponadi" class="control-label">{{ lang['coupon.code']|default('Coupon Code') }}</label>
 										<input data-bld-node="coupon.field" type="text" class="form-control" id="kuponadi" name="kuponadi">
 										</div>
 										<button data-bld-node="coupon.submit-button" type="submit" class="btn btn-primary btn-block">{{ builder_node_overrides['coupon.submit-button']['content']|default('Redeem') }}</button>
@@ -64,7 +64,6 @@
 						</div>
 					</div>
                </section>
-            </div>
          </div>
       </div>
 

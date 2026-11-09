@@ -118,37 +118,47 @@ assert_test(
 );
 
 // ============================================================================
-// TEST 3D: cron-sync.php - Legacy admin sync with price recalculation
+// TEST 3D: admin/cron-sync.php is a status page only (S-RT-02)
+// Provider sync runs from cron/providers.php + cron/sync.php; the admin page
+// only queues a pass via settings.ser_sync_request.
 // ============================================================================
-echo "\n--- Test 3D: cron-sync.php - Legacy admin sync with price recalculation ---\n";
+echo "\n--- Test 3D: admin/cron-sync.php - status page, no provider sync ---\n";
 
 $cronSyncCode = file_get_contents(
     __DIR__ . "/../core/module/admin/cron-sync.php",
 );
 
 assert_test(
-    "cron-sync.php DOES update service_price",
-    preg_match("/service_price/", $cronSyncCode) === 1,
+    "cron-sync.php does NOT write service_price (S-RT-02 moved sync to the cron jobs)",
+    preg_match("/service_price/", $cronSyncCode) === 0,
 );
 
 assert_test(
-    "cron-sync.php maintains profit margin via percentage calculation",
-    preg_match("/profitPercentage/", $cronSyncCode) === 1,
+    "cron-sync.php performs no provider HTTP call",
+    preg_match("/new\s+SMMApi|smmapi|curl_|CURLOPT_/i", $cronSyncCode) === 0,
 );
 
 assert_test(
-    "cron-sync.php checks sync_price flag before updating",
-    preg_match("/sync_price/", $cronSyncCode) === 1,
+    "cron-sync.php does not abort with die()/die;",
+    preg_match("/\bdie\s*(?:;|\()/", $cronSyncCode) === 0,
 );
 
 assert_test(
-    "cron-sync.php checks sync_min flag",
-    preg_match("/sync_min/", $cronSyncCode) === 1,
+    "cron-sync.php queues the next pass through settings.ser_sync_request",
+    preg_match("/ser_sync_request/", $cronSyncCode) === 1,
 );
 
 assert_test(
-    "cron-sync.php checks sync_max flag",
-    preg_match("/sync_max/", $cronSyncCode) === 1,
+    "cron-sync.php requires POST + CSRF before queueing",
+    preg_match("/REQUEST_METHOD/", $cronSyncCode) === 1
+        && preg_match("/hash_equals/", $cronSyncCode) === 1,
+);
+
+assert_test(
+    "Price/min/max change detection lives in cron/providers.php",
+    preg_match('/rate.*label.*price/', $providersCode) === 1
+        && preg_match('/min.*label.*minimum/', $providersCode) === 1
+        && preg_match('/max.*label.*maximum/', $providersCode) === 1,
 );
 
 // ============================================================================
@@ -156,10 +166,10 @@ assert_test(
 // ============================================================================
 echo "\n--- Test 3E: Sync fragmentation analysis ---\n";
 
-echo "  Found 3 distinct sync mechanisms:\n";
-echo "    1. cron/providers.php - Logs changes, auto-updates api_detail\n";
-echo "    2. cron/sync.php     - Only checks existence/timestamps\n";
-echo "    3. admin/cron-sync.php - Full price sync with profit recalculation\n\n";
+echo "  Found 2 distinct sync mechanisms:\n";
+echo "    1. cron/providers.php - Logs changes, auto-updates api_detail, detects selling at a loss\n";
+echo "    2. cron/sync.php     - Checks existence/timestamps\n";
+echo "    (admin/cron-sync.php is a status page only; it queues a pass via settings.ser_sync_request)\n\n";
 
 assert_test(
     "FIX: providers.php now handles service ID changes via name-based matching",

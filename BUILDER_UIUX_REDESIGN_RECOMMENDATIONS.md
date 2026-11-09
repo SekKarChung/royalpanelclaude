@@ -1,8 +1,5 @@
 # Theme Builder — UI/UX Redesign Recommendations
 *For SMM panel owners with little or no programming knowledge*
-
-![Proposed layout concept](C:/Users/karch/.gemini/antigravity/brain/ddee3aa3-97ce-4861-94ea-122a04178c56/builder_redesign_mockup_1791480376041.jpg)
-
 > The mockup is a **concept**, not a pixel-exact spec. It illustrates the target layout: icon rail → drawer → live canvas → plain-language edit panel.
 
 ---

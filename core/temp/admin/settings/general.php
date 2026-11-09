@@ -23,7 +23,7 @@
                 <div class="setting-block__image">
                       <img class="img-thumbnail" src="<?=htmlspecialchars($settings["site_logo"], ENT_QUOTES, 'UTF-8')?>" alt="Current panel logo">
                     <div class="setting-block__image-remove">
-                      <a href="" data-toggle="modal" data-target="#confirmChange" data-href="<?=htmlspecialchars(site_url("admin/settings/general/delete-logo") . "?csrf_token=" . urlencode($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8')?>"><span class="fa fa-remove"></span></a>
+                      <a href="" data-toggle="modal" data-target="#confirmChange" data-href="<?=htmlspecialchars(site_url("admin/settings/general/delete-logo"), ENT_QUOTES, 'UTF-8')?>"><span class="fa fa-remove"></span></a>
                     </div>
                 </div>
               <?php endif; ?>
@@ -42,7 +42,7 @@
                 <div class="setting-block__image">
                     <img class="img-thumbnail" src="<?=htmlspecialchars($settings["favicon"], ENT_QUOTES, 'UTF-8')?>" alt="Current favicon">
                     <div class="setting-block__image-remove">
-                      <a href="" data-toggle="modal" data-target="#confirmChange" data-href="<?=htmlspecialchars(site_url("admin/settings/general/delete-favicon") . "?csrf_token=" . urlencode($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8')?>"><span class="fa fa-remove"></span></a>
+                      <a href="" data-toggle="modal" data-target="#confirmChange" data-href="<?=htmlspecialchars(site_url("admin/settings/general/delete-favicon"), ENT_QUOTES, 'UTF-8')?>"><span class="fa fa-remove"></span></a>
                     </div>
                 </div>
               <?php endif; ?>
@@ -445,3 +445,34 @@ On
    </div>
  </div>
 </div>
+
+<script>
+// S-ADM-06: logo/favicon deletion is a POST + CSRF action; the token never goes in a URL.
+(function () {
+  function submitPost(action) {
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    var token = meta ? (meta.getAttribute("content") || "") : "";
+    var form = document.createElement("form");
+    form.method = "post";
+    form.action = action;
+    form.style.display = "none";
+    var input = document.createElement("input");
+    input.type = "hidden";
+    input.name = "csrf_token";
+    input.value = token;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+  }
+  window.addEventListener("click", function (e) {
+    var el = e.target;
+    while (el && el.id !== "confirmYes") { el = el.parentElement; }
+    if (!el) return;
+    var href = el.getAttribute("href") || "";
+    if (!/\/admin\/settings\/general\/delete-(logo|favicon)/.test(href)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    submitPost(href.split("?")[0]);
+  }, true);
+})();
+</script>

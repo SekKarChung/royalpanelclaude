@@ -95,28 +95,35 @@ $("#modalDiv").on("hidden.bs.modal", function() {
   $modal.find(".modal-body").css({"overflow": "hidden", "display": "flex", "flex-direction": "column", "flex": "1", "min-height": "0", "padding": "0"});
 })();
 
-function filterContacts() {
-  var searchTerm = $("#contactSearch").val().toLowerCase();
-  var items = $(".contact-item");
-  var visibleCount = 0;
+var contactPage = 1;
 
-  items.each(function() {
-    var text = $(this).text().toLowerCase();
-    if (text.indexOf(searchTerm) > -1) {
-      $(this).show();
-      visibleCount++;
-    } else {
-      $(this).hide();
-    }
+function filterContacts() {
+  contactPage = 1;
+  renderContacts();
+}
+
+function renderContacts() {
+  var searchTerm = $.trim($("#contactSearch").val().toLowerCase());
+  var items = $(".contact-item");
+  var visible = items.filter(function() {
+    return $(this).text().toLowerCase().indexOf(searchTerm) > -1;
   });
 
-  $(".contact-count").text(visibleCount + " of " + items.length + " contacts");
+  items.hide();
+  visible.show();
 
-  if (visibleCount === 0) {
-    $(".contact-empty").show();
-  } else {
-    $(".contact-empty").hide();
+  var limit = parseInt($("#contactPerPage").val(), 10) || 0;
+  var pages = limit ? Math.max(1, Math.ceil(visible.length / limit)) : 1;
+  if (contactPage > pages) contactPage = pages;
+  if (contactPage < 1) contactPage = 1;
+  if (limit) {
+    visible.not(visible.slice((contactPage - 1) * limit, contactPage * limit)).hide();
   }
+
+  $(".contact-count").text(visible.length + " of " + items.length + " contacts");
+  $("#contactPageInfo").text(pages > 1 ? ("page " + contactPage + " of " + pages) : "");
+  $("#contactPrev, #contactNext").prop("disabled", pages <= 1);
+  $(".contact-empty").toggle(visible.length === 0);
 }
 
 function copyAllEmails() {
@@ -165,7 +172,13 @@ function copyToClipboard(text, successMessage) {
 }
 
 $(document).ready(function() {
-  $("#contactSearch").on("keyup", filterContacts);
+  $("#contactSearch").on("input keyup", filterContacts);
+  $("#contactPerPage").on("change", function() { contactPage = 1; renderContacts(); });
+  $("#contactPrev").on("click", function() { contactPage -= 1; renderContacts(); });
+  $("#contactNext").on("click", function() { contactPage += 1; renderContacts(); });
+  $("#copyEmailsBtn").on("click", copyAllEmails);
+  $("#copyPhonesBtn").on("click", copyAllPhones);
+  renderContacts();
 });
 </script>';
 
@@ -194,12 +207,24 @@ ob_start();
       <input type="text" id="contactSearch" placeholder="Search by name, username, email, or phone...">
     </div>
     <div class="contact-toolbar__actions">
-      <button type="button" class="btn btn-default btn-sm" onclick="copyAllEmails()" title="Copy all visible emails">
+      <button type="button" class="btn btn-default btn-sm" id="copyEmailsBtn" title="Copy the emails currently shown">
         <i class="fa fa-envelope"></i> Copy Emails
       </button>
-      <button type="button" class="btn btn-default btn-sm" onclick="copyAllPhones()" title="Copy all visible phone numbers">
+      <button type="button" class="btn btn-default btn-sm" id="copyPhonesBtn" title="Copy the phone numbers currently shown">
         <i class="fa fa-phone"></i> Copy Phones
       </button>
+    </div>
+    <div class="contact-toolbar__actions">
+      <span class="contact-count" style="font-size:12px;color:#718096;align-self:center;margin-right:6px;"></span>
+      <select id="contactPerPage" class="form-control input-sm" style="width:auto" title="Rows per page">
+        <option value="50">50 / page</option>
+        <option value="100" selected>100 / page</option>
+        <option value="250">250 / page</option>
+        <option value="0">All</option>
+      </select>
+      <button type="button" class="btn btn-default btn-sm" id="contactPrev" title="Previous page">&lsaquo;</button>
+      <span id="contactPageInfo" style="font-size:12px;color:#718096;align-self:center;"></span>
+      <button type="button" class="btn btn-default btn-sm" id="contactNext" title="Next page">&rsaquo;</button>
     </div>
   </div>
 

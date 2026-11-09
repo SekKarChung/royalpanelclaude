@@ -17,8 +17,11 @@ if( $_SESSION["neira_userlogin"] != 1  && ( $settings["sms_verify"] == 1 || $set
     }
   }
 
-  $search = $conn->prepare("SELECT * FROM verify_log WHERE token=:token && type=:type");
-   $search->execute(array("token"=>route(1),"type"=>1 ));
+  $search = $conn->prepare(
+      "SELECT * FROM verify_log WHERE token=:token AND type=1
+         AND created_at > DATE_SUB(NOW(), INTERVAL 60 MINUTE)"
+  );
+  $search->execute(array("token"=>route(1)));
 
 if(route(1) == "mail" && $user["mail_verify"] != 2){
         $verify = true;
@@ -27,14 +30,25 @@ if(route(1) == "mail" && $user["mail_verify"] != 2){
         $verify = false;
 }
 
-if(route(1) == "mail" && $_POST && $user["mail_verify"] != 2):
+// CSRF: every POST on this page (mail, sms, edit) must carry the session token.
+$verifyCsrfValid = true;
+if (($_SERVER["REQUEST_METHOD"] ?? "") === "POST") {
+    if (empty($_SESSION["csrf_token"]) || empty($_POST["csrf_token"])
+        || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+        $verifyCsrfValid = false;
+        $error = 1;
+        $errorText = "Invalid security token. Please refresh the page and try again.";
+    }
+}
+
+if(route(1) == "mail" && $_POST && $user["mail_verify"] != 2 && $verifyCsrfValid):
     
 
-    $captcha        = $_POST['g-recaptcha-response'];
+    $captcha        = $_POST['g-recaptcha-response'] ?? '';
     $googlesecret   = $settings["recaptcha_secret"];
     $captcha_control= robot("https://www.google.com/recaptcha/api/siteverify?secret=$googlesecret&response=" . $captcha . "&remoteip=" . $_SERVER['REMOTE_ADDR']);
     $captcha_control= json_decode($captcha_control);
-      if( $settings["recaptcha"] == 2 && $captcha_control->success == false ):
+      if( $settings["recaptcha"] == 2 && (empty($captcha_control) || empty($captcha_control->success)) ):
         $error      = 1;
         $errorText  = $languageArray["error.resetpassword.recaptcha"];
       else:
@@ -42,7 +56,7 @@ if(route(1) == "mail" && $_POST && $user["mail_verify"] != 2):
         $token   = CreateApiKey($_POST);
         $token .=  substr(md5(microtime()),rand(0,26),5);
         
-          $send = sendMail(["subject"=>"Verify your account.","body"=>"Your verification link : ".site_url('verify/'.$token),"mail"=>$row["email"]]);
+          $send = sendMail(["subject"=>"Verify your account.","body"=>"Your verification link : ".site_url('verify/'.$token),"mail"=>$user["email"]]);
   
         if( $send ):  
 
@@ -58,13 +72,13 @@ if(route(1) == "mail" && $_POST && $user["mail_verify"] != 2):
       endif;
   
 
-elseif(route(1) == "sms" && $_POST && $user["sms_verify"] != 2):
+elseif(route(1) == "sms" && $_POST && $user["sms_verify"] != 2 && $verifyCsrfValid):
 
-    $captcha        = $_POST['g-recaptcha-response'];
+    $captcha        = $_POST['g-recaptcha-response'] ?? '';
     $googlesecret   = $settings["recaptcha_secret"];
     $captcha_control= robot("https://www.google.com/recaptcha/api/siteverify?secret=$googlesecret&response=" . $captcha . "&remoteip=" . $_SERVER['REMOTE_ADDR']);
     $captcha_control= json_decode($captcha_control);
-      if( $settings["recaptcha"] == 2 && $captcha_control->success == false ):
+      if( $settings["recaptcha"] == 2 && (empty($captcha_control) || empty($captcha_control->success)) ):
         $error      = 1;
         $errorText  = $languageArray["error.resetpassword.recaptcha"];
       else:
@@ -89,7 +103,21 @@ elseif(route(1) == "sms" && $_POST && $user["sms_verify"] != 2):
       endif;
   
 elseif(route(1) == "edit" && $_POST):
-    
+    $storedPassword = (string) ($user["password"] ?? "");
+    $currentPassword = (string) ($_POST["current_password"] ?? "");
+    // password_verify() covers bcrypt hashes; legacy md5(sha1(md5($pass)))
+    // hashes are still accepted as a fallback so old accounts can migrate.
+    $currentPasswordOk = password_verify($currentPassword, $storedPassword)
+        || ($storedPassword !== "" && hash_equals($storedPassword, md5(sha1(md5($currentPassword)))));
+    if (empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
+        || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+        $error = 1;
+        $errorText = "Invalid security token. Please refresh and try again.";
+    } elseif (empty($_POST["current_password"]) || !$currentPasswordOk) {
+        $error = 1;
+        $errorText = "Enter your current password to change your e-mail or phone.";
+    } else {
+
     if($_POST["telephone"]):
     
         $phone = htmlspecialchars($_POST["telephone"]);
@@ -128,6 +156,7 @@ elseif(route(1) == "edit" && $_POST):
         }
         
     endif;
+    }
     
 elseif(route(1) && $search->rowCount()):
     $search      = $search->fetch(PDO::FETCH_ASSOC);

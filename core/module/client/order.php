@@ -3,7 +3,7 @@
 $route[0]	=	"neworder";
 $title .= $languageArray["neworder.title"];
 
-$order	=	$conn->prepare("SELECT * FROM orders INNER JOIN services ON services.service_id=orders.service_id WHERE client_id=:client && order_id=:orderid ");
+$order	=	$conn->prepare("SELECT orders.*, services.category_id, COALESCE(services.service_name, CONCAT('Service #', orders.service_id)) AS service_name FROM orders LEFT JOIN services ON services.service_id=orders.service_id WHERE orders.client_id=:client && orders.order_id=:orderid ");
 $order-> execute(array("client"=>$user["client_id"],"orderid"=>route(1) ));
 
 if( !$order->rowCount() ):

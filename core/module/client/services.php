@@ -63,4 +63,3 @@ if (is_array($user) && !empty($user["client_id"])) {
     }
 }
 $GLOBALS["controllerData"]["favorite_services"] = array_map('intval', $favorites);
-@file_put_contents(PATH . "/logs/favorite_debug.log", date('[Y-m-d H:i:s]') . " services.php: favorites count=" . count($favorites) . " ids=" . json_encode($favorites) . " user=" . ((int)($user["client_id"] ?? 0)) . " is_logged_in=" . ($_SESSION["neira_userlogin"] ? 'YES' : 'NO') . "\n", FILE_APPEND);

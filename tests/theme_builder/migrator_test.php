@@ -401,6 +401,18 @@ assertTrue(
     "13b. List-shaped section content removed",
 );
 
+// Stable selectors from GrapesJS may arrive as strings or class objects.
+$css = themeBuilderNormalizeStableCssRules([
+    ["selectors" => ["bld-i-bld-12345678"], "style" => ["padding-top" => "60px"]],
+    ["selectors" => [["name" => "bld-i-bld-abcdefgh", "type" => 1]], "style" => ["color" => "#fff"]],
+    ["selectors" => ["#temporary"], "style" => ["color" => "red"]],
+    ["selectors" => [42], "style" => ["color" => "red"]],
+]);
+assertTrue(count($css["rules"]) === 2, "14a. Both stable selector shapes survive normalization");
+assertTrue($css["rules"][0]["selectors"][0] === ["name" => "bld-i-bld-12345678", "type" => 1], "14b. String selector becomes a class object");
+assertTrue($css["rules"][0]["style"]["padding-top"] === "60px", "14c. Block style survives normalization");
+assertTrue($css["dropped"] === 2, "14d. Temporary IDs and invalid selector values are dropped");
+
 // ── Summary ──
 $total = $passCount + $failCount;
 fwrite(

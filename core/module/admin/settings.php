@@ -261,9 +261,10 @@ if (route(2) == "general"):
             ? "site_logo"
             : (route(3) === "delete-favicon" ? "favicon" : null);
         if ($deleteColumn !== null) {
-            $submittedToken = (string)($_GET["csrf_token"] ?? "");
-            $sessionToken = (string)($_SESSION["csrf_token"] ?? "");
-            if ($submittedToken === "" || $sessionToken === "" || !hash_equals($sessionToken, $submittedToken)) {
+            // S-ADM-06: POST-only mutation; the CSRF token must not travel in a URL.
+            if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
+                || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
+                || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
                 $_SESSION["client"]["data"] = [
                     "error" => 1,
                     "errorText" => "Invalid CSRF token.",
@@ -1080,9 +1081,10 @@ elseif (route(2) == "payment-bonuses"):
             echo json_encode(["t" => $icon, "m" => $errorText, "s" => $icon, "r" => $referrer, "time" => 1]);
             exit();
         elseif (route(3) == "delete"):
-            // CSRF: validate token passed via GET query string
-            $csrfToken = $_GET['csrf_token'] ?? '';
-            if (!isset($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $csrfToken)) {
+            // S-ADM-06: POST-only mutation; the CSRF token must not travel in a URL.
+            if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
+                || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
+                || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
                 echo json_encode(["t" => "error", "m" => "Invalid CSRF token.", "s" => "error"]);
                 exit();
             }
@@ -1316,10 +1318,6 @@ elseif (route(2) == "providers"):
             echo json_encode(["status" => ($icon === "success" ? "success" : "error"), "m" => $errorText, "s" => $icon, "r" => $referrer, "time" => 1, "new_provider" => $new_row_data]);
             exit();
         elseif (route(3) == "edit" && $_POST):
-            foreach ($_POST as $key => $value)
-            {
-                $$key = $value;
-            }
             $id = route(4);
 
             // CSRF protection
@@ -1660,6 +1658,36 @@ elseif (route(2) == "alert"):
     $access = $user["access"]["alert_settings"];
     if ($access):
 
+        // S-ADM-06: notification on/off toggles are POST-only mutations. Handle them
+        // before the general settings POST block below, otherwise the toggle request
+        // would be processed as a settings update with missing fields.
+        if (route(3) == 'on' || route(3) == 'off')
+        {
+            if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
+                || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
+                || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+                http_response_code(403);
+                exit;
+            }
+
+            $allowed = [
+                'alert_apibalance',
+                'alert_newmanuelservice',
+                'alert_newpayment',
+                'alert_newbankpayment',
+                'alert_failorder',
+                'alert_serviceapialert',
+                'alert_newticket'
+            ];
+            $col = route(4);
+            if (!in_array($col, $allowed, true)) { http_response_code(400); exit; }
+            $val = (route(3) == 'on') ? 2 : 1;
+            $sql = "UPDATE settings SET {$col} = :val WHERE id = :id";
+            $conn->prepare($sql)->execute(['val' => $val, 'id' => 1]);
+            header("Location:" . site_url("admin/settings/alert"));
+            exit;
+        }
+
         if ($_POST):
             // Validate CSRF token
             if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
@@ -1722,51 +1750,6 @@ elseif (route(2) == "alert"):
                 exit;
             endif;
         endif;
-
-        if (route(3) == 'on')
-        {
-            if (!isset($_GET['csrf']) || $_SESSION['csrf_token'] !== $_GET['csrf']) {
-                http_response_code(403);
-                exit;
-            }
-
-            $allowed = [
-                'alert_apibalance',
-                'alert_newmanuelservice',
-                'alert_newpayment',
-                'alert_newbankpayment',
-                'alert_failorder',
-                'alert_serviceapialert',
-                'alert_newticket'
-            ];
-            $col = route(4);
-            if (!in_array($col, $allowed, true)) { http_response_code(400); exit; }
-            $val = 2;
-            $sql = "UPDATE settings SET {$col} = :val WHERE id = :id";
-            $conn->prepare($sql)->execute(['val'=>$val,'id'=>1]);
-        }
-        elseif (route(3) == 'off')
-        {
-            if (!isset($_GET['csrf']) || $_SESSION['csrf_token'] !== $_GET['csrf']) {
-                http_response_code(403);
-                exit;
-            }
-
-            $allowed = [
-                'alert_apibalance',
-                'alert_newmanuelservice',
-                'alert_newpayment',
-                'alert_newbankpayment',
-                'alert_failorder',
-                'alert_serviceapialert',
-                'alert_newticket'
-            ];
-            $col = route(4);
-            if (!in_array($col, $allowed, true)) { http_response_code(400); exit; }
-            $val = 1;
-            $sql = "UPDATE settings SET {$col} = :val WHERE id = :id";
-            $conn->prepare($sql)->execute(['val'=>$val,'id'=>1]);
-        }
 
     endif;
     if (route(3)):
@@ -2179,8 +2162,10 @@ elseif (route(2) == "modules"):
                 'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? 'unknown'
             ]);
 
-            // CSRF validation for enable/disable actions
-            if (!isset($_GET['csrf_token']) || !isset($_SESSION['csrf_token']) || $_GET['csrf_token'] !== $_SESSION['csrf_token']) {
+            // S-ADM-06: module enable/disable is a POST mutation with a body token.
+            if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
+                || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
+                || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
                 // Log potential CSRF attempt
                 sm_log('csrf_attempt', ['action' => 'module_toggle', 'module_id' => $id, 'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown']);
                 header("Location:" . site_url("admin/settings/modules"));
@@ -2303,7 +2288,7 @@ elseif (route(2) == "modules"):
     endif;
     if (route(3)):
         sm_log('redirect', ['to'=>'admin/settings/modules']);
-        header("Location:" . site_url("admin/settings/modules?csrf_token=" . ($_SESSION['csrf_token'] ?? '')));
+        header("Location:" . site_url("admin/settings/modules"));
         exit();
     endif;
 
@@ -3001,9 +2986,10 @@ elseif (route(2) == "integrations"):
                 exit;
             }
 
-            // CSRF validation
-            $token = $_GET['csrf_token'] ?? '';
-            if (!isset($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $token)) {
+            // S-ADM-06: integration toggles are POST mutations with a body token.
+            if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
+                || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
+                || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
                 sm_log('csrf_reject', ['action' => 'integration_toggle', 'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown']);
                 header("Location:" . site_url("admin/settings/integrations"));
                 exit;

@@ -99,20 +99,50 @@ function neworderCalculateCharge(
 }
 
 /**
+ * Resolve the User Level System discount for a spent amount.
+ * Extracted so AJAX loops can compute it once instead of twice per service.
+ *
+ * @param PDO|LoggedPDO $conn
+ * @return array{name: string, discount_percent: float}
+ */
+function neworderResolveLevelDiscount($conn, float $userSpent): array
+{
+    $levelName = "Default";
+    $levelDiscountPct = 0.0;
+
+    $levelModuleQuery = $conn->prepare("SELECT status FROM modules WHERE id = 7 LIMIT 1");
+    $levelModuleQuery->execute();
+    $levelModule = $levelModuleQuery->fetch(PDO::FETCH_ASSOC);
+
+    if ($levelModule && (int) $levelModule["status"] === 2) {
+        $levelStmt = $conn->prepare("SELECT name, discount_percent FROM user_levels WHERE min_spent <= :spent ORDER BY min_spent DESC LIMIT 1");
+        $levelStmt->execute(["spent" => $userSpent]);
+        $userLevel = $levelStmt->fetch(PDO::FETCH_ASSOC);
+        if ($userLevel) {
+            $levelName = $userLevel["name"];
+            $levelDiscountPct = (float) $userLevel["discount_percent"];
+        }
+    }
+
+    return ["name" => $levelName, "discount_percent" => $levelDiscountPct];
+}
+
+/**
  * Apply all client-level discounts (coustm_rate + level system) to a base rate.
  * Returns the discounted rate and discount metadata for display.
  *
  * @param PDO|LoggedPDO $conn
  * @param float $baseRate  The effective_price before client-level discounts
  * @param array $user      The user session array (must contain coustm_rate, spent, client_id)
+ * @param array{name: string, discount_percent: float}|null $levelDiscount
+ *        Optional pre-computed neworderResolveLevelDiscount() result; when supplied the
+ *        two level-system SELECTs are skipped (avoids N+1 queries in AJAX loops).
  * @return array{rate: float, coustmRatePct: float, levelName: string, levelDiscountPct: float}
  */
-function neworderApplyClientDiscounts($conn, float $baseRate, array $user): array
+function neworderApplyClientDiscounts($conn, float $baseRate, array $user, ?array $levelDiscount = null): array
 {
     $rate = $baseRate;
     $coustmRatePct = (float) ($user["coustm_rate"] ?? 0);
-    $levelName = "Default";
-    $levelDiscountPct = 0.0;
 
     // Apply per-client coustm_rate (percentage discount)
     if ($coustmRatePct > 0.0) {
@@ -120,19 +150,12 @@ function neworderApplyClientDiscounts($conn, float $baseRate, array $user): arra
     }
 
     // Apply User Level System discount
-    $levelModuleQuery = $conn->prepare("SELECT status FROM modules WHERE id = 7 LIMIT 1");
-    $levelModuleQuery->execute();
-    $levelModule = $levelModuleQuery->fetch(PDO::FETCH_ASSOC);
-
-    if ($levelModule && (int) $levelModule["status"] === 2) {
-        $levelStmt = $conn->prepare("SELECT name, discount_percent FROM user_levels WHERE min_spent <= :spent ORDER BY min_spent DESC LIMIT 1");
-        $levelStmt->execute(["spent" => (float) ($user["spent"] ?? 0)]);
-        $userLevel = $levelStmt->fetch(PDO::FETCH_ASSOC);
-        if ($userLevel) {
-            $levelName = $userLevel["name"];
-            $levelDiscountPct = (float) $userLevel["discount_percent"];
-        }
+    if ($levelDiscount === null) {
+        $levelDiscount = neworderResolveLevelDiscount($conn, (float) ($user["spent"] ?? 0));
     }
+
+    $levelName = (string) ($levelDiscount["name"] ?? "Default");
+    $levelDiscountPct = (float) ($levelDiscount["discount_percent"] ?? 0.0);
 
     if ($levelDiscountPct > 0.0) {
         $rate = $rate * (1 - ($levelDiscountPct / 100));
@@ -313,7 +336,7 @@ function neworderValidateInput(
     }
 
     if ($input["dripfeed"]) {
-        if ($package !== 1) {
+        if ($package !== 1 || (int) ($service["service_dripfeed"] ?? 1) !== 2) {
             $add("dripfeed_not_supported", "drip-feed");
         }
         if ($input["runs"] === null || $input["runs"] < 1) {

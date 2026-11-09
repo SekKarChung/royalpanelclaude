@@ -507,21 +507,30 @@ function buildModeServiceFilters($conn, $selectedServices)
  */
 function buildStatusFilterSql($status)
 {
-    $filterSql = "";
-    if ($status != "all") {
-        if ($status == "fail") {
-            $filterSql =
-                ' AND orders.order_error LIKE "%fail%" AND orders.order_error NOT LIKE "%error%" ';
-        } elseif ($status == "error") {
-            $filterSql = ' AND orders.order_error LIKE "%error%" ';
-        } elseif ($status == "cronpending" || $status == "awaiting") {
-            $filterSql =
-                ' AND orders.order_error="-" AND order_detail="cronpending" AND (order_status="pending" OR order_status="awaiting")';
-        } else {
-            $filterSql = " AND orders.order_error='-' AND orders.order_status='{$status}' AND orders.order_detail!='cronpending'";
-        }
+    if ($status == "all") {
+        return "";
     }
-    return $filterSql;
+    // Tabs must match the same derived status the badge column renders, otherwise a row
+    // can display "Error" in the table yet be absent from the Error tab.
+    $renderable = [
+        "pending",
+        "inprogress",
+        "processing",
+        "completed",
+        "partial",
+        "canceled",
+        "fail",
+        "error",
+        "cronpending",
+        "awaiting",
+    ];
+    if (!in_array($status, $renderable, true)) {
+        return " AND 1=0 ";
+    }
+    // "cronpending" is the legacy name of the derived "awaiting" status.
+    $target = $status == "cronpending" ? "awaiting" : $status;
+
+    return " AND (" . effectiveStatusCaseSql() . ") = '{$target}' ";
 }
 
 if (isset($_GET["search_type"], $_GET["search"]) && $_GET["search"] !== "") {
@@ -837,9 +846,11 @@ if (isset($_GET["search_type"], $_GET["search"]) && $_GET["search"] !== "") {
             $search = $search_badge_base . $statusSql;
 
             // COUNT must join services to use services.service_api in WHERE
+            // S-RT-03: LEFT JOIN keeps every order row visible; the WHERE clause still
+            // requires a provider mapping, so deleted services simply do not match.
             $sql = "SELECT COUNT(*) AS c FROM orders
                 INNER JOIN clients  ON clients.client_id   = orders.client_id
-                INNER JOIN services ON services.service_id = orders.service_id
+                LEFT JOIN services ON services.service_id = orders.service_id
                 $search";
             $countStmt = $conn->prepare($sql);
             $countStmt->execute(
@@ -1090,7 +1101,11 @@ if (isset($_GET["search_type"], $_GET["search"]) && $_GET["search"] !== "") {
 
     $badgeParams = array_merge($modeServiceParams ?? [], $mainDateParams ?? []);
 
-    $count = $conn->prepare("SELECT COUNT(*) AS c FROM orders $search");
+    // Must use the same INNER JOIN clients as the listing query, or the pager and the
+    // "all" badge count orders whose client row no longer exists and never render.
+    $count = $conn->prepare(
+        "SELECT COUNT(*) AS c FROM orders INNER JOIN clients ON clients.client_id = orders.client_id $search",
+    );
     $count->execute($badgeParams);
     $count = (int) $count->fetchColumn();
 } elseif ($status == "all") {
@@ -1116,7 +1131,11 @@ if (isset($_GET["search_type"], $_GET["search"]) && $_GET["search"] !== "") {
 
     $badgeParams = array_merge($modeServiceParams ?? [], $mainDateParams ?? []);
 
-    $count = $conn->prepare("SELECT COUNT(*) AS c FROM orders $search");
+    // Must use the same INNER JOIN clients as the listing query, or the pager and the
+    // "all" badge count orders whose client row no longer exists and never render.
+    $count = $conn->prepare(
+        "SELECT COUNT(*) AS c FROM orders INNER JOIN clients ON clients.client_id = orders.client_id $search",
+    );
     $count->execute($badgeParams);
     $count = (int) $count->fetchColumn();
 }
@@ -1148,8 +1167,9 @@ $paginationArr = [
 ];
 
 // Then later in your query:
+// S-RT-03: history survives a deleted/disabled service — fall back to a stable label.
 $finalSQL =
-    "SELECT \n    orders.*, \n    clients.*, \n    services.*, \n    service_api.api_name, \n    " .
+    "SELECT \n    orders.*, \n    clients.*, \n    services.*, \n    COALESCE(services.service_name, CONCAT('Service #', orders.service_id)) AS service_name, \n    service_api.api_name, \n    " .
     effectiveStatusCaseSql() .
     " AS effective_status \n  FROM orders \n  INNER JOIN clients ON clients.client_id = orders.client_id \n  LEFT JOIN services ON services.service_id = orders.service_id \n  LEFT JOIN service_api ON service_api.id = services.service_api \n  $search \n  ORDER BY orders.order_id DESC \n  LIMIT $where, $to";
 
@@ -1188,8 +1208,9 @@ $fetchedCount = count($orders);
 // Counters respecting current filters and search
 $badgeJoin = " INNER JOIN clients ON clients.client_id = orders.client_id ";
 if (isset($_GET["search_type"]) && $_GET["search_type"] === "provider") {
+    // S-RT-03: LEFT JOIN keeps order counts working for deleted-service orders.
     $badgeJoin .=
-        " INNER JOIN services ON services.service_id = orders.service_id ";
+        " LEFT JOIN services ON services.service_id = orders.service_id ";
 }
 
 $doCount = function ($sql) use ($conn, $badgeParams) {
@@ -1204,40 +1225,24 @@ $doCount = function ($sql) use ($conn, $badgeParams) {
     return (int) $st->fetchColumn();
 };
 
-// Fail: has 'fail' but not 'error'
-$failCount = $doCount(
-    "SELECT COUNT(*) FROM orders $badgeJoin $search_badge_base AND orders.order_error LIKE '%fail%' AND orders.order_error NOT LIKE '%error%'",
-);
+// Badge numbers must be produced by the same derived-status expression the tabs filter
+// on and the table renders, so a tab's badge always equals its row count.
+$effCase = "(" . effectiveStatusCaseSql() . ")";
+$effCount = function ($effectiveStatus) use ($doCount, $badgeJoin, $search_badge_base, $effCase) {
+    return $doCount(
+        "SELECT COUNT(*) FROM orders $badgeJoin $search_badge_base AND $effCase = '{$effectiveStatus}'",
+    );
+};
 
-// Error: has 'error'
-$errorCount = $doCount(
-    "SELECT COUNT(*) FROM orders $badgeJoin $search_badge_base AND orders.order_error LIKE '%error%'",
-);
-
-// Cron pending (respect filters)
-$cronpendingcount = $doCount(
-    "SELECT COUNT(*) FROM orders $badgeJoin $search_badge_base AND orders.order_detail='cronpending' AND (orders.order_status='pending' OR orders.order_status='awaiting')",
-);
-
-// Status counts
-$inprogresscount = $doCount(
-    "SELECT COUNT(*) FROM orders $badgeJoin $search_badge_base AND orders.order_status='inprogress'",
-);
-$completedcount = $doCount(
-    "SELECT COUNT(*) FROM orders $badgeJoin $search_badge_base AND orders.order_status='completed'",
-);
-$partialcount = $doCount(
-    "SELECT COUNT(*) FROM orders $badgeJoin $search_badge_base AND orders.order_status='partial'",
-);
-$pendingcount = $doCount(
-    "SELECT COUNT(*) FROM orders $badgeJoin $search_badge_base AND orders.order_status='pending'",
-);
-$processingcount = $doCount(
-    "SELECT COUNT(*) FROM orders $badgeJoin $search_badge_base AND orders.order_status='processing'",
-);
-$canceledcount = $doCount(
-    "SELECT COUNT(*) FROM orders $badgeJoin $search_badge_base AND orders.order_status='canceled'",
-);
+$failCount = $effCount("fail");
+$errorCount = $effCount("error");
+$cronpendingcount = $effCount("awaiting");
+$inprogresscount = $effCount("inprogress");
+$completedcount = $effCount("completed");
+$partialcount = $effCount("partial");
+$pendingcount = $effCount("pending");
+$processingcount = $effCount("processing");
+$canceledcount = $effCount("canceled");
 
 function orderStatu($statu, $error, $cron)
 {
@@ -1287,7 +1292,7 @@ if ($_POST):
     if (
         !isset($_POST["csrf_token"]) ||
         !isset($_SESSION["csrf_token"]) ||
-        $_POST["csrf_token"] !== $_SESSION["csrf_token"]
+        !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])
     ) {
         echo json_encode([
             "success" => false,
@@ -1296,40 +1301,179 @@ if ($_POST):
         exit();
     }
 
+    // S-ADM-06: individual order actions (order_cancel/complete/inprogress/processing/
+    // resend) are POST-only and have their own guard/handlers below. Skip the bulk
+    // handler block, which ends with a redirect + exit().
+    if (!in_array(route(2), [
+        "order_cancel",
+        "order_complete",
+        "order_inprogress",
+        "order_processing",
+        "order_resend",
+    ], true)):
+
     // AJAX bulk status update
     if (route(2) == "bulk_status" || route(2) == "bulk_change_status"):
         $ids = $_POST["ids"] ?? [];
-        $status = $_POST["status"] ?? "pending";
-        if (!empty($ids)) {
-            $ids = array_map("intval", $ids);
-            $placeholders = implode(",", $ids);
-            // Always clear order_error and order_detail on any status change
-            // to prevent effectiveStatusCaseSql() from overriding the new status
-            $update = $conn->prepare(
-                "UPDATE orders
-                 SET order_status = :status,
-                     order_error = '-',
-                     order_detail = '-',
-                     order_completed_at = CASE
-                         WHEN :completed_status = 'completed' THEN COALESCE(order_completed_at, NOW())
-                         ELSE NULL
-                     END
-                 WHERE order_id IN ($placeholders)
-                   AND order_status != 'canceled'",
-            );
-            $params = [
-                ":status" => $status,
-                ":completed_status" => $status,
-            ];
-            $update->execute($params);
+        $status = $_POST["status"] ?? "";
+        // order_status is a MySQL enum; writing anything else stores an empty string
+        // under non-strict sql_mode, which matches no tab and renders a blank badge.
+        $allowedBulkStatuses = ["pending", "inprogress", "processing", "completed", "partial"];
+        // "error" and "fail" are derived from order_error by effectiveStatusCaseSql();
+        // they are set by writing a marker into order_error, never into order_status.
+        $derivedMarkers = [
+            "error" => "Error: set manually by admin",
+            "fail" => "Failed: set manually by admin",
+        ];
+        if (
+            !is_string($status) ||
+            (!in_array($status, $allowedBulkStatuses, true) && !isset($derivedMarkers[$status]))
+        ) {
+            echo json_encode([
+                "success" => false,
+                "message" => "Invalid status for bulk update.",
+            ]);
+            exit();
         }
-        echo json_encode(["success" => true]);
+        if (!is_array($ids)) {
+            $ids = [];
+        }
+        $ids = array_values(
+            array_filter(array_map("intval", $ids), function ($id) {
+                return $id > 0;
+            }),
+        );
+        $updatedCount = 0;
+        if (!empty($ids)) {
+            $placeholders = implode(",", $ids);
+            if (isset($derivedMarkers[$status])) {
+                $update = $conn->prepare(
+                    "UPDATE orders
+                     SET order_error = :marker,
+                         order_detail = '-'
+                     WHERE order_id IN ($placeholders)
+                       AND order_status != 'canceled'",
+                );
+                $update->execute([":marker" => $derivedMarkers[$status]]);
+            } else {
+                // Always clear order_error and order_detail on any status change
+                // to prevent effectiveStatusCaseSql() from overriding the new status
+                $update = $conn->prepare(
+                    "UPDATE orders
+                     SET order_status = :status,
+                         order_error = '-',
+                         order_detail = '-',
+                         order_completed_at = CASE
+                             WHEN :completed_status = 'completed' THEN COALESCE(order_completed_at, NOW())
+                             ELSE NULL
+                         END
+                     WHERE order_id IN ($placeholders)
+                       AND order_status != 'canceled'",
+                );
+                $update->execute([
+                    ":status" => $status,
+                    ":completed_status" => $status,
+                ]);
+            }
+            $updatedCount = $update->rowCount();
+        }
+        echo json_encode(["success" => true, "updated" => $updatedCount]);
+        exit();
+    endif;
+
+    // AJAX bulk start-count update (displayed start count only, no provider call)
+    if (route(2) == "bulk_start_count"):
+        $ids = $_POST["ids"] ?? [];
+        $startRaw = $_POST["start_count"] ?? null;
+        if (!is_array($ids)) {
+            $ids = [];
+        }
+        $ids = array_values(
+            array_filter(array_map("intval", $ids), function ($id) {
+                return $id > 0;
+            }),
+        );
+        if (empty($ids)) {
+            echo json_encode([
+                "success" => false,
+                "message" => "No orders selected.",
+            ]);
+            exit();
+        }
+        // Only a plain decimal integer is accepted: is_numeric() also passes
+        // scientific notation ("1e999"), which cast to (int) 0 and stored silently.
+        $startCanon = is_int($startRaw) ? (string) $startRaw : trim((string) $startRaw);
+        if (
+            $startRaw === null ||
+            $startRaw === "" ||
+            !preg_match("/^\d{1,10}$/", $startCanon) ||
+            (int) $startCanon > 2147483647
+        ) {
+            echo json_encode([
+                "success" => false,
+                "message" => "Enter a whole number of 0 or more for the start count.",
+            ]);
+            exit();
+        }
+        $startCount = (int) $startCanon;
+        $placeholders = implode(",", array_fill(0, count($ids), "?"));
+        $update = $conn->prepare(
+            "UPDATE orders
+             SET order_start = ?
+             WHERE order_id IN ($placeholders)
+               AND order_status != 'canceled'",
+        );
+        $updated = false;
+        try {
+            $updated = $update->execute(
+                array_merge([$startCount], $ids),
+            );
+        } catch (Throwable $bulkStartError) {
+            error_log(
+                "[admin:orders] bulk start count failed: " .
+                    $bulkStartError->getMessage(),
+            );
+        }
+        $updatedCount = $updated ? $update->rowCount() : 0;
+        if ($updated && $updatedCount > 0) {
+            try {
+                $auditStmt = $conn->prepare(
+                    "INSERT INTO admin_logs (admin_id, action, detail, ip_address)
+                     VALUES (:aid, 'bulk_update_start_count', :detail, :ip)",
+                );
+                $auditStmt->execute([
+                    "aid" => (int) $user["client_id"],
+                    "detail" =>
+                        "Set start count to {$startCount} for {$updatedCount} order(s): " .
+                        implode(",", array_slice($ids, 0, 200)),
+                    "ip" => GetIP(),
+                ]);
+            } catch (Throwable $auditError) {
+                error_log(
+                    "[admin:orders] bulk start count audit failed: " .
+                        $auditError->getMessage(),
+                );
+            }
+        }
+        echo json_encode([
+            "success" => (bool) $updated,
+            "updated" => $updatedCount,
+            "start_count" => $startCount,
+            "message" => !$updated
+                ? "The start count could not be updated."
+                : ($updatedCount > 0
+                    ? "Start count updated for {$updatedCount} order(s)."
+                    : "No active orders were updated (canceled orders are skipped)."),
+        ]);
         exit();
     endif;
 
     // AJAX bulk cancel & refund
     if (route(2) == "bulk_cancel"):
         $ids = $_POST["ids"] ?? [];
+        if (!is_array($ids)) {
+            $ids = [];
+        }
         $bulkCancelAuditEntries = [];
         if (!empty($ids)) {
             // BUG 20 FIX: Wrap entire bulk operation in a single transaction
@@ -1338,7 +1482,7 @@ if ($_POST):
             foreach ($ids as $id) {
                 $id = (int) $id;
                 $order = $conn->prepare(
-                    "SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id=:id ",
+                    "SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id=:id FOR UPDATE ",
                 );
                 $order->execute(["id" => $id]);
                 $order = $order->fetch(PDO::FETCH_ASSOC);
@@ -1349,8 +1493,10 @@ if ($_POST):
                 if ($order["order_status"] == "canceled") {
                     continue;
                 }
+                // Drop the provider linkage too, so cron cannot poll or complete an
+                // order the client has just been refunded for (mirrors order_cancel).
                 $update = $conn->prepare(
-                    "UPDATE orders SET api_charge=:api_charge, order_profit=:order_profit, order_status=:status, order_error=:error, order_charge=:price, order_quantity=:quantity, order_remains=:remains WHERE order_id=:id ",
+                    "UPDATE orders SET api_charge=:api_charge, order_profit=:order_profit, order_status=:status, order_error=:error, order_charge=:price, order_quantity=:quantity, order_remains=:remains, order_api=0, api_serviceid=0, order_detail='-', order_completed_at=NULL WHERE order_id=:id ",
                 );
                 $updateResult = $update->execute([
                     "api_charge" => 0,
@@ -1426,10 +1572,12 @@ if ($_POST):
             foreach ($ids as $id) {
                 $id = (int) $id;
 
+                // S-RT-03: LEFT JOIN services so historical orders with a deleted service
+                // still resolve; the provider guard keeps resend limited to mapped services.
                 $order = $conn->prepare("SELECT * FROM orders
-                    INNER JOIN services ON services.service_id = orders.service_id
-                    INNER JOIN service_api ON services.service_api = service_api.id
-                    WHERE orders.order_id=:id AND services.service_api != 0");
+                    LEFT JOIN services ON services.service_id = orders.service_id
+                    LEFT JOIN service_api ON service_api.id = services.service_api
+                    WHERE orders.order_id=:id AND services.service_id IS NOT NULL AND service_api.id IS NOT NULL AND services.service_api != 0");
                 $order->execute(["id" => $id]);
                 $order = $order->fetch(PDO::FETCH_ASSOC);
 
@@ -1723,8 +1871,11 @@ if ($_POST):
         echo json_encode($response);
         exit();
     elseif (route(2) == "multi-action"):
-        $orders = $_POST["order"];
-        $action = $_POST["bulkStatus"];
+        $orders = $_POST["order"] ?? [];
+        $action = $_POST["bulkStatus"] ?? "";
+        if (!is_array($orders)) {
+            $orders = [];
+        }
         if ($action == "pending"):
             if (!empty($orders)):
                 $ids = array_keys($orders);
@@ -1763,16 +1914,27 @@ if ($_POST):
             endif;
         elseif ($action == "canceled"):
             foreach ($orders as $id => $value):
+                $conn->beginTransaction();
+                // Lock the row before reading it: two concurrent cancels must not
+                // both see an un-canceled order and refund the charge twice.
                 $order = $conn->prepare(
-                    "SELECT * FROM orders INNER JOIN clients ON clients.client_id = orders.client_id WHERE orders.order_id=:id ",
+                    "SELECT * FROM orders WHERE orders.order_id=:id FOR UPDATE ",
                 );
                 $order->execute(["id" => $id]);
                 $order = $order->fetch(PDO::FETCH_ASSOC);
-                $conn->beginTransaction();
-                $update = $conn->prepare(
-                    "UPDATE orders SET api_charge=:api_charge, order_profit=:order_profit, order_status=:status, order_error=:error, order_charge=:price, order_quantity=:quantity, order_remains=:remains WHERE order_id=:id ",
+                if (!$order):
+                    $conn->rollBack();
+                    continue;
+                endif;
+                // Idempotency guard: a canceled order has already been refunded.
+                if ($order["order_status"] == "canceled"):
+                    $conn->rollBack();
+                    continue;
+                endif;
+                $updateStmt = $conn->prepare(
+                    "UPDATE orders SET api_charge=:api_charge, order_profit=:order_profit, order_status=:status, order_error=:error, order_charge=:price, order_quantity=:quantity, order_remains=:remains, order_api=0, api_serviceid=0, order_detail='-', order_completed_at=NULL WHERE order_id=:id AND order_status != 'canceled' ",
                 );
-                $update = $update->execute([
+                $update = $updateStmt->execute([
                     "api_charge" => 0,
                     "order_profit" => 0,
                     "status" => "canceled",
@@ -1790,7 +1952,7 @@ if ($_POST):
                     "delta1" => $order["order_charge"],
                     "delta2" => $order["order_charge"],
                 ]);
-                if ($update && $update2):
+                if ($update && $update2 && $updateStmt->rowCount() === 1):
                     $conn->commit();
 
                     // Admin Audit Log entry
@@ -1810,8 +1972,9 @@ if ($_POST):
             endforeach;
         elseif ($action == "resend"):
             foreach ($orders as $id => $value):
+                // S-RT-03: same LEFT JOIN + provider guard as bulk_resend/order_resend.
                 $order = $conn->prepare(
-                    "SELECT orders.*, services.*, service_api.id AS provider_table_id, service_api.api_name, service_api.api_key, service_api.api_url, service_api.api_type FROM orders INNER JOIN services ON services.service_id = orders.service_id INNER JOIN service_api ON services.service_api = service_api.id WHERE orders.order_id=:id ",
+                    "SELECT orders.*, services.*, service_api.id AS provider_table_id, service_api.api_name, service_api.api_key, service_api.api_url, service_api.api_type FROM orders LEFT JOIN services ON services.service_id = orders.service_id LEFT JOIN service_api ON service_api.id = services.service_api WHERE orders.order_id=:id AND services.service_id IS NOT NULL AND service_api.id IS NOT NULL ",
                 );
                 $order->execute(["id" => $id]);
                 $order = $order->fetch(PDO::FETCH_ASSOC);
@@ -1946,10 +2109,11 @@ if ($_POST):
         header("Location:" . site_url("admin/orders"));
     endif;
     exit();
+    endif; // end of: not an individual order action
 endif;
 
-// GET actions for individual orders:
-// CSRF validation for GET state-change endpoints
+// S-ADM-06: individual order actions are POST-only; the session CSRF token must
+// not travel in a GET URL (browser history, access logs, Referer leakage).
 if (
     in_array(route(2), [
         "order_cancel",
@@ -1957,12 +2121,20 @@ if (
         "order_inprogress",
         "order_processing",
         "order_resend",
-    ])
+    ], true)
 ) {
+    if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST") {
+        http_response_code(405);
+        echo json_encode([
+            "success" => false,
+            "message" => "POST required",
+        ]);
+        exit();
+    }
     if (
-        !isset($_GET["csrf_token"]) ||
-        !isset($_SESSION["csrf_token"]) ||
-        $_GET["csrf_token"] !== $_SESSION["csrf_token"]
+        empty($_POST["csrf_token"]) ||
+        empty($_SESSION["csrf_token"]) ||
+        !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])
     ) {
         echo json_encode([
             "success" => false,
@@ -2180,13 +2352,23 @@ elseif (route(2) == "order_resend"):
         exit();
     }
 
+    // S-RT-03: LEFT JOIN services so a deleted service row does not make the order
+    // look nonexistent; the explicit guard below returns a semantic error instead.
     $order = $conn->prepare("SELECT orders.*, services.*, service_api.id AS provider_table_id, service_api.api_name, service_api.api_key, service_api.api_url, service_api.api_type
         FROM orders
-        INNER JOIN services ON services.service_id = orders.service_id
-        INNER JOIN service_api ON services.service_api = service_api.id
+        LEFT JOIN services ON services.service_id = orders.service_id
+        LEFT JOIN service_api ON service_api.id = services.service_api
         WHERE orders.order_id=:id ");
     $order->execute(["id" => $id]);
     $order = $order->fetch(PDO::FETCH_ASSOC);
+
+    if (!$order || empty($order["api_key"]) || empty($order["api_url"])) {
+        echo json_encode([
+            "success" => false,
+            "message" => "Service or provider is no longer available for this order.",
+        ]);
+        exit();
+    }
 
     if ($order["api_type"] == 1):
         if (in_array($order["service_package"], [1, 2, 11, 12])):

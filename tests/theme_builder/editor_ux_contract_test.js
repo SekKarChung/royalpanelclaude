@@ -39,6 +39,17 @@ const validator = fs.readFileSync(
   path.join(root, "core", "lib", "theme_builder_validator.php"),
   "utf8",
 );
+const firstVisitWelcomeStart = editor.indexOf(
+  "// First visit: introduce the editor with the welcome guide.",
+);
+const firstVisitWelcomeEnd = editor.indexOf(
+  ".catch(function (err)",
+  firstVisitWelcomeStart,
+);
+const firstVisitWelcome =
+  firstVisitWelcomeStart >= 0 && firstVisitWelcomeEnd > firstVisitWelcomeStart
+    ? editor.slice(firstVisitWelcomeStart, firstVisitWelcomeEnd)
+    : "";
 const sanitizer = fs.readFileSync(
   path.join(root, "core", "lib", "theme_builder_html_sanitizer.php"),
   "utf8",
@@ -46,24 +57,49 @@ const sanitizer = fs.readFileSync(
 
 const assertions = [
   ["beginner quick-start guide", template.includes('id="bldQuickGuide"')],
-  ["click-to-add block library", editor.includes("function addBlockById(blockId)")],
-  ["keyboard accessible block cards", editor.includes('block.setAttribute("tabindex", "0")')],
+  ["click-to-add block library", editor.includes("function addBlockById(blockId")],
+  ["keyboard accessible block cards", editor.includes('block.setAttribute("tabindex", visible ? "0" : "-1")')],
   ["distraction-free preview", template.includes('id="tbPreviewMode"') && css.includes("body.is-preview-mode")],
   ["collapsible side panels", template.includes('id="tbToggleBlocks"') && template.includes('id="tbToggleInspector"')],
   ["publish-time interaction lock", editor.includes('document.body.classList.toggle("builder-is-busy", busy)')],
   ["accessible modal state", editor.includes('element.setAttribute("aria-hidden", "false")')],
-  ["topmost stacked modal handling", editor.includes("openModals[openModals.length - 1]")],
+  // Comprehensive audit Step 38: the active modal is the stack top that is
+  // still attached and visible, never the last modal in document order.
+  [
+    "topmost stacked modal handling",
+    editor.includes("function activeModalElement()") &&
+      editor.includes("modalStack.push(element)") &&
+      editor.includes("collectModalFocusables(element)"),
+  ],
   ["working Help action", editor.includes('on(helpButton, "click"')],
   ["search empty state", template.includes('id="blockSearchEmpty"')],
   ["universal command palette", template.includes('id="bldCommandModal"') && editor.includes("function openCommandPalette()")],
   ["contextual element controls", template.includes('id="selectionActions"') && editor.includes("function moveSelectedComponent(direction)")],
   ["live draft state badge", template.includes('id="tbPageState"') && editor.includes("function updatePageStateBadge(pageSlug)")],
   ["visible autosave countdown", editor.includes('"Autosave in " + remaining + "s"')],
-  ["one-click popular sections", template.includes('id="bldQuickAdd"') && editor.includes("function setupQuickAddSections()")],
-  ["page switch state synchronization", editor.includes("activePage = pageSlug;\n          replaceBuilderPageInUrl(pageSlug);\n          toggleAudienceSelect();")],
+  ["visual section library", template.includes("assets/js/builder/section-library.js") && editor.includes("function renderBlockLibrary()")],
+  ["section library result announcement", template.includes('id="bldLibraryResults"') && template.includes('aria-live="polite"')],
+  ["obsolete shortcut grid removed", !template.includes('id="bldQuickAdd"') && !editor.includes("function setupQuickAddSections()")],
+  ["section cards have full-width previews", css.includes("svg.bld-section-preview") && css.includes('data-library-kind="section"')],
+  ["page policies refresh section filters", blocks.includes('editor.trigger("smm:library-policy-applied", pageSlug)') && editor.includes('editor.on("smm:library-policy-applied", refreshBlockLibrary)')],
+  // Comprehensive audit Step 12: the destination page is committed only
+  // after a successful load (activePage + selector + URL together).
+  [
+    "page switch state synchronization",
+    editor.includes("activePage = pageSlug;") &&
+      editor.includes("select.value = pageSlug;") &&
+      editor.includes("replaceBuilderPageInUrl(pageSlug);"),
+  ],
   ["duplicate stable-class cleanup", editor.includes("typeof component.removeClass === \"function\"")],
   ["recursive duplicate instances", editor.includes("node.components().each(refreshInstance)")],
-  ["failed page-switch recovery", editor.includes("the previous page was restored") && editor.includes("loader.hidden = true")],
+  // Comprehensive audit Step 12: failure restores the captured snapshot (no
+  // fresh server fetch) and keeps the previous page selected.
+  [
+    "failed page-switch recovery",
+    editor.includes("previous page was restored") &&
+      editor.includes("restoreSwitchSnapshot(snapshot)") &&
+      editor.includes("loader.hidden = true"),
+  ],
   ["one-click delete recovery", editor.includes('toast("Element deleted."') && editor.includes('label: "Undo"')],
   // ── UI/UX redesign (phases 1-8) ─────────────────────────────
   ["left icon rail with five destinations", template.includes('id="builderRail"') && template.includes('data-rail-tab="brand"') && template.includes('data-rail-tab="help"')],
@@ -76,6 +112,14 @@ const assertions = [
   ["checklist marked by block adds", editor.includes("window.checkChecklistStep(1)")],
   ["help drawer with search", template.includes('id="bldHelpDrawer"') && editor.includes("function openHelpDrawer()")],
   ["spotlight guided tour", template.includes('id="bldSpotlight"') && editor.includes("function startSpotlightTour()")],
+  [
+    "welcome guide is remembered after the user chooses",
+    editor.includes("function rememberWelcomeGuide()") &&
+      editor.includes('on(welcomeStart, "click"') &&
+      editor.includes('on(tourButton, "click"') &&
+      firstVisitWelcome.includes("setTimeout(showWelcomeGuide, 600)") &&
+      !firstVisitWelcome.includes("localStorage.setItem"),
+  ],
   ["plain-language error rewriting", editor.includes("function friendlyBuilderErrorMessage(error)") && editor.includes("Your session expired while you were editing")],
   ["session-expiry refresh action", editor.includes('label: "Refresh"')],
   ["ghost outlines for hidden items", editor.includes("body:not(.bld-preview-on).bld-device-mobile .bld-hide-mobile") && editor.includes('content: "Hidden on phone"')],
@@ -100,7 +144,7 @@ const assertions = [
   ["first selection does not mark the page dirty", editor.includes("function isViewOnlyComponentChange(component)") && editor.includes("VIEW_ONLY_CHANGE_KEYS") && editor.includes("bldBaseContentOverride: true")],
   ["style edits mark the page dirty", editor.includes("component:styleUpdate styleable:change")],
   ["hidden-on-device banner", template.includes('id="bldHiddenBanner"') && editor.includes("function updateHiddenDeviceBanner()") && css.includes(".bld-hidden-banner")],
-  ["add scrolls to and flashes the new element", editor.includes('newEl.scrollIntoView({ behavior: "smooth", block: "center" })') && editor.includes("bld-added-flash")],
+  ["add scrolls to and flashes the new element", (editor.includes('newEl.scrollIntoView({ behavior: "smooth", block: "center" })') || editor.includes('canvasWindow.scrollTo({')) && editor.includes("bld-added-flash")],
   ["friendly block placement messages", editor.includes("Try it on") && editor.includes("This section isn't designed for this page") && blocks.includes("Drop it inside a highlighted area of the page.")],
   ["per-group reset controls", inspector.includes("fi-group-reset") && inspector.includes('groupResetButton("spacing", "padding,margin")') && inspector.includes('data-fi-action="reset-group"')],
   ["brand colour swatches in colour pickers", inspector.includes("fi-swatch-row") && inspector.includes('data-fi-action="swatch-color"') && css.includes(".fi-swatch")],
@@ -125,7 +169,14 @@ const assertions = [
   ["rotate device preview toggle", template.includes('id="tbRotateDevice"') && editor.includes("var deviceRotated") && editor.includes("? 1024 : 768") && editor.includes("? 667 : 375")],
   ["bigger text and light chrome toggles", editor.includes("bld-text-large") && editor.includes("bld-chrome-light") && css.includes("body.bld-chrome-light") && css.includes("body.bld-text-large")],
   ["hover chip names elements on the canvas", editor.includes("function installHoverChip") && editor.includes('chip.className = "bld-hover-chip"')],
-  ["empty-state buttons add first sections", editor.includes("bld-empty-add-btn") && editor.includes('class="bld-empty-actions"')],
+  // Comprehensive audit Step 13: empty helpers are canvas chrome built in
+  // the canvas DOM (data-bld-canvas-chrome), never wrapper components.
+  [
+    "empty-state buttons add first sections",
+    editor.includes("bld-empty-add-btn") &&
+      editor.includes('"bld-empty-actions"') &&
+      editor.includes("data-bld-canvas-chrome"),
+  ],
   ["ready-made layout replace or append", template.includes('id="bldMakeoverTemplate"') && template.includes('name="mkTemplateMode"') && editor.includes("function populateMakeoverTemplates") && editor.includes("function applyReadyMadeTemplate")],
   ["leave guard offers save and leave", editor.includes('I18N.t("leave.saveAndLeave", "Save & leave")') && editor.includes('I18N.t("leave.withoutSaving", "Leave without saving")') && editor.includes('I18N.t("leave.stay", "Stay here")')],
   ["conflict recovery offers reload latest", editor.includes('label: "Reload latest"') && editor.includes("CHECKSUM_MISMATCH")],
@@ -142,7 +193,7 @@ const assertions = [
   ["before / after comparison endpoint", appearance.includes('$builderAction == "compare-pages"') && appearance.includes("renderBuilderSectionFragments(")],
   ["go-live review shows before and after panes", template.includes('id="bldGoLiveCompare"') && template.includes('id="bldGoLiveFrameLive"') && template.includes('id="bldGoLiveFrameDraft"') && editor.includes("function loadGoLiveCompare") && css.includes(".bld-golive-compare")],
   ["go-live compare has desktop and phone tabs", template.includes('data-cmp-device="desktop"') && template.includes('data-cmp-device="phone"') && editor.includes("function setupGoLiveCompare")],
-  ["go-live review explains other pages are untouched", template.includes("every other page stays exactly as it is")],
+  ["go-live review lists everything that will publish", template.includes('id="bldGoLiveList"') && editor.includes("function renderGoLiveList") && editor.includes("These go live together")],
   ["preview in a new tab", template.includes('id="tbPreviewTab"') && editor.includes("function setupPreviewTools") && editor.includes("Preparing your preview")],
   ["phone preview modal stays offline (no third-party QR)", template.includes('id="bldPhoneModal"') && template.includes('id="bldPhoneQr"') && template.includes('id="bldPhoneCopy"') && !editor.includes("qrserver") && css.includes(".bld-phone-qr")],
   ["quiet autosave wording in simple mode", editor.includes('"Saving automatically soon"') && editor.includes('"Autosave in " + remaining + "s"')],
@@ -153,7 +204,51 @@ const assertions = [
   ["restore point thumbnails endpoint", appearance.includes('$builderAction == "version-preview"') && appearance.includes("theme_layout_versions")],
   ["restore rows render lazy thumbnails", editor.includes("function loadHistoryThumbnails") && editor.includes('data-thumb-version') && editor.includes("function fetchVersionPreview") && css.includes(".bld-history-thumb")],
   ["recent colours row in colour pickers", inspector.includes("recent-colors.v1") && inspector.includes("function recentColorRow") && inspector.includes("function rememberRecentColor") && css.includes(".fi-swatch--recent")],
-  ["help drawer lists video guides", template.includes('id="bldHelpVideos"') && template.includes("assets/videos/builder/") && template.includes('"change-your-headline"') && editor.includes("function setupHelpVideos") && css.includes(".bld-help-video")],
+  // Comprehensive audit Step 32-B: video cards render only when the asset
+  // exists; missing clips never expose filenames or mirror paths.
+  [
+    "help drawer lists video guides",
+    template.includes('id="bldHelpVideos"') &&
+      template.includes("assets/videos/builder/") &&
+      template.includes('"change-your-headline"') &&
+      template.includes("builderHelpAvailableVideos") &&
+      !template.includes("bld-help-video__missing") &&
+      editor.includes("function setupHelpVideos") &&
+      css.includes(".bld-help-video"),
+  ],
+
+  // ── Usability V2 (direct editing and predictable placement) ──
+  ["docked friendly inspector",
+    template.includes('<div id="friendlyInspector"></div>') &&
+    !template.includes('id="styleEditorModal"')],
+
+  ["selection renders docked controls",
+    inspector.includes("function syncDockedInspector(forceRender)") &&
+    inspector.includes('editor.on("component:selected"')],
+
+  ["pending text writes keep their owner",
+    inspector.includes("textControlOwners") &&
+    inspector.includes("editTarget: owner")],
+
+  ["save flushes inspector edits",
+    editor.includes('editor.trigger("smm:commit-inspector")')],
+
+  ["explicit before and after insertion",
+    editor.includes('["before", "after"]') &&
+    editor.includes("resolveInsertionPlacement")],
+
+  ["section preview has separate add action",
+    template.includes('id="bldSectionPreviewAdd"') &&
+    editor.includes("function openSectionPreview(blockId)")],
+
+  ["toolbar uses viewport coordinates",
+    css.includes("#bldFloatingToolbar") &&
+    css.includes("position: fixed;") &&
+    editor.includes("EditorInteractions.placeToolbar")],
+
+  ["obsolete floating inspector lifecycle removed",
+    !inspector.includes("syncDripBadge") &&
+    !inspector.includes("setupModalDrag")],
 ];
 
 const failures = assertions.filter(([, passed]) => !passed);

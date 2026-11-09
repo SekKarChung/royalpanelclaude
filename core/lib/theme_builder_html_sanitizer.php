@@ -258,7 +258,10 @@ function themeBuilderCleanNodeAttributes(
 function themeBuilderIsSafeHrefUrl(string $url): bool
 {
     $url = trim($url);
-    if ($url === "") {
+    // libxml drops control bytes during serialization ("java\x01script:"
+    // becomes a working "javascript:" after DOMDocument::saveHTML()), so a
+    // control byte must never be accepted, not even in a relative-looking URL.
+    if ($url === "" || preg_match('/[\x00-\x1F\x7F]/', $url)) {
         return false;
     }
 

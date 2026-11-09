@@ -17,6 +17,10 @@ const sandbox = {
   window: { TicketsPage: {} },
   document: {
     readyState: "complete",
+    // initAttachments queries these optional controls before returning on
+    // pages that do not have the ticket attachment UI. Keep this DOM stub
+    // aligned with the browser API used by the production script.
+    getElementById: () => null,
     addEventListener: (event, fn) => {
       if (event === "DOMContentLoaded") {
         // Don't call the init function - it needs DOM elements

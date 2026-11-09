@@ -1,5 +1,15 @@
 <?php
 
+// S-AUTH-07: this controller had no role gate while every sibling admin
+// controller checks $user["access"][...]; Manager is a settings-level feature.
+if (empty($user["access"]["general_settings"]) && empty($user["access"]["modules"])) {
+    header("Location:" . site_url("admin"));
+    exit();
+}
+if (empty($_SESSION["csrf_token"])) {
+    $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
+}
+
 $e_route = route(2);
 
 if($e_route){
@@ -10,18 +20,10 @@ if($e_route){
 
 if($e_route == "login" && $_POST && !$_SESSION["glycon_manager"]){
 
-$site_version = VERSION_NUMBER;
-$lisan_key_dinamik = DINAMICLISANCE;    
-$key = $_POST["key"];
-
-
-
-if($keys_key_moto == $key){
-    
-        $_SESSION['glycon_manager'] = "logined";
-        header("Location:" . site_url("admin/manager/update"));
-
-}
+// DINAMICLISANCE/VERSION_NUMBER are not defined in this deployment; the previous
+// comparison against the undefined $keys_key_moto made an empty posted key log in.
+http_response_code(403);
+exit("Manager login is disabled.");
 
 }elseif($e_route == "logout"){
     
@@ -30,10 +32,12 @@ if($keys_key_moto == $key){
 
 
 }elseif($e_route == "update" && $_POST){
-    $site_version = VERSION_NUMBER;
-$lisan_key_dinamik = DINAMICLISANCE;  
-
-header("Refresh: 0; url=".(isset($_SERVER['HTTPS']) ? "https" : "http") . "://$_SERVER[HTTP_HOST]"."/glyupdate.php?key=".$keys_key_moto);
+    // S-AUTH-07: never touch undefined constants (VERSION_NUMBER/DINAMICLISANCE).
+    if (!defined("DINAMICLISANCE") || (string) DINAMICLISANCE === "") {
+        http_response_code(403);
+        exit("Manager update is disabled.");
+    }
+    header("Refresh: 0; url=".(isset($_SERVER['HTTPS']) ? "https" : "http") . "://$_SERVER[HTTP_HOST]"."/glyupdate.php?key=".urlencode((string) DINAMICLISANCE));
 
 }elseif($e_route == "optimization"){
     
@@ -80,60 +84,36 @@ if(route(3) == "fresh"){
 }
 
 }elseif($e_route == "guard" && $_POST){
-    
-    foreach ($_POST as $key => $value) {
-                $$key = $value;
-              }
-         
-                $update = $conn->prepare("UPDATE settings SET 
-                    guard_system_status=:guard_system_status,
-                    guard_services_status=:guard_services_status,
-                    guard_services_type=:guard_services_type,
-                    guard_notify_status=:guard_notify_status,
-                    guard_notify_type=:guard_notify_type,
-                    guard_roles_type=:guard_roles_type,
-                    guard_roles_status=:guard_roles_status,
-                    guard_apikey_type=:guard_apikey_type
-                    WHERE id=:id ");
-                $update = $update->execute(array(
-                    "guard_system_status"=>$guard_system_status,
-                    "guard_services_status"=>$guard_services_status,
-                    "guard_services_type"=>$guard_services_type,
-                    "guard_notify_status"=>$guard_notify_status,
-                    "guard_notify_type"=>$guard_notify_type,
-                    "guard_roles_type"=>$guard_roles_type,
-                    "guard_roles_status"=>$guard_roles_status,
-                    "guard_apikey_type"=>$guard_apikey_type,
-                    "id"=>1));
-                
-                if($guard_system_status == 1):
-                    $update2 = $conn->prepare("UPDATE modules SET status=:status WHERE id=:id ");
-                    $update2 = $update2->execute(array("status"=>1,"id"=>6));
-                endif;
-                
-            if($guard_system_status == 2):
-                $update3 = $conn->prepare("UPDATE settings SET guard_system_status=:guard_system_status WHERE id=:id ");
-                $update3 = $update3->execute(array("guard_system_status"=>2,"id"=>1));
-            elseif($guard_system_status == 1):
-                $update3 = $conn->prepare("UPDATE settings SET guard_system_status=:guard_system_status WHERE id=:id ");
-                $update3 = $update3->execute(array("guard_system_status"=>1,"id"=>1));      
-            endif; 
-                
-                if( $update ):
-                  $success    = 1;
-                  $successText= "Transaction successful";
-                  $icon     = "success";
-                else:
-                  $error    = 1;
-                  $errorText= "Operation failed";
-                  $icon     = "error";
-                endif;
+    if (empty($_POST["csrf_token"]) || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+        header("Location:" . site_url("admin"));
+        exit();
+    }
+    $allowedGuard = ["guard_system_status","guard_services_status","guard_services_type","guard_notify_status","guard_notify_type","guard_roles_type","guard_roles_status","guard_apikey_type"];
+    $guardValues = [];
+    foreach ($allowedGuard as $guardKey) {
+        $guardValues[$guardKey] = (string) ($_POST[$guardKey] ?? "1");
+    }
+    $update = $conn->prepare(
+        "UPDATE settings SET guard_system_status=:guard_system_status, guard_services_status=:guard_services_status,
+            guard_services_type=:guard_services_type, guard_notify_status=:guard_notify_status,
+            guard_notify_type=:guard_notify_type, guard_roles_type=:guard_roles_type,
+            guard_roles_status=:guard_roles_status, guard_apikey_type=:guard_apikey_type WHERE id=1"
+    );
+    $update->execute($guardValues);
+
+    if ($guardValues["guard_system_status"] === "1") {
+        $conn->prepare("UPDATE modules SET status=:status WHERE id=:id ")->execute(["status"=>1,"id"=>6]);
+    }
+
+    $success    = 1;
+    $successText= "Transaction successful";
+    $icon       = "success";
     
 
 }elseif($e_route == "details"){
     
 
-		$query = $conn->prepare("SELECT SUM(payment_amount) FROM payments WHERE payment_status='3' ");
+		$query = $conn->prepare("SELECT SUM(payment_amount) FROM payments WHERE payment_status='3' AND payment_method > 0 ");
 $query -> execute();
 $query = $query->fetch(PDO::FETCH_ASSOC);
 
@@ -143,16 +123,16 @@ $query2 -> execute();
 $query2 = $query2->fetch(PDO::FETCH_ASSOC);
 
 	
-	$kazanc = $conn->prepare("SELECT SUM(payment_amount) FROM payments WHERE payment_status='3' AND  YEAR(payment_create_date) = YEAR(CURDATE()) AND MONTH(payment_create_date) = MONTH(CURDATE())   ");
+	$kazanc = $conn->prepare("SELECT SUM(payment_amount) FROM payments WHERE payment_status='3' AND payment_method > 0 AND  YEAR(payment_create_date) = YEAR(CURDATE()) AND MONTH(payment_create_date) = MONTH(CURDATE())   ");
 $kazanc -> execute();
 $kazanc = $kazanc->fetch(PDO::FETCH_ASSOC);
 
-	$kazanc2 = $conn->prepare("SELECT SUM(payment_amount) FROM payments WHERE payment_status='3' AND  YEAR(payment_create_date) = YEAR(CURDATE()) AND DAY(payment_create_date) = DAY(CURDATE())   ");
+	$kazanc2 = $conn->prepare("SELECT SUM(payment_amount) FROM payments WHERE payment_status='3' AND payment_method > 0 AND  YEAR(payment_create_date) = YEAR(CURDATE()) AND DAY(payment_create_date) = DAY(CURDATE())   ");
 $kazanc2 -> execute();
 $kazanc2 = $kazanc2->fetch(PDO::FETCH_ASSOC);
 
 
-	$uye = $conn->prepare("SELECT SUM(payment_amount) FROM payments WHERE payment_status='3' AND  YEAR(payment_create_date) = YEAR(CURDATE()) AND MONTH(payment_create_date) = MONTH(CURDATE())   ");
+	$uye = $conn->prepare("SELECT SUM(payment_amount) FROM payments WHERE payment_status='3' AND payment_method > 0 AND  YEAR(payment_create_date) = YEAR(CURDATE()) AND MONTH(payment_create_date) = MONTH(CURDATE())   ");
 $uye -> execute();
 $uye = $uye->fetch(PDO::FETCH_ASSOC);
 
@@ -202,29 +182,29 @@ $uye = $uye->fetch(PDO::FETCH_ASSOC);
   $proxy->execute(array());
   $proxy = $proxy->fetchAll(PDO::FETCH_ASSOC);
 
-
-if($_POST): 
-
-    $insert = $conn->prepare("INSERT INTO proxy SET user=:user, pass=:pass, ip=:ip, port=:port ");
-    $insert = $insert->execute(array("user"=>$_POST["user"],"pass"=>$_POST["pass"],"ip"=>$_POST["ip"],"port"=>$_POST["port"]));
+// S-AUTH-07: mutations require POST + CSRF; the list itself stays readable via GET.
+if(($_SERVER["REQUEST_METHOD"] ?? "GET") === "POST"):
+    if (empty($_POST["csrf_token"]) || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+        header("Location:".site_url("admin/manager/proxy"));
+        exit();
+    }
+    if(route(3) == "delete" && !empty($_POST["id"])):
+        $delete = $conn->prepare("DELETE FROM proxy WHERE id=:id ");
+        $delete->execute(array("id"=>(int) $_POST["id"]));
+    else:
+        $insert = $conn->prepare("INSERT INTO proxy SET user=:user, pass=:pass, ip=:ip, port=:port ");
+        $insert->execute(array(
+            "user"=>(string) ($_POST["user"] ?? ""),
+            "pass"=>(string) ($_POST["pass"] ?? ""),
+            "ip"=>(string) ($_POST["ip"] ?? ""),
+            "port"=>(string) ($_POST["port"] ?? "")
+        ));
+    endif;
 
     header("Location:".site_url("admin/manager/proxy"));
- 
+    exit();
 endif;
-    
- 
 
-if(route(3) == "delete" && route(4)):
- 
-    $id     = route(4);
-    $delete = $conn->prepare("DELETE FROM proxy WHERE id=:id ");
-    $delete->execute(array("id"=>$id));
-
-    header("Location:".site_url("admin/manager/proxy"));
-
-endif;   
-
-    
 }
 
 

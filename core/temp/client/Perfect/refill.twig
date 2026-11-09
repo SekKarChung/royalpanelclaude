@@ -106,9 +106,16 @@
                     <a href="orders/?search={{order['id']}}" class="order-link">{{ order['id'] }}</a>
                   </td>
                   <td data-label="{{ lang['refill.table.link']|default('Link') }}">
-                    <a href="{{ order['link']|e('url') }}" target="_blank" rel="noopener noreferrer nofollow ugc" class="link-cell" title="{{ order['link']|e }}">
-                      <span class="link-text">{{ order['link']|e }}</span>
+                    {% set refill_link = order['link']|trim %}
+                    {% if refill_link and (refill_link matches '/^https?:\\/\\//i') %}
+                    <a href="{{ refill_link|e('html_attr') }}" target="_blank" rel="noopener noreferrer nofollow ugc" class="link-cell" title="{{ refill_link|e('html_attr') }}">
+                      <span class="link-text">{{ refill_link|e }}</span>
                     </a>
+                    {% else %}
+                    <span class="link-cell" title="{{ refill_link|e('html_attr') }}">
+                      <span class="link-text">{{ refill_link|e }}</span>
+                    </span>
+                    {% endif %}
                   </td>
                   <td data-label="{{ lang['refill.table.service']|default('Service') }}">
                     <div class="service-cell">

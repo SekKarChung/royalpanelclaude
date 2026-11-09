@@ -135,6 +135,24 @@ $settingsRow = $conn
 global $settings;
 $settings = $settingsRow;
 
+/* S-RT-02: consume a queued manual sync request. Reset the flag BEFORE the sync
+   work so a crash later in this run cannot leave the admin page "queued" forever.
+   The normal catalogue loop below already runs on every 30-minute pass. */
+if (isset($settingsRow["ser_sync_request"]) && (int) $settingsRow["ser_sync_request"] === 1) {
+    try {
+        $conn->prepare("UPDATE settings SET ser_sync_request=0 WHERE id=1")->execute();
+        $settingsRow["ser_sync_request"] = 0;
+        $settings["ser_sync_request"] = 0;
+        Logger::cron("Manual provider sync request consumed");
+    } catch (Throwable $e) {
+        Logger::warn(
+            "Could not reset settings.ser_sync_request",
+            ["error" => $e->getMessage()],
+            "cron",
+        );
+    }
+}
+
 /* split providers by batch to reduce per-run load */
 if ($batchTotal > 1) {
     $providers = array_values(
@@ -263,7 +281,7 @@ $serSync = (int) ($settingsRow["ser_sync"] ?? 0);
 
 /* ------------------ group services by provider ------------------ */
 $svcSql = "
-  SELECT s.service_id, s.service_name, s.api_service, s.api_servicetype, s.api_detail, s.service_api,
+  SELECT s.service_id, s.service_name, s.service_price, s.api_service, s.api_servicetype, s.api_detail, s.service_api,
          sa.api_url, sa.api_key
   FROM services s
   JOIN service_api sa ON sa.id = s.service_api
@@ -320,6 +338,15 @@ foreach ($providers as $p) {
         }
     }
 
+    // name index used by the service-ID renumber fallback below
+    $remoteByName = [];
+    foreach ($remote as $row) {
+        $name = trim((string) ($row["name"] ?? ""));
+        if ($name !== "") {
+            $remoteByName[$name] = $row;
+        }
+    }
+
     $count = 0;
     foreach ($byProvider[$p["id"]] as $svc) {
         if ($count++ >= $perProviderLimit) {
@@ -335,7 +362,16 @@ foreach ($providers as $p) {
         // --- SERVICE ID CHANGE DETECTION: If not found by ID, try matching by name ---
         if (!$exists && isset($remoteByName)) {
             $svcName = trim($svc["service_name"] ?? "");
-            if ($svcName !== "" && isset($remoteByName[$svcName])) {
+            $uniqueNameMatch =
+                $svcName !== "" &&
+                isset($remoteByName[$svcName]) &&
+                count(
+                    array_filter(
+                        $remote,
+                        static fn($candidate): bool => trim((string) ($candidate["name"] ?? "")) === $svcName,
+                    ),
+                ) === 1;
+            if ($uniqueNameMatch) {
                 $newId = $remoteByName[$svcName]["service"];
                 // Update the mapping so the service stays active with the new ID
                 $updMapping = $conn->prepare(
@@ -402,6 +438,7 @@ foreach ($providers as $p) {
             }
 
             $extras = json_decode($svc["api_detail"], true) ?: [];
+            $oldProviderValues = $extras; // snapshot before auto-update
 
             // --- AUTO-UPDATE api_detail with latest provider data ---
             $detailChanged = false;
@@ -435,7 +472,7 @@ foreach ($providers as $p) {
             ];
             foreach ($checks as $k => $meta) {
                 if (isset($r[$k])) {
-                    $old = $extras[$k] ?? null;
+                    $old = $oldProviderValues[$k] ?? null;
                     $new = $r[$k];
                     if ($old !== null && (string) $old !== (string) $new) {
                         $msg = "#{$svc["service_id"]} {$svc["service_name"]} The service {$meta["label"]} has been changed.";
@@ -477,22 +514,24 @@ foreach ($providers as $p) {
                 }
             }
         } else {
-            // not found remotely (even after name-based fallback) -> deactivate
-            $setPassive->execute([
-                "sid" => $svc["service_id"],
-                "sync" => $serSync,
-            ]);
-            $msg = "#{$svc["service_id"]} {$svc["service_name"]} Removed by the service provider.";
-            $insAlert->execute([
-                "sid" => $svc["service_id"],
-                "msg" => $msg,
-                "dt" => $now,
-                "extra" => json_encode([
-                    "old" => "Active on Provider",
-                    "new" => "Passive at Provider",
-                ]),
-            ]);
-            $changes++;
+            // not found remotely (even after name-based fallback) -> deactivate once
+            if ((int) ($svc["api_servicetype"] ?? 0) !== 1) {
+                $setPassive->execute([
+                    "sid" => $svc["service_id"],
+                    "sync" => $serSync,
+                ]);
+                $msg = "#{$svc["service_id"]} {$svc["service_name"]} Removed by the service provider.";
+                $insAlert->execute([
+                    "sid" => $svc["service_id"],
+                    "msg" => $msg,
+                    "dt" => $now,
+                    "extra" => json_encode([
+                        "old" => "Active on Provider",
+                        "new" => "Passive at Provider",
+                    ]),
+                ]);
+                $changes++;
+            }
         }
     }
 }

@@ -164,10 +164,10 @@
               <div class="settings-emails__row-description"><?=$int['description']?></div>
             </td>
             <td class="settings-emails__td-actions">
-              <a class="btn btn-xs btn-default activate-integration"
-                 href="/admin/settings/integrations/enabled/<?=(int)$int['id']?>?csrf_token=<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-                Activate
-              </a>
+              <form method="post" action="/admin/settings/integrations/enabled/<?=(int)$int['id']?>" style="display:inline">
+                <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8')?>">
+                <button type="submit" class="btn btn-xs btn-default activate-integration">Activate</button>
+              </form>
             </td>
           </tr>
         <?php } ?>

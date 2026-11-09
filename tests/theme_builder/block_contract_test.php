@@ -274,6 +274,300 @@ if (!empty($sampleProps)) {
     );
 }
 
+// ── 9. Builder v7 section library: 34 new ready-made sections ──
+// Catalog mirrors BUILDER_V7_SECTION_LIBRARY_SPEC.md ("Backend policy" section).
+$v7SectionPages = [
+    // Pack A - marketing, content, legal, chrome (16).
+    "section-hero-spotlight" => [
+        "services",
+        "dashboard",
+        "login",
+        "signup",
+        "neworder",
+        "massorder",
+        "orders",
+        "addfunds",
+        "api",
+    ],
+    "section-bento-features" => [
+        "services",
+        "dashboard",
+        "api",
+        "child-panels",
+        "affiliates",
+        "subscriptions",
+    ],
+    "section-testimonials" => [
+        "services",
+        "login",
+        "signup",
+        "dashboard",
+        "addfunds",
+        "child-panels",
+        "affiliates",
+        "faq",
+    ],
+    "section-pricing-plans" => [
+        "services",
+        "child-panels",
+        "affiliates",
+        "subscriptions",
+        "dripfeeds",
+    ],
+    "section-cta-band" => [
+        "services",
+        "faq",
+        "blog",
+        "blogpost",
+        "dashboard",
+        "neworder",
+        "addfunds",
+        "404",
+        "terms",
+        "api",
+        "child-panels",
+        "affiliates",
+    ],
+    "section-faq-split" => [
+        "faq",
+        "services",
+        "addfunds",
+        "terms",
+        "subscriptions",
+        "child-panels",
+    ],
+    "section-article-grid" => ["blog"],
+    "section-article-header" => ["blogpost"],
+    "section-newsletter-cta" => ["blog", "blogpost"],
+    "section-legal-toc" => ["terms"],
+    "section-footer-mega" => ["footer"],
+    "section-error-hero" => ["404"],
+    "section-contact-split" => ["faq", "terms", "footer", "404"],
+    "section-media-checklist" => [
+        "services",
+        "dashboard",
+        "child-panels",
+        "api",
+    ],
+    "section-stats-ribbon" => [
+        "services",
+        "dashboard",
+        "login",
+        "signup",
+        "faq",
+    ],
+    "section-trust-badges" => [
+        "login",
+        "signup",
+        "addfunds",
+        "orders",
+        "404",
+        "faq",
+        "dashboard",
+    ],
+    // Pack B - account, ordering, support, developer (18).
+    "section-welcome-panel" => ["dashboard"],
+    "section-quick-actions" => [
+        "dashboard",
+        "orders",
+        "addfunds",
+        "tickets",
+        "api",
+    ],
+    "section-order-timeline" => [
+        "neworder",
+        "massorder",
+        "subscriptions",
+        "dripfeeds",
+    ],
+    "section-order-format" => ["massorder", "neworder"],
+    "section-status-legend" => [
+        "orders",
+        "completed-orders",
+        "refill",
+        "dashboard",
+    ],
+    "section-payment-steps" => ["addfunds", "transferfunds", "kupon"],
+    "section-bonus-banner" => ["addfunds", "kupon", "dashboard"],
+    "section-support-sla" => ["tickets", "viewticket", "faq"],
+    "section-before-contact" => ["tickets", "viewticket"],
+    "section-help-topics" => ["faq", "tickets", "viewticket"],
+    "section-api-quickstart" => ["api"],
+    "section-api-endpoints" => ["api"],
+    "section-affiliate-tiers" => ["affiliates"],
+    "section-referral-share" => ["affiliates", "dashboard"],
+    "section-subscription-benefits" => ["subscriptions", "dripfeeds"],
+    "section-reseller-compare" => ["child-panels"],
+    "section-empty-orders" => ["orders", "completed-orders", "tickets"],
+    "section-account-highlights" => ["dashboard", "affiliates"],
+];
+
+$v7Ids = array_keys($v7SectionPages);
+assertTrue(
+    count($v7Ids) === 34,
+    "9a. Catalog declares exactly 34 v7 section ids",
+);
+assertTrue(
+    count(array_unique($v7Ids)) === 34,
+    "9b. v7 section ids are unique",
+);
+assertTrue(
+    count($phpRegistry) === 112,
+    "9c. Registry keeps 78 existing entries and adds 34 v7 sections",
+);
+
+$existingPageSlugs = themeBuilderPages();
+$invalidDocPages = [];
+foreach ($v7SectionPages as $id => $pages) {
+    foreach ($pages as $docPage) {
+        if (!isset($existingPageSlugs[$docPage])) {
+            $invalidDocPages[] = "{$id} -> {$docPage}";
+        }
+    }
+}
+assertTrue(
+    empty($invalidDocPages),
+    "9d. All documented v7 pages are real page slugs: " .
+        implode(", ", $invalidDocPages),
+);
+
+// One page per id that is not in that id's documented page list.
+$unrelatedPagePool = [
+    "header",
+    "footer",
+    "404",
+    "dashboard",
+    "terms",
+    "blog",
+    "api",
+    "services",
+];
+
+foreach ($v7SectionPages as $id => $pages) {
+    assertTrue(isset($phpRegistry[$id]), "9e. v7 section '{$id}' is registered");
+    $entry = $phpRegistry[$id] ?? null;
+    assertTrue(
+        ($entry["status"] ?? "") === "safe",
+        "9f. v7 section '{$id}' has status safe",
+    );
+    assertTrue(
+        ($entry["pages"] ?? []) === $pages,
+        "9g. v7 section '{$id}' page list matches the spec catalog",
+    );
+    assertTrue(
+        ($entry["reason"] ?? null) === "",
+        "9h. v7 section '{$id}' is not disabled for any reason",
+    );
+
+    foreach ($pages as $docPage) {
+        $docPolicy = themeBuilderBlockPolicyForPage($docPage);
+        assertTrue(
+            in_array($id, $docPolicy["visible_ids"], true) &&
+                !array_key_exists($id, $docPolicy["disabled"]),
+            "9i. v7 section '{$id}' is allowed on documented page '{$docPage}'",
+        );
+        assertTrue(
+            in_array($id, themeBuilderAllowedBlockTypes($docPage), true),
+            "9j. v7 section '{$id}' is an allowed block type on '{$docPage}'",
+        );
+        assertTrue(
+            themeBuilderBlockIsAllowed($id, $docPage),
+            "9k. v7 section '{$id}' passes themeBuilderBlockIsAllowed on '{$docPage}'",
+        );
+    }
+
+    $unrelatedPage = null;
+    foreach ($unrelatedPagePool as $candidate) {
+        if (!in_array($candidate, $pages, true)) {
+            $unrelatedPage = $candidate;
+            break;
+        }
+    }
+    assertTrue(
+        $unrelatedPage !== null,
+        "9l. v7 section '{$id}' has an unrelated page to check",
+    );
+    if ($unrelatedPage !== null) {
+        $unrelatedPolicy = themeBuilderBlockPolicyForPage($unrelatedPage);
+        assertTrue(
+            !in_array($id, $unrelatedPolicy["visible_ids"], true),
+            "9m. v7 section '{$id}' is hidden on unrelated page '{$unrelatedPage}'",
+        );
+        assertTrue(
+            array_key_exists($id, $unrelatedPolicy["disabled"]) &&
+                !themeBuilderBlockIsAllowed($id, $unrelatedPage),
+            "9n. v7 section '{$id}' is policy-disabled on '{$unrelatedPage}'",
+        );
+        assertTrue(
+            !in_array(
+                $id,
+                themeBuilderAllowedBlockTypes($unrelatedPage),
+                true,
+            ),
+            "9o. v7 section '{$id}' is not an allowed block type on '{$unrelatedPage}'",
+        );
+    }
+}
+
+// No v7 id may reuse a locked transactional/advanced block id.
+$lockedIds = array_merge($advancedIds, $disabledIds);
+assertTrue(
+    empty(array_intersect($v7Ids, $lockedIds)),
+    "9p. No v7 section id collides with an advanced or disabled block",
+);
+
+// Existing redesigned ids must keep their id/status/pages.
+// Numeric page keys (e.g. "404") become PHP int keys, so compare strings.
+$expectedAllPages = array_map("strval", array_keys(themeBuilderPages()));
+assertTrue(
+    ($phpRegistry["hero-section"]["status"] ?? "") === "safe" &&
+        ($phpRegistry["hero-section"]["pages"] ?? []) === $expectedAllPages,
+    "9q. hero-section keeps its safe status and all-pages policy",
+);
+assertTrue(
+    ($phpRegistry["template-pricing-table"]["status"] ?? "") === "safe" &&
+        ($phpRegistry["template-pricing-table"]["pages"] ?? []) ===
+            $expectedAllPages,
+    "9r. template-pricing-table keeps its safe all-pages policy",
+);
+// Numeric page slugs must still be allowed in the policy/validator: the
+// builder offers ready-made sections on the 404 page and saving them must not
+// fail with BLOCK_NOT_ALLOWED.
+assertTrue(
+    themeBuilderBlockIsAllowed("bld-section", "404", true) &&
+        in_array("bld-section", themeBuilderAllowedBlockTypes("404"), true) &&
+        themeBuilderBlockIsAllowed("section-error-hero", "404"),
+    "9r2. the 404 page allows section containers and its ready-made sections",
+);
+assertTrue(
+    ($phpRegistry["section-header-promo"]["pages"] ?? []) ===
+        ["header", "dashboard", "services", "neworder"],
+    "9s. section-header-promo keeps its existing page list",
+);
+assertTrue(
+    ($phpRegistry["quick-order-form"]["status"] ?? "") === "disabled",
+    "9t. quick-order-form stays disabled (no transaction block was added)",
+);
+assertTrue(
+    ($phpRegistry["smm-custom-html"]["status"] ?? "") === "advanced",
+    "9u. smm-custom-html stays advanced (developer only)",
+);
+
+// Every documented page must expose at least one v7 section in its policy.
+$documentedPages = [];
+foreach ($v7SectionPages as $pages) {
+    foreach ($pages as $docPage) {
+        $documentedPages[$docPage] = true;
+    }
+}
+foreach (array_keys($documentedPages) as $docPage) {
+    $docPolicy = themeBuilderBlockPolicyForPage($docPage);
+    assertTrue(
+        count(array_intersect($v7Ids, $docPolicy["visible_ids"])) > 0,
+        "9v. Page '{$docPage}' exposes at least one v7 section",
+    );
+}
+
 $total = $passCount + $failCount;
 fwrite(
     STDERR,

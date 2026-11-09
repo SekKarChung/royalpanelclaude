@@ -3,11 +3,11 @@
 {{ builder_sections['page-main']['before']|default('')|raw }}
 <div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
 
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/verify.css">
+
 {% if user['auth'] %}
 
 {% else %}
-	<link rel="stylesheet" type="text/css" href="assets/Perfect/css/verify.css">
-
     <div class="main-top">
         <div class="main-top-bg"></div>
 	</div>
@@ -30,13 +30,13 @@
 									 </div>
       {% if errorText %}
         <div class="alert alert-dismissible alert-danger">
-          <button type="button" class="close" data-dismiss="alert">Ã—</button>
+          <button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>
           {{ errorText }}
         </div>
       {% endif %}
       {% if successText %}
         <div class="alert alert-dismissible alert-success">
-          <button type="button" class="close" data-dismiss="alert">Ã—</button>
+          <button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>
           {{ successText }}
         </div>
       {% endif %}
@@ -46,6 +46,7 @@
     {% if verify %}
 
         <form method="post" action="/verify/mail">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
           <div class="form-group">
             <label data-bld-node="verify.email-title" for="username" class="control-label text-white">{{ builder_node_overrides['verify.email-title']['content']|default(lang['verify.email']) }}</label>
@@ -65,26 +66,33 @@
         <div class="modal-dialog">
           <div data-bld-node="verify.cards" class="modal-content">
                       <div class="modal-header">
-                        <button type="button" class="close" data-dismiss="modal">Ã—</button>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
                         <h4 class="modal-title text-dark">{{ lang['verify.edit.title'] }}</h4>
             </div>
-            <div class="modal-body text-dark">
-              <form method="post" action="/verify/edit">
+            <form method="post" action="/verify/edit">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <div class="modal-body text-dark">
                 <div class="form-group">
                   <label for="username" class="control-label text-dark">{{ lang['verify.email'] }}</label>
                   <input type="text" name="email" class="form-control"  value="{{ user['email'] }}">
                 </div>
-            </div>
-            <div class="modal-footer">
-              <button data-bld-node="verify.modal-buttons" type="submit" class="btn btn-primary">{{ lang['verify.edit.submit'] }}</button></form>
-              <button data-bld-node="verify.modal-buttons" type="button" class="btn btn-default" data-dismiss="modal">{{ lang['verify.edit.close'] }}</button>
-            </div>
+                <div class="form-group">
+                  <label for="verify-current-password" class="control-label text-dark">Current password</label>
+                  <input type="password" id="verify-current-password" name="current_password" class="form-control" placeholder="Current password" required>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button data-bld-node="verify.modal-buttons" type="submit" class="btn btn-primary">{{ lang['verify.edit.submit'] }}</button>
+                <button data-bld-node="verify.modal-buttons" type="button" class="btn btn-default" data-dismiss="modal">{{ lang['verify.edit.close'] }}</button>
+              </div>
+            </form>
           </div>
         </div>
       </div>
     {% else %}
 
         <form method="post" action="/verify/sms">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
           <div class="form-group">
             <label data-bld-node="verify.phone-title" for="username" class="control-label text-white">{{ builder_node_overrides['verify.phone-title']['content']|default(lang['verify.telephone']) }}</label>
@@ -105,29 +113,31 @@
           <div data-bld-node="verify.cards" class="modal-content">
                       <div class="modal-header">
                         <h4 class="modal-title">{{ lang['verify.edit.title'] }}</h4>
-                        <button type="button" class="close" data-dismiss="modal">Ã—</button>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
 
             </div>
-            <div class="modal-body text-dark">
-              <form method="post" action="/verify/edit">
+            <form method="post" action="/verify/edit">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <div class="modal-body text-dark">
                 <div class="form-group">
                   <label for="username" class="control-label text-dark">{{ lang['verify.telephone'] }}</label>
                   <input type="text" name="telephone" class="form-control"  value="{{ user['telephone'] }}">
                 </div>
-            </div>
-            <div class="modal-footer">
-              <button data-bld-node="verify.modal-buttons" type="submit" class="btn btn-primary">{{ lang['verify.edit.submit'] }}</button></form>
-              <button data-bld-node="verify.modal-buttons" type="button" class="btn btn-default" data-dismiss="modal">{{ lang['verify.edit.close'] }}</button>
-            </div>
+                <div class="form-group">
+                  <label for="verify-current-password-phone" class="control-label text-dark">Current password</label>
+                  <input type="password" id="verify-current-password-phone" name="current_password" class="form-control" placeholder="Current password" required>
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button data-bld-node="verify.modal-buttons" type="submit" class="btn btn-primary">{{ lang['verify.edit.submit'] }}</button>
+                <button data-bld-node="verify.modal-buttons" type="button" class="btn btn-default" data-dismiss="modal">{{ lang['verify.edit.close'] }}</button>
+              </div>
+            </form>
           </div>
         </div>
       </div>
 
     {% endif %}
-    </div>
-  </div>
-</div>
-
 									</div>
 							</div>
 						</div>
@@ -135,7 +145,6 @@
                </section>
             </div>
          </div>
-      </div>
 
 <script src="https://www.google.com/recaptcha/api.js"></script>
 

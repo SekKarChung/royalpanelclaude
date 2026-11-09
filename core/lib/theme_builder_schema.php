@@ -1,6 +1,49 @@
 <?php
 declare(strict_types=1);
 
+if (!function_exists("themeBuilderBuilderTableExists")) {
+    /** Lightweight table probe used by optional builder features. */
+    function themeBuilderBuilderTableExists($conn, string $table): bool
+    {
+        try {
+            $databaseName = $conn->query("SELECT DATABASE()")->fetchColumn();
+            $stmt = $conn->prepare(
+                "SELECT COUNT(*)
+                 FROM information_schema.tables
+                 WHERE table_schema = :db
+                   AND table_name = :table",
+            );
+            $stmt->execute(["db" => $databaseName, "table" => $table]);
+            return (int) $stmt->fetchColumn() === 1;
+        } catch (Throwable $e) {
+            return false;
+        }
+    }
+}
+
+if (!function_exists("themeBuilderPreviewSnapshotStatus")) {
+    /**
+     * Optional preview snapshot table availability (Step 5-F). Reported in
+     * the boot payload without joining the global schemaReady gate.
+     */
+    function themeBuilderPreviewSnapshotStatus($conn): array
+    {
+        $table =
+            defined("THEME_BUILDER_PREVIEW_SNAPSHOT_TABLE")
+                ? THEME_BUILDER_PREVIEW_SNAPSHOT_TABLE
+                : "theme_builder_preview_snapshots";
+        $ready = themeBuilderBuilderTableExists($conn, $table);
+        return [
+            "ready" => $ready,
+            "reason" => $ready
+                ? null
+                : "Preview snapshots are unavailable until the " .
+                    $table .
+                    " migration is applied.",
+        ];
+    }
+}
+
 if (!function_exists("themeBuilderSchemaStatus")) {
     function themeBuilderSchemaStatus($conn): array
     {

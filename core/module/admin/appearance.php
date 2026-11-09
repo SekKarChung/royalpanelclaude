@@ -46,131 +46,6 @@ $menuList = [
 if (array_search(route(2), $menuList) === false):
     header("Location:" . site_url("admin/appearance"));
     exit();
-
-// Category Management
-
-    // Cleanup relation table
-    // Allow HTML content
-
-    // Handle FAQs
-    // Ensure faqs column exists
-
-    // Update categories
-
-    // Get all categories for the form
-    // Allow HTML content
-
-    // Handle FAQs
-
-    // Ensure faqs column exists
-    // Assign categories
-
-    // Pagination
-
-    // Get all categories for the form
-    // Fetch post info to delete the image from server
-
-    // Cleanup related categories
-
-    // ─── Builder API endpoints (route(4) == "builder") ───
-
-    // CSRF token refresh endpoint (GET, no auth beyond session)
-
-    // Preview endpoint: render the theme's Twig template as plain HTML for the builder canvas
-
-    // Map page slugs to their .twig template files
-
-    // Build mock/dummy data for the Twig render
-
-    // Include Twig autoloader
-
-    // Extract only the editable content region using BLD markers
-    // For header page, extract between BLD:HEADER:START and BLD:HEADER:END
-    // For footer page, extract between BLD:FOOTER:START and BLD:FOOTER:END
-    // For all content pages, extract between BLD:CONTENT:START and BLD:CONTENT:END
-    // Log marker issue for debugging
-    // Return a helpful error instead of full HTML
-    // If markers not found, fall back to full HTML (backwards-compatible)
-
-    // Strip <script> tags from the extracted HTML to prevent JS execution in the builder canvas
-
-    // Strip inline event handlers (onclick, onload, etc.) that could interfere with builder
-
-    // Auto-install theme_layouts table if it doesn't exist
-    // Table doesn't exist — create it automatically
-
-    // Block Data endpoint: returns real DB data for canvas block preview
-    // Return demo balance (real data shown at runtime in client theme)
-    // GET: Load layout (prefer draft, fallback to published)
-    // No saved layout — return empty canvas; the builder JS will call /preview to get rendered HTML
-    // Read body ONCE before any CSRF check (php://input is a stream)
-
-    // Accept CSRF from HTTP header or JSON body field
-
-    // Validate payload size (prevent oversized storage)
-    // 1 MB max for layout_json
-    // 2 MB max for HTML
-
-    // Check if draft exists
-    // POST: Publish draft → published
-    // CSRF protection
-    // Get draft
-
-    // Check if published row exists
-    // POST: Revert (delete draft, return published)
-    // CSRF protection
-    // Delete draft
-
-    // Get published
-    // No valid API sub-route under /builder/; redirect to default view
-    // ─── End Builder API endpoints ───
-
-    // ─── Default view: Code editor for theme files ───
-
-    // Ensure 'name' column exists
-
-    //1
-    //1
-    // Main activation - Handle as direct value (from select) or fallback to 0
-
-    // Feature toggles - Handle as direct value (from select) or fallback to 'false'
-
-    // Individual toys - Keep as checkboxes (isset check is correct for checkboxes)
-
-    // New Features
-
-    // Handle Music Upload
-
-    // Ensure columns exist before update (for existing installations)
-    // Guard: require V5 migration before rendering the builder UI
-
-    // For header pages, select the correct BLD block based on audience.
-    // header.twig has two BLD:HEADER pairs: auth (first) and guest (second).
-
-    // Calculate version from both published and history
-
-    // Build minimal mock user data for rendering
-
-    // Write into draft row (upsert)
-
-    // Strict render before saving
-
-    // Lock draft row
-
-    // Lock published row first - if no published, don't delete draft
-
-    // Lock and delete draft
-    // Recalculate CSS instead of using historical CSS
-
-    // Require expected_checksum and lock current draft
-
-    // Strict render before upsert
-
-    // Upsert published row
-
-    // Insert history
-
-    // Extract marked fragment using helper
 elseif (route(2) == "pages"):
     $access = $user["access"]["pages"];
 
@@ -218,6 +93,11 @@ elseif (route(2) == "pages"):
 
                     $deleteLayouts = $conn->prepare("DELETE FROM theme_layouts WHERE page_slug = :slug");
                     $deleteLayouts->execute(["slug" => $slug]);
+
+                    $deleteVersions = $conn->prepare(
+                        "DELETE FROM theme_layout_versions WHERE page_slug = :slug",
+                    );
+                    $deleteVersions->execute(["slug" => $slug]);
 
                     $conn->commit();
                     $_SESSION["client"]["data"]["success"] = 1;
@@ -634,9 +514,11 @@ elseif (route(2) == "menu"):
                 echo json_encode(["success" => true]);
             } catch (Exception $e) {
                 $conn->rollBack();
+                error_log("[appearance:menu-reorder] " . $e->getMessage());
+                http_response_code(500);
                 echo json_encode([
                     "success" => false,
-                    "error" => $e->getMessage(),
+                    "error" => "The menu order could not be saved.",
                 ]);
             }
             exit();
@@ -1096,21 +978,17 @@ elseif (route(2) == "blog"):
                     . '<table><thead><tbody><tfoot><tr><th><td><caption><colgroup><col>';
                 $html = strip_tags($html, $allowedTags);
 
-                // Strip dangerous attributes from remaining tags
-                $html = preg_replace(
-                    '/\s+(on\w+|style|href\s*=\s*["\'][^"\']*javascript:)[^>]*>/i',
-                    '>',
-                    $html ?? ''
-                );
-
-                // Allow only http/https/mailto in href and src
-                $html = preg_replace(
-                    '/(href|src)\s*=\s*["\'](?!https?:\/\/|mailto:|"[^"]*")[^"\']*["\']/i',
-                    '$1=""',
-                    $html ?? ''
-                );
-
-                return $html ?? '';
+                // Route through the shared DOM sanitizer: it strips on*/
+                // srcdoc/formaction, drops control bytes and validates every
+                // URL attribute (quoted or unquoted) instead of relying on
+                // strip_tags() attribute handling.
+                require_once __DIR__ .
+                    "/../../lib/theme_builder_html_sanitizer.php";
+                try {
+                    return themeBuilderSanitizeCustomHtmlFragment($html);
+                } catch (InvalidArgumentException $e) {
+                    return "";
+                }
             }
         }
 
@@ -1602,6 +1480,39 @@ elseif (route(2) == "themes"):
                 }
                 $builderAction = route(5);
 
+                // Comprehensive audit Step 24: every state-changing builder
+                // endpoint is POST-only. A GET must never mutate drafts,
+                // settings or assets (verified by the integration suite).
+                $builderMutationActions = [
+                    "save",
+                    "publish",
+                    "revert",
+                    "restore-version",
+                    "upload-image",
+                    "theme-settings-save",
+                    "theme-settings-publish",
+                    "theme-settings-revert",
+                    "save-branding",
+                    "preview-link",
+                ];
+                if (
+                    in_array($builderAction, $builderMutationActions, true) &&
+                    ($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
+                ) {
+                    while (ob_get_level() > 0) {
+                        ob_end_clean();
+                    }
+                    http_response_code(405);
+                    header("Allow: POST");
+                    header("Content-Type: application/json; charset=utf-8");
+                    echo json_encode([
+                        "success" => false,
+                        "code" => "METHOD_NOT_ALLOWED",
+                        "message" => "Use POST for this builder action.",
+                    ]);
+                    exit();
+                }
+
                 if (!$builderAction) {
                     try {
                         $builderSchemaStatus = themeBuilderSchemaStatus($conn);
@@ -1647,10 +1558,21 @@ elseif (route(2) == "themes"):
                           </div>
                         </body>
                         </html><?php exit();}
+                    // Optional preview snapshot availability (Step 5-F):
+                    // reported to the boot payload without joining the
+                    // global schemaReady blocking gate.
+                    $builderPreviewSnapshotStatus = null;
+                    if (function_exists("themeBuilderPreviewSnapshotStatus")) {
+                        try {
+                            $builderPreviewSnapshotStatus =
+                                themeBuilderPreviewSnapshotStatus($conn);
+                        } catch (Throwable $snapshotStatusError) {
+                            $builderPreviewSnapshotStatus = null;
+                        }
+                    }
                     include admin_view("appearance/themes-builder");
                     exit();
                 }
-
                 if ($builderAction == "csrf") {
                     if (empty($_SESSION["csrf_token"])) {
                         $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
@@ -1671,24 +1593,6 @@ elseif (route(2) == "themes"):
                         $builderPageSlug,
                     );
 
-                    // Custom pages (from the pages DB table) use "custom.twig"
-                    // which doesn't exist on disk. Return blank content so the
-                    // builder shows an empty canvas with no locked base blocks.
-                    if ($templateFile === "custom.twig") {
-                        while (ob_get_level() > 0) {
-                            ob_end_clean();
-                        }
-                        header("Content-Type: application/json; charset=utf-8");
-                        echo json_encode([
-                            "success" => true,
-                            "html" => "",
-                            "page" => $builderPageSlug,
-                            "theme" => $builderThemeName,
-                            "previewMode" => "auth",
-                        ]);
-                        exit();
-                    }
-
                     $guestPreviewPages = [
                         "login",
                         "signup",
@@ -1698,7 +1602,7 @@ elseif (route(2) == "themes"):
 
                     $requestedAudience = $_GET["audience"] ?? "";
                     if (
-                        $builderPageSlug === "header" &&
+                        in_array($builderPageSlug, ["header", "footer"], true) &&
                         in_array($requestedAudience, ["auth", "guest"], true)
                     ) {
                         $previewMode = $requestedAudience;
@@ -1732,6 +1636,9 @@ elseif (route(2) == "themes"):
 
                     require_once __DIR__ .
                         "/../../lib/theme_builder_preview_data.php";
+                    require_once __DIR__ . "/../../lib/theme_builder_preview_renderer.php";
+                    require_once __DIR__ .
+                        "/../../lib/theme_builder_preview_link.php";
                     require_once __DIR__ . "/../../lib/autoload.php";
 
                     try {
@@ -1743,14 +1650,53 @@ elseif (route(2) == "themes"):
                             "autoescape" => false,
                         ]);
 
-                        $previewData = themeBuilderPreviewData(
+                        $previewExtraData = [];
+                        if ($templateFile === "custom.twig") {
+                            // Custom pages render from the pages DB row. Fetch
+                            // only this page's own title/content (F02): a custom
+                            // page must never reuse another page's data or be
+                            // remapped to the dashboard.
+                            try {
+                                $customPageStmt = $conn->prepare(
+                                    "SELECT page_name, page_content
+                                     FROM pages WHERE page_get = :slug LIMIT 1",
+                                );
+                                $customPageStmt->execute([
+                                    "slug" => $builderPageSlug,
+                                ]);
+                                $customPageRow = $customPageStmt->fetch(
+                                    PDO::FETCH_ASSOC,
+                                );
+                            } catch (Throwable $e) {
+                                $customPageRow = false;
+                            }
+                            if ($customPageRow) {
+                                $customTitle = (string) (
+                                    $customPageRow["page_name"] ?? ""
+                                );
+                                if ($customTitle !== "") {
+                                    $previewExtraData["title"] = $customTitle;
+                                }
+                                $customContent = (string) (
+                                    $customPageRow["page_content"] ?? ""
+                                );
+                                if (trim($customContent) !== "") {
+                                    $previewExtraData["contentText"] = $customContent;
+                                }
+                            }
+                        }
+
+                        // Base-template semantics: the editor separately
+                        // applies the loaded draft after import, so the pane
+                        // renders the template without a saved layout.
+                        $pane = themeBuilderRenderPreviewPane(
+                            $twig,
+                            $builderThemeName,
                             $builderPageSlug,
                             $previewMode,
-                        );
-
-                        $renderedHtml = $twig->render(
-                            $templateFile,
-                            $previewData,
+                            null,
+                            "",
+                            $previewExtraData,
                         );
                         $strayOutput = ob_get_clean();
                         if (!empty($strayOutput)) {
@@ -1762,60 +1708,20 @@ elseif (route(2) == "themes"):
                             );
                         }
 
-                        if ($builderPageSlug === "header") {
-                            $startMarker = "<!-- BLD:HEADER:START -->";
-                            $endMarker = "<!-- BLD:HEADER:END -->";
-                            $occurrence = $previewMode === "guest" ? 2 : 1;
-                        } elseif ($builderPageSlug === "footer") {
-                            $startMarker = "<!-- BLD:FOOTER:START -->";
-                            $endMarker = "<!-- BLD:FOOTER:END -->";
-                            $occurrence = 1;
-                        } else {
-                            $startMarker = "<!-- BLD:CONTENT:START -->";
-                            $endMarker = "<!-- BLD:CONTENT:END -->";
-                            $occurrence = 1;
-                        }
-
-                        $extractedHtml = themeBuilderExtractMarkedFragment(
-                            $renderedHtml,
-                            $startMarker,
-                            $endMarker,
-                            $occurrence,
-                        );
-
-                        if ($extractedHtml === null) {
-                            error_log(
-                                "[builder] BLD markers not found or malformed in template: " .
-                                    $templateFile .
-                                    " for page: " .
-                                    $builderPageSlug,
-                            );
-                            themeBuilderJsonError(
-                                "PREVIEW_MARKER_MISSING",
-                                "Template markers not found. Ensure template has " .
-                                    $startMarker .
-                                    " and " .
-                                    $endMarker .
-                                    " markers.",
-                                500,
-                                ["page" => $builderPageSlug],
-                            );
-                        }
-
-                        $extractedHtml = themeBuilderPrepareTrustedPreviewHtml(
-                            $extractedHtml,
-                        );
-
                         while (ob_get_level() > 0) {
                             ob_end_clean();
                         }
                         header("Content-Type: application/json; charset=utf-8");
                         echo json_encode([
                             "success" => true,
-                            "html" => $extractedHtml,
+                            "html" => $pane["html"],
+                            "css" => $pane["css"],
+                            "assets" => $pane["assets"],
+                            "body_class" => $pane["body_class"],
                             "page" => $builderPageSlug,
                             "theme" => $builderThemeName,
-                            "previewMode" => $previewMode,
+                            "previewMode" => $pane["audience"],
+                            "audience" => $pane["audience"],
                         ]);
                     } catch (Throwable $e) {
                         while (ob_get_level() > 0) {
@@ -1982,34 +1888,12 @@ elseif (route(2) == "themes"):
                                 break;
 
                             case "faq-accordion":
-                                $stmt = $conn->query(
-                                    "SELECT question, answer FROM faq ORDER BY id ASC LIMIT 5",
-                                );
-                                $faqs = $stmt
-                                    ? $stmt->fetchAll(PDO::FETCH_ASSOC)
-                                    : [];
-                                if (empty($faqs)) {
-                                    $faqs = [
-                                        [
-                                            "question" =>
-                                                "How long does delivery take?",
-                                            "answer" =>
-                                                "Most orders start within minutes.",
-                                        ],
-                                        [
-                                            "question" => "Are services safe?",
-                                            "answer" =>
-                                                "Yes, all methods are account-safe.",
-                                        ],
-                                        [
-                                            "question" =>
-                                                "What if my order fails?",
-                                            "answer" =>
-                                                "Request a refill or refund from the orders page.",
-                                        ],
-                                    ];
-                                }
-                                $blockData = ["items" => $faqs];
+                                // The legacy `faq` table does not exist in this
+                                // schema; never query it. Use the shared
+                                // fallback the storefront renderer also uses.
+                                $blockData = [
+                                    "items" => themeBuilderFallbackFaqItems(),
+                                ];
                                 break;
 
                             case "news-slider":
@@ -2129,6 +2013,222 @@ elseif (route(2) == "themes"):
                     }
                 }
 
+                if (!function_exists("themeBuilderReadPaneBrandRow")) {
+                    function themeBuilderReadPaneBrandRow(
+                        $conn,
+                        string $theme,
+                        string $status,
+                    ): ?array {
+                        try {
+                            $stmt = $conn->prepare(
+                                "SELECT color_vars_json, checksum, updated_at
+                                 FROM theme_builder_theme_settings
+                                 WHERE theme_name=:theme AND status=:status
+                                 LIMIT 1",
+                            );
+                            $stmt->execute([
+                                "theme" => $theme,
+                                "status" => $status,
+                            ]);
+                            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                            return $row === false ? null : $row;
+                        } catch (Throwable $e) {
+                            return null;
+                        }
+                    }
+                }
+
+                if (!function_exists("themeBuilderReadPaneBrand")) {
+                    /**
+                     * Decodes brand settings from a theme-settings row and
+                     * returns the canonical checksum actually used for
+                     * rendering. Mirrors Step 5's decision table so draft and
+                     * published checksums compare like-for-like.
+                     */
+                    function themeBuilderReadPaneBrand(?array $row): array
+                    {
+                        if (!$row) {
+                            return [
+                                "color_vars" => [],
+                                "checksum" => null,
+                                "updated_at" => null,
+                            ];
+                        }
+                        $colorVars = json_decode(
+                            (string) ($row["color_vars_json"] ?? ""),
+                            true,
+                        );
+                        if (!is_array($colorVars)) {
+                            $colorVars = [];
+                        }
+                        $checksum = null;
+                        if ($colorVars) {
+                            try {
+                                $checksum = hash(
+                                    "sha256",
+                                    json_encode(
+                                        themeBuilderCanonicalize($colorVars),
+                                        JSON_UNESCAPED_SLASHES |
+                                            JSON_UNESCAPED_UNICODE |
+                                            JSON_THROW_ON_ERROR,
+                                    ),
+                                );
+                            } catch (Throwable $e) {
+                                $checksum = null;
+                            }
+                        }
+                        if ($checksum === null) {
+                            $stored = (string) ($row["checksum"] ?? "");
+                            $checksum =
+                                $stored !== "" ? $stored : null;
+                        }
+                        return [
+                            "color_vars" => $colorVars,
+                            "checksum" => $checksum,
+                            "updated_at" => $row["updated_at"] ?? null,
+                        ];
+                    }
+                }
+
+                if (!function_exists("themeBuilderPaneBrandCss")) {
+                    function themeBuilderPaneBrandCss(array $colorVars): string
+                    {
+                        if (!$colorVars) {
+                            return "";
+                        }
+                        $css = "";
+                        if (function_exists("renderBuilderThemeColorCss")) {
+                            $css .= renderBuilderThemeColorCss($colorVars);
+                        }
+                        if (function_exists("renderBuilderThemeStyleExtras")) {
+                            $css .=
+                                "\n" .
+                                renderBuilderThemeStyleExtras($colorVars);
+                        }
+                        return trim($css);
+                    }
+                }
+
+                if (!function_exists("themeBuilderLoadPreviewPaneRows")) {
+                    /**
+                     * Loads saved draft/published layout rows and brand rows
+                     * for one page. Returns migrated layouts plus canonical
+                     * checksums; brand CSS is ready for the pane renderer.
+                     */
+                    function themeBuilderLoadPreviewPaneRows(
+                        $conn,
+                        string $theme,
+                        string $page,
+                    ): array {
+                        $fetchLayout = function (string $status) use (
+                            $conn,
+                            $theme,
+                            $page,
+                        ): array {
+                            try {
+                                $stmt = $conn->prepare(
+                                    "SELECT layout_json, checksum
+                                     FROM theme_layouts
+                                     WHERE theme_name=:theme
+                                       AND page_slug=:page
+                                       AND status=:status
+                                     ORDER BY updated_at DESC, id DESC
+                                     LIMIT 1",
+                                );
+                                $stmt->execute([
+                                    "theme" => $theme,
+                                    "page" => $page,
+                                    "status" => $status,
+                                ]);
+                                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                            } catch (Throwable $e) {
+                                return [
+                                    "layout" => null,
+                                    "checksum" => null,
+                                    "updated_at" => null,
+                                ];
+                            }
+                            if ($row === false) {
+                                return [
+                                    "layout" => null,
+                                    "checksum" => null,
+                                    "updated_at" => null,
+                                ];
+                            }
+                            $json = (string) ($row["layout_json"] ?? "");
+                            $layout = null;
+                            if (trim($json) !== "") {
+                                $decoded = json_decode($json, true);
+                                if (is_array($decoded)) {
+                                    if (
+                                        themeBuilderIsRuntimeLayoutSupported(
+                                            $decoded,
+                                        ) &&
+                                        function_exists(
+                                            "themeBuilderMigrateLayoutToCurrent",
+                                        )
+                                    ) {
+                                        try {
+                                            $migrated = themeBuilderMigrateLayoutToCurrent(
+                                                $decoded,
+                                            );
+                                            if (is_array($migrated)) {
+                                                $decoded = $migrated;
+                                            }
+                                        } catch (Throwable $e) {
+                                            // Preview the stored layout as-is.
+                                        }
+                                    }
+                                    $layout = $decoded;
+                                }
+                            }
+                            $checksum = null;
+                            if (is_array($layout)) {
+                                try {
+                                    $checksum = themeBuilderLayoutChecksum(
+                                        $layout,
+                                    );
+                                } catch (Throwable $e) {
+                                    $checksum = null;
+                                }
+                            }
+                            if ($checksum === null) {
+                                $stored = (string) ($row["checksum"] ?? "");
+                                $checksum =
+                                    $stored !== "" ? $stored : null;
+                            }
+                            return [
+                                "layout" => $layout,
+                                "checksum" => $checksum,
+                                "updated_at" => null,
+                            ];
+                        };
+
+                        $draft = $fetchLayout("draft");
+                        $published = $fetchLayout("published");
+                        $brandDraft = themeBuilderReadPaneBrand(
+                            themeBuilderReadPaneBrandRow(
+                                $conn,
+                                $theme,
+                                "draft",
+                            ),
+                        );
+                        $brandPublished = themeBuilderReadPaneBrand(
+                            themeBuilderReadPaneBrandRow(
+                                $conn,
+                                $theme,
+                                "published",
+                            ),
+                        );
+                        return [
+                            "draft" => $draft,
+                            "published" => $published,
+                            "brand_draft" => $brandDraft,
+                            "brand_published" => $brandPublished,
+                        ];
+                    }
+                }
+
                 if ($builderAction == "load") {
                     while (ob_get_level() > 0) {
                         ob_end_clean();
@@ -2160,12 +2260,15 @@ elseif (route(2) == "themes"):
                             "data" => $serializeBuilderLayoutRow($row ?: null),
                         ]);
                     } catch (PDOException $e) {
-                        echo json_encode([
-                            "success" => false,
-                            "message" =>
-                                "Database error loading layout: " .
+                        error_log(
+                            "[builder:load] {$builderThemeName}/{$builderPageSlug}: " .
                                 $e->getMessage(),
-                        ]);
+                        );
+                        themeBuilderJsonError(
+                            "LOAD_FAILED",
+                            "The saved layout could not be loaded.",
+                            500,
+                        );
                     }
                     exit();
                 } elseif ($builderAction == "save") {
@@ -2455,10 +2558,15 @@ elseif (route(2) == "themes"):
                             ],
                         ]);
                     } catch (PDOException $e) {
-                        echo json_encode([
-                            "success" => false,
-                            "message" => "Database error: " . $e->getMessage(),
-                        ]);
+                        error_log(
+                            "[builder:status] {$builderThemeName}/{$builderPageSlug}: " .
+                                $e->getMessage(),
+                        );
+                        themeBuilderJsonError(
+                            "STATUS_FAILED",
+                            "The page status could not be read.",
+                            500,
+                        );
                     }
                     exit();
                 } elseif ($builderAction == "publish") {
@@ -2472,21 +2580,17 @@ elseif (route(2) == "themes"):
                     }
                     if (
                         empty($csrfHeader) ||
+                        !is_string($csrfHeader) ||
                         !hash_equals(
                             (string) ($_SESSION["csrf_token"] ?? ""),
                             (string) $csrfHeader
                         )
                     ) {
-                        while (ob_get_level() > 0) {
-                            ob_end_clean();
-                        }
-                        header("Content-Type: application/json; charset=utf-8");
-                        echo json_encode([
-                            "success" => false,
-                            "message" =>
-                                "Invalid CSRF token. Please refresh the page (F5).",
-                        ]);
-                        exit();
+                        themeBuilderJsonError(
+                            "CSRF_INVALID",
+                            "Your session token expired. Refresh the page (F5) and try again.",
+                            403,
+                        );
                     }
 
                     while (ob_get_level() > 0) {
@@ -2495,20 +2599,21 @@ elseif (route(2) == "themes"):
                     header("Content-Type: application/json; charset=utf-8");
 
                     $publishInput = json_decode($rawInput, true);
+                    if (!is_array($publishInput)) {
+                        $publishInput = [];
+                    }
                     $expectedChecksum =
                         $publishInput["expected_checksum"] ?? null;
 
                     if (
-                        $expectedChecksum === null ||
+                        !is_string($expectedChecksum) ||
                         !preg_match('/^[a-f0-9]{64}$/', $expectedChecksum)
                     ) {
-                        echo json_encode([
-                            "success" => false,
-                            "code" => "INVALID_CHECKSUM",
-                            "message" =>
-                                "Expected checksum is missing or invalid.",
-                        ]);
-                        exit();
+                        themeBuilderJsonError(
+                            "INVALID_CHECKSUM",
+                            "Expected checksum is missing or invalid.",
+                            400,
+                        );
                     }
 
                     $publishLockName =
@@ -2534,6 +2639,35 @@ elseif (route(2) == "themes"):
                     }
 
                     $conn->beginTransaction();
+
+                    // Releases the named publish lock and terminates the
+                    // request. Needed because exit() inside a try{} block
+                    // does NOT run the finally{} clause in PHP, which would
+                    // otherwise leak the MySQL lock on every validation error.
+                    $publishFail = function (
+                        int $status,
+                        array $payload,
+                    ) use ($conn, $publishLockName): void {
+                        if ($conn->inTransaction()) {
+                            $conn->rollBack();
+                        }
+                        try {
+                            $releaseStmt = $conn->prepare(
+                                "SELECT RELEASE_LOCK(:lock_name)",
+                            );
+                            $releaseStmt->execute([
+                                "lock_name" => $publishLockName,
+                            ]);
+                        } catch (Throwable $releaseError) {
+                            error_log(
+                                "[builder:publish] lock release failed: " .
+                                    $releaseError->getMessage(),
+                            );
+                        }
+                        http_response_code($status);
+                        echo json_encode($payload);
+                        exit();
+                    };
                     try {
                         $draftStmt = $conn->prepare(
                             "SELECT * FROM theme_layouts
@@ -2547,15 +2681,12 @@ elseif (route(2) == "themes"):
                         $draft = $draftStmt->fetch(PDO::FETCH_ASSOC);
 
                         if (!$draft) {
-                            $conn->rollBack();
-                            http_response_code(404);
-                            echo json_encode([
+                            $publishFail(404, [
                                 "success" => false,
                                 "code" => "NO_DRAFT",
                                 "message" =>
                                     "No saved draft exists for this page.",
                             ]);
-                            exit();
                         }
 
                         if (
@@ -2564,15 +2695,12 @@ elseif (route(2) == "themes"):
                                 (string) $expectedChecksum,
                             )
                         ) {
-                            $conn->rollBack();
-                            http_response_code(409);
-                            echo json_encode([
+                            $publishFail(409, [
                                 "success" => false,
                                 "code" => "DRAFT_CHANGED",
                                 "message" =>
                                     "The saved draft changed before publish. Save again and retry.",
                             ]);
-                            exit();
                         }
 
                         $draftLayout = json_decode(
@@ -2598,34 +2726,33 @@ elseif (route(2) == "themes"):
                             ];
 
                         if (!$publishValidation["valid"]) {
-                            $conn->rollBack();
-                            http_response_code(422);
-                            echo json_encode([
+                            $publishFail(422, [
                                 "success" => false,
                                 "code" => "LAYOUT_INVALID",
                                 "message" =>
                                     "The saved draft failed publish validation.",
                                 "errors" => $publishValidation["errors"],
                             ]);
-                            exit();
                         }
 
                         try {
                             renderBuilderSectionFragments(
                                 $draftLayout,
                                 themeBuilderMockRendererData(),
+                                null,
+                                true,
                             );
                         } catch (Throwable $e) {
-                            $conn->rollBack();
-                            http_response_code(422);
-                            echo json_encode([
+                            error_log(
+                                "[builder:publish] render validation failed: " .
+                                    $e->getMessage(),
+                            );
+                            $publishFail(422, [
                                 "success" => false,
                                 "code" => "RENDER_FAILED",
                                 "message" =>
-                                    "Publish rendering validation failed: " .
-                                    $e->getMessage(),
+                                    "Publish rendering validation failed. Please review the page and try again.",
                             ]);
-                            exit();
                         }
 
                         $publishValidationJson = json_encode(
@@ -2643,6 +2770,43 @@ elseif (route(2) == "themes"):
                             "page" => $builderPageSlug,
                         ]);
                         $published = $publishedStmt->fetch(PDO::FETCH_ASSOC);
+
+                        // Publishing an unchanged draft is a no-op: keep the
+                        // existing published version instead of creating a
+                        // duplicate history row on every click.
+                        if (
+                            $published &&
+                            hash_equals(
+                                (string) $published["checksum"],
+                                (string) $draft["checksum"],
+                            ) &&
+                            (string) $published["layout_json"] ===
+                                (string) $draft["layout_json"]
+                        ) {
+                            if ($conn->inTransaction()) {
+                                $conn->rollBack();
+                            }
+                            try {
+                                $releaseNoop = $conn->prepare(
+                                    "SELECT RELEASE_LOCK(:lock_name)",
+                                );
+                                $releaseNoop->execute([
+                                    "lock_name" => $publishLockName,
+                                ]);
+                            } catch (Throwable $releaseNoopError) {
+                                error_log(
+                                    "[builder:publish] lock release failed: " .
+                                        $releaseNoopError->getMessage(),
+                                );
+                            }
+                            themeBuilderJsonResponse([
+                                "success" => true,
+                                "message" => "Already live - nothing to publish",
+                                "version" => (int) $published["version"],
+                                "checksum" => $draft["checksum"],
+                                "unchanged" => true,
+                            ]);
+                        }
 
                         $newVersion = $published
                             ? (int) $published["version"] + 1
@@ -2865,12 +3029,15 @@ elseif (route(2) == "themes"):
                             "items" => $stmt->fetchAll(PDO::FETCH_ASSOC),
                         ]);
                     } catch (PDOException $e) {
-                        echo json_encode([
-                            "success" => false,
-                            "message" =>
-                                "Database error loading history: " .
+                        error_log(
+                            "[builder:history] {$builderThemeName}/{$builderPageSlug}: " .
                                 $e->getMessage(),
-                        ]);
+                        );
+                        themeBuilderJsonError(
+                            "HISTORY_FAILED",
+                            "The restore points could not be loaded.",
+                            500,
+                        );
                     }
                     exit();
                 } elseif ($builderAction == "export") {
@@ -3290,12 +3457,44 @@ elseif (route(2) == "themes"):
                         // Branding is optional; colours still load without it.
                     }
 
+                    // Decide pending from the server, not from draft-row
+                    // existence: a retained draft that is byte-identical to
+                    // the published settings row is already live. This mirrors
+                    // the pages has_unpublished_changes decision (Step 14).
+                    $publishedSettingsChecksum = null;
+                    try {
+                        $pubStmt = $conn->prepare(
+                            "SELECT checksum
+                             FROM theme_builder_theme_settings
+                             WHERE theme_name=:theme AND status='published'
+                             LIMIT 1",
+                        );
+                        $pubStmt->execute(["theme" => $builderThemeName]);
+                        $pubChk = $pubStmt->fetchColumn();
+                        $publishedSettingsChecksum =
+                            $pubChk === false ? null : (string) $pubChk;
+                    } catch (Throwable $e) {
+                        $publishedSettingsChecksum = null;
+                    }
+                    $settingsHasUnpublished = false;
+                    if ($row && ($row["status"] ?? "") === "draft") {
+                        $draftSettingsChecksum = (string) ($row["checksum"] ?? "");
+                        $settingsHasUnpublished =
+                            $publishedSettingsChecksum === null ||
+                            !hash_equals(
+                                $publishedSettingsChecksum,
+                                $draftSettingsChecksum,
+                            );
+                    }
+
                     echo json_encode([
                         "success" => true,
                         "color_vars" => $colorVars,
                         "branding" => $branding,
                         "source" => $source,
                         "checksum" => $row["checksum"] ?? null,
+                        "status" => $row["status"] ?? null,
+                        "has_unpublished_changes" => $settingsHasUnpublished,
                         "updated_at" => $row["updated_at"] ?? null,
                     ]);
                     exit();
@@ -3394,6 +3593,35 @@ elseif (route(2) == "themes"):
                         }
                     }
 
+                    // Decision flow (F04): the save is guarded by an explicit
+                    // expected checksum and runs inside one transaction so a
+                    // competing draft can never be silently overwritten.
+                    if (
+                        !array_key_exists("expected_checksum", $input)
+                    ) {
+                        themeBuilderJsonError(
+                            "EXPECTED_CHECKSUM_REQUIRED",
+                            "Expected checksum is missing or invalid.",
+                            400,
+                        );
+                    }
+                    $expectedChecksum = $input["expected_checksum"];
+                    if (
+                        $expectedChecksum !== null &&
+                        (!is_string($expectedChecksum) ||
+                            ($expectedChecksum !== "" &&
+                                !preg_match(
+                                    '/^[a-f0-9]{64}$/',
+                                    $expectedChecksum,
+                                )))
+                    ) {
+                        themeBuilderJsonError(
+                            "EXPECTED_CHECKSUM_REQUIRED",
+                            "Expected checksum is missing or invalid.",
+                            400,
+                        );
+                    }
+
                     $canonical = themeBuilderCanonicalize($colorVars);
                     $json = json_encode(
                         $canonical,
@@ -3406,28 +3634,146 @@ elseif (route(2) == "themes"):
                         ? (int) $user["client_id"]
                         : null;
 
-                    $stmt = $conn->prepare(
-                        "INSERT INTO theme_builder_theme_settings
-                            (theme_name, status, color_vars_json, checksum, updated_by, updated_at)
-                         VALUES
-                            (:theme, 'draft', :json, :checksum, :updated_by, NOW())
-                         ON DUPLICATE KEY UPDATE
-                            color_vars_json=VALUES(color_vars_json),
-                            checksum=VALUES(checksum),
-                            updated_by=VALUES(updated_by),
-                            updated_at=NOW()",
-                    );
-                    $stmt->execute([
-                        "theme" => $builderThemeName,
-                        "json" => $json,
-                        "checksum" => $checksum,
-                        "updated_by" => $updatedBy,
-                    ]);
+                    $transactionStarted = false;
+                    try {
+                        $conn->beginTransaction();
+                        $transactionStarted = true;
+
+                        $settingsDraftStmt = $conn->prepare(
+                            "SELECT id, checksum
+                             FROM theme_builder_theme_settings
+                             WHERE theme_name=:theme AND status='draft'
+                             LIMIT 1 FOR UPDATE",
+                        );
+                        $settingsDraftStmt->execute([
+                            "theme" => $builderThemeName,
+                        ]);
+                        $settingsDraftRow = $settingsDraftStmt->fetch(
+                            PDO::FETCH_ASSOC,
+                        );
+
+                        if (
+                            $settingsDraftRow &&
+                            !hash_equals(
+                                (string) $settingsDraftRow["checksum"],
+                                (string) $expectedChecksum,
+                            )
+                        ) {
+                            $conn->rollBack();
+                            $transactionStarted = false;
+                            themeBuilderJsonError(
+                                "DRAFT_CONFLICT",
+                                "The draft settings changed in another window.",
+                                409,
+                                [
+                                    "current_checksum" =>
+                                        $settingsDraftRow["checksum"],
+                                ],
+                            );
+                        }
+                        if (
+                            !$settingsDraftRow &&
+                            $expectedChecksum !== null
+                        ) {
+                            $conn->rollBack();
+                            $transactionStarted = false;
+                            themeBuilderJsonError(
+                                "DRAFT_CONFLICT",
+                                "The draft settings changed in another window.",
+                                409,
+                                ["current_checksum" => null],
+                            );
+                        }
+
+                        $settingsSaveStmt = $conn->prepare(
+                            "INSERT INTO theme_builder_theme_settings
+                                (theme_name, status, color_vars_json, checksum, updated_by, updated_at)
+                             VALUES
+                                (:theme, 'draft', :json, :checksum, :updated_by, NOW())
+                             ON DUPLICATE KEY UPDATE
+                                color_vars_json=VALUES(color_vars_json),
+                                checksum=VALUES(checksum),
+                                updated_by=VALUES(updated_by),
+                                updated_at=NOW()",
+                        );
+                        $settingsSaveStmt->execute([
+                            "theme" => $builderThemeName,
+                            "json" => $json,
+                            "checksum" => $checksum,
+                            "updated_by" => $updatedBy,
+                        ]);
+
+                        $publishedSettingsStmt = $conn->prepare(
+                            "SELECT checksum
+                             FROM theme_builder_theme_settings
+                             WHERE theme_name=:theme AND status='published'
+                             LIMIT 1",
+                        );
+                        $publishedSettingsStmt->execute([
+                            "theme" => $builderThemeName,
+                        ]);
+                        $publishedSettingsChecksum = $publishedSettingsStmt->fetchColumn();
+                        $publishedSettingsChecksum =
+                            is_string($publishedSettingsChecksum) &&
+                            $publishedSettingsChecksum !== ""
+                                ? $publishedSettingsChecksum
+                                : null;
+
+                        $settingsHasUnpublished =
+                            $publishedSettingsChecksum === null ||
+                            !hash_equals(
+                                $publishedSettingsChecksum,
+                                $checksum,
+                            );
+
+                        $conn->commit();
+                        $transactionStarted = false;
+                    } catch (PDOException $e) {
+                        if ($transactionStarted && $conn->inTransaction()) {
+                            $conn->rollBack();
+                        }
+                        if ($e->getCode() === "23000") {
+                            // Unique key lost a concurrent initial insert race:
+                            // never overwrite the competing draft.
+                            themeBuilderJsonError(
+                                "DRAFT_CONFLICT",
+                                "The draft settings changed in another window.",
+                                409,
+                                ["current_checksum" => null],
+                            );
+                        }
+                        error_log(
+                            "[builder:settings-save] {$builderThemeName}: " .
+                                $e->getMessage(),
+                        );
+                        themeBuilderJsonError(
+                            "SETTINGS_SAVE_FAILED",
+                            "The color settings could not be saved.",
+                            500,
+                        );
+                    } catch (Throwable $e) {
+                        if ($transactionStarted && $conn->inTransaction()) {
+                            $conn->rollBack();
+                        }
+                        error_log(
+                            "[builder:settings-save] {$builderThemeName}: " .
+                                $e->getMessage(),
+                        );
+                        themeBuilderJsonError(
+                            "SETTINGS_SAVE_FAILED",
+                            "The color settings could not be saved.",
+                            500,
+                        );
+                    }
 
                     themeBuilderJsonResponse([
                         "success" => true,
                         "message" => "Color settings saved.",
                         "checksum" => $checksum,
+                        "draft_checksum" => $checksum,
+                        "published_checksum" => $publishedSettingsChecksum,
+                        "has_unpublished_changes" =>
+                            $settingsHasUnpublished,
                     ]);
                     exit();
                 } elseif ($builderAction == "theme-settings-publish") {
@@ -3479,7 +3825,7 @@ elseif (route(2) == "themes"):
                         $draft = $draftStmt->fetch(PDO::FETCH_ASSOC);
 
                         if (!$draft) {
-                            themeBuilderJsonError(
+                            themeBuilderThrowHttp(
                                 "NO_DRAFT_SETTINGS",
                                 "No draft color settings to publish.",
                                 404,
@@ -3492,7 +3838,7 @@ elseif (route(2) == "themes"):
                                 (string) $expectedChecksum,
                             )
                         ) {
-                            themeBuilderJsonError(
+                            themeBuilderThrowHttp(
                                 "DRAFT_CHANGED",
                                 "The draft settings changed before publish.",
                                 409,
@@ -3582,24 +3928,45 @@ elseif (route(2) == "themes"):
                         $conn->commit();
                         $transactionStarted = false;
 
-                        themeBuilderJsonResponse([
+                        // Do not emit the response inside the try{} — an
+                        // exit() here would skip the finally{} clause and
+                        // leak the named lock. The payload is emitted after
+                        // the lock is released, below.
+                        $settingsSuccessPayload = [
                             "success" => true,
                             "message" => "Color settings published.",
                             "version" => $newVersion,
-                        ]);
+                        ];
                     } catch (Throwable $e) {
                         if ($transactionStarted && $conn->inTransaction()) {
                             $conn->rollBack();
                         }
-                        error_log(
-                            "[builder:settings-publish] {$builderThemeName}: " .
-                                $e->getMessage(),
-                        );
-                        themeBuilderJsonError(
-                            "PUBLISH_FAILED",
-                            "The color settings could not be published.",
-                            500,
-                        );
+                        if ($e instanceof ThemeBuilderHttpException) {
+                            // Domain error (no draft / checksum changed).
+                            // Re-thrown so the finally{} clause releases the
+                            // named lock before the response is emitted.
+                            $settingsErrorPayload = array_merge(
+                                [
+                                    "success" => false,
+                                    "code" => $e->errorCode,
+                                    "message" => $e->getMessage(),
+                                ],
+                                $e->extra,
+                            );
+                            $settingsErrorStatus = $e->status;
+                        } else {
+                            error_log(
+                                "[builder:settings-publish] {$builderThemeName}: " .
+                                    $e->getMessage(),
+                            );
+                            $settingsErrorPayload = [
+                                "success" => false,
+                                "code" => "PUBLISH_FAILED",
+                                "message" =>
+                                    "The color settings could not be published.",
+                            ];
+                            $settingsErrorStatus = 500;
+                        }
                     } finally {
                         if ($lockAcquired) {
                             $relStmt = $conn->prepare(
@@ -3608,7 +3975,13 @@ elseif (route(2) == "themes"):
                             $relStmt->execute(["lock_name" => $lockName]);
                         }
                     }
-                    exit();
+                    if (isset($settingsSuccessPayload)) {
+                        themeBuilderJsonResponse($settingsSuccessPayload);
+                    }
+                    themeBuilderJsonResponse(
+                        $settingsErrorPayload,
+                        $settingsErrorStatus,
+                    );
                 } elseif ($builderAction == "theme-settings-revert") {
                     $input = [];
                     $rawBody = file_get_contents("php://input");
@@ -3909,23 +4282,77 @@ elseif (route(2) == "themes"):
                     header("Content-Type: application/json; charset=utf-8");
                     $pagesStatus = [];
                     try {
-                        $stmt = $conn->prepare(
-                            "SELECT page_slug,
-                                    SUM(status = 'published') AS published_count,
-                                    SUM(status = 'draft') AS draft_count
-                             FROM theme_layouts
-                             WHERE theme_name = :theme
-                             GROUP BY page_slug",
-                        );
-                        $stmt->execute(["theme" => $builderThemeName]);
+                        // Decision table (F03): row existence alone cannot say
+                        // whether a draft differs from what is live, so pending
+                        // state compares canonically re-hashed checksums.
                         foreach (
-                            $stmt->fetchAll(PDO::FETCH_ASSOC) as $statusRow
+                            array_keys(themeBuilderPages())
+                            as $statusPageSlug
                         ) {
-                            $pagesStatus[(string) $statusRow["page_slug"]] = [
-                                "published" =>
-                                    (int) ($statusRow["published_count"] ?? 0) > 0,
-                                "draft" =>
-                                    (int) ($statusRow["draft_count"] ?? 0) > 0,
+                            $layoutStmt = $conn->prepare(
+                                "SELECT status, layout_json
+                                 FROM theme_layouts
+                                 WHERE theme_name = :theme
+                                   AND page_slug = :page
+                                   AND status IN ('draft', 'published')",
+                            );
+                            $layoutStmt->execute([
+                                "theme" => $builderThemeName,
+                                "page" => $statusPageSlug,
+                            ]);
+                            $draftChecksum = null;
+                            $publishedChecksum = null;
+                            $hasDraft = false;
+                            $hasPublished = false;
+                            while (
+                                $layoutRow = $layoutStmt->fetch(
+                                    PDO::FETCH_ASSOC,
+                                )
+                            ) {
+                                $layoutJson = (string) ($layoutRow["layout_json"] ??
+                                    "");
+                                $checksum = null;
+                                if (trim($layoutJson) !== "") {
+                                    $decodedLayout = json_decode(
+                                        $layoutJson,
+                                        true,
+                                    );
+                                    if (is_array($decodedLayout)) {
+                                        try {
+                                            $checksum = themeBuilderLayoutChecksum(
+                                                $decodedLayout,
+                                            );
+                                        } catch (Throwable $e) {
+                                            $checksum = null;
+                                        }
+                                    }
+                                }
+                                if (
+                                    ($layoutRow["status"] ?? "") === "draft"
+                                ) {
+                                    $hasDraft = true;
+                                    $draftChecksum = $checksum;
+                                } else {
+                                    $hasPublished = true;
+                                    $publishedChecksum = $checksum;
+                                }
+                            }
+                            $hasUnpublishedChanges =
+                                $hasDraft &&
+                                (!$hasPublished ||
+                                    !hash_equals(
+                                        (string) $publishedChecksum,
+                                        (string) $draftChecksum,
+                                    ));
+                            $pagesStatus[$statusPageSlug] = [
+                                "published" => $hasPublished,
+                                "draft" => $hasDraft,
+                                "draft_checksum" => $draftChecksum,
+                                "published_checksum" => $publishedChecksum,
+                                "has_draft" => $hasDraft,
+                                "has_published" => $hasPublished,
+                                "has_unpublished_changes" =>
+                                    $hasUnpublishedChanges,
                             ];
                         }
                     } catch (Throwable $e) {
@@ -3940,6 +4367,186 @@ elseif (route(2) == "themes"):
                         "pages" => $pagesStatus,
                     ]);
                     exit();
+                } elseif ($builderAction == "preview-link") {
+                    while (ob_get_level() > 0) {
+                        ob_end_clean();
+                    }
+                    header("Content-Type: application/json; charset=utf-8");
+                    if (($_SERVER["REQUEST_METHOD"] ?? "") !== "POST") {
+                        themeBuilderJsonError(
+                            "METHOD_NOT_ALLOWED",
+                            "Use POST to create a preview link.",
+                            405,
+                        );
+                    }
+                    themeBuilderRequireCsrf([
+                        "_csrf" => (string) ($_SERVER["HTTP_X_CSRF_TOKEN"] ??
+                            ($_GET["_csrf"] ?? "")),
+                    ]);
+                    require_once __DIR__ .
+                        "/../../lib/theme_builder_preview_renderer.php";
+                    require_once __DIR__ .
+                        "/../../lib/theme_builder_preview_link.php";
+
+                    // Explicit flow (F05): strictly resolve the page, verify
+                    // the caller's expectations against the SAVED state, render
+                    // with sample data and store an inert snapshot. Arbitrary
+                    // target URLs or client-supplied HTML are never accepted.
+                    $previewLinkInput = json_decode(
+                        (string) file_get_contents("php://input"),
+                        true,
+                    );
+                    if (!is_array($previewLinkInput)) {
+                        $previewLinkInput = [];
+                    }
+                    $previewLinkPage = themeBuilderResolvePageSlug(
+                        $previewLinkInput["page"] ?? $builderPageSlug,
+                    );
+                    if ($previewLinkPage === null) {
+                        themeBuilderJsonError(
+                            "PAGE_NOT_SUPPORTED",
+                            "That page does not support preview links.",
+                            400,
+                        );
+                    }
+                    $previewLinkAudience =
+                        ($previewLinkInput["audience"] ?? "") === "guest"
+                            ? "guest"
+                            : "auth";
+                    $expectedLayoutChecksum =
+                        $previewLinkInput["expected_checksum"] ?? null;
+                    $expectedBrandChecksum =
+                        $previewLinkInput["expected_brand_checksum"] ?? null;
+
+                    $previewSnapshotStatus = themeBuilderPreviewSnapshotStatus(
+                        $conn,
+                    );
+                    if (!$previewSnapshotStatus["ready"]) {
+                        themeBuilderJsonError(
+                            "PREVIEW_SNAPSHOTS_UNAVAILABLE",
+                            "Phone preview is unavailable until the preview " .
+                                "snapshot migration is applied.",
+                            503,
+                        );
+                    }
+
+                    try {
+                        $previewRows = themeBuilderLoadPreviewPaneRows(
+                            $conn,
+                            $builderThemeName,
+                            $previewLinkPage,
+                        );
+                        $previewLayout = $previewRows["draft"]["layout"] !==
+                            null
+                            ? $previewRows["draft"]["layout"]
+                            : $previewRows["published"]["layout"];
+                        $previewLayoutChecksum =
+                            $previewRows["draft"]["checksum"] ??
+                            $previewRows["published"]["checksum"];
+                        $previewBrandColorVars =
+                            $previewRows["brand_draft"]["color_vars"]
+                                ? $previewRows["brand_draft"]["color_vars"]
+                                : $previewRows["brand_published"]["color_vars"];
+                        $previewBrandChecksum =
+                            $previewRows["brand_draft"]["checksum"] ??
+                            $previewRows["brand_published"]["checksum"];
+
+                        if (
+                            $expectedLayoutChecksum !== null &&
+                            !hash_equals(
+                                (string) $previewLayoutChecksum,
+                                (string) $expectedLayoutChecksum,
+                            )
+                        ) {
+                            themeBuilderJsonError(
+                                "PREVIEW_CHANGED",
+                                "The saved page changed. Save and try again.",
+                                409,
+                                [
+                                    "current_checksum" =>
+                                        $previewLayoutChecksum,
+                                ],
+                            );
+                        }
+                        if (
+                            $expectedBrandChecksum !== null &&
+                            !hash_equals(
+                                (string) $previewBrandChecksum,
+                                (string) $expectedBrandChecksum,
+                            )
+                        ) {
+                            themeBuilderJsonError(
+                                "PREVIEW_CHANGED",
+                                "The saved brand changed. Save and try again.",
+                                409,
+                                [
+                                    "current_brand_checksum" =>
+                                        $previewBrandChecksum,
+                                ],
+                            );
+                        }
+
+                        $previewLoader = new \Twig\Loader\FilesystemLoader(
+                            "core/temp/client/" . $builderThemeName,
+                        );
+                        $previewTwig = new \Twig\Environment($previewLoader, [
+                            "autoescape" => false,
+                        ]);
+                        $previewPane = themeBuilderRenderPreviewPane(
+                            $previewTwig,
+                            $builderThemeName,
+                            $previewLinkPage,
+                            $previewLinkAudience,
+                            is_array($previewLayout) ? $previewLayout : null,
+                            themeBuilderPaneBrandCss($previewBrandColorVars),
+                        );
+                        $previewTitle = "Preview - " .
+                            (themeBuilderPageLabels()[$previewLinkPage] ??
+                                $previewLinkPage);
+                        $previewDocument = themeBuilderPreviewInertDocument(
+                            $previewPane,
+                            (string) $previewTitle,
+                        );
+                        $previewTtl = 1800;
+                        $previewToken = themeBuilderPreviewSnapshotCreate(
+                            $conn,
+                            [
+                                "theme" => $builderThemeName,
+                                "page" => $previewLinkPage,
+                                "audience" => $previewLinkAudience,
+                                "html" => $previewDocument,
+                                "layout_checksum" =>
+                                    is_string($previewLayoutChecksum)
+                                        ? $previewLayoutChecksum
+                                        : null,
+                                "brand_checksum" =>
+                                    is_string($previewBrandChecksum)
+                                        ? $previewBrandChecksum
+                                        : null,
+                            ],
+                            $previewTtl,
+                        );
+                    } catch (Throwable $e) {
+                        error_log(
+                            "[builder] preview-link failed: " . $e->getMessage(),
+                        );
+                        themeBuilderJsonError(
+                            "PREVIEW_LINK_FAILED",
+                            "Could not create a preview link.",
+                            500,
+                        );
+                    }
+                    themeBuilderJsonResponse([
+                        "success" => true,
+                        "token" => $previewToken,
+                        "url" => "/?bld_preview=" . rawurlencode($previewToken),
+                        "expires_in" => $previewTtl,
+                        "page" => $previewLinkPage,
+                        "audience" => $previewLinkAudience,
+                        "layout_checksum" => $previewLayoutChecksum,
+                        "brand_checksum" => $previewBrandChecksum,
+                    ]);
+                    exit();
                 } elseif ($builderAction == "compare-pages") {
                     while (ob_get_level() > 0) {
                         ob_end_clean();
@@ -3949,100 +4556,51 @@ elseif (route(2) == "themes"):
                         "_csrf" => (string) ($_GET["_csrf"] ?? ""),
                     ]);
 
-                    $cmpTemplate = themeBuilderTemplateForPage($builderPageSlug);
-                    $cmpGuestPages = [
-                        "login",
-                        "signup",
-                        "resetpassword",
-                        "verify",
-                    ];
-                    $cmpMode = in_array(
-                        $builderPageSlug,
-                        $cmpGuestPages,
-                        true,
-                    )
-                        ? "guest"
-                        : "auth";
-
-                    $cmpEmpty = [
-                        "html" => "",
-                        "css" => "",
-                        "has_layout" => false,
-                    ];
-                    if ($cmpTemplate === "custom.twig") {
-                        themeBuilderJsonResponse([
-                            "success" => true,
-                            "page" => $builderPageSlug,
-                            "css" => "",
-                            "live" => $cmpEmpty,
-                            "draft" => $cmpEmpty,
-                        ]);
-                    }
-
-                    $cmpTemplatePath =
-                        "core/temp/client/" .
-                        $builderThemeName .
-                        "/" .
-                        $cmpTemplate;
-                    if (!file_exists($cmpTemplatePath)) {
-                        themeBuilderJsonError(
-                            "PREVIEW_TEMPLATE_MISSING",
-                            "Template not found for this page.",
-                            404,
-                        );
-                    }
-
                     require_once __DIR__ .
                         "/../../lib/theme_builder_preview_data.php";
+                    require_once __DIR__ .
+                        "/../../lib/theme_builder_preview_renderer.php";
                     require_once __DIR__ . "/../../lib/autoload.php";
-                    require_once __DIR__ . "/../../lib/layout_renderer.php";
 
-                    $cmpFetchLayout = function (
-                        string $status,
-                    ) use (
-                        $conn,
-                        $builderThemeName,
-                        $builderPageSlug,
-                    ): ?array {
-                        $stmt = $conn->prepare(
-                            "SELECT layout_json FROM theme_layouts
-                             WHERE theme_name=:theme
-                               AND page_slug=:page
-                               AND status=:status
-                             ORDER BY updated_at DESC, id DESC
-                             LIMIT 1",
-                        );
-                        $stmt->execute([
-                            "theme" => $builderThemeName,
-                            "page" => $builderPageSlug,
-                            "status" => $status,
-                        ]);
-                        $json = $stmt->fetchColumn();
-                        if (!is_string($json) || trim($json) === "") {
-                            return null;
-                        }
-                        $layout = json_decode($json, true);
-                        return is_array($layout) ? $layout : null;
-                    };
+                    $cmpAudience =
+                        ($_GET["audience"] ?? "") === "guest"
+                            ? "guest"
+                            : "auth";
 
-                    $cmpColors = [];
+                    $cmpPaneRows = null;
+                    $cmpBeforeLayout = null;
+                    $cmpAfterLayout = null;
+                    $cmpBeforeBrandCss = "";
+                    $cmpAfterBrandCss = "";
                     try {
-                        $colorStmt = $conn->prepare(
-                            "SELECT color_vars_json
-                             FROM theme_builder_theme_settings
-                             WHERE theme_name=:theme AND status='published'
-                             LIMIT 1",
+                        $cmpPaneRows = themeBuilderLoadPreviewPaneRows(
+                            $conn,
+                            $builderThemeName,
+                            $builderPageSlug,
                         );
-                        $colorStmt->execute(["theme" => $builderThemeName]);
-                        $colorJson = $colorStmt->fetchColumn();
-                        if (is_string($colorJson) && $colorJson !== "") {
-                            $decodedColors = json_decode($colorJson, true);
-                            if (is_array($decodedColors)) {
-                                $cmpColors = $decodedColors;
-                            }
-                        }
+                        $cmpBeforeLayout =
+                            $cmpPaneRows["published"]["layout"];
+                        $cmpAfterLayout = $cmpPaneRows["draft"]["layout"] !==
+                            null
+                            ? $cmpPaneRows["draft"]["layout"]
+                            : $cmpBeforeLayout;
+                        $cmpBeforeBrandCss = themeBuilderPaneBrandCss(
+                            $cmpPaneRows["brand_published"]["color_vars"],
+                        );
+                        $cmpAfterBrandColorVars =
+                            $cmpPaneRows["brand_draft"]["color_vars"]
+                                ? $cmpPaneRows["brand_draft"]["color_vars"]
+                                : $cmpPaneRows["brand_published"]["color_vars"];
+                        $cmpAfterBrandCss = themeBuilderPaneBrandCss(
+                            $cmpAfterBrandColorVars,
+                        );
                     } catch (Throwable $e) {
-                        // Colours are optional; the comparison still renders.
+                        error_log(
+                            "[builder:compare-pages] " .
+                                $builderPageSlug .
+                                ": " .
+                                $e->getMessage(),
+                        );
                     }
 
                     try {
@@ -4060,108 +4618,69 @@ elseif (route(2) == "themes"):
                         );
                     }
 
-                    $cmpRender = function (
+                    $cmpBuildPane = function (
                         ?array $layout,
+                        string $brandCss,
                     ) use (
                         $cmpTwig,
-                        $cmpTemplate,
+                        $builderThemeName,
                         $builderPageSlug,
-                        $cmpMode,
+                        $cmpAudience,
                     ): array {
-                        $previewData = themeBuilderPreviewData(
-                            $builderPageSlug,
-                            $cmpMode,
-                        );
-                        $layoutCss = "";
-                        if (is_array($layout)) {
-                            try {
-                                $previewData[
-                                    "builder_sections"
-                                ] = renderBuilderSectionFragments(
-                                    $layout,
-                                    $previewData,
-                                    $cmpTwig,
-                                );
-                                $previewData[
-                                    "builder_node_overrides"
-                                ] = renderBuilderNodeOverrides($layout);
-                                $layoutCss = (string) renderBuilderLayoutCss(
-                                    $layout,
-                                );
-                            } catch (Throwable $e) {
-                                error_log(
-                                    "[builder:compare] " .
-                                        $builderPageSlug .
-                                        ": " .
-                                        $e->getMessage(),
-                                );
-                            }
-                        }
-                        ob_start();
-                        $rendered = $cmpTwig->render(
-                            $cmpTemplate,
-                            $previewData,
-                        );
-                        $stray = ob_get_clean();
-                        if (!empty($stray)) {
-                            error_log(
-                                "[builder:compare] Stray output: " .
-                                    substr((string) $stray, 0, 200),
+                        try {
+                            return themeBuilderRenderPreviewPane(
+                                $cmpTwig,
+                                $builderThemeName,
+                                $builderPageSlug,
+                                $cmpAudience,
+                                $layout,
+                                $brandCss,
                             );
+                        } catch (Throwable $e) {
+                            error_log(
+                                "[builder:compare] " .
+                                    $builderPageSlug .
+                                    ": " .
+                                    $e->getMessage(),
+                            );
+                            // Missing markers or render errors must not be
+                            // reported as a successful blank pane (F19).
+                            themeBuilderJsonError(
+                                "COMPARE_RENDER_FAILED",
+                                "The page comparison could not be rendered.",
+                                500,
+                                ["page" => $builderPageSlug],
+                            );
+                            exit();
                         }
-                        if ($builderPageSlug === "header") {
-                            $startMarker = "<!-- BLD:HEADER:START -->";
-                            $endMarker = "<!-- BLD:HEADER:END -->";
-                            $occurrence = $cmpMode === "guest" ? 2 : 1;
-                        } elseif ($builderPageSlug === "footer") {
-                            $startMarker = "<!-- BLD:FOOTER:START -->";
-                            $endMarker = "<!-- BLD:FOOTER:END -->";
-                            $occurrence = 1;
-                        } else {
-                            $startMarker = "<!-- BLD:CONTENT:START -->";
-                            $endMarker = "<!-- BLD:CONTENT:END -->";
-                            $occurrence = 1;
-                        }
-                        $fragment = themeBuilderExtractMarkedFragment(
-                            $rendered,
-                            $startMarker,
-                            $endMarker,
-                            $occurrence,
-                        );
-                        if ($fragment === null) {
-                            return [
-                                "html" => "",
-                                "css" => $layoutCss,
-                                "has_layout" => is_array($layout),
-                            ];
-                        }
-                        return [
-                            "html" => themeBuilderPrepareTrustedPreviewHtml(
-                                $fragment,
-                            ),
-                            "css" => $layoutCss,
-                            "has_layout" => is_array($layout),
-                        ];
                     };
 
-                    $cmpLive = $cmpRender($cmpFetchLayout("published"));
-                    $cmpDraft = $cmpRender($cmpFetchLayout("draft"));
-
-                    $cmpBaseCss = "";
-                    if (function_exists("renderBuilderThemeColorCss")) {
-                        $cmpBaseCss .= renderBuilderThemeColorCss($cmpColors);
-                    }
-                    if (function_exists("renderBuilderThemeStyleExtras")) {
-                        $cmpBaseCss .=
-                            "\n" . renderBuilderThemeStyleExtras($cmpColors);
-                    }
+                    $cmpLive = $cmpBuildPane(
+                        is_array($cmpBeforeLayout)
+                            ? $cmpBeforeLayout
+                            : null,
+                        $cmpBeforeBrandCss,
+                    );
+                    $cmpDraft = $cmpBuildPane(
+                        is_array($cmpAfterLayout) ? $cmpAfterLayout : null,
+                        $cmpAfterBrandCss,
+                    );
 
                     themeBuilderJsonResponse([
                         "success" => true,
                         "page" => $builderPageSlug,
-                        "css" => trim($cmpBaseCss),
+                        "audience" => $cmpAudience,
                         "live" => $cmpLive,
                         "draft" => $cmpDraft,
+                        "draft_checksum" =>
+                            $cmpPaneRows["draft"]["checksum"] ?? null,
+                        "published_checksum" =>
+                            $cmpPaneRows["published"]["checksum"] ?? null,
+                        "brand_draft_checksum" =>
+                            $cmpPaneRows["brand_draft"]["checksum"] ?? null,
+                        "brand_published_checksum" =>
+                            $cmpPaneRows["brand_published"]["checksum"] ??
+                            null,
                     ]);
                     exit();
                 } elseif ($builderAction == "version-preview") {
@@ -4183,29 +4702,11 @@ elseif (route(2) == "themes"):
                     }
 
                     $pvTemplate = themeBuilderTemplateForPage($builderPageSlug);
-                    if ($pvTemplate === "custom.twig") {
-                        themeBuilderJsonResponse([
-                            "success" => true,
-                            "page" => $builderPageSlug,
-                            "html" => "",
-                            "css" => "",
-                            "has_layout" => false,
-                        ]);
-                    }
 
-                    $pvGuestPages = [
-                        "login",
-                        "signup",
-                        "resetpassword",
-                        "verify",
-                    ];
-                    $pvMode = in_array(
-                        $builderPageSlug,
-                        $pvGuestPages,
-                        true,
-                    )
-                        ? "guest"
-                        : "auth";
+                    $pvAudience =
+                        ($_GET["audience"] ?? "") === "guest"
+                            ? "guest"
+                            : "auth";
 
                     $pvTemplatePath =
                         "core/temp/client/" .
@@ -4275,6 +4776,7 @@ elseif (route(2) == "themes"):
 
                     require_once __DIR__ .
                         "/../../lib/theme_builder_preview_data.php";
+                    require_once __DIR__ . "/../../lib/theme_builder_preview_renderer.php";
                     require_once __DIR__ . "/../../lib/autoload.php";
                     require_once __DIR__ . "/../../lib/layout_renderer.php";
 
@@ -4293,24 +4795,35 @@ elseif (route(2) == "themes"):
                         );
                     }
 
-                    $pvPreviewData = themeBuilderPreviewData(
-                        $builderPageSlug,
-                        $pvMode,
-                    );
-                    $pvLayoutCss = "";
+                    // The historical layout renders against the CURRENT
+                    // PUBLISHED Brand settings. No historical Brand snapshot is
+                    // claimed to exist.
+                    $pvBrandCss = "";
                     try {
-                        $pvPreviewData[
-                            "builder_sections"
-                        ] = renderBuilderSectionFragments(
-                            $pvLayout,
-                            $pvPreviewData,
-                            $pvTwig,
+                        $pvBrandRow = themeBuilderReadPaneBrandRow(
+                            $conn,
+                            $builderThemeName,
+                            "published",
                         );
-                        $pvPreviewData[
-                            "builder_node_overrides"
-                        ] = renderBuilderNodeOverrides($pvLayout);
-                        $pvLayoutCss = (string) renderBuilderLayoutCss(
+                        $pvBrand = themeBuilderReadPaneBrand($pvBrandRow);
+                        $pvBrandCss = themeBuilderPaneBrandCss(
+                            $pvBrand["color_vars"],
+                        );
+                    } catch (Throwable $e) {
+                        error_log(
+                            "[builder:version-preview] brand settings: " .
+                                $e->getMessage(),
+                        );
+                    }
+
+                    try {
+                        $pvPane = themeBuilderRenderPreviewPane(
+                            $pvTwig,
+                            $builderThemeName,
+                            $builderPageSlug,
+                            $pvAudience,
                             $pvLayout,
+                            $pvBrandCss,
                         );
                     } catch (Throwable $e) {
                         error_log(
@@ -4321,86 +4834,24 @@ elseif (route(2) == "themes"):
                                 ": " .
                                 $e->getMessage(),
                         );
-                    }
-
-                    ob_start();
-                    $pvRendered = $pvTwig->render(
-                        $pvTemplate,
-                        $pvPreviewData,
-                    );
-                    $pvStray = ob_get_clean();
-                    if (!empty($pvStray)) {
-                        error_log(
-                            "[builder:version-preview] Stray output: " .
-                                substr((string) $pvStray, 0, 200),
+                        themeBuilderJsonError(
+                            "VERSION_PREVIEW_FAILED",
+                            "That restore point could not be rendered.",
+                            500,
                         );
-                    }
-
-                    if ($builderPageSlug === "header") {
-                        $pvStartMarker = "<!-- BLD:HEADER:START -->";
-                        $pvEndMarker = "<!-- BLD:HEADER:END -->";
-                        $pvOccurrence = $pvMode === "guest" ? 2 : 1;
-                    } elseif ($builderPageSlug === "footer") {
-                        $pvStartMarker = "<!-- BLD:FOOTER:START -->";
-                        $pvEndMarker = "<!-- BLD:FOOTER:END -->";
-                        $pvOccurrence = 1;
-                    } else {
-                        $pvStartMarker = "<!-- BLD:CONTENT:START -->";
-                        $pvEndMarker = "<!-- BLD:CONTENT:END -->";
-                        $pvOccurrence = 1;
-                    }
-
-                    $pvFragment = themeBuilderExtractMarkedFragment(
-                        $pvRendered,
-                        $pvStartMarker,
-                        $pvEndMarker,
-                        $pvOccurrence,
-                    );
-
-                    $pvColors = [];
-                    try {
-                        $pvColorStmt = $conn->prepare(
-                            "SELECT color_vars_json
-                             FROM theme_builder_theme_settings
-                             WHERE theme_name=:theme AND status='published'
-                             LIMIT 1",
-                        );
-                        $pvColorStmt->execute(["theme" => $builderThemeName]);
-                        $pvColorJson = $pvColorStmt->fetchColumn();
-                        if (
-                            is_string($pvColorJson) &&
-                            $pvColorJson !== ""
-                        ) {
-                            $pvDecodedColors = json_decode(
-                                $pvColorJson,
-                                true,
-                            );
-                            if (is_array($pvDecodedColors)) {
-                                $pvColors = $pvDecodedColors;
-                            }
-                        }
-                    } catch (Throwable $e) {
-                        // Colours are optional.
-                    }
-                    $pvBaseCss = "";
-                    if (function_exists("renderBuilderThemeColorCss")) {
-                        $pvBaseCss .= renderBuilderThemeColorCss($pvColors);
-                    }
-                    if (function_exists("renderBuilderThemeStyleExtras")) {
-                        $pvBaseCss .=
-                            "\n" . renderBuilderThemeStyleExtras($pvColors);
+                        exit();
                     }
 
                     themeBuilderJsonResponse([
                         "success" => true,
                         "page" => $builderPageSlug,
                         "version" => $pvVersion,
-                        "html" => $pvFragment === null
-                            ? ""
-                            : themeBuilderPrepareTrustedPreviewHtml(
-                                $pvFragment,
-                            ),
-                        "css" => trim($pvBaseCss . "\n" . $pvLayoutCss),
+                        "audience" => $pvAudience,
+                        "brand_source" => "current-published",
+                        "html" => $pvPane["html"],
+                        "css" => $pvPane["css"],
+                        "assets" => $pvPane["assets"],
+                        "body_class" => $pvPane["body_class"],
                         "has_layout" => true,
                     ]);
                     exit();
@@ -4668,21 +5119,34 @@ elseif (route(2) == "themes"):
                 $filePath
             ) {
                 validateThemesCsrf();
-                file_put_contents($filePath, (string) $_POST["code"]);
-                header(
-                    "Location: " .
-                        site_url(
-                            "admin/appearance/themes/" .
-                                urlencode($builderTheme) .
-                                "?file=" .
-                                rawurlencode($lyt) .
-                                "&saved=1",
-                        ),
-                );
-                exit();
+                if (strlen((string) $_POST["code"]) < 10) {
+                    $error = 1;
+                    $errorText =
+                        "Refusing to overwrite a template with empty content.";
+                } elseif (
+                    @file_put_contents($filePath, (string) $_POST["code"]) ===
+                    false
+                ) {
+                    $error = 1;
+                    $errorText = "Could not write the template file.";
+                } else {
+                    // Twig runs with auto_reload enabled, so no cache purge is
+                    // required after a successful template write.
+                    header(
+                        "Location: " .
+                            site_url(
+                                "admin/appearance/themes/" .
+                                    urlencode($builderTheme) .
+                                    "?file=" .
+                                    rawurlencode($lyt) .
+                                    "&saved=1",
+                            ),
+                    );
+                    exit();
+                }
             }
 
-            $fn = $filePath ? file_get_contents($filePath) : "";
+            $fn = $filePath ?: "";
             $dir = $builderTheme;
 
             include admin_view("appearance/themes");
@@ -4779,11 +5243,16 @@ elseif (route(2) == "news"):
                 $html ?? ''
             );
 
-            // Remove any remaining on* event handlers or javascript: in attributes
-            $html = preg_replace('/\s+on\w+\s*=\s*"[^"]*"/i', '', $html ?? '');
-            $html = preg_replace('/\s+on\w+\s*=\s*\'[^\']*\'/i', '', $html ?? '');
-
-            return $html ?? '';
+            // Route through the shared DOM sanitizer: it removes on*/srcdoc/
+            // formaction (quoted or unquoted), drops control bytes and
+            // validates every URL attribute.
+            require_once __DIR__ .
+                "/../../lib/theme_builder_html_sanitizer.php";
+            try {
+                return themeBuilderSanitizeCustomHtmlFragment($html ?? "");
+            } catch (InvalidArgumentException $e) {
+                return "";
+            }
         }
     }
 

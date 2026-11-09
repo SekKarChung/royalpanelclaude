@@ -60,7 +60,7 @@
                             <div class="message-attachments-container">
                               {% for attachment in message.attachments %}
                                 <div class="message-attachment-item">
-                                  <a href="{{ site.url }}/tickets/download/{{ attachment.id }}" target="_blank" class="attachment-link">
+                                  <a href="{{ site.url }}/tickets/download/{{ attachment.id }}" target="_blank" rel="noopener noreferrer" class="attachment-link">
                                     <img src="{{ site.url }}/tickets/download/{{ attachment.id }}" alt="{{ attachment.file_name }}" class="attachment-thumbnail">
                                     <span class="attachment-name"><i class="fas fa-download"></i> {{ attachment.file_name }}</span>
                                   </a>
@@ -92,7 +92,7 @@
                             <div class="message-attachments-container">
                               {% for attachment in message.attachments %}
                                 <div class="message-attachment-item">
-                                  <a href="{{ site.url }}/tickets/download/{{ attachment.id }}" target="_blank" class="attachment-link">
+                                  <a href="{{ site.url }}/tickets/download/{{ attachment.id }}" target="_blank" rel="noopener noreferrer" class="attachment-link">
                                     <img src="{{ site.url }}/tickets/download/{{ attachment.id }}" alt="{{ attachment.file_name }}" class="attachment-thumbnail">
                                     <span class="attachment-name"><i class="fas fa-download"></i> {{ attachment.file_name }}</span>
                                   </a>
@@ -267,7 +267,7 @@
 
     function syncReplyFiles() {
       replyInput.files = replyDt.files;
-      replyPreview.innerHTML = "";
+      replyPreview.replaceChildren();
 
       for (var i = 0; i < replyDt.files.length; i++) {
         (function(index) {
@@ -276,14 +276,28 @@
           item.className = "preview-item";
           var sizeKB = (file.size / 1024).toFixed(1);
 
-          item.innerHTML =
-            '<i class="fas fa-file-image"></i> ' +
-            '<span class="file-name">' + file.name + '</span> ' +
-            '<span class="file-size">(' + sizeKB + ' KB)</span>' +
-            '<button type="button" class="remove-file-btn" title="Remove file" data-index="' + index + '">' +
-            '<i class="fas fa-times"></i>' +
-            '</button>';
+          var icon = document.createElement("i");
+          icon.className = "fas fa-file-image";
 
+          var nameSpan = document.createElement("span");
+          nameSpan.className = "file-name";
+          nameSpan.textContent = file.name;
+
+          var sizeSpan = document.createElement("span");
+          sizeSpan.className = "file-size";
+          sizeSpan.textContent = "(" + sizeKB + " KB)";
+
+          var removeBtn = document.createElement("button");
+          removeBtn.type = "button";
+          removeBtn.className = "remove-file-btn";
+          removeBtn.title = "Remove file";
+          removeBtn.setAttribute("data-index", String(index));
+
+          var removeIcon = document.createElement("i");
+          removeIcon.className = "fas fa-times";
+          removeBtn.appendChild(removeIcon);
+
+          item.append(icon, " ", nameSpan, " ", sizeSpan, removeBtn);
           replyPreview.appendChild(item);
         })(i);
       }

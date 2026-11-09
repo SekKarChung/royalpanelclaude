@@ -170,7 +170,7 @@
 														<span class="status-badge status-rejected">{{ lang['affiliates.status.rejected']|default('Rejected') }}</span>
 													{% endif %}
 												</td>
-												<td data-label="{{ lang['affiliates.history.details']|default('Payment details') }}" class="payment-detail-cell">{{ payout.payment_details|default('â€”')|e }}</td>
+												<td data-label="{{ lang['affiliates.history.details']|default('Payment details') }}" class="payment-detail-cell">{{ payout.payment_details|default('—')|e }}</td>
 												<td data-label="{{ lang['affiliates.history.requested']|default('Requested') }}">{{ payout.created_at|date("Y-m-d H:i") }}</td>
 											</tr>
 										{% endfor %}

@@ -1,6 +1,32 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . "/menu_registry.php";
+
+function themeBuilderPreviewMenuData(): array
+{
+    // The preview already uses a demo account. Give its header representative
+    // navigation using the same names, icons and routes as the panel registry.
+    // No database reads or menu mutations are needed to render this sample.
+    $registry = royalpanel_menu_registry();
+    $item = static function (string $tag) use ($registry): array {
+        $definition = $registry[$tag];
+        return [
+            "tag" => $tag,
+            "name" => $definition["name"],
+            "url" => $definition["path"],
+            "icon_class" => $definition["icon_class"],
+        ];
+    };
+    return [
+        "authNavigationMenus" => array_map($item, ["neworder", "services", "orders", "addfunds", "tickets"]),
+        "guestNavigationMenus" => array_map($item, ["services", "faq", "api"]),
+        "guestLoginMenu" => $item("login"),
+        "guestSignupMenu" => $item("signup"),
+        "dynamicMenus" => [],
+    ];
+}
+
 if (!defined("THEME_BUILDER_PREVIEW_TIMESTAMP")) {
     define("THEME_BUILDER_PREVIEW_TIMESTAMP", "2025-01-15 12:00:00");
 }
@@ -52,6 +78,7 @@ function themeBuilderPreviewData(string $page, string $audience): array
 function themeBuilderPreviewBaseData(string $page, string $audience): array
 {
     $isAuth = $audience === "auth";
+    $previewMenus = themeBuilderPreviewMenuData();
 
     $lang = [
         "welcome" => "WELCOME",
@@ -119,9 +146,9 @@ function themeBuilderPreviewBaseData(string $page, string $audience): array
         "user" => [
             "auth" => $isAuth,
             "id" => 999999,
-            "username" => "builder_preview",
-            "name" => "Builder Preview",
-            "email" => "preview@example.test",
+            "username" => "jordan.lee",
+            "name" => "Jordan Lee",
+            "email" => "jordan.lee@example.test",
             "balance" => "125.50",
             "currency" => "$",
             "spent" => "842.10",
@@ -167,6 +194,11 @@ function themeBuilderPreviewBaseData(string $page, string $audience): array
         "timezones" => [],
         "csrf_token" => "",
         "menus" => [],
+        "authNavigationMenus" => $previewMenus["authNavigationMenus"],
+        "guestNavigationMenus" => $previewMenus["guestNavigationMenus"],
+        "guestLoginMenu" => $previewMenus["guestLoginMenu"],
+        "guestSignupMenu" => $previewMenus["guestSignupMenu"],
+        "dynamicMenus" => $previewMenus["dynamicMenus"],
         "styleList" => [],
         "scriptList" => [],
         "servicesPage" => $page === "services",

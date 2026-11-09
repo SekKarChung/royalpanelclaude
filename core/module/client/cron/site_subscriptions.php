@@ -29,6 +29,9 @@ try {
     exit(1);
 }
 
+// S-CRON-04: keep SQL NOW() in the same timezone PHP writes timestamps in (APP_TIMEZONE).
+$conn->exec("SET time_zone = '" . date('P') . "'");
+
 echo "OK\n";
 if (function_exists("fastcgi_finish_request")) {
     fastcgi_finish_request();
@@ -173,6 +176,15 @@ foreach ($orders as $order) {
                 "checktime" => $now,
                 "id" => $order["order_id"],
             ]);
+            // S-CRON-11: ledger row for the cron refund (balance vs client_report reconciliation).
+            if ($ok1 && (float) $order["order_charge"] > 0) {
+                $conn->prepare(
+                    "INSERT INTO client_report SET client_id = :cid, action = :a, report_ip = 'cron', report_date = NOW()",
+                )->execute([
+                    "cid" => $order["client_id"],
+                    "a" => $order["order_charge"] . " refunded for canceled subscription (order #" . $order["order_id"] . ").",
+                ]);
+            }
             if ($ok1 && $ok2) {
                 $conn->commit();
             } else {

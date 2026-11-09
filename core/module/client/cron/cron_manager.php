@@ -224,25 +224,55 @@ function call_cron(string $file, int $timeout = 120): array
         " " .
         escapeshellarg($filePath);
 
-    // Use proc_open to capture exit code (shell_exec cannot)
+    // Use proc_open to capture exit code (shell_exec cannot).
+    // Windows proc_open pipes ignore stream_set_blocking(), so redirect stdout/stderr
+    // to temp files and poll proc_get_status(): this enforces the deadline and can
+    // never deadlock on a full pipe (S-CRON-03).
+    $stdoutFile = tempnam(sys_get_temp_dir(), "cronmgr_out_");
+    $stderrFile = tempnam(sys_get_temp_dir(), "cronmgr_err_");
     $descriptorspec = [
-        0 => ["pipe", "r"],  // stdin
-        1 => ["pipe", "w"],  // stdout
-        2 => ["pipe", "w"],  // stderr
+        0 => ["pipe", "r"], // stdin
+        1 => ["file", $stdoutFile, "w"], // stdout
+        2 => ["file", $stderrFile, "w"], // stderr
     ];
 
     $process = proc_open($cmd, $descriptorspec, $pipes);
     $stdout = "";
     $stderr = "";
+    $exitCode = -1;
 
     if (is_resource($process)) {
         fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[2]);
+        $deadline = microtime(true) + $timeout;
+        $running = true;
+        while ($running && microtime(true) < $deadline) {
+            usleep(100000);
+            $running = proc_get_status($process)["running"];
+        }
+        if ($running) {
+            @proc_terminate($process, 9);
+            for ($i = 0; $i < 20 && proc_get_status($process)["running"]; $i++) {
+                usleep(100000);
+            }
+            @proc_close($process);
+            @unlink($stdoutFile);
+            @unlink($stderrFile);
+            @unlink($injectFile);
+            return [
+                "success" => false,
+                "status" => 500,
+                "duration" => round(microtime(true) - $start, 3),
+                "response" => "Timed out after {$timeout}s (killed)",
+            ];
+        }
         $exitCode = proc_close($process);
+        $stdout = (string) @file_get_contents($stdoutFile);
+        $stderr = (string) @file_get_contents($stderrFile);
+        @unlink($stdoutFile);
+        @unlink($stderrFile);
     } else {
+        @unlink($stdoutFile);
+        @unlink($stderrFile);
         @unlink($injectFile);
         return [
             "success" => false,
@@ -277,9 +307,12 @@ function call_cron(string $file, int $timeout = 120): array
         $status = $isSuccess ? 200 : 500;
         $responseText = substr(json_encode($jsonResult), 0, 500);
     } elseif ($exitCode === 0 && strlen($output) > 0) {
-        // Non-JSON but clean exit: treat as success (legacy jobs)
-        $isSuccess = true;
-        $status = 200;
+        // Non-JSON but clean exit: verify the output does not actually report a failure.
+        $isSuccess = !preg_match(
+            '/(Unauthorized access|Config (missing|invalid)|DB (error|connect failed)|SMMApi missing|Fatal error|Uncaught)/i',
+            $output . "\n" . $stderr,
+        );
+        $status = $isSuccess ? 200 : 500;
     } elseif ($exitCode !== 0) {
         // Non-zero exit code: definite failure
         $isSuccess = false;

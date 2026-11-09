@@ -95,7 +95,7 @@
                         <article data-bld-node="blogpost.content" class="post-content-body">
                             <div class="content-wrapper">
                                 {% if builder_node_overrides['blogpost.content']['content'] is defined and builder_node_overrides['blogpost.content']['content'] != '' %}
-{{ builder_node_overrides['blogpost.content']['content']|raw }}
+{{ builder_node_overrides['blogpost.content']['content'] }}
                                 {% else %}
 {{ post['blog_content']|raw }}
                                 {% endif %}
@@ -279,18 +279,23 @@ document.addEventListener('DOMContentLoaded', function() {
         var headings = contentBody.querySelectorAll('h1, h2, h3, h4');
         if (headings.length < 2) return;
 
-        var tocHTML = '<ul class="toc-list">';
+        var tocList = document.createElement('ul');
+        tocList.className = 'toc-list';
         headings.forEach(function(heading, index) {
             var id = 'heading-' + index;
             heading.id = id;
-            var level = parseInt(heading.tagName.charAt(1));
-            tocHTML += '<li class="toc-item toc-level-' + level + '">';
-            tocHTML += '<a href="#' + id + '" class="toc-link">' + heading.textContent + '</a>';
-            tocHTML += '</li>';
+            var level = parseInt(heading.tagName.charAt(1), 10) || 2;
+            var li = document.createElement('li');
+            li.className = 'toc-item toc-level-' + level;
+            var link = document.createElement('a');
+            link.href = '#' + id;
+            link.className = 'toc-link';
+            link.textContent = heading.textContent;
+            li.appendChild(link);
+            tocList.appendChild(li);
         });
-        tocHTML += '</ul>';
 
-        tocNav.innerHTML = tocHTML;
+        tocNav.replaceChildren(tocList);
         tocContainer.style.display = 'block';
 
         // Smooth scroll for TOC links

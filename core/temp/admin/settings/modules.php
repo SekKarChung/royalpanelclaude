@@ -27,7 +27,7 @@
                            // Skip toggle for modules that don't have enable/disable URLs
                            $no_toggle_modules = []; // Empty array allows all modules to be toggled
                            if(!in_array($module["id"], $no_toggle_modules)): ?>
-                        <a href="/admin/settings/modules/disable/<?=$module["id"]?>?csrf_token=<?=htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8')?>"
+                        <a href="/admin/settings/modules/disable/<?=$module["id"]?>"
    class="module-toggle module-disable"
    data-module-id="<?=$module["id"]?>"
    data-module-name="<?=htmlspecialchars($module["name"], ENT_QUOTES, 'UTF-8')?>">
@@ -93,7 +93,7 @@
 
                         <td class="settings-emails__td-actions">
 
-                        <a href="/admin/settings/modules/enable/<?=$module_1["id"]?>?csrf_token=<?=htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8')?>"
+                        <a href="/admin/settings/modules/enable/<?=$module_1["id"]?>"
    class="btn btn-default btn-xs pull-right module-toggle"
    data-module-id="<?=$module_1["id"]?>">
     Activate
@@ -121,3 +121,36 @@
     </div>
     <?php endif; ?>
 </div>
+<script>
+// S-ADM-06: module enable/disable is a POST + CSRF action; never put the session
+// token in a URL. Intercept the toggle links and submit a one-off POST form.
+(function () {
+  function submitPost(action) {
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    var token = meta ? (meta.getAttribute("content") || "") : "";
+    var form = document.createElement("form");
+    form.method = "post";
+    form.action = action;
+    form.style.display = "none";
+    var input = document.createElement("input");
+    input.type = "hidden";
+    input.name = "csrf_token";
+    input.value = token;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+  }
+  window.addEventListener("click", function (e) {
+    var el = e.target;
+    while (el && el.tagName !== "A") { el = el.parentElement; }
+    if (!el) return;
+    var href = el.getAttribute("href") || "";
+    if (!/\/admin\/settings\/modules\/(enable|disable)\//.test(href)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var name = el.getAttribute("data-module-name") || "this module";
+    if (/\/disable\//.test(href) && !window.confirm('Are you sure you want to disable "' + name + '"?')) return;
+    submitPost(href);
+  }, true);
+})();
+</script>

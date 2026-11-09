@@ -34,15 +34,18 @@ if (is_file($debugPath)) {
     }
 }
 
-// Authenticate
+// Authenticate (fail closed: never run the destructive rotation without auth).
 $configPath = __DIR__ . '/../../../../int/config.php';
-if (is_file($configPath)) {
-    $cfg = require $configPath;
-    $cronKey = $cfg['cron_secret_key'] ?? '';
-    if (empty($_GET['key']) || $_GET['key'] !== $cronKey) {
-        http_response_code(401);
-        exit("Unauthorized\n");
-    }
+if (!is_file($configPath)) {
+    fwrite(STDERR, "log_prune: config missing\n");
+    http_response_code(500);
+    exit(1);
+}
+$cfg = require $configPath;
+$cronKey = (string) ($cfg['cron_secret_key'] ?? '');
+if (empty($_GET['key']) || !hash_equals($cronKey, (string) $_GET['key'])) {
+    http_response_code(401);
+    exit("Unauthorized\n");
 }
 
 // Run log rotation with execute flag
@@ -53,8 +56,19 @@ if (is_file($rotationScript)) {
     // We'll pass --execute via argv by creating a sub-process call
     $phpBin = PHP_BINARY;
     $cmd = escapeshellarg($phpBin) . ' ' . escapeshellarg($rotationScript) . ' --execute 2>&1';
+    if (!function_exists('shell_exec')) {
+        ob_end_clean();
+        fwrite(STDERR, "log_prune: rotation failed or shell_exec disabled\n");
+        http_response_code(500);
+        exit(1);
+    }
     $output = shell_exec($cmd);
     ob_end_clean();
+    if ($output === null || $output === false || trim((string) $output) === "") {
+        fwrite(STDERR, "log_prune: rotation failed or shell_exec disabled\n");
+        http_response_code(500);
+        exit(1);
+    }
 
     $duration = round(microtime(true) - $startTime, 3);
 
@@ -73,6 +87,38 @@ if (is_file($rotationScript)) {
     echo "Log rotation script not found at: {$rotationScript}\n";
     http_response_code(500);
     exit(1);
+}
+
+// S-RT-01: bound serviceapi_alert growth in batches (never OPTIMIZE from the cron).
+try {
+    $dbCfg = $cfg['db'];
+    $alertConn = new PDO(
+        "mysql:host=" . $dbCfg['host'] . ";dbname=" . $dbCfg['name'] . ";charset=" . ($dbCfg['charset'] ?? 'utf8mb4'),
+        $dbCfg['user'],
+        $dbCfg['pass'],
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+    );
+    $deletedTotal = 0;
+    $pruneStmt = $alertConn->prepare(
+        "DELETE FROM serviceapi_alert WHERE servicealert_date < DATE_SUB(NOW(), INTERVAL 30 DAY) LIMIT 50000",
+    );
+    for ($batch = 0; $batch < 4; $batch++) {
+        $pruneStmt->execute();
+        $deleted = $pruneStmt->rowCount();
+        $deletedTotal += $deleted;
+        if ($deleted < 50000) {
+            break;
+        }
+    }
+    echo "serviceapi_alert rows pruned: {$deletedTotal}\n";
+    if (class_exists('Logger', false)) {
+        Logger::cron("serviceapi_alert prune completed", ['deleted' => $deletedTotal]);
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, "log_prune: serviceapi_alert prune failed: " . $e->getMessage() . "\n");
+    if (class_exists('Logger', false)) {
+        Logger::cron("serviceapi_alert prune failed", ['error' => $e->getMessage()]);
+    }
 }
 
 echo "OK\n";

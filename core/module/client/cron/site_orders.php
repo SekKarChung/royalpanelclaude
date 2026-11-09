@@ -183,6 +183,12 @@ foreach ($orders as $order) {
     if ($statu === "canceled" || $statu === "cancel") {
         try {
             $conn->beginTransaction();
+            $lockStmt = $conn->prepare("SELECT order_status FROM orders WHERE order_id = :id FOR UPDATE");
+            $lockStmt->execute(["id" => $order["order_id"]]);
+            if (!in_array($lockStmt->fetchColumn(), ["pending", "inprogress", "processing"], true)) {
+                $conn->rollBack();
+                continue; // already finalised (e.g. by admin cancel): never refund twice
+            }
             // Atomic refund: balance += order_charge, spent -= order_charge
             $ok1 = $updClient->execute([
                 "delta1" => $order["order_charge"],
@@ -207,7 +213,9 @@ foreach ($orders as $order) {
                 $conn->rollBack();
             }
         } catch (Throwable $e) {
-            $conn->rollBack();
+            if ($conn->inTransaction()) {
+                $conn->rollBack();
+            }
         }
     } elseif ($statu === "complete" || $statu === "completed") {
         try {
@@ -244,6 +252,12 @@ foreach ($orders as $order) {
     } elseif ($statu === "partial") {
         try {
             $conn->beginTransaction();
+            $lockStmt = $conn->prepare("SELECT order_status FROM orders WHERE order_id = :id FOR UPDATE");
+            $lockStmt->execute(["id" => $order["order_id"]]);
+            if (!in_array($lockStmt->fetchColumn(), ["pending", "inprogress", "processing"], true)) {
+                $conn->rollBack();
+                continue; // already finalised (e.g. by admin cancel): never refund twice
+            }
 
             if ((int) $order["service_package"] === 2) {
                 // Fixed package pricing — refund per-item cost
@@ -285,7 +299,9 @@ foreach ($orders as $order) {
                 $conn->rollBack();
             }
         } catch (Throwable $e) {
-            $conn->rollBack();
+            if ($conn->inTransaction()) {
+                $conn->rollBack();
+            }
         }
     }
 }

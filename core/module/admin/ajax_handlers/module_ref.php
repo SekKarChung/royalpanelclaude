@@ -7,7 +7,7 @@ if (!function_exists('sm_modal_log')) {
     }
 }
 sm_modal_log('open_ref_modal', ['referral'=>isset($settings['referral'])?$settings['referral']:null]);
-$return = "<form class=\"form\" action=\"" . site_url("admin/settings/modules/ref") . "\" method=\"post\" data-xhr=\"true\">    \r\n        <div class=\"modal-body\">\r\n        <div class=\"form-group\">\r\n              <label class=\"control-label\">Reference System</label>\r\n              <select class=\"form-control\" name=\"referral\">\r\n                <option value=\"2\" ";
+$return = "<form class=\"form\" action=\"" . site_url("admin/settings/modules/ref") . "\" method=\"post\" data-xhr=\"true\"><input type=\"hidden\" name=\"csrf_token\" value=\"" . htmlspecialchars($_SESSION["csrf_token"] ?? "", ENT_QUOTES, "UTF-8") . "\">    \r\n        <div class=\"modal-body\">\r\n        <div class=\"form-group\">\r\n              <label class=\"control-label\">Reference System</label>\r\n              <select class=\"form-control\" name=\"referral\">\r\n                <option value=\"2\" ";
 if ($settings["referral"] == 2) {
     $return .= "selected";
 }

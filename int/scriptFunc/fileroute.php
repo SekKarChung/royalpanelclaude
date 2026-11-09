@@ -42,12 +42,15 @@ function site_url($url = false) {
     return URL . '/' . $url;
 }
 function GetIP(){
-  // SECURITY: Only trust REMOTE_ADDR to prevent IP spoofing via headers
-  if (isset($_SERVER['REMOTE_ADDR']) && $_SERVER['REMOTE_ADDR'] && strcasecmp($_SERVER['REMOTE_ADDR'], "unknown"))
-  $ip = $_SERVER['REMOTE_ADDR'];
-  else
-  $ip = "unknown";
-  return($ip);
+  // SECURITY: proxy headers are honoured only when REMOTE_ADDR is a trusted proxy
+  // (see royalpanel_is_trusted_proxy() in int/int.php); otherwise REMOTE_ADDR is used.
+  if (function_exists('royalpanel_get_client_ip')) {
+    return royalpanel_get_client_ip();
+  }
+  if (isset($_SERVER['REMOTE_ADDR']) && $_SERVER['REMOTE_ADDR'] && strcasecmp($_SERVER['REMOTE_ADDR'], "unknown")) {
+    return $_SERVER['REMOTE_ADDR'];
+  }
+  return "unknown";
 }
 
 

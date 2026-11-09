@@ -6,16 +6,17 @@ $title .= $languageArray["addfunds.title"];
 $log_file = __DIR__ . '/../../error_log.txt';
 
 $params = $_POST + $_GET;
-$razorpayPaymentId = $params['razorpay_payment_id'] ?? '';
-$razorpayOrderId   = $params['razorpay_order_id'] ?? '';
-$razorpaySignature = $params['razorpay_signature'] ?? '';
-$referenceId       = $params['reference_id'] ?? '';
+$razorpayPaymentId = (string) ($params['razorpay_payment_id'] ?? '');
+$razorpaySignature = (string) ($params['razorpay_signature'] ?? '');
+$referenceId       = (string) ($params['razorpay_payment_link_reference_id'] ?? '');
+$linkId            = (string) ($params['razorpay_payment_link_id'] ?? '');
+$linkStatus        = (string) ($params['razorpay_payment_link_status'] ?? '');
 
-$ref = $referenceId ?: ($razorpayOrderId ?: '');
-if (empty($ref)) {
+if ($referenceId === '' || $linkId === '') {
     header('location:' . site_url('addfunds'));
     exit();
 }
+$ref = $referenceId;
 
 $statement = $conn->prepare('SELECT payments.*, clients.balance AS client_balance_current, payment_methods.method_extras FROM payments INNER JOIN clients ON clients.client_id = payments.client_id INNER JOIN payment_methods ON payment_methods.id = payments.payment_method WHERE payments.payment_extra = :extra LIMIT 1');
 $statement->execute(['extra' => $ref]);
@@ -35,15 +36,21 @@ if ((int)$payment['payment_status'] === 3) {
 $extras  = json_decode($payment['method_extras'], true);
 $keySecret = $extras['secret'] ?? '';
 
-// If signature params present, verify
-if (!empty($razorpayPaymentId) && !empty($razorpaySignature)) {
-    $data = $razorpayOrderId . '|' . $razorpayPaymentId;
+// Verify the Razorpay payment-link signature when the redirect supplies one.
+if ($razorpayPaymentId !== '' && $razorpaySignature !== '') {
+    $data = $linkId . '|' . $referenceId . '|' . $linkStatus . '|' . $razorpayPaymentId;
     $computed = hash_hmac('sha256', $data, $keySecret);
     if (!hash_equals($computed, $razorpaySignature)) {
         error_log(date('[Y-m-d H:i:s]') . " Curlec Signature Mismatch for ref=" . $ref . "\n", 3, $log_file);
-        header('location:' . site_url('addfunds'));
-        exit();
+        http_response_code(403);
+        exit('Invalid signature');
     }
+}
+
+// Only a paid payment link may credit balance.
+if (strtolower($linkStatus) !== 'paid') {
+    header('location:' . site_url('addfunds'));
+    exit();
 }
 
 // Server-side payment verification (required)
@@ -89,7 +96,8 @@ try {
         [
             'gateway' => 'curlec',
             'payment_id' => $razorpayPaymentId ?: ($j['id'] ?? ''),
-            'order_id' => $razorpayOrderId,
+            'payment_link_id' => $linkId,
+            'payment_link_reference_id' => $referenceId,
         ],
         $settings
     );

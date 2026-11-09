@@ -471,8 +471,10 @@ elseif ($action == "new-service"):
             $error = 1; $errorText = "Servis gizliliği boş olamaz"; $icon = "error";
         elseif (empty($want_username)):
             $error = 1; $errorText = "Sipariş bağlantısı boş olamaz"; $icon = "error";
-        elseif (!is_numeric($price)):
-            $error = 1; $errorText = "Ürün fiyatı rakamlardan oluşmalı"; $icon = "error";
+        elseif (!is_numeric($price) || (float) $price <= 0):
+            $error = 1; $errorText = "Product price must be greater than zero"; $icon = "error";
+        elseif ((float) $price > 1000000):
+            $error = 1; $errorText = "Product price is unrealistically high (maximum 1,000,000)."; $icon = "error";
         else:
             $api = $conn->prepare("SELECT * FROM service_api WHERE id=:id ");
             $api->execute(array("id" => $provider));
@@ -1759,24 +1761,49 @@ elseif ($action == "multi-action"):
                     $fetchStmt->execute($ids);
                     $servicesToLog = $fetchStmt->fetchAll(PDO::FETCH_ASSOC);
 
-                    $in = str_repeat("?,", count($ids) - 1) . "?";
+                    // S-RT-03: never hard-delete a service referenced by an order.
+                    // Referenced services are soft-disabled so historical orders keep
+                    // their service row/name; only unreferenced services are removed.
+                    $refStmt = $conn->prepare("SELECT DISTINCT service_id FROM orders WHERE service_id IN ($inClause)");
+                    $refStmt->execute($ids);
+                    $referencedIds = array_flip(array_map("intval", $refStmt->fetchAll(PDO::FETCH_COLUMN)));
+                    $softDisableStmt = $conn->prepare("UPDATE services SET service_type=1, api_servicetype=1 WHERE service_id=:id");
 
-                    $stmtDelPrice = $conn->prepare("DELETE FROM clients_price WHERE service_id IN ($in)");
-                    $stmtDelPrice->execute($ids);
+                    $deleteIds = [];
+                    foreach ($ids as $sid) {
+                        if (isset($referencedIds[$sid])) {
+                            $softDisableStmt->execute(["id" => $sid]);
+                        } else {
+                            $deleteIds[] = $sid;
+                        }
+                    }
 
-                    $stmtDelFav = $conn->prepare("DELETE FROM clients_service WHERE service_id IN ($in)");
-                    $stmtDelFav->execute($ids);
+                    if (!empty($deleteIds)) {
+                        $delIn = str_repeat("?,", count($deleteIds) - 1) . "?";
 
-                    $stmt = $conn->prepare("DELETE FROM services WHERE service_id IN ($in)");
-                    $stmt->execute($ids);
+                        $stmtDelPrice = $conn->prepare("DELETE FROM clients_price WHERE service_id IN ($delIn)");
+                        $stmtDelPrice->execute($deleteIds);
+
+                        $stmtDelFav = $conn->prepare("DELETE FROM clients_service WHERE service_id IN ($delIn)");
+                        $stmtDelFav->execute($deleteIds);
+
+                        $stmt = $conn->prepare("DELETE FROM services WHERE service_id IN ($delIn)");
+                        $stmt->execute($deleteIds);
+                    }
 
                     foreach ($servicesToLog as $sLog) {
-                        logServiceUpdate($conn, $sLog["service_id"], $sLog["service_name"], "deleted");
+                        $wasDeleted = in_array((int) $sLog["service_id"], $deleteIds, true);
+                        logServiceUpdate(
+                            $conn,
+                            $sLog["service_id"],
+                            $sLog["service_name"],
+                            $wasDeleted ? "deleted" : "disabled (order history)",
+                        );
                     }
                 }
             }
             $_SESSION["client"]["data"]["success"] = 1;
-            $_SESSION["client"]["data"]["successText"] = "Services deleted.";
+            $_SESSION["client"]["data"]["successText"] = "Services processed. Services referenced by orders were disabled instead of deleted.";
             break;
 
         case 'assign_category':
@@ -3135,16 +3162,58 @@ if (route(2) == "delete"):
             guardLogout();
         }
     } else {
-        $id = route(3);
+        $id = (int) route(3);
 
-        // Clean up related records first (clients_price, clients_service) to prevent orphans
-        $deletePrice = $conn->prepare("DELETE FROM clients_price WHERE service_id = :id");
-        $deletePrice->execute(["id" => $id]);
-        $deleteFav = $conn->prepare("DELETE FROM clients_service WHERE service_id = :id");
-        $deleteFav->execute(["id" => $id]);
+        // S-RT-03: a service referenced by orders must not be hard-deleted, otherwise
+        // historical orders lose their service row/name (1,963/2,746 rows already do).
+        // Disable it instead and leave the dependents (client prices/favorites) intact.
+        $referencedStmt = $conn->prepare("SELECT 1 FROM orders WHERE service_id=:id LIMIT 1");
+        $referencedStmt->execute(["id" => $id]);
+        $isReferenced = (bool) $referencedStmt->fetchColumn();
 
-        $delete = $conn->prepare("DELETE FROM services WHERE service_id=:id ");
-        $delete->execute(array("id" => $id));
+        if ($isReferenced) {
+            $disableStmt = $conn->prepare("UPDATE services SET service_type=1, api_servicetype=1 WHERE service_id=:id");
+            $disableStmt->execute(["id" => $id]);
+            logServiceUpdate($conn, $id, "", "disabled (order history)");
+            $disabledMessage = "Service is referenced by orders and was disabled instead of deleted.";
+            if (isset($_REQUEST['ajax'])) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => true, 'message' => $disabledMessage]);
+                exit();
+            }
+            $_SESSION["client"]["data"]["success"] = 1;
+            $_SESSION["client"]["data"]["successText"] = $disabledMessage;
+            header("Location:" . site_url("admin/services"));
+            exit();
+        }
+
+        // Three dependent deletes: run them atomically so a mid-flight failure
+        // cannot leave orphan clients_price / clients_service rows behind.
+        $conn->beginTransaction();
+        try {
+            // Clean up related records first (clients_price, clients_service) to prevent orphans
+            $deletePrice = $conn->prepare("DELETE FROM clients_price WHERE service_id = :id");
+            $deletePrice->execute(["id" => $id]);
+            $deleteFav = $conn->prepare("DELETE FROM clients_service WHERE service_id = :id");
+            $deleteFav->execute(["id" => $id]);
+
+            $delete = $conn->prepare("DELETE FROM services WHERE service_id=:id ");
+            $delete->execute(array("id" => $id));
+
+            $conn->commit();
+        } catch (Throwable $e) {
+            try { if ($conn->inTransaction()) { $conn->rollBack(); } } catch (Throwable $er2) {}
+            error_log("[services] delete failed for service_id=$id: " . $e->getMessage());
+            if (isset($_REQUEST['ajax'])) {
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Service delete failed. Please try again.']);
+                exit();
+            }
+            $_SESSION["client"]["data"]["error"] = 1;
+            $_SESSION["client"]["data"]["errorText"] = "Service delete failed. Please try again.";
+            header("Location:" . site_url("admin/services"));
+            exit();
+        }
 
         if (isset($_REQUEST['ajax'])) {
             header('Content-Type: application/json');
@@ -3177,8 +3246,31 @@ if (route(2) == "del_cate") {
         exit();
     }
 
-    $delete = $conn->prepare("DELETE FROM categories WHERE category_id = :id");
-    $delete->execute(["id" => $id]);
+    // Category row and its per-client secret grants must disappear together,
+    // otherwise a failed second delete leaves orphan grants.
+    $conn->beginTransaction();
+    try {
+        $delete = $conn->prepare("DELETE FROM categories WHERE category_id = :id");
+        $delete->execute(["id" => $id]);
+
+        // Drop per-client secret grants for this category so no orphans remain.
+        $deleteGrants = $conn->prepare("DELETE FROM clients_category WHERE category_id = :id");
+        $deleteGrants->execute(["id" => $id]);
+
+        $conn->commit();
+    } catch (Throwable $e) {
+        try { if ($conn->inTransaction()) { $conn->rollBack(); } } catch (Throwable $er2) {}
+        error_log("[services] del_cate failed for category_id=$id: " . $e->getMessage());
+        if (isset($_REQUEST['ajax'])) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Category delete failed. Please try again.']);
+            exit();
+        }
+        $_SESSION["client"]["data"]["error"] = 1;
+        $_SESSION["client"]["data"]["errorText"] = "Category delete failed. Please try again.";
+        header("Location:" . site_url("admin/services"));
+        exit();
+    }
 
     if (isset($_REQUEST['ajax'])) {
         header('Content-Type: application/json');

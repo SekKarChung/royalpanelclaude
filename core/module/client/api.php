@@ -3,6 +3,10 @@
 if (route(1) == "v2"):
     header("Content-Type: application/json");
 
+    // Shared order-validation / link-normalization helpers (neworderNormalizeLink,
+    // neworderCommentLines) so API orders match the web new-order flow exactly.
+    require_once __DIR__ . "/../../lib/neworder_page.php";
+
     function servicePackage($type)
     {
         switch ($type) {
@@ -41,6 +45,66 @@ if (route(1) == "v2"):
         ));
     }
 
+    /** Maps internal order_status to the status text used by the common SMM API v2. */
+    function apiOrderStatusLabel($status): string
+    {
+        $map = [
+            "pending" => "Pending",
+            "awaiting" => "Pending",
+            "processing" => "Processing",
+            "inprogress" => "In progress",
+            "completed" => "Completed",
+            "partial" => "Partial",
+            "canceled" => "Canceled",
+        ];
+        $key = strtolower(trim((string) $status));
+        return $map[$key] ?? ucfirst($key);
+    }
+
+    /** Raised when an INSERT loses the (client_id, order_request_key) uniqueness race. */
+    class ApiDuplicateOrderException extends RuntimeException
+    {
+        public int $orderId;
+
+        public function __construct(int $orderId)
+        {
+            parent::__construct("Duplicate API order.");
+            $this->orderId = $orderId;
+        }
+    }
+
+    /** Deterministic per-payload idempotency key (retries of one submission share it). */
+    function apiOrderRequestKey($clientId, $serviceId, string $normalizedLink, array $parts): string
+    {
+        return hash(
+            "sha256",
+            $clientId . "|" . $serviceId . "|" . $normalizedLink . "|" . implode("|", $parts),
+        );
+    }
+
+    /** Rows already stored for this client + request key (idempotent retry detection). */
+    function apiExistingOrderRow($conn, $clientId, string $requestKey): ?array
+    {
+        if ($requestKey === "") {
+            return null;
+        }
+        $stmt = $conn->prepare(
+            "SELECT order_id, order_status FROM orders
+              WHERE client_id = :cid AND order_request_key = :rkey
+              ORDER BY order_id DESC LIMIT 1",
+        );
+        $stmt->execute(["cid" => (int) $clientId, "rkey" => $requestKey]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    /** Existing order id for this client + request key (0 when none). */
+    function apiExistingOrderId($conn, $clientId, string $requestKey): int
+    {
+        $row = apiExistingOrderRow($conn, $clientId, $requestKey);
+        return $row ? (int) $row["order_id"] : 0;
+    }
+
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         http_response_code(405);
         header("Content-Type: application/json");
@@ -61,6 +125,7 @@ if (route(1) == "v2"):
     $delay = trim((string) ($_POST["delay"] ?? ""));
     $otoMin = trim((string) ($_POST["min"] ?? ""));
     $otoMax = trim((string) ($_POST["max"] ?? ""));
+    $oldPosts = trim((string) ($_POST["old_posts"] ?? ""));
     $comments = (string) ($_POST["comments"] ?? "");
     $runs = trim((string) ($_POST["runs"] ?? ""));
     $interval = trim((string) ($_POST["interval"] ?? ""));
@@ -73,6 +138,17 @@ if (route(1) == "v2"):
     $ordersRaw = trim((string) ($_POST["orders"] ?? ""));
     $refillId = trim((string) ($_POST["refill"] ?? ""));
     $subscriptions = 0;
+
+    // Reject non-integer numeric input before any arithmetic (prevents TypeError / HTTP 500).
+    $apiNumericError = null;
+    if ($action === "add") {
+        foreach (["quantity" => $quantity, "runs" => $runs, "interval" => $interval] as $apiField => $apiValue) {
+            if ($apiValue !== "" && !preg_match('/^\d{1,9}$/', $apiValue)) {
+                $apiNumericError = "Invalid value for field: " . $apiField;
+                break;
+            }
+        }
+    }
 
     $client = $conn->prepare("SELECT * FROM clients WHERE apikey=:key ");
     $client->execute(["key" => $key]);
@@ -101,9 +177,9 @@ if (route(1) == "v2"):
         /* api ile sipariş - bitir */
         ## sipariş geç  bitti ##
     elseif (!$client->rowCount()):
-        $output = ["error" => "API key hatalı", "status" => "102"];
+        $output = ["error" => "Invalid API key", "status" => "102"];
     elseif ($clientDetail["client_type"] == 1):
-        $output = ["error" => "Hesabınız pasif", "status" => "103"];
+        $output = ["error" => "Account is inactive", "status" => "103"];
     else:
         if ($action == "balance"):
             $output = [
@@ -128,17 +204,28 @@ if (route(1) == "v2"):
                         "posts" => $orderDetail["subscriptions_posts"],
                     ];
                 elseif ($orderDetail["dripfeed"] != 1):
+                    $dripfeedStatus = strtolower((string) ($orderDetail["dripfeed_status"] ?? "active"));
                     $output = [
-                        "status" => ucwords(
-                            $orderDetail["subscriptions_status"],
+                        "charge" => (float) rateFormat($orderDetail["order_charge"]),
+                        "start_count" => $orderDetail["order_start"],
+                        "status" => $dripfeedStatus === "completed"
+                            ? "Completed"
+                            : ($dripfeedStatus === "canceled"
+                                ? "Canceled"
+                                : apiOrderStatusLabel($orderDetail["order_status"] === "pending"
+                                    ? "inprogress" : $orderDetail["order_status"])),
+                        "remains" => $orderDetail["order_remains"],
+                        "currency" => abcus(
+                            "id",
+                            $settings["site_currency"],
+                            "name",
                         ),
-                        "runs" => $orderDetail["dripfeed_runs"],
                     ];
                 else:
                     $output = [
                         "charge" => (float) rateFormat($orderDetail["order_charge"]),
                         "start_count" => $orderDetail["order_start"],
-                        "status" => ucfirst($orderDetail["order_status"]),
+                        "status" => apiOrderStatusLabel($orderDetail["order_status"]),
                         "remains" => $orderDetail["order_remains"],
                         "currency" => abcus(
                             "id",
@@ -148,7 +235,7 @@ if (route(1) == "v2"):
                     ];
                 endif;
             else:
-                $output = ["error" => "Sipariş bulunamadı.", "status" => "104"];
+                $output = ["error" => "Incorrect order ID", "status" => "104"];
             endif;
         elseif (($action == "orders" || $action == "status") && $ordersRaw !== ""):
             $orderIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $ordersRaw)), fn($id) => $id > 0)));
@@ -160,7 +247,7 @@ if (route(1) == "v2"):
                 $placeholders = implode(',', array_fill(0, count($orderIds), '?'));
                 $multiStmt = $conn->prepare(
                     "SELECT order_id, order_charge, order_start, order_status, order_remains,
-                            dripfeed, dripfeed_runs, subscriptions_type, subscriptions_status, subscriptions_posts
+                            dripfeed, dripfeed_runs, dripfeed_status, subscriptions_type, subscriptions_status, subscriptions_posts
                      FROM orders
                      WHERE client_id = ? AND order_id IN ($placeholders)"
                 );
@@ -174,15 +261,24 @@ if (route(1) == "v2"):
                             "posts" => $row["subscriptions_posts"],
                         ];
                     elseif ($row["dripfeed"] != 1):
+                        $rowDripfeedStatus = strtolower((string) ($row["dripfeed_status"] ?? "active"));
                         $output[$oid] = [
-                            "status" => ucwords($row["subscriptions_status"]),
-                            "runs" => $row["dripfeed_runs"],
+                            "charge" => (float) rateFormat($row["order_charge"]),
+                            "start_count" => $row["order_start"],
+                            "status" => $rowDripfeedStatus === "completed"
+                                ? "Completed"
+                                : ($rowDripfeedStatus === "canceled"
+                                    ? "Canceled"
+                                    : apiOrderStatusLabel($row["order_status"] === "pending"
+                                        ? "inprogress" : $row["order_status"])),
+                            "remains" => $row["order_remains"],
+                            "currency" => abcus("id", $settings["site_currency"], "name"),
                         ];
                     else:
                         $output[$oid] = [
                             "charge" => (float) rateFormat($row["order_charge"]),
                             "start_count" => $row["order_start"],
-                            "status" => ucfirst($row["order_status"]),
+                            "status" => apiOrderStatusLabel($row["order_status"]),
                             "remains" => $row["order_remains"],
                             "currency" => abcus("id", $settings["site_currency"], "name"),
                         ];
@@ -201,8 +297,8 @@ if (route(1) == "v2"):
                 $refillOrder = $conn->prepare(
                     "SELECT o.*, s.service_name, s.refill_type, s.refill_period, sa.api_key, sa.api_url
                      FROM orders o
-                     INNER JOIN services s ON s.service_id = o.service_id
-                     INNER JOIN service_api sa ON sa.id = o.order_api
+                     LEFT JOIN services s ON s.service_id = o.service_id
+                     LEFT JOIN service_api sa ON sa.id = o.order_api
                      WHERE o.order_id = :id AND o.client_id = :client
                      LIMIT 1"
                 );
@@ -210,9 +306,13 @@ if (route(1) == "v2"):
                 $refillOrderRow = $refillOrder->fetch(PDO::FETCH_ASSOC);
                 if (!$refillOrderRow):
                     $output = ["error" => "Order not found.", "status" => "104"];
+                elseif (($refillOrderRow["service_name"] ?? null) === null
+                    || empty($refillOrderRow["api_key"])
+                    || empty($refillOrderRow["api_url"])):
+                    // Keep the client's historical order visible; the service/provider row is gone.
+                    $output = ["error" => "Service no longer available", "status" => "104"];
                 else:
                     require_once __DIR__ . "/../../lib/orders_page.php";
-                    require_once __DIR__ . "/cron/smmapi.php";
                     $latestRefill = $conn->prepare(
                         "SELECT id, refill_status, creation_date, status_updated
                          FROM refill_status
@@ -230,7 +330,7 @@ if (route(1) == "v2"):
                     if ($refillState["state"] !== "available"):
                     $output = ["error" => "Order is not eligible for refill.", "status" => "118"];
                     else:
-                        $lockName = "api:refill:" . (int) $refillOrderRow["order_id"];
+                        $lockName = "orders:refill:" . (int) $refillOrderRow["order_id"];
                         $locked = (int) $conn->query(
                             "SELECT GET_LOCK(" . $conn->quote($lockName) . ", 5)"
                         )->fetchColumn();
@@ -250,6 +350,9 @@ if (route(1) == "v2"):
                                         "action" => "refill",
                                         "order" => $refillOrderRow["api_orderid"],
                                     ], $refillOrderRow["api_url"]);
+                                    if (is_object($providerResponse)) {
+                                        $providerResponse = get_object_vars($providerResponse);
+                                    }
                                     $providerError = is_array($providerResponse)
                                         ? trim((string) ($providerResponse["error"] ?? ""))
                                         : "Provider did not accept the refill.";
@@ -358,6 +461,8 @@ if (route(1) == "v2"):
                 endif;
             }
             $output = $services;
+        elseif ($action == "add" && $apiNumericError !== null):
+            $output = ["error" => $apiNumericError, "status" => 107];
         elseif ($action == "add"):
             $clientBalance = $clientDetail["balance"];
             $serviceDetail = $conn->prepare(
@@ -391,17 +496,19 @@ if (route(1) == "v2"):
                 $serviceDetail["service_type"] == 2 &&
                 ($serviceDetail["category_secret"] == 2 || $search2->rowCount())
             ):
-                if ($serviceDetail["service_package"] == 2):
+                if (
+                    $serviceDetail["service_package"] == 2):
                     $price = apiClientRate($serviceDetail["service_id"], $clientDetail);
-                    $serviceDetail["service_min"] = 1;
-                    $serviceDetail["service_max"] = 1;
-                    $quantity = 1;
+                    $quantity = (int) $serviceDetail["service_min"];
+                    $serviceDetail["service_min"] = $quantity;
+                    $serviceDetail["service_max"] = $quantity;
                 elseif (
                     $serviceDetail["service_package"] == 3 ||
                     $serviceDetail["service_package"] == 4
                 ):
-                    $comments = str_replace("\\n", "\n", $comments);
-                    $quantity = count(explode("\n", $comments));
+                    $commentLines = neworderCommentLines($comments);
+                    $comments = implode("\n", $commentLines);
+                    $quantity = count($commentLines);
                     $price =
                         (apiClientRate($serviceDetail["service_id"], $clientDetail) /
                             1000) *
@@ -423,8 +530,8 @@ if (route(1) == "v2"):
                     $price = $price * $runs;
                 else:
                     $dripfeed = 1;
-                    $totalcharges = "";
-                    $totalquantity = "";
+                    $totalcharges = $price;
+                    $totalquantity = $quantity;
                 endif;
 
                 $price = abs($price);
@@ -544,6 +651,43 @@ if (route(1) == "v2"):
                 elseif (
                     $serviceDetail["service_package"] >= 11 &&
                     $serviceDetail["service_package"] <= 19 &&
+                    preg_match('/^\d{1,9}$/', $otoMin) !== 1
+                ):
+                    $output = [
+                        "error" => "Invalid value for field: min",
+                        "status" => 107,
+                    ];
+                elseif (
+                    $serviceDetail["service_package"] >= 11 &&
+                    $serviceDetail["service_package"] <= 19 &&
+                    preg_match('/^\d{1,9}$/', $otoMax) !== 1
+                ):
+                    $output = [
+                        "error" => "Invalid value for field: max",
+                        "status" => 107,
+                    ];
+                elseif (
+                    $serviceDetail["service_package"] >= 11 &&
+                    $serviceDetail["service_package"] <= 19 &&
+                    preg_match('/^\d{1,9}$/', $posts) !== 1
+                ):
+                    $output = [
+                        "error" => "Invalid value for field: posts",
+                        "status" => 107,
+                    ];
+                elseif (
+                    $serviceDetail["service_package"] >= 11 &&
+                    $serviceDetail["service_package"] <= 19 &&
+                    $oldPosts !== "" &&
+                    preg_match('/^\d{1,9}$/', $oldPosts) !== 1
+                ):
+                    $output = [
+                        "error" => "Invalid value for field: old_posts",
+                        "status" => 107,
+                    ];
+                elseif (
+                    $serviceDetail["service_package"] >= 11 &&
+                    $serviceDetail["service_package"] <= 19 &&
                     $otoMax < $otoMin
                 ):
                     $output = [
@@ -579,7 +723,7 @@ if (route(1) == "v2"):
                     ];
                 elseif (
                     $clientDetail["balance"] - $price <
-                        "-" . $clientDetail["debit_limit"] &&
+                        -1 * (float) $clientDetail["debit_limit"] &&
                     $clientDetail["balance_type"] == 1
                 ):
                     $output = [
@@ -605,19 +749,21 @@ if (route(1) == "v2"):
                         $runs = 1;
                     }
 
-                    if (!empty($serviceDetail["deny_duplicates"])):
+                    $normalizedLink = neworderNormalizeLink($link);
+
+                    if (!empty($serviceDetail["deny_duplicates"]) && $normalizedLink !== ""):
                         $dupCheck = $conn->prepare(
                             "SELECT order_id FROM orders
                      WHERE client_id = :cid
                        AND service_id = :sid
-                       AND order_url = :url
+                       AND order_url_norm = :url
                        AND order_status IN ('pending','processing','inprogress')
                      LIMIT 1",
                         );
                         $dupCheck->execute([
                             "cid" => $clientDetail["client_id"],
                             "sid" => $serviceid,
-                            "url" => $link,
+                            "url" => $normalizedLink,
                         ]);
                         if ($dupCheck->rowCount() > 0):
                             $output = [
@@ -633,8 +779,9 @@ if (route(1) == "v2"):
                         $serviceDetail["service_package"] == 3 ||
                         $serviceDetail["service_package"] == 4
                     ):
-                        $comments = str_replace("\\n", "\n", $comments);
-                        $quantity = count(explode("\n", $comments));
+                        $commentLines = neworderCommentLines($comments);
+                        $comments = implode("\n", $commentLines);
+                        $quantity = count($commentLines);
                         $price =
                             (apiClientRate($serviceDetail["service_id"], $clientDetail) /
                                 1000) *
@@ -650,6 +797,7 @@ if (route(1) == "v2"):
                         $price = 0;
                         $extras = json_encode([]);
                         $subscriptions = 2;
+                        $subscriptions_status = "active";
                     else:
                         $posts = 0;
                         $delay = 0;
@@ -659,7 +807,37 @@ if (route(1) == "v2"):
                         $subscriptions = 1;
                     endif;
 
-                    if ($serviceDetail["service_api"] == 0):
+                    // Idempotent retries: an identical payload within the retry window
+                    // returns the order that already exists instead of charging twice.
+                    $apiRequestKeyBase = apiOrderRequestKey(
+                        $clientDetail["client_id"],
+                        $serviceDetail["service_id"],
+                        $normalizedLink,
+                        [
+                            (string) $quantity,
+                            (string) max(1, (int) $runs),
+                            (string) (int) $interval,
+                            (string) $username,
+                            (string) $posts,
+                            (string) $otoMin,
+                            (string) $otoMax,
+                        ],
+                    );
+                    $apiRequestKey = $apiRequestKeyBase;
+                    $existingApiOrderId = 0;
+                    $existingApiOrder = apiExistingOrderRow($conn, $clientDetail["client_id"], $apiRequestKeyBase);
+                    if ($existingApiOrder !== null):
+                        if (in_array((string) $existingApiOrder["order_status"], ["pending", "processing", "inprogress"], true)):
+                            $existingApiOrderId = (int) $existingApiOrder["order_id"];
+                        else:
+                            // A finished identical order must not block a genuine re-order.
+                            $apiRequestKey = hash("sha256", $apiRequestKeyBase . "|" . intdiv(time(), 600));
+                        endif;
+                    endif;
+
+                    if ($existingApiOrderId > 0):
+                        $output = ["status" => 100, "order" => $existingApiOrderId];
+                    elseif ($serviceDetail["service_api"] == 0):
                         try {
                             $conn->beginTransaction();
 
@@ -688,22 +866,39 @@ if (route(1) == "v2"):
                             }
 
                             $insert = $conn->prepare(
-                                "INSERT INTO orders SET order_where=:order_where, order_start=:count, order_profit=:profit, order_error=:error, client_id=:c_id, service_id=:s_id, order_extras=:extras,order_quantity=:quantity, order_charge=:price, order_url=:url, order_create=:create, last_check=:last ",
+                                "INSERT INTO orders SET order_where=:order_where, order_start=:count, order_profit=:profit, order_error=:error, client_id=:c_id, service_id=:s_id, order_extras=:extras,order_quantity=:quantity, order_charge=:price, order_url=:url, order_url_norm=:url_norm, order_request_key=:request_key, dripfeed=:dripfeed, dripfeed_runs=:runs, dripfeed_interval=:interval, dripfeed_totalcharges=:totalcharges, dripfeed_totalquantity=:totalquantity, dripfeed_delivery=0, order_create=:create, last_check=:last ",
                             );
-                            $insert->execute([
-                                "order_where" => "api",
-                                "count" => 0,
-                                "c_id" => $clientDetail["client_id"],
-                                "error" => "-",
-                                "s_id" => $serviceDetail["service_id"],
-                                "extras" => $extras,
-                                "quantity" => $quantity,
-                                "price" => $price,
-                                "profit" => $price,
-                                "url" => $link,
-                                "create" => date("Y.m.d H:i:s"),
-                                "last" => date("Y.m.d H:i:s"),
-                            ]);
+                            try {
+                                $insert->execute([
+                                    "order_where" => "api",
+                                    "count" => 0,
+                                    "c_id" => $clientDetail["client_id"],
+                                    "error" => "-",
+                                    "s_id" => $serviceDetail["service_id"],
+                                    "extras" => $extras,
+                                    "quantity" => $quantity,
+                                    "price" => $price,
+                                    "profit" => $price,
+                                    "url" => $link,
+                                    "url_norm" => $normalizedLink,
+                                    "request_key" => $apiRequestKey,
+                                    "dripfeed" => $dripfeed,
+                                    "runs" => max(1, (int) $runs),
+                                    "interval" => (int) $interval,
+                                    "totalcharges" => $totalcharges,
+                                    "totalquantity" => $totalquantity,
+                                    "create" => date("Y.m.d H:i:s"),
+                                    "last" => date("Y.m.d H:i:s"),
+                                ]);
+                            } catch (PDOException $dupInsert) {
+                                if ((string) $dupInsert->getCode() === "23000") {
+                                    $raceOrderId = apiExistingOrderId($conn, $clientDetail["client_id"], $apiRequestKey);
+                                    if ($raceOrderId > 0) {
+                                        throw new ApiDuplicateOrderException($raceOrderId);
+                                    }
+                                }
+                                throw $dupInsert;
+                            }
                             if ($insert->rowCount() !== 1) {
                                 throw new RuntimeException("Order insert failed.");
                             }
@@ -711,22 +906,25 @@ if (route(1) == "v2"):
 
                             $update = $conn->prepare(
                                 "UPDATE clients
-                                    SET balance = balance - :price,
-                                        spent = spent + :price
+                                    SET balance = balance - :balance_price,
+                                        spent = spent + :spent_price
                                   WHERE client_id = :id" .
                                     ($clientDetail["balance_type"] == 2
-                                        ? " AND balance >= :price2"
+                                        ? " AND balance >= :min_balance"
                                         : ""),
                             );
                             $params = [
-                                "price" => $price,
+                                "balance_price" => $price,
+                                "spent_price" => $price,
                                 "id" => $clientDetail["client_id"],
                             ];
                             if ($clientDetail["balance_type"] == 2) {
-                                $params["price2"] = $price;
+                                $params["min_balance"] = $price;
                             }
                             $update->execute($params);
-                            if ($update->rowCount() !== 1) {
+                            // A zero-price order (subscriptions package 11-19, free service) is a
+                            // no-op UPDATE: MySQL reports 0 changed rows even though the row matched.
+                            if ($price > 0 && $update->rowCount() !== 1) {
                                 throw new RuntimeException("Balance debit failed — possible race.");
                             }
 
@@ -779,6 +977,11 @@ if (route(1) == "v2"):
                                     ]);
                                 endif;
                             endif;
+                        } catch (ApiDuplicateOrderException $dup) {
+                            if ($conn->inTransaction()) {
+                                $conn->rollBack();
+                            }
+                            $output = ["status" => 100, "order" => $dup->orderId];
                         } catch (Throwable $e) {
                             if ($conn->inTransaction()) {
                                 $conn->rollBack();
@@ -839,34 +1042,58 @@ if (route(1) == "v2"):
                             }
 
                             $insert = $conn->prepare("INSERT INTO orders SET order_where=:order_where, order_error=:error, order_detail=:detail, client_id=:c_id,
-                        service_id=:s_id, order_quantity=:quantity, order_charge=:price, order_url=:url, order_create=:create, order_extras=:extra, last_check=:last_check,
+                        service_id=:s_id, order_quantity=:quantity, order_charge=:price, order_url=:url, order_url_norm=:url_norm, order_request_key=:request_key,
+                        order_create=:create, order_extras=:extra, last_check=:last_check,
                         order_api=:api, api_serviceid=:api_serviceid, subscriptions_status=:s_status,
-                        subscriptions_type=:subscriptions, subscriptions_username=:username, subscriptions_posts=:posts, subscriptions_delay=:delay, subscriptions_min=:min,
-                        subscriptions_max=:max, subscriptions_expiry=:expiry
+                        subscriptions_type=:subscriptions, subscriptions_username=:username, subscriptions_posts=:posts, subscriptions_old_posts=:old_posts,
+                        subscriptions_delay=:delay, subscriptions_min=:min,
+                        subscriptions_max=:max, subscriptions_expiry=:expiry,
+                        dripfeed=:dripfeed, dripfeed_runs=:runs, dripfeed_interval=:interval, dripfeed_totalcharges=:totalcharges,
+                        dripfeed_totalquantity=:totalquantity, dripfeed_delivery=0
                         ");
-                            $insert->execute([
-                                "order_where" => "api",
-                                "c_id" => $clientDetail["client_id"],
-                                "detail" => $detail_value,
-                                "error" => "-",
-                                "s_id" => $serviceDetail["service_id"],
-                                "quantity" => $quantity,
-                                "price" => $price / $runs,
-                                "url" => $link,
-                                "create" => date("Y.m.d H:i:s"),
-                                "extra" => $extras,
-                                "last_check" => date("Y.m.d H:i:s"),
-                                "api" => $serviceDetail["id"],
-                                "api_serviceid" => $serviceDetail["api_service"],
-                                "s_status" => $subscriptions_status,
-                                "subscriptions" => $subscriptions,
-                                "username" => $username,
-                                "posts" => $posts,
-                                "delay" => $delay,
-                                "min" => $otoMin,
-                                "max" => $otoMax,
-                                "expiry" => $expiry,
-                            ]);
+                            try {
+                                $insert->execute([
+                                    "order_where" => "api",
+                                    "c_id" => $clientDetail["client_id"],
+                                    "detail" => $detail_value,
+                                    "error" => "-",
+                                    "s_id" => $serviceDetail["service_id"],
+                                    "quantity" => $quantity,
+                                    // Drip-feed parents store the TOTAL charge (matches web-created
+                                    // parents and cron/dripfeed.php refund math: charge/runs*remaining).
+                                    "price" => $price,
+                                    "url" => $link,
+                                    "url_norm" => $normalizedLink,
+                                    "request_key" => $apiRequestKey,
+                                    "create" => date("Y.m.d H:i:s"),
+                                    "extra" => $extras,
+                                    "last_check" => date("Y.m.d H:i:s"),
+                                    "api" => $serviceDetail["id"],
+                                    "api_serviceid" => $serviceDetail["api_service"],
+                                    "s_status" => $subscriptions_status ?? "active",
+                                    "subscriptions" => $subscriptions,
+                                    "username" => $username,
+                                    "posts" => $posts,
+                                    "old_posts" => $oldPosts === "" ? 0 : (int) $oldPosts,
+                                    "delay" => $delay,
+                                    "min" => $otoMin,
+                                    "max" => $otoMax,
+                                    "expiry" => $expiry,
+                                    "dripfeed" => $dripfeed,
+                                    "runs" => max(1, (int) $runs),
+                                    "interval" => (int) $interval,
+                                    "totalcharges" => $totalcharges,
+                                    "totalquantity" => $totalquantity,
+                                ]);
+                            } catch (PDOException $dupInsert) {
+                                if ((string) $dupInsert->getCode() === "23000") {
+                                    $raceOrderId = apiExistingOrderId($conn, $clientDetail["client_id"], $apiRequestKey);
+                                    if ($raceOrderId > 0) {
+                                        throw new ApiDuplicateOrderException($raceOrderId);
+                                    }
+                                }
+                                throw $dupInsert;
+                            }
                             if ($insert->rowCount() !== 1) {
                                 throw new RuntimeException("Order insert failed.");
                             }
@@ -874,22 +1101,24 @@ if (route(1) == "v2"):
 
                             $update_client = $conn->prepare(
                                 "UPDATE clients
-                                    SET balance = balance - :price,
-                                        spent = spent + :price
+                                    SET balance = balance - :balance_price,
+                                        spent = spent + :spent_price
                                   WHERE client_id = :id" .
                                     ($clientDetail["balance_type"] == 2
-                                        ? " AND balance >= :price2"
+                                        ? " AND balance >= :min_balance"
                                         : ""),
                             );
                             $params = [
-                                "price" => $price,
+                                "balance_price" => $price,
+                                "spent_price" => $price,
                                 "id" => $clientDetail["client_id"],
                             ];
                             if ($clientDetail["balance_type"] == 2) {
-                                $params["price2"] = $price;
+                                $params["min_balance"] = $price;
                             }
                             $update_client->execute($params);
-                            if ($update_client->rowCount() !== 1) {
+                            // Zero-price orders are no-op UPDATEs (0 changed rows); see manual path.
+                            if ($price > 0 && $update_client->rowCount() !== 1) {
                                 throw new RuntimeException("Balance debit failed — possible race.");
                             }
 
@@ -916,6 +1145,11 @@ if (route(1) == "v2"):
 
                             $conn->commit();
                             $output = ["order" => $last_id];
+                        } catch (ApiDuplicateOrderException $dup) {
+                            if ($conn->inTransaction()) {
+                                $conn->rollBack();
+                            }
+                            $output = ["status" => 100, "order" => $dup->orderId];
                         } catch (Throwable $e) {
                             if ($conn->inTransaction()) {
                                 $conn->rollBack();

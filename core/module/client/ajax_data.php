@@ -26,9 +26,6 @@ function neworderRequireCsrf(): void
         $session === "" ||
         !hash_equals($session, $submitted)
     ) {
-        $action = $_POST["action"] ?? "unknown";
-        $logMsg = date('[Y-m-d H:i:s]') . " CSRF FAILURE on action={$action}: submitted='{$submitted}', session='{$session}'\n";
-        @file_put_contents(__DIR__ . "/../../../logs/favorite_debug.log", $logMsg, FILE_APPEND);
         neworderJson(["ok" => false, "error" => "csrf"], 403);
     }
 }
@@ -38,9 +35,29 @@ ini_set("display_errors", 0);
 $symbol = $currency["symbol"];
 $currency_value = $currency["value"];
 $action = $_POST["action"] ?? "";
-$percent = (float) ($user["coustm_rate"] ?? 0) / 100;
-$clientId = (int) ($user["client_id"] ?? 0);
-$languageCode = (string) ($user["lang"] ?? ($_SESSION["lang"] ?? "en"));
+
+// Every action below assumes a logged-in client ($user is false for guests,
+// int/int.php:277). The single exception is the public service detail modal used
+// by the /services page: when the public service list is enabled
+// (settings.service_list != 1, see core/module/client/services.php) guests may
+// read it. Everything else is rejected before discount/pricing code runs.
+$isLoggedIn = is_array($user) && !empty($user["client_id"]);
+$allowGuestPublicDetail =
+    $action === "services_public_detail" &&
+    (int) ($settings["service_list"] ?? 0) !== 1;
+
+if (!$isLoggedIn && !$allowGuestPublicDetail) {
+    http_response_code(401);
+    header("Content-Type: application/json; charset=utf-8");
+    echo json_encode(["ok" => false, "error" => "unauthenticated"]);
+    exit();
+}
+
+$percent = $isLoggedIn ? (float) ($user["coustm_rate"] ?? 0) / 100 : 0.0;
+$clientId = $isLoggedIn ? (int) $user["client_id"] : 0;
+$languageCode = $isLoggedIn
+    ? (string) ($user["lang"] ?? ($_SESSION["lang"] ?? "en"))
+    : (string) ($_SESSION["lang"] ?? "en");
 
 $neworderActions = [
     "services_list",
@@ -84,6 +101,9 @@ if ($action === "services_list") {
     $serviceListHtml = "";
     $hasServices = false;
 
+    // Resolve the level discount once per request instead of per service (N+1).
+    $levelDiscount = neworderResolveLevelDiscount($conn, (float) ($user["spent"] ?? 0));
+
     foreach ($rows as $row) {
         if ((int) $row["category_id"] !== $categoryId) {
             continue;
@@ -96,8 +116,8 @@ if ($action === "services_list") {
                 : (string) $row["service_name"];
         $baseRate = (float) $row["effective_price"];
 
-        // Apply all client-level discounts (coustm_rate + level system)
-        $discounts = neworderApplyClientDiscounts($conn, $baseRate, $user);
+        // Apply all client-level discounts for consistent pricing
+        $discounts = neworderApplyClientDiscounts($conn, $baseRate, $user, $levelDiscount);
         $finalRate = $discounts["rate"];
 
         $price = round($finalRate * (float) $currency["value"], 8);
@@ -303,6 +323,8 @@ if ($action === "service_search") {
         neworderJson(["ok" => true, "results" => []]);
     }
     $matches = [];
+    // Resolve the level discount once per request instead of per matched service (N+1).
+    $levelDiscount = neworderResolveLevelDiscount($conn, (float) ($user["spent"] ?? 0));
     foreach (
         neworderFetchVisibleServices($conn, (int) $user["client_id"])
         as $row
@@ -321,7 +343,7 @@ if ($action === "service_search") {
             continue;
         }
         // Apply all client-level discounts for consistent pricing
-        $discounts = neworderApplyClientDiscounts($conn, (float) $row["effective_price"], $user);
+        $discounts = neworderApplyClientDiscounts($conn, (float) $row["effective_price"], $user, $levelDiscount);
         $finalRate = $discounts["rate"];
         $matches[] = [
             "service_id" => (int) $row["service_id"],
@@ -417,6 +439,15 @@ if ($action === "save_dripfeed_state") {
 }
 
 if ($action === "client_side_error") {
+    $errorWindowStart = (int) ($_SESSION["client_error_window"] ?? 0);
+    if (time() - $errorWindowStart > 60) {
+        $_SESSION["client_error_window"] = time();
+        $_SESSION["client_error_count"] = 0;
+    }
+    $_SESSION["client_error_count"] = (int) ($_SESSION["client_error_count"] ?? 0) + 1;
+    if ($_SESSION["client_error_count"] > 5) {
+        neworderJson(["ok" => true, "throttled" => true]);
+    }
     Logger::jsError(mb_substr((string) ($_POST["error"] ?? ""), 0, 500), [
         "stack" => mb_substr((string) ($_POST["stack"] ?? ""), 0, 4000),
         "url" => mb_substr((string) ($_POST["url"] ?? ""), 0, 500),
@@ -450,7 +481,8 @@ if ($action === "toggle_favorite") {
             neworderJson(["ok" => true, "favorited" => true]);
         }
     } catch (Exception $e) {
-        neworderJson(["ok" => false, "error" => "db_error", "message" => $e->getMessage()], 500);
+        error_log("toggle_favorite failed: " . $e->getMessage());
+        neworderJson(["ok" => false, "error" => "db_error"], 500);
     }
 }
 

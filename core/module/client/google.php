@@ -1,9 +1,10 @@
 <?php
 
-if($settings["google"]==1){
-        require PATH.'/core/temp/404.php';
-
- }
+if ((int) ($settings["google"] ?? 1) !== 2) {
+    http_response_code(404);
+    require PATH . '/core/temp/404.php';
+    exit;
+}
 function sir($username){
     global $conn;
 
@@ -55,6 +56,17 @@ $client->addScope("profile");
 
 if(isset($_REQUEST['code'])):
 
+    // OAuth CSRF protection: the callback state must match the session value
+    // created when the authorize URL was issued (S-AUTH-04).
+    $returnedState = (string) ($_GET["state"] ?? "");
+    if (empty($_SESSION["google_oauth_state"])
+        || !hash_equals((string) $_SESSION["google_oauth_state"], $returnedState)) {
+        unset($_SESSION["google_oauth_state"]);
+        header("Location:" . site_url(""));
+        exit();
+    }
+    unset($_SESSION["google_oauth_state"]);
+
     $remember = isset($_POST['remember']) ? true : false;
 
     $token = $client->fetchAccessTokenWithAuthCode($_REQUEST['code']);
@@ -80,8 +92,15 @@ if(isset($_REQUEST['code'])):
 
         unset($_SESSION["recaptcha"]);
 
+        session_regenerate_id(true);
+        if ((int) ($row["client_type"] ?? 0) === 1) {
+            header("Location:" . site_url("logout"));
+            exit();
+        }
         $_SESSION["neira_userlogin"]      = 1;
         $_SESSION["neira_userid"]         = $row["client_id"];
+        $_SESSION["auth_version"] = (int) $row["auth_version"];
+        unset($_SESSION["otp_verified"], $_SESSION["admin_otp"], $_SESSION["neira_adminlogin"]);
         $_SESSION["recaptcha"]                = false;
         if( $access["admin_access"] ):
             $_SESSION["neira_adminlogin"] = 1;
@@ -161,8 +180,13 @@ $insert = $insert->execute(array(
 
           $client_id = sir($username);
 
+       session_regenerate_id(true);
        $_SESSION["neira_userlogin"]      = 1;
         $_SESSION["neira_userid"]         = $client_id;
+        $versionStmt = $conn->prepare("SELECT auth_version FROM clients WHERE client_id=:id");
+        $versionStmt->execute(["id" => $client_id]);
+        $_SESSION["auth_version"] = (int) $versionStmt->fetchColumn();
+        unset($_SESSION["otp_verified"], $_SESSION["admin_otp"], $_SESSION["neira_adminlogin"]);
         $_SESSION["recaptcha"]                = false;
 
 
@@ -194,6 +218,8 @@ else:
 
 else:
 
+                    $_SESSION["google_oauth_state"] = bin2hex(random_bytes(16));
+                    $client->setState($_SESSION["google_oauth_state"]);
                     header('location:'.$client->createAuthUrl());
 
 

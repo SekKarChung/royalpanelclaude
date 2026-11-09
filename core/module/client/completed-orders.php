@@ -89,7 +89,7 @@ if ($search !== "") {
 }
 
 // Count total completed orders
-$countSql = "SELECT COUNT(*) FROM orders INNER JOIN services ON services.service_id = orders.service_id WHERE orders.order_status = 'completed'" . $searchWhere;
+$countSql = "SELECT COUNT(*) FROM orders LEFT JOIN services ON services.service_id = orders.service_id WHERE orders.order_status = 'completed'" . $searchWhere;
 $countStmt = $conn->prepare($countSql);
 $countStmt->execute($searchParams);
 $totalOrders = (int)$countStmt->fetchColumn();
@@ -100,8 +100,8 @@ if ($page > $totalPages) {
 }
 $offset = ($page - 1) * $itemsPerPage;
 
-// Fetch completed orders with service details
-$ordersSql = "SELECT orders.order_id, orders.service_id, services.service_name, orders.order_quantity, orders.order_status, orders.order_create, orders.order_completed_at FROM orders INNER JOIN services ON services.service_id = orders.service_id WHERE orders.order_status = 'completed'" . $searchWhere . " ORDER BY orders.order_id DESC LIMIT " . $offset . ", " . $itemsPerPage;
+// Fetch completed orders with service details (LEFT JOIN keeps history from deleted services visible)
+$ordersSql = "SELECT orders.order_id, orders.service_id, COALESCE(services.service_name, CONCAT('Service #', orders.service_id)) AS service_name, orders.order_quantity, orders.order_status, orders.order_create, orders.order_completed_at FROM orders LEFT JOIN services ON services.service_id = orders.service_id WHERE orders.order_status = 'completed'" . $searchWhere . " ORDER BY orders.order_id DESC LIMIT " . $offset . ", " . $itemsPerPage;
 $ordersStmt = $conn->prepare($ordersSql);
 $ordersStmt->execute($searchParams);
 $orders = $ordersStmt->fetchAll(PDO::FETCH_ASSOC);

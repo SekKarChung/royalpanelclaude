@@ -2722,8 +2722,8 @@ foreach ($subs as $sub) {
                 "Order created successfully for $post_url. Charge: $charge",
             );
 
-            $sub["balance"] = $newBal;
-            $sub["spent"] = $newSpent;
+            $sub["balance"] = (float) $freshBal["balance"] - $charge;
+            $sub["spent"] = (float) $freshBal["spent"] + $charge;
             $processed_count++;
             $total_logged++;
             if ($post_type_label === "old") {

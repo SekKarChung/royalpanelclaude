@@ -1,169 +1,55 @@
 <?php
+// S-RT-02: the provider catalogue sync now runs only from the cron jobs
+// (core/module/client/cron/providers.php + sync.php). This admin page is a
+// read-only status page plus a manual "queue a pass now" flag.
+// The previous implementation looped 20 services x up to 2 provider HTTP calls
+// from a GET request, had no time limit, and aborted on malformed provider
+// data, so one slow provider produced a fatal.
 
+if (empty($user["access"]["services"])) {
+    header("Location:" . site_url("admin"));
+    exit();
+}
 
+// Flash messages (same convention as the other admin pages).
+$success     = 0;
+$error       = 0;
+$successText = "";
+$errorText   = "";
+if (isset($_SESSION["client"], $_SESSION["client"]["data"]) && is_array($_SESSION["client"]["data"])) {
+    $flash = $_SESSION["client"]["data"];
+    foreach (["success", "error", "successText", "errorText"] as $flashKey) {
+        if (array_key_exists($flashKey, $flash)) {
+            $$flashKey = $flash[$flashKey];
+        }
+    }
+    unset($_SESSION["client"]);
+}
 
+// Manual "queue now" request. The actual sync stays in the cron jobs and is
+// never executed from the web request.
+if (($_SERVER["REQUEST_METHOD"] ?? "GET") === "POST") {
+    if (empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
+        || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+        header("Location:" . site_url("admin/cron-sync"));
+        exit();
+    }
+    if ((int) ($_POST["queue_sync"] ?? 0) === 1) {
+        try {
+            $conn->prepare("UPDATE settings SET ser_sync_request=1 WHERE id=1")->execute();
+            $_SESSION["client"]["data"] = ["success" => 1, "successText" => "Provider sync queued. The next cron pass will run it."];
+        } catch (Throwable $e) {
+            Logger::warn("cron-sync queue flag failed", ["error" => $e->getMessage()], "app");
+            $_SESSION["client"]["data"] = ["error" => 1, "errorText" => "Could not queue the sync. Apply the ser_sync_request migration first."];
+        }
+        header("Location:" . site_url("admin/cron-sync"));
+        exit();
+    }
+}
 
-$smmapi   = new SMMApi();
+// Read-only status.
+$lastProviderRun = (string) ($conn->query("SELECT MAX(provider_lastcheck) FROM services")->fetchColumn() ?? "");
+$lastPriceRun    = (string) ($conn->query("SELECT MAX(sync_lastcheck) FROM services")->fetchColumn() ?? "");
+$syncRequested   = (int) ($settings["ser_sync_request"] ?? 0);
 
-$services = $conn->prepare("SELECT * FROM services INNER JOIN service_api ON service_api.id=services.service_api WHERE services.service_api!=:apitype  ORDER BY services.provider_lastcheck ASC limit 20");
-$services->execute(array("apitype"=>0));
-$services = $services->fetchAll(PDO::FETCH_ASSOC);
-
-$there_change=0;
-
-  foreach( $services as $service ):
-
-    $update   = $conn->prepare("UPDATE services SET provider_lastcheck=:check WHERE service_id=:id ");
-    $update  -> execute(array("id"=>$service["service_id"],"check"=>date("Y-m-d H:i:s") ));
-
-    $there[$service["service_id"]] = 0;
-    $apiServices  = $smmapi->action(array('key'=>$service["api_key"],'action'=>'services'),$service["api_url"]);
-    $apiServices  = json_decode(json_encode($apiServices),true);
-
-
-    if( !is_numeric($apiServices["0"]["service"]) && empty($apiServices["0"]["service"])  ):
-      die;
-    endif;
-
-      foreach ($apiServices as $apiService):
-        if( $service["api_service"] == $apiService["service"] ):
-
-          $there[$service["service_id"]] = 1;
-          $extras = json_decode($service["api_detail"],true);
-
-            if( $apiService["rate"] != $extras["rate"] ):
-
-              $extra  = ["old"=>$extras["rate"],"new"=>$apiService["rate"] ];
-              $insert = $conn->prepare("INSERT INTO serviceapi_alert SET service_id=:service, serviceapi_alert=:alert, servicealert_date=:date, servicealert_extra=:extra ");
-              $insert->execute(array("service"=>$service["service_id"],"alert"=>"#".$service["service_id"]." numbered ".$service["service_name"]." The service price has been changed.","date"=>date("Y-m-d H:i:s"),"extra"=>json_encode($extra) ));
-              if( $insert ): $there_change = $there_change+1; endif;
-            endif;
-            if( $apiService["min"] != $extras["min"] ):
-              $extra  = ["old"=>$extras["min"],"new"=>$apiService["min"] ];
-              $insert = $conn->prepare("INSERT INTO serviceapi_alert SET service_id=:service, serviceapi_alert=:alert, servicealert_date=:date, servicealert_extra=:extra ");
-              $insert->execute(array("service"=>$service["service_id"],"alert"=>"#".$service["service_id"]." numbered ".$service["service_name"]." The service minimum amount has been changed.","date"=>date("Y-m-d H:i:s"),"extra"=>json_encode($extra) ));
-              if( $insert ): $there_change = $there_change+1; endif;
-            endif;
-            if( $apiService["max"] != $extras["max"] ):
-              $extra  = ["old"=>$extras["max"],"new"=>$apiService["max"] ];
-              $insert = $conn->prepare("INSERT INTO serviceapi_alert SET service_id=:service, serviceapi_alert=:alert, servicealert_date=:date, servicealert_extra=:extra ");
-              $insert->execute(array("service"=>$service["service_id"],"alert"=>"#".$service["service_id"]." numbered ".$service["service_name"]." The service maximum amount has been changed.","date"=>date("Y-m-d H:i:s"),"extra"=>json_encode($extra) ));
-              if( $insert ): $there_change = $there_change+1; endif;
-            endif;
-              if( $service["api_servicetype"] == 1 && $there[$service["service_id"]] ):
-                $extra  = ["old"=>"Passive at Provider","new"=>"Active on Provider" ];
-                $update = $conn->prepare("UPDATE services SET api_servicetype=:type WHERE service_id=:service ");
-                $update->execute(array("service"=>$service["service_id"],"type"=>2 ));
-                $insert = $conn->prepare("INSERT INTO serviceapi_alert SET service_id=:service, serviceapi_alert=:alert, servicealert_date=:date, servicealert_extra=:extra ");
-                $insert->execute(array("service"=>$service["service_id"],"alert"=>"#".$service["service_id"]." numbered ".$service["service_name"]." It has been reactivated by the service provider named.","date"=>date("Y-m-d H:i:s"),"extra"=>json_encode($extra) ));
-                if( $insert ): $there_change = $there_change+1; endif;
-              else:
-                $update = $conn->prepare("UPDATE services SET api_servicetype=:type WHERE service_id=:service ");
-                $update->execute(array("service"=>$service["service_id"],"type"=>2 ));
-              endif;
-        endif;
-      endforeach;
-  endforeach;
-
-  foreach ($there as $service => $type):
-    $serviceDetail = $conn->prepare("SELECT * FROM services WHERE service_id=:id ");
-    $serviceDetail->execute(array("id"=>$service));
-    $serviceDetail = $serviceDetail->fetch(PDO::FETCH_ASSOC);
-    if( $type == 0 && $serviceDetail["api_servicetype"] == 2 ):
-      $extra  = ["old"=>"Active on Provider","new"=>"Passive at Provider" ];
-
-      if($settings["ser_sync"] == 1){
-        $update = $conn->prepare("UPDATE services SET api_servicetype=:type, service_type=:service_type WHERE service_id=:service ");
-        $update->execute(array("service"=>$service,"type"=>1,"service_type"=>1 ));
-      }else{
-        $update = $conn->prepare("UPDATE services SET api_servicetype=:type WHERE service_id=:service ");
-        $update->execute(array("service"=>$service,"type"=>1 ));
-      }
-
-      $insert = $conn->prepare("INSERT INTO serviceapi_alert SET service_id=:service, serviceapi_alert=:alert, servicealert_date=:date, servicealert_extra=:extra ");
-      $insert->execute(array("service"=>$service,"alert"=>"#".$service." numbered ".$service["service_name"]." Removed by the service provider named.","date"=>date("Y-m-d H:i:s"),"extra"=>json_encode($extra) ));
-      if( $update ): $there_change = $there_change+1; endif;
-    endif;
-  endforeach;
-
-  if( $settings["alert_serviceapialert"] == 2 && $there_change ):
-    if( $settings["alert_type"] == 3 ):   $sendmail = 1; $sendsms  = 1; elseif( $settings["alert_type"] == 2 ): $sendmail = 1; $sendsms=0; elseif( $settings["alert_type"] == 1 ): $sendmail=0; $sendsms  = 1; endif;
-    if( $sendsms ):
-        $rand = rand(1,99999);
-      SMSUser($settings["admin_telephone"],"You have services whose information is changed by the service provider.".$rand);
-    endif;
-    if( $sendmail ):
-      //sendMail(["subject"=>"Provider information.","body"=>"You have services whose information is changed by the service provider.","mail"=>$settings["admin_mail"]]);
-    endif;
-  endif;
-
-
-  $services = $conn->prepare("SELECT * FROM services INNER JOIN service_api ON service_api.id=services.service_api WHERE services.service_api!=:apitype ORDER BY services.sync_lastcheck ASC LIMIT 20");
-
-  $services->execute(array("apitype"=>0));
-  $services = $services->fetchAll(PDO::FETCH_ASSOC);
-      $currency     = $conn->prepare("SELECT * FROM settings WHERE id=:id");
-    $currency     ->execute(array("id"=>"1"));
-    $currency     = $currency->fetch(PDO::FETCH_ASSOC);
-  $there_change=0;
-
-  foreach( $services as $service ):
-
-    $update   = $conn->prepare("UPDATE services SET sync_lastcheck=:check WHERE service_id=:id ");
-    $update  -> execute(array("id"=>$service["service_id"],"check"=>date("Y-m-d H:i:s") ));
-
-    $there[$service["service_id"]] = 0;
-    $apiServices  = $smmapi->action(array('key'=>$service["api_key"],'action'=>'services'),$service["api_url"]);
-    $balance      = $smmapi->action(array('key' =>$service["api_key"],'action' =>'balance'),$service["api_url"]);
-    $apiServices  = json_decode(json_encode($apiServices),true);
-             $provider_currency=$balance->currency;
-    if( !is_numeric($apiServices["0"]["service"]) && empty($apiServices["0"]["service"])  ):
-      die;
-    endif;
-
-
-      foreach ($apiServices as $apiService):
-        if( $service["api_service"] == $apiService["service"] ):
-          $there[$service["service_id"]] = 1;
-          $detail["min"]=$apiService["min"];$detail["max"]=$apiService["max"];$detail["rate"]=$apiService["rate"];$detail["currency"]=$balance->currency;$detail=json_encode($detail);
-          $extras = json_decode($service["api_detail"],true);
-
-
-          if($service["sync_price"] == 1):
-                               if( $apiService["rate"] != $extras['rate'] ):
-          $realPrice = $extras['rate']; // First value (Real price)
-$profitPrice = $service["service_price"]; // Second value (Price with profit)
-$thirdValue = $apiService["rate"]; // Third value
-
-// Calculate profit percentage
-$profitPercentage = (($profitPrice - $realPrice) / $realPrice) * 100;
-
-// Calculate new price for the third value
-$thirdValueWithProfit = $thirdValue + ($thirdValue * ($profitPercentage / 100));
-      echo $thirdValueWithProfit;
-                $update = $conn->prepare("UPDATE services SET service_price=:rate WHERE service_id=:service ");
-                $update->execute(array("service"=>$service["service_id"],"rate"=>$thirdValueWithProfit ));
-
-                logServiceUpdate($conn, $service["service_id"], $service["service_name"], ($thirdValueWithProfit > $service["service_price"] ? "price_increased" : "price_decreased"), $service["service_price"], $thirdValueWithProfit);
-            endif;
-          endif;
-          if($service["sync_min"] == 1):
-              if( $apiService["min"] != $extras["min"] ):
-                $update = $conn->prepare("UPDATE services SET service_min=:min WHERE service_id=:service ");
-                $update->execute(array("service"=>$service["service_id"],"min"=>$apiService["min"] ));
-            endif;
-          endif;
-          if($service["sync_max"] == 1):
-            if( $apiService["max"] != $extras["max"] ):
-                $update = $conn->prepare("UPDATE services SET service_max=:max WHERE service_id=:service ");
-                $update->execute(array("service"=>$service["service_id"],"max"=>$apiService["max"] ));
-            endif;
-          endif;
-
-          $update = $conn->prepare("UPDATE services SET api_detail=:detail WHERE service_id=:service ");
-          $update->execute(array("service"=>$service["service_id"],"detail"=>$detail));
-          $detail = [];
-        endif;
-      endforeach;
-  endforeach;
-echo "Sync Successsfully.";
+require admin_view("cron-sync");

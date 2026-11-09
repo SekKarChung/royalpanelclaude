@@ -99,12 +99,22 @@
               </div><!-- ./col (service title) -->
               <div class="col-12 d-none d-md-block d-lg-none"></div>
               <div class="col-lg-3 col-md-6  mb-3 mb-lg-0">
-                <a href="{{ order['link'] }}" target="_blank" rel="noopener noreferrer" class="orders-nav-link op-search-box op-order-link mb-0">
+                {% set card_safe_link = order['link']|trim %}
+                {% if card_safe_link and (card_safe_link matches '/^https?:\\/\\//i') %}
+                <a href="{{ card_safe_link|e('html_attr') }}" target="_blank" rel="noopener noreferrer nofollow ugc" class="orders-nav-link op-search-box op-order-link mb-0">
                   <div class="icon">
                     <i class="ri-share-box-fill"></i>
                   </div>
-                  <div class="link">{{ order['link'] }}</div>
+                  <div class="link">{{ card_safe_link|e }}</div>
                 </a>
+                {% else %}
+                <div class="orders-nav-link op-search-box op-order-link mb-0">
+                  <div class="icon">
+                    <i class="ri-share-box-fill"></i>
+                  </div>
+                  <div class="link">{{ card_safe_link|e }}</div>
+                </div>
+                {% endif %}
               </div><!-- ./col (service title) -->
               <div class="col-lg col-md-6 mb-3 mb-lg-0">
                 <div class="op-date">{{ order['date'] }}</div>
@@ -266,7 +276,7 @@
           {% for order in orders %}
             {% set status_class = order['status']|default('')|lower %}
             {% set safe_link = order['link']|trim %}
-            {% set is_safe = safe_link matches '/^https?:\/\//i' %}
+            {% set is_safe = safe_link matches '/^https?:\\/\\//i' %}
             <tr>
               <td class="table-id" data-label="{{ lang['subscriptions.table.id']|default('ID') }}">{{ order['id'] }}</td>
               <td class="table-muted table-date" data-label="{{ lang['orders.table.date']|default('Date') }}">
@@ -276,7 +286,7 @@
               <td class="table-service" data-label="{{ lang['services.title']|default('Service') }}">{{ order['service'] }}</td>
               <td class="table-link" data-label="{{ lang['orders.table.link']|default('Link') }}">
                 {% if safe_link and is_safe %}
-                  <a href="{{ safe_link|e('url') }}" target="_blank" rel="noopener noreferrer nofollow ugc">{{ safe_link|e }}</a>
+                  <a href="{{ safe_link|e('html_attr') }}" target="_blank" rel="noopener noreferrer nofollow ugc">{{ safe_link|e }}</a>
                 {% else %}
                   <span class="table-muted">{{ safe_link|e }}</span>
                 {% endif %}
@@ -322,7 +332,7 @@
           {% if pagination["current"] != 1 %}
             <li>
               <a href="subscriptions/{{ status }}/{{ pagination["previous"] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Previous">
-                <span aria-hidden="true">Â«</span>
+                <span aria-hidden="true">&laquo;</span>
               </a>
             </li>
           {% endif %}
@@ -350,7 +360,7 @@
           {% if pagination['current'] < pagination['count'] %}
             <li>
               <a href="subscriptions/{{ status }}/{{ pagination['next'] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Next">
-                <span aria-hidden="true">Â»</span>
+                <span aria-hidden="true">&raquo;</span>
               </a>
             </li>
           {% endif %}
@@ -370,5 +380,5 @@
 {{ builder_sections['page-main']['after']|default('')|raw }}
 </div>
 <!-- BLD:CONTENT:END -->
-<script src="{{ site['url'] }}/assets/js/panel/Perfect/list-view.js?v=1" defer></script>
+<script src="{{ site['url'] }}/assets/js/panel/perfect/list-view.js?v=1" defer></script>
  {% include 'footer.twig' %}
