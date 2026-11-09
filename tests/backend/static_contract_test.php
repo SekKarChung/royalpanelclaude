@@ -22,8 +22,11 @@ check("payeer.php retired (410)", str_contains(src("core/module/client/payeer.ph
 check("cbase.php retired (410)", str_contains(src("core/module/client/cbase.php"), "http_response_code(410)"));
 check("payment_flow has paymentLockPending", str_contains(src("core/lib/payment_flow.php"), "function paymentLockPending"));
 check(
-    "payment.php locks every handler",
-    substr_count(src("core/module/client/payment.php"), "paymentLockPending(") >= 21
+    "payment.php contains only the reviewed Stripe handler",
+    !str_contains(src("core/module/client/payment.php"), "each(")
+        && !str_contains(src("core/module/client/payment.php"), "AABBCCDDEEFF")
+        && substr_count(src("core/module/client/payment.php"), "paymentComplete(") === 1
+        && substr_count(src("core/module/client/payment.php"), "\n") < 400
 );
 check(
     "payment.php has no absolute balance write",
