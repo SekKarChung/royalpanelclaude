@@ -89,7 +89,14 @@ try {
         curl_close($ch);
 
         $json = json_decode($response, true);
-        if ($httpcode === 200 && is_array($json) && !empty($json["url"])) {
+        if ($httpcode === 200 && is_array($json) && !empty($json["url"]) && !empty($json["id"])) {
+            $bind = $conn->prepare(
+                "UPDATE payments SET payment_gateway_object_id = :bill WHERE payment_id = :id AND payment_gateway_object_id IS NULL",
+            );
+            $bind->execute([
+                "bill" => (string) $json["id"],
+                "id" => (int) $pending["payment_id"],
+            ]);
             header("Location: " . $json["url"]);
             exit();
         } else {

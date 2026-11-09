@@ -146,6 +146,14 @@ try {
             } else {
                 $billCode = $result[0]["BillCode"];
 
+                $bind = $conn->prepare(
+                    "UPDATE payments SET payment_gateway_object_id = :bill WHERE payment_id = :id AND payment_gateway_object_id IS NULL",
+                );
+                $bind->execute([
+                    "bill" => (string) $billCode,
+                    "id" => (int) $pending["payment_id"],
+                ]);
+
                 // Update the pending payment record with the bill code
                 $update = $conn->prepare(
                     "UPDATE payments SET payment_note=:note, payment_update_date=:date WHERE payment_id=:id",
