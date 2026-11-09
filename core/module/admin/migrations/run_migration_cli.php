@@ -8,6 +8,8 @@ $registry = [
     '20261109_gateway_binding_003.php' => ['mode' => 'function', 'columns' => ['payments.payment_gateway_object_id', 'payments.payment_credit_base', 'payments.payment_bonus_base', 'payments.payment_base_currency', 'payments.payment_expected_minor']],
     '20261109_backend_outbox_007.php' => ['mode' => 'function', 'columns' => ['backend_outbox.id', 'referral_awards.source_payment_id']],
     '20261109_disable_2checkout_004.php' => ['mode' => 'function', 'columns' => []],
+    '20261110_money_decimal_008.php' => ['mode' => 'function', 'columns' => []],
+    '20261110_clients_apikey_index_009.php' => ['mode' => 'function', 'columns' => []],
 ];
 $args = array_slice($argv, 1);
 $mode = array_shift($args);
