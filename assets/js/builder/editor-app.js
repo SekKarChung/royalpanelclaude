@@ -16,8 +16,13 @@
   var BUILDER_MODE = bootstrap.builderMode;
   var BUILDER_BLOCK_POLICIES = bootstrap.builderBlockPolicies;
   var BUILDER_BASE_NODES = bootstrap.builderBaseNodes;
+  var PREVIEW_SNAPSHOT_READY = bootstrap.previewSnapshotReady !== false;
+  var PREVIEW_SNAPSHOT_REASON =
+    bootstrap.previewSnapshotUnavailableReason ||
+    "Phone preview is unavailable right now.";
   var BaseNodeUtils = window.ThemeBuilderBaseNodeUtils;
   var EditorInteractions = window.ThemeBuilderEditorInteractions;
+  var SectionLibrary = window.ThemeBuilderSectionLibrary;
   var I18N = window.BuilderI18n || {
     t: function (key, fallback) {
       return fallback !== undefined ? fallback : key;
@@ -29,7 +34,31 @@
   if (!EditorInteractions) {
     throw new Error("ThemeBuilderEditorInteractions failed to load.");
   }
+  if (!SectionLibrary) {
+    throw new Error("ThemeBuilderSectionLibrary failed to load.");
+  }
   var pageStates = Object.create(null);
+  var _canvasGestureActive = false;
+
+  // Restores rebuild the whole component tree on purpose; the deletion
+  // guards and dirty bookkeeping must not treat that as user intent
+  // (audit Step 27: a failed switch restored the page, then the emergency
+  // reload clobbered the restored unsaved edits).
+  var programmaticRestoreDepth = 0;
+
+  function hasAudienceVariants(page) {
+    return page === "header" || page === "footer";
+  }
+
+  function defaultPreviewAudience(page) {
+    return ["login", "signup", "resetpassword", "verify"].indexOf(page) !== -1
+      ? "guest"
+      : "auth";
+  }
+
+  function previewAudienceForPage(page) {
+    return stateFor(page).previewMode === "guest" ? "guest" : "auth";
+  }
 
   function stateFor(pageSlug) {
     pageSlug = normalizePageSlug(pageSlug);
@@ -43,7 +72,7 @@
         autoSaveDueAt: null,
         revision: 0,
         savePromise: Promise.resolve(),
-        previewMode: "auth",
+        previewMode: defaultPreviewAudience(pageSlug),
       };
     }
     return pageStates[pageSlug];
@@ -55,6 +84,7 @@
 
   var initialPage = normalizePageSlug(bootstrap.initialPage || "dashboard");
   var activePage = normalizePageSlug(bootstrap.initialPage || "dashboard");
+  var isAudienceSwitching = false;
 
   if (bootstrap.schemaReady !== true) {
     var schemaMessage =
@@ -92,6 +122,7 @@
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, "");
     var aliases = {
+      account: "dashboard",
       "new-order": "neworder",
       new_order: "neworder",
       "mass-order": "massorder",
@@ -115,9 +146,10 @@
       : "dashboard";
   }
 
+  // The selector is user intent, not proof that a different canvas has
+  // finished loading: only activePage reflects what is actually loaded.
   function currentPage() {
-    var el = document.getElementById("tbPageSelect");
-    return normalizePageSlug(el && el.value ? el.value : initialPage);
+    return activePage;
   }
 
   function replaceBuilderPageInUrl(pageSlug) {
@@ -151,6 +183,7 @@
       restoreVersion: base + "/restore-version?page=" + encodedPage,
       export: base + "/export?page=" + encodedPage,
       themeSettingsLoad: base + "/theme-settings-load",
+      previewLink: base + "/preview-link",
       themeSettingsSave: base + "/theme-settings-save",
       themeSettingsPublish: base + "/theme-settings-publish",
       themeSettingsRevert: base + "/theme-settings-revert",
@@ -269,29 +302,24 @@
     return compressImageFile(file).then(function (prepared) {
       var form = new FormData();
       form.append("file", prepared, prepared.name || "upload.jpg");
-      return fetch(getEndpoints(activePage).uploadImage, {
+      // Routed through requestBuilderJson so an expired admin session or a
+      // rotated CSRF token is detected and retried instead of surfacing a
+      // generic "could not be uploaded" dead end.
+      return requestBuilderJson(getEndpoints(activePage).uploadImage, {
         method: "POST",
         headers: { "X-CSRF-Token": CSRF },
         credentials: "same-origin",
         body: form,
-      }).then(function (response) {
-        return response.json().then(function (payload) {
-          if (
-            !response.ok ||
-            !payload ||
-            payload.success !== true ||
-            !payload.url
-          ) {
-            throw new Error(
-              (payload && payload.message) ||
-                I18N.t(
-                  "upload.failed",
-                  "The picture could not be uploaded. Try again in a moment.",
-                ),
-            );
-          }
-          return payload.url;
-        });
+      }).then(function (payload) {
+        if (!payload || !payload.url) {
+          throw new Error(
+            I18N.t(
+              "upload.failed",
+              "The picture could not be uploaded. Try again in a moment.",
+            ),
+          );
+        }
+        return payload.url;
       });
     });
   };
@@ -383,7 +411,10 @@
     var total = 0;
     Object.keys(pageStates).forEach(function (slug) {
       var st = pageStates[slug];
-      if (st.dirty || st.loadedStatus === "draft") {
+      // Step 14: a page is "not live" only when it has unsaved edits or the
+      // server reports its draft differs from published — never merely
+      // because a (possibly byte-identical, retained) draft row was loaded.
+      if (st.dirty || _serverDraftPages[slug]) {
         counted[slug] = true;
         total += 1;
       }
@@ -413,7 +444,26 @@
       total === 0
         ? "Put your changes on the live website"
         : "Put your changes on the live website (" + total + " not live yet)";
+    // Round 3 / V5: the status chip doubles as the one place simple mode
+    // reports work that is saved but not live yet; clicking it opens the
+    // same review as the Go live button.
+    var statusEl = document.getElementById("tbStatus");
+    var pendingEl = document.getElementById("tbStatusPending");
+    if (statusEl) statusEl.classList.toggle("has-pending", total > 0);
+    if (pendingEl) {
+      pendingEl.textContent = total > 0 ? "\u00b7 " + total + " not live yet" : "";
+      if (total > 0) {
+        pendingEl.setAttribute("data-pending", "1");
+      } else {
+        pendingEl.removeAttribute("data-pending");
+      }
+    }
   }
+
+  on($("#tbStatus"), "click", function () {
+    if (!countUnpublishedChanges()) return;
+    clickBuilderControl("tbPublish");
+  });
 
   function setBrandDraftPending(value) {
     _brandDraftPending = value === true;
@@ -429,7 +479,7 @@
     var state = stateFor(pageSlug);
     var value = state.dirty
       ? "unsaved"
-      : state.loadedStatus === "draft"
+      : _serverDraftPages[pageSlug]
         ? "draft"
         : "live";
     var labels = { unsaved: "Unsaved", draft: "Draft", live: "Live" };
@@ -448,49 +498,137 @@
   var modalThird = $("#bldModalThird");
   var _resolve;
 
+  // Stacked modal ownership (Step 38): the active modal is the last entry of
+  // this stack that is still attached and visible - never the last one in
+  // document order. Each modal remembers its opener for focus restoration.
+  var modalStack = [];
+  var modalOpeners = new WeakMap();
+
+  function modalIsUsable(element) {
+    return Boolean(
+      element &&
+        element.isConnected &&
+        element.classList &&
+        element.classList.contains("is-open"),
+    );
+  }
+
+  function activeModalElement() {
+    for (var i = modalStack.length - 1; i >= 0; i--) {
+      if (modalIsUsable(modalStack[i])) return modalStack[i];
+    }
+    return null;
+  }
+
   function closeBuilderModal(element) {
     if (!element) return;
     element.classList.remove("is-open");
     element.setAttribute("aria-hidden", "true");
-    var focusReturn = element._bldFocusReturn;
-    if (focusReturn && typeof focusReturn.focus === "function") {
-      focusReturn.focus();
+    var stackIndex = modalStack.indexOf(element);
+    if (stackIndex !== -1) modalStack.splice(stackIndex, 1);
+    var opener = modalOpeners.get(element);
+    modalOpeners.delete(element);
+    var restored = false;
+    if (
+      opener &&
+      typeof opener.focus === "function" &&
+      opener.isConnected &&
+      opener.getClientRects().length > 0
+    ) {
+      opener.focus();
+      restored = document.activeElement === opener;
+    }
+    if (!restored) {
+      // The opener may be hidden by a filter re-render while the modal was
+      // open. Never drop keyboard focus on <body>: land on the panel that
+      // owns the dialog instead.
+      var fallback = document.getElementById("blocksContainer") ||
+        document.getElementById("gjs-editor") ||
+        document.querySelector(".builder-panel--left");
+      if (fallback) {
+        if (!fallback.hasAttribute("tabindex")) {
+          fallback.setAttribute("tabindex", "-1");
+        }
+        fallback.focus();
+      }
     }
     element._bldFocusReturn = null;
   }
 
   function openBuilderModal(element, initialFocus) {
     if (!element) return;
-    element._bldFocusReturn = document.activeElement;
+    modalOpeners.set(element, document.activeElement);
+    var existing = modalStack.indexOf(element);
+    if (existing !== -1) modalStack.splice(existing, 1);
+    modalStack.push(element);
     element.classList.add("is-open");
     element.setAttribute("aria-hidden", "false");
     if (initialFocus && typeof initialFocus.focus === "function") {
       setTimeout(function () {
-        initialFocus.focus();
+        // Focus only while this element is still the active modal, so a
+        // nested modal that opened meanwhile keeps its own focus.
+        if (activeModalElement() === element) initialFocus.focus();
       }, 0);
     }
   }
 
-  function trapModalTab(event, element) {
-    if (
-      event.key !== "Tab" ||
-      !element ||
-      !element.classList.contains("is-open")
-    ) {
-      return;
-    }
-    var focusable = Array.prototype.slice.call(
+  // Focus candidates exclude disabled/hidden controls, negative tabindex,
+  // inert subtrees, aria-hidden ancestors and unrendered nodes (Step 38).
+  function collectModalFocusables(element) {
+    var nodes = Array.prototype.slice.call(
       element.querySelectorAll(
-        'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]',
+        'a[href], button, input, textarea, select, [tabindex]',
       ),
     );
-    if (!focusable.length) return;
+    return nodes.filter(function (node) {
+      if (node.disabled) return false;
+      if (node.hidden) return false;
+      var tabindex = node.getAttribute("tabindex");
+      if (tabindex !== null && parseInt(tabindex, 10) < 0) return false;
+      if (node.closest && node.closest("[inert]")) return false;
+      var cursor = node;
+      while (cursor && cursor !== element) {
+        if (cursor.hidden) return false;
+        if (
+          cursor.getAttribute &&
+          cursor.getAttribute("aria-hidden") === "true"
+        ) {
+          return false;
+        }
+        cursor = cursor.parentElement;
+      }
+      if (
+        typeof node.getClientRects === "function" &&
+        node.getClientRects().length === 0
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  function trapModalTab(event, element) {
+    if (event.key !== "Tab" || !element) return;
+    var focusable = collectModalFocusables(element);
+    if (!focusable.length) {
+      event.preventDefault();
+      element.setAttribute("tabindex", "-1");
+      element.focus();
+      return;
+    }
     var first = focusable[0];
     var last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    var active = document.activeElement;
+    var inside = active && element.contains(active);
+    if (!inside) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+      return;
+    }
+    if (event.shiftKey && active === first) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && active === last) {
       event.preventDefault();
       first.focus();
     }
@@ -547,6 +685,14 @@
     openBuilderModal(welcome, start);
   }
 
+  function rememberWelcomeGuide() {
+    try {
+      window.localStorage.setItem("royalpanel.builder.welcome.v1", "1");
+    } catch (error) {
+      // Storage is optional; the guide still works for this session.
+    }
+  }
+
   (function setupBeginnerShell() {
     var more = document.getElementById("tbMore");
     var moreToggle = document.getElementById("tbMoreToggle");
@@ -563,6 +709,19 @@
     var welcomeStart = document.getElementById("bldWelcomeStart");
     var helpButton = document.getElementById("tbHelp");
     var showWelcomeButton = document.getElementById("bldShowWelcome");
+
+    // The Quick start strip is first-run onboarding. Once the welcome tour has
+    // been seen the drawer gives that space back to the section library.
+    try {
+      if (
+        quickGuide &&
+        window.localStorage.getItem("royalpanel.builder.welcome.v1") === "1"
+      ) {
+        quickGuide.hidden = true;
+      }
+    } catch (error) {
+      // Storage is optional; the strip simply stays visible without it.
+    }
 
     function closeMoreMenu() {
       if (!moreMenu || !moreToggle) return;
@@ -625,7 +784,7 @@
       );
     });
 
-    if (window.innerWidth < 1100) {
+    if (window.innerWidth <= 1100) {
       setPanelCollapsed("left", true, false);
       setPanelCollapsed("right", true, false);
     } else {
@@ -642,6 +801,30 @@
         // Storage is optional; the default layout stays.
       }
     }
+
+    if (window.innerWidth <= 1280) setPanelCollapsed("right", true, false);
+    var previousPanelWidth = window.innerWidth;
+    function adaptPanelsToWidth() {
+      var width = window.innerWidth;
+      [ { side: "left", boundary: 1100 }, { side: "right", boundary: 1280 } ].forEach(function (panel) {
+        if (width <= panel.boundary && previousPanelWidth > panel.boundary) {
+          // Keep the controls visible while someone is editing a selection.
+          if (panel.side !== "right" || !editor || !editor.getSelected()) {
+            setPanelCollapsed(panel.side, true, false);
+          }
+        } else if (width > panel.boundary && previousPanelWidth <= panel.boundary) {
+          var collapsed = false;
+          try { collapsed = localStorage.getItem("royalpanel.builder." + panel.side + "-collapsed") === "1"; } catch (error) {}
+          setPanelCollapsed(panel.side, collapsed, false);
+        }
+      });
+      previousPanelWidth = width;
+    }
+    window.addEventListener("resize", adaptPanelsToWidth);
+    on(document.getElementById("bldInspectorClose"), "click", function () {
+      setPanelCollapsed("right", true, false);
+      if (inspectorToggle) inspectorToggle.focus();
+    });
 
     on(previewToggle, "click", function () {
       var enabled = !document.body.classList.contains("is-preview-mode");
@@ -667,6 +850,10 @@
     });
 
     on(guideAdd, "click", function () {
+      var library = document.getElementById("bldContentLibrary");
+      var navigator = document.getElementById("bldPageNavigator");
+      if (library) library.hidden = false;
+      if (navigator) navigator.hidden = true;
       setPanelCollapsed("left", false);
       var search = document.getElementById("blockSearch");
       if (search) search.focus();
@@ -692,11 +879,7 @@
 
     on(welcomeStart, "click", function () {
       closeBuilderModal(welcome);
-      try {
-        window.localStorage.setItem("royalpanel.builder.welcome.v1", "1");
-      } catch (error) {
-        // Storage is optional; the guide still closes for this session.
-      }
+      rememberWelcomeGuide();
     });
 
     on(helpButton, "click", function () {
@@ -755,6 +938,46 @@
       showWelcomeGuide();
     });
 
+    // Round 3 / F2: bring back every dismissed tip. Only tip-related keys
+    // are cleared - saved sections, panel layout and editor preferences are
+    // never touched.
+    on($("#bldShowTipsAgain"), "click", function () {
+      var removed = 0;
+      try {
+        var keys = [];
+        for (var i = 0; i < window.localStorage.length; i++) {
+          var key = window.localStorage.key(i);
+          if (!key) continue;
+          if (
+            key.indexOf("royalpanel.builder.nudge") === 0 ||
+            key.indexOf("royalpanel.builder.tip") === 0 ||
+            key === "royalpanel.builder.welcome.v1"
+          ) {
+            keys.push(key);
+          }
+        }
+        keys.forEach(function (key) {
+          window.localStorage.removeItem(key);
+          removed += 1;
+        });
+      } catch (error) {
+        // Storage is optional; tips simply stay dismissed.
+      }
+      closeHelpDrawer();
+      toast(
+        removed
+          ? "Tips are back on. " +
+              removed +
+              " dismissed tip" +
+              (removed === 1 ? "" : "s") +
+              " will show again."
+          : "Tips are back on - nothing was dismissed yet.",
+        "success",
+        3600,
+      );
+      setTimeout(showWelcomeGuide, 250);
+    });
+
     on(document.getElementById("bldHelpTour"), "click", function () {
       closeHelpDrawer();
       setTimeout(startSpotlightTour, 120);
@@ -798,23 +1021,70 @@
 
   (function setupEditorAppearance() {
     var biggerBtn = document.getElementById("tbBiggerText");
-    var lightBtn = document.getElementById("tbLightChrome");
+    var themeBtn = document.getElementById("tbThemeToggle");
+    var themeIcon = document.getElementById("tbThemeToggleIcon");
     var bigOn = false;
+    var savedLight = null;
     var lightOn = false;
     try {
       bigOn = window.localStorage.getItem("royalpanel.builder.bigtext") === "1";
-      lightOn =
-        window.localStorage.getItem("royalpanel.builder.lightchrome") === "1";
+      savedLight = window.localStorage.getItem(
+        "royalpanel.builder.lightchrome",
+      );
     } catch (error) {
       // Storage is optional.
     }
+    // Round 3 / V4: first visit follows the operating system and falls back
+    // to the light, paper-like editor; an explicit choice always wins.
+    if (savedLight === "1") {
+      lightOn = true;
+    } else if (savedLight === "0") {
+      lightOn = false;
+    } else {
+      lightOn = !(
+        window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches
+      );
+    }
+    function syncThemeToggle() {
+      document.body.classList.toggle("bld-chrome-light", lightOn);
+      if (themeBtn) {
+        themeBtn.setAttribute("aria-pressed", lightOn ? "true" : "false");
+        themeBtn.title = lightOn
+          ? "Switch to the dark editor"
+          : "Switch to the light editor";
+      }
+      if (themeIcon) {
+        themeIcon.className = lightOn
+          ? "fa-regular fa-moon"
+          : "fa-regular fa-sun";
+      }
+    }
     function sync() {
       document.body.classList.toggle("bld-text-large", bigOn);
-      document.body.classList.toggle("bld-chrome-light", lightOn);
       if (biggerBtn) biggerBtn.setAttribute("aria-pressed", bigOn ? "true" : "false");
-      if (lightBtn) lightBtn.setAttribute("aria-pressed", lightOn ? "true" : "false");
+      syncThemeToggle();
     }
     sync();
+    // Until the administrator makes an explicit choice, follow OS changes.
+    try {
+      if (window.matchMedia) {
+        var osQuery = window.matchMedia("(prefers-color-scheme: dark)");
+        var onOsChange = function (event) {
+          if (savedLight === null) {
+            lightOn = !event.matches;
+            syncThemeToggle();
+          }
+        };
+        if (typeof osQuery.addEventListener === "function") {
+          osQuery.addEventListener("change", onOsChange);
+        } else if (typeof osQuery.addListener === "function") {
+          osQuery.addListener(onOsChange);
+        }
+      }
+    } catch (error) {
+      // OS preference watching is best-effort.
+    }
     on(biggerBtn, "click", function () {
       bigOn = !bigOn;
       try {
@@ -830,19 +1100,20 @@
         1800,
       );
     });
-    on(lightBtn, "click", function () {
+    on(themeBtn, "click", function () {
       lightOn = !lightOn;
+      savedLight = lightOn ? "1" : "0";
       try {
         window.localStorage.setItem(
           "royalpanel.builder.lightchrome",
-          lightOn ? "1" : "0",
+          savedLight,
         );
       } catch (error) {}
-      sync();
+      syncThemeToggle();
       toast(
         I18N.t(
           lightOn ? "chrome.lightOn" : "chrome.lightOff",
-          lightOn ? "Light editor theme on." : "Light editor theme off.",
+          lightOn ? "Light editor theme on." : "Dark editor theme on.",
         ),
         "info",
         1800,
@@ -970,6 +1241,7 @@
     var welcome = document.getElementById("bldWelcomeModal");
     on(tourButton, "click", function () {
       closeBuilderModal(welcome);
+      rememberWelcomeGuide();
       setTimeout(startSpotlightTour, 120);
     });
   })();
@@ -990,7 +1262,17 @@
     height: "100%",
     width: "auto",
     fromElement: false,
-    showOffsets: true,
+    // GrapesJS draws its hover/selection highlight and the padding/margin
+    // "offset" boxes as rectangles in a PARENT overlay positioned with the
+    // editor's internal zoom. The builder instead fits each device to the
+    // viewport with a CSS transform: scale() on the iframe (see
+    // updateCanvasScale) while that zoom stays 1, so every parent overlay box
+    // lands at unscaled coordinates and drifts off the real element. The
+    // builder renders its own correctly-scaled outlines inside the iframe
+    // (.gjs-hovered / .gjs-selected) and shows spacing numerically in the Edit
+    // panel, so the parent highlighter is hidden (builder.css) and the offset
+    // boxes are disabled here.
+    showOffsets: false,
     noticeOnUnload: false,
 
     // Layers panel: drag-sorting is allowed only for custom blocks — a layer
@@ -1002,7 +1284,7 @@
 
     deviceManager: {
       devices: [
-        { name: "Desktop", width: "1920px", widthMedia: "1920px" },
+        { name: "Desktop", width: "1280px", widthMedia: "1280px" },
         { name: "Tablet", width: "768px", widthMedia: "768px" },
         { name: "Mobile", width: "375px", widthMedia: "375px" },
       ],
@@ -1020,6 +1302,8 @@
       ],
       customStyle: [
         "html, body { min-height: 100%; }",
+        "body.bld-canvas-dragging { overflow-anchor: none; scroll-behavior: auto !important; }",
+        "body.bld-canvas-dragging #bld-hover-chip { visibility: hidden !important; }",
         "body {",
         "  margin: 0;",
         "  background: var(--primary-bg, #020204);",
@@ -1090,12 +1374,27 @@
       ],
     },
 
-    undoManager: { maximumStackLength: 200 },
+    // A ready-made section stamps ~130 attribute/class changes while it is
+    // built (one per node, twice). The stack must hold many inserts, so keep a
+    // deep history; the stamping itself is removed from the history by
+    // UndoManager.skip below.
+    undoManager: { maximumStackLength: 6000 },
 
     plugins: pluginList,
     pluginsOpts: {
       smmBlocksPlugin: {
         blockPolicies: BUILDER_BLOCK_POLICIES,
+        // Registered drop slots per page (Step 8 Action C): a drop target
+        // must be a data-bld-key section registered for the active page.
+        sectionsByPage: BUILDER_SECTIONS,
+        // Request ownership getters (Step 8 Action B / Step 14 Action C):
+        // late block-data responses compare these before mutating.
+        getCurrentPage: function () {
+          return activePage;
+        },
+        getLoadGeneration: function () {
+          return loadGeneration;
+        },
         notify: function (message) {
           toast(message, "error", 5000);
         },
@@ -1108,45 +1407,79 @@
           }
         },
         ensureStableInstance: function (component, forceNew) {
-          var attrs = component.getAttributes ? component.getAttributes() : {};
-          var instance = attrs["data-bld-instance"];
+          // Stamping the tree (data attributes + stable CSS class on every
+          // node) is bookkeeping, not a user edit. Without skip() one section
+          // insert would push ~130 records and fill the undo stack, making the
+          // previous insert impossible to undo.
+          var undoManager =
+            (editor && editor.UndoManager) ||
+            (component && component.em && component.em.UndoManager);
+          var result;
 
-          if (
-            forceNew ||
-            !/^bld-[a-z0-9-]{8,64}$/.test(String(instance || ""))
-          ) {
-            instance = (function () {
-              var uuid =
-                window.crypto && typeof window.crypto.randomUUID === "function"
-                  ? window.crypto.randomUUID()
-                  : Date.now().toString(36) +
-                    "-" +
-                    Math.random().toString(36).slice(2);
-              return "bld-" + uuid.toLowerCase();
-            })();
-          }
+          function stamp() {
+            var attrs = component.getAttributes ? component.getAttributes() : {};
+            var instance = attrs["data-bld-instance"];
+            var previousInstance = instance;
 
-          component.addAttributes({
-            "data-bld-origin": "custom",
-            "data-bld-instance": instance,
-          });
-
-          var stableClass = "bld-i-" + instance;
-          var classes = component.getClasses ? component.getClasses() : [];
-          classes.forEach(function (className) {
             if (
-              /^bld-i-bld-[a-z0-9-]{8,64}$/.test(String(className)) &&
-              className !== stableClass &&
-              typeof component.removeClass === "function"
+              forceNew ||
+              !/^bld-[a-z0-9-]{8,64}$/.test(String(instance || ""))
             ) {
-              component.removeClass(className);
+              instance = (function () {
+                var uuid =
+                  window.crypto && typeof window.crypto.randomUUID === "function"
+                    ? window.crypto.randomUUID()
+                    : Date.now().toString(36) +
+                      "-" +
+                      Math.random().toString(36).slice(2);
+                return "bld-" + uuid.toLowerCase();
+              })();
             }
-          });
-          if (classes.indexOf(stableClass) === -1) {
-            component.addClass(stableClass);
+
+            component.addAttributes({
+              "data-bld-origin": "custom",
+              "data-bld-instance": instance,
+            });
+
+            var stableClass = "bld-i-" + instance;
+            var classes = component.getClasses ? component.getClasses() : [];
+            classes.forEach(function (className) {
+              if (
+                /^bld-i-bld-[a-z0-9-]{8,64}$/.test(String(className)) &&
+                className !== stableClass &&
+                typeof component.removeClass === "function"
+              ) {
+                component.removeClass(className);
+              }
+            });
+            if (classes.indexOf(stableClass) === -1) {
+              component.addClass(stableClass);
+            }
+
+            // Loaded components keep their design in stable class rules,
+            // rather than getStyle(). Copy those rules when cloning the tree.
+            if (forceNew && previousInstance && editor && editor.Css) {
+              var previousClass = "bld-i-" + previousInstance;
+              editor.Css.getAll().models.slice().forEach(function (rule) {
+                var selectors = rule.get("selectors").models;
+                if (selectors.length !== 1 || selectors[0].get("name") !== previousClass) return;
+                editor.Css.setRule("." + stableClass, Object.assign({}, rule.getStyle()), {
+                  state: rule.get("state") || "",
+                  atRuleType: rule.get("atRuleType") || "",
+                  mediaText: rule.get("mediaText") || "",
+                });
+              });
+            }
+
+            result = instance;
           }
 
-          return instance;
+          if (undoManager && typeof undoManager.skip === "function") {
+            undoManager.skip(stamp);
+          } else {
+            stamp();
+          }
+          return result;
         },
         allowedProps: bootstrap.builderAllowedProps || [],
       },
@@ -1156,6 +1489,10 @@
   // Editor readiness guard
   var editorReady = false;
   var _activePreviewMode = "auth";
+  // A page is only "ready" once preview, registered sections, overrides and
+  // stylesheet setup have all succeeded. The hidden loader alone is not
+  // readiness (Step 13).
+  var builderReady = false;
 
   var _pendingComponents = null;
   var _pendingStyles = null;
@@ -1192,6 +1529,27 @@
       editor.setComponents(components);
     } catch (e) {
       console.error("[builder] setComponents failed:", e);
+    }
+  }
+
+  // Live GrapesJS models must never be handed back into setComponents():
+  // the editor serializes them through toJSON while the same models are
+  // still attached, which overflows the stack. Every restore snapshot is
+  // therefore captured as a detached deep copy (audit Step 27).
+  function snapshotComponentsDeep(components) {
+    try {
+      return JSON.parse(JSON.stringify(components || []));
+    } catch (error) {
+      console.error("[builder] component snapshot failed:", error);
+      return null;
+    }
+  }
+
+  function snapshotStylesDeep(styles) {
+    try {
+      return JSON.parse(JSON.stringify(styles || []));
+    } catch (error) {
+      return [];
     }
   }
 
@@ -1238,27 +1596,49 @@
 
   // Deep-click targeting: when user clicks inside the canvas,
   // select the innermost GrapesJS component at the click coordinates
-  editor.on("load", function () {
+  editor.on("load canvas:frame:load smm:page-loaded", function () {
     var canvasDoc = editor.Canvas.getDocument();
     if (!canvasDoc) return;
+    if (canvasDoc.documentElement.dataset.bldClickSelectBound === "1") return;
+    canvasDoc.documentElement.dataset.bldClickSelectBound = "1";
     installInertCanvasGuards(canvasDoc);
     canvasDoc.addEventListener(
       "click",
       function (e) {
+        if (document.body.classList.contains("is-preview-mode")) return;
+        if (e.target.closest && e.target.closest(".bld-insert-line,.bld-hover-chip,.builder-action-overlay,.builder-drag-handle")) return;
         if (
           e.target === canvasDoc.body ||
           e.target === canvasDoc.documentElement
         )
           return;
         var el = e.target;
+        // The newly mounted view can miss GrapesJS's first selection event
+        // after a page switch. Resolve registered theme nodes against the
+        // live model tree and their exact rendered element.
+        var registeredEl = el.closest && el.closest("[data-bld-node]");
+        if (registeredEl) {
+          var nodeId = registeredEl.getAttribute("data-bld-node");
+          var matches = editor.DomComponents.getWrapper().find("[data-bld-node]");
+          for (var nodeIndex = 0; nodeIndex < matches.length; nodeIndex++) {
+            var node = matches[nodeIndex];
+            var nodeAttrs = node.getAttributes();
+            if (nodeAttrs["data-bld-origin"] === "base" &&
+                nodeAttrs["data-bld-node"] === nodeId &&
+                node.getEl() === registeredEl) {
+              editor.select(node);
+              return;
+            }
+          }
+        }
         // Walk up from the clicked DOM element to find the nearest GrapesJS component
         var deepest = null;
         while (el && el !== canvasDoc.body) {
           // Fallback: check if GrapesJS has a component for this element
-          var gjsId = el.getAttribute && el.getAttribute("data-gjs-id");
+          var gjsId = el.getAttribute && (el.getAttribute("data-gjs-id") || el.id);
           if (gjsId) {
             var byId = editor.DomComponents.getById(gjsId);
-            if (byId) {
+            if (byId && byId.getEl() === el) {
               deepest = byId;
               break;
             }
@@ -1291,6 +1671,19 @@
   var SAVED_COMPONENT_PROPS = Array.isArray(bootstrap.builderAllowedProps)
     ? bootstrap.builderAllowedProps.slice()
     : [];
+  // Data-list blocks render live database rows in the builder and on the
+  // storefront; their saved children are preview-only and must not be stored
+  // or counted against the component budget.
+  var DYNAMIC_PREVIEW_BLOCKS = Array.isArray(
+    bootstrap.builderDynamicPreviewBlocks,
+  )
+    ? bootstrap.builderDynamicPreviewBlocks.map(String)
+    : [];
+
+  function isDynamicPreviewBlockId(value) {
+    if (!value) return false;
+    return DYNAMIC_PREVIEW_BLOCKS.indexOf(String(value)) !== -1;
+  }
 
   function collectComponentProps(componentJson) {
     var props = {};
@@ -1385,6 +1778,11 @@
           : child;
       });
     }
+    // Preview-only rows of a live data block are never rendered from saved
+    // data (the server passes empty children), so keep the layout small.
+    if (isDynamicPreviewBlockId(attrs["data-bld-block-id"] || c.type)) {
+      rawChildren = [];
+    }
     next.components = rawChildren.map(cleanComponent).filter(Boolean);
 
     Object.keys(next).forEach(function (key) {
@@ -1434,19 +1832,79 @@
 
   function exitVersionPreview(loadDraft) {
     if (!versionPreview) return;
+    if (loadDraft) {
+      // Keep the preview state (and read-only lock) until the draft has
+      // actually loaded, so a failed reload cannot leave the UI claiming
+      // "back on your current draft" while the canvas shows the old version.
+      loadPageContent(activePage, true)
+        .then(function (result) {
+          if (result && result.stale) return;
+          versionPreview = null;
+          var banner = document.getElementById("bldVersionPreviewBanner");
+          if (banner) banner.hidden = true;
+          setPreviewPaused(false);
+          toast(
+            I18N.t("version.backToDraft", "Back on your current draft."),
+            "info",
+            2600,
+          );
+        })
+        .catch(function () {
+          // Stay in preview mode; the load error was already surfaced by
+          // loadPageContent's own error handler.
+          toast(
+            "Could not return to your draft. Check your connection and try again.",
+            "error",
+            5200,
+          );
+        });
+      return;
+    }
     versionPreview = null;
     var banner = document.getElementById("bldVersionPreviewBanner");
     if (banner) banner.hidden = true;
     setPreviewPaused(false);
-    if (loadDraft) {
-      loadPageContent(activePage, true).then(function () {
+  }
+
+  // Round 3 / F1: put a saved draft layout back (used by the restore-point
+  // Undo). expected_checksum uses the latest saved checksum so a concurrent
+  // change still fails loudly instead of being overwritten.
+  function reSaveDraftLayout(page, layout) {
+    var body = Object.assign({}, layout || {});
+    var current = stateFor(page).savedChecksum;
+    if (current) body.expected_checksum = current;
+    requestBuilderJson(getEndpoints(page).save, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": CSRF,
+      },
+      credentials: "same-origin",
+      body: JSON.stringify(body),
+    })
+      .then(function (res) {
+        if (!res || res.success !== true) {
+          throw new Error(
+            (res && res.message) || "Could not undo the restore.",
+          );
+        }
+        var st = stateFor(page);
+        if (res.checksum) {
+          st.savedChecksum = res.checksum;
+          st.loadedChecksum = res.checksum;
+        }
+        st.loadedStatus = "draft";
+        updatePageStateBadge(page);
+        toast("Undone: your previous draft is back.", "success", 2800);
+        return loadPageContent(page, true);
+      })
+      .catch(function (error) {
         toast(
-          I18N.t("version.backToDraft", "Back on your current draft."),
-          "info",
-          2600,
+          (error && error.message) || "Could not undo the restore.",
+          "error",
+          5200,
         );
       });
-    }
   }
 
   function restoreVersionToDraft(selectedVersion) {
@@ -1458,15 +1916,34 @@
       if (restoreState.savedChecksum) {
         restorePayload.expected_checksum = restoreState.savedChecksum;
       }
-      requestBuilderJson(getEndpoints(page).restoreVersion, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-Token": CSRF,
-        },
+      // The restore overwrites the draft; keep a copy of the draft row we
+      // are about to replace so Undo can put it back.
+      var draftBackup = null;
+      requestBuilderJson(getEndpoints(page).load, {
+        method: "GET",
+        headers: { "X-CSRF-Token": CSRF },
         credentials: "same-origin",
-        body: JSON.stringify(restorePayload),
       })
+        .then(function (loadRes) {
+          draftBackup =
+            loadRes && loadRes.data && loadRes.data.layout
+              ? loadRes.data.layout
+              : null;
+        })
+        .catch(function () {
+          draftBackup = null;
+        })
+        .then(function () {
+          return requestBuilderJson(getEndpoints(page).restoreVersion, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRF-Token": CSRF,
+            },
+            credentials: "same-origin",
+            body: JSON.stringify(restorePayload),
+          });
+        })
         .then(function (restoreRes) {
           if (!restoreRes || restoreRes.success !== true) {
             throw new Error(
@@ -1485,7 +1962,15 @@
               { version: selectedVersion },
             ),
             "success",
-            4000,
+            8000,
+            draftBackup
+              ? {
+                  label: "Undo",
+                  run: function () {
+                    reSaveDraftLayout(page, draftBackup);
+                  },
+                }
+              : undefined,
           );
           resolve(loadPageContent(page, false));
         })
@@ -1584,12 +2069,13 @@
   // loadFromServer() removed - use loadPageContent() instead
 
   // Load rendered HTML preview from the server for the current page
-  function loadPreviewHtml(pageSlug, signal) {
+  function loadPreviewHtml(pageSlug, signal, requestedAudience) {
     pageSlug = normalizePageSlug(pageSlug || currentPage());
     var url = getEndpoints(pageSlug).preview;
-    var audienceEl = document.getElementById("tbPreviewAudience");
-    if (audienceEl && pageSlug === "header") {
-      url += "&audience=" + encodeURIComponent(audienceEl.value);
+    if (hasAudienceVariants(pageSlug)) {
+      url += "&audience=" + encodeURIComponent(
+        requestedAudience || previewAudienceForPage(pageSlug),
+      );
     }
     bldLog("load", "Loading preview HTML for: " + pageSlug);
     return fetch(url, {
@@ -1744,8 +2230,18 @@
     return String(component.get("content") || "");
   }
 
+  // Theme (base-node) text must stay plain because the server rejects HTML and
+  // Twig markup in base overrides. Normalize in one place so inspector input,
+  // canvas RTE edits and the save collector all agree.
+  function normalizeBaseNodeText(value) {
+    var text = String(value == null ? "" : value);
+    text = text.replace(/[<>]/g, "").replace(/\{\{|\}\}|\{%|%\}/g, "");
+    if (text.length > 2000) text = text.slice(0, 2000);
+    return text;
+  }
+
   function writeBaseNodeContent(component, value) {
-    var text = String(value || "");
+    var text = normalizeBaseNodeText(value);
     _isWritingBaseContent = true;
     try {
       component.set("bldBaseContentOverride", text);
@@ -1764,7 +2260,7 @@
     if (attrs["data-bld-origin"] !== "base" || !attrs["data-bld-node"]) return;
     var el = component.getEl ? component.getEl() : null;
     if (!el) return;
-    var currentText = el.textContent || "";
+    var currentText = normalizeBaseNodeText(el.textContent || "");
     component.set("bldBaseContentOverride", currentText, { silent: true });
   }
 
@@ -1928,7 +2424,13 @@
 
     normalized["gjs-styles"] = normalized["gjs-styles"].map(function (rule) {
       var copy = Object.assign({}, rule || {});
-      copy.selectors = Array.isArray(copy.selectors) ? copy.selectors : [];
+      copy.selectors = Array.isArray(copy.selectors) ? copy.selectors.map(function (selector) {
+        // Saved selectors are class names; GrapesJS interprets bare strings
+        // as tag selectors unless the class prefix is present.
+        return typeof selector === "string" &&
+          /^bld-i-bld-[a-z0-9-]{8,64}$/.test(selector)
+          ? { name: selector, type: 1 } : selector;
+      }) : [];
       copy.style = normalizeStyleDeclarations(copy.style);
       return copy;
     });
@@ -1962,7 +2464,7 @@
     layout = normalizedLayout;
 
     mergeSavedSectionPatches(layout);
-    applyBaseOverrides(layout["base-overrides"] || {});
+    applyBaseOverrides(layout["base-overrides"] || {}, pageSlug);
     if (Array.isArray(layout["gjs-styles"])) {
       safeSetStyle(layout["gjs-styles"]);
     }
@@ -1973,7 +2475,7 @@
 
     if (originalSchema < 6) {
       toast(
-        "Legacy layout loaded. Save Draft to migrate it to the current schema.",
+        "Legacy layout loaded. Press Save to migrate it to the current schema.",
         "info",
         6000,
       );
@@ -2019,11 +2521,47 @@
 
   // Editor utilities for deterministic page loads
   function resetEditorForPageLoad() {
+    builderReady = false;
     var undo = editor.UndoManager;
     undo.stop();
     safeSetStyle([]);
     hideBuilderErrorPanel();
     undo.clear();
+  }
+
+  // A wholesale canvas replacement (page switch, audience switch, revert)
+  // leaves the previous page's model in editor.getSelected(): the model no
+  // longer belongs to the rendered tree, so the Edit panel dropped to its
+  // empty state while the item on screen stayed "selected" internally - and
+  // clicking it again was a dead no-op because the stale reference never
+  // resolves to the freshly rendered node. Re-point the selection at the
+  // equivalent node in the new tree, or clear it when there is no match.
+  function rebindSelectionAfterPageLoad() {
+    var selected = editor.getSelected();
+    if (!selected) return;
+    var wrapper = editor.DomComponents.getWrapper();
+    if (!wrapper) return;
+    var attrs = selected.getAttributes ? selected.getAttributes() : {};
+    var selectors = [];
+    if (attrs["data-bld-instance"]) {
+      selectors.push(
+        '[data-bld-instance="' + attrs["data-bld-instance"] + '"]',
+      );
+    }
+    if (attrs["data-bld-node"]) {
+      selectors.push('[data-bld-node="' + attrs["data-bld-node"] + '"]');
+    }
+    var target = null;
+    for (var i = 0; i < selectors.length && !target; i++) {
+      target = wrapper.find(selectors[i])[0] || null;
+    }
+    if (target) {
+      if (target !== selected) editor.select(target);
+      return;
+    }
+    // No equivalent node on the new canvas: drop the stale reference so the
+    // first click on any element selects it normally.
+    editor.select();
   }
 
   function finishEditorPageLoad() {
@@ -2038,11 +2576,32 @@
     installHoverChip();
     updateHiddenBlocksNote();
     updateHiddenDeviceBanner();
+    builderReady = true;
     editor.trigger("smm:page-loaded");
+    // Runs while _isLoading is still true, so the selection change can never
+    // mark the freshly loaded page as unsaved.
+    rebindSelectionAfterPageLoad();
+  }
+
+  // Re-establishes the "page is ready" chrome after a failed load that was
+  // recovered from an in-memory snapshot. Mirrors the tail of
+  // finishEditorPageLoad() without resetting the undo history or re-firing
+  // page-loaded listeners. Without this, builderReady stays false and the
+  // empty-state helper, insert lanes and device banners stay detached from
+  // the (visibly restored) canvas.
+  function restoreCanvasReadiness() {
+    builderReady = true;
+    syncLayerDragRows();
+    applyLayerFriendlyNames();
+    installSectionInsertLines();
+    installHoverChip();
+    updateHiddenBlocksNote();
+    updateHiddenDeviceBanner();
+    updateEmptyState();
   }
 
   // Load page content into the canvas: first try saved layout, then preview
-  function loadPageContent(pageSlug, silent) {
+  function loadPageContent(pageSlug, silent, requestedAudience) {
     pageSlug = normalizePageSlug(pageSlug || currentPage());
     var generation = ++loadGeneration;
 
@@ -2055,7 +2614,7 @@
     _isLoading = true;
 
     return Promise.all([
-      loadPreviewHtml(pageSlug, signal),
+      loadPreviewHtml(pageSlug, signal, requestedAudience),
       requestBuilderJson(getEndpoints(pageSlug).load, {
         method: "GET",
         headers: { "X-CSRF-Token": CSRF },
@@ -2087,6 +2646,7 @@
 
         resetEditorForPageLoad();
         _activePreviewMode = preview.previewMode === "guest" ? "guest" : "auth";
+        stateFor(pageSlug).previewMode = _activePreviewMode;
         buildBaseSections(pageSlug, html);
         applyLoadedLayoutResponse(layoutResponse, pageSlug);
         finishEditorPageLoad();
@@ -2105,6 +2665,7 @@
 
         if (generation === loadGeneration) {
           handleBuilderRequestError(error);
+          builderReady = false;
           if (!silent) {
             toast("Could not load page content.", "error", 5000);
           }
@@ -2126,9 +2687,29 @@
     activePage = initialPage;
     replaceBuilderPageInUrl(activePage);
     on(select, "change", function () {
-      var newPage = select.value;
-      // Always bail out if the user re-selects the same page (no reload needed)
-      if (newPage === activePage) return;
+      var target = normalizePageSlug(select.value);
+      // The selector must always show what is actually loaded (activePage),
+      // not the uncommitted user intent.
+      select.value = activePage;
+
+      try {
+        editor.trigger("smm:commit-inspector");
+      } catch (error) {
+        toast(error.message, "info", 3200);
+        return;
+      }
+
+      if (target === activePage) return;
+      if (isPublishing || versionPreview || isAudienceSwitching) return;
+
+      // An unresolved IME composition must finish before the canvas changes.
+      var flushResult = flushInspectorPending();
+      if (flushResult && flushResult.ok === false &&
+        flushResult.reason === "composing") {
+        toast("Finish typing before changing pages.", "info", 3200);
+        return;
+      }
+
       if (activeState().dirty) {
         confirmDialog({
           eye: "Unsaved changes",
@@ -2139,16 +2720,35 @@
             "</code>. They will be lost if you switch now.",
           okText: "Discard & switch",
           cancelText: "Stay here",
+          thirdText: "Save & switch",
           danger: true,
         }).then(function (ok) {
-          if (!ok) {
-            select.value = activePage;
+          if (ok === "third") {
+            saveDraft({ silent: false, force: true })
+              .then(function () {
+                // saveDraft already clears the dirty flag only when no edit
+                // landed while the request was in flight. Forcing it here
+                // would silently drop those keystrokes.
+                switchToPage(target);
+              })
+              .catch(function () {
+                // Failed save keeps the previous page selected.
+                select.value = activePage;
+              });
             return;
           }
-          switchToPage(newPage);
+
+          if (!ok) {
+            // Cancel: no mutation beyond the selector rollback above.
+            return;
+          }
+
+          // Discard: remember the intent; do not clear the previous page's
+          // state until the new page has successfully committed.
+          switchToPage(target, { discardPrevious: true });
         });
       } else {
-        switchToPage(newPage);
+        switchToPage(target);
       }
     });
 
@@ -2164,10 +2764,39 @@
       );
     }
 
-    function switchToPage(pageSlug) {
+    var pageSwitchGeneration = 0;
+
+    function setPageSwitchBusy(busy) {
+      select.disabled = busy;
+      ["tbSave", "tbPublish", "tbPhonePreview"].forEach(function (id) {
+        var control = document.getElementById(id);
+        if (control) control.disabled = busy;
+      });
+    }
+
+    // A failed switch restores the exact previously rendered canvas from the
+    // captured snapshot (never a fresh server fetch) and keeps the old page
+    // selected and active.
+    function restoreSwitchSnapshot(snapshot) {
+      var undo = editor.UndoManager;
+      var wasTracking =
+        typeof undo.isTracking === "function" ? undo.isTracking() : true;
+      if (wasTracking) undo.stop();
+      programmaticRestoreDepth += 1;
+      try {
+        safeSetComponents(snapshot.components);
+        safeSetStyle(snapshot.styles);
+      } finally {
+        programmaticRestoreDepth -= 1;
+        if (wasTracking) undo.start();
+      }
+    }
+
+    function switchToPage(pageSlug, switchOptions) {
       pageSlug = normalizePageSlug(pageSlug);
+      switchOptions = switchOptions || {};
+      var requestId = ++pageSwitchGeneration;
       var previousPage = activePage;
-      var previousSelectValue = select.value;
 
       // Leaving a restore-point preview silently returns to the draft.
       if (versionPreview) {
@@ -2184,7 +2813,15 @@
         clearTimeout(_autoSaveTimer);
         _autoSaveTimer = null;
       }
-      stateFor(pageSlug).dirty = false;
+
+      var snapshot = {
+        components: snapshotComponentsDeep(editor.getComponents()),
+        styles: snapshotStylesDeep(editor.getStyle()),
+        audience: audienceSelect ? audienceSelect.value : "",
+        previewMode: _activePreviewMode,
+      };
+
+      setPageSwitchBusy(true);
       setStatus("saving"); // show activity
       var loader = document.getElementById("canvasLoader");
       var loaderLabel = loader
@@ -2195,35 +2832,35 @@
         loaderLabel.textContent =
           "Loading " + (BUILDER_PAGES[pageSlug] || pageSlug) + "\u2026";
 
-      // Apply block restrictions for this page BEFORE loading content
-      editor.trigger("smm:page-changed", pageSlug);
-
       _isLoading = true;
       loadPageContent(pageSlug, true)
-        .then(function () {
-          select.value = pageSlug;
+        .then(function (result) {
+          if (requestId !== pageSwitchGeneration || (result && result.stale)) {
+            // A newer switch (or reload) owns the canvas now; this callback
+            // must commit nothing.
+            return;
+          }
+
+          // Commit the destination only now, after a successful load.
           activePage = pageSlug;
+          select.value = pageSlug;
           replaceBuilderPageInUrl(pageSlug);
           toggleAudienceSelect();
           updatePageStateBadge(pageSlug);
           updateLastSaveTime();
+          editor.trigger("smm:page-changed", pageSlug);
+
+          if (switchOptions.discardPrevious) {
+            stateFor(previousPage).dirty = false;
+          }
+
           // Inject styles immediately, then again after GrapesJS finishes rendering
           injectCanvasStyles();
           setTimeout(function () {
             injectCanvasStyles();
           }, 350);
           updateEmptyState();
-          _isLoading = false;
-          setStatus("idle");
           stateFor(pageSlug).dirty = false;
-          if (loader) {
-            loader.style.opacity = "0";
-            if (loaderLabel) loaderLabel.textContent = "Preparing canvas";
-            setTimeout(function () {
-              loader.hidden = true;
-              loader.style.opacity = "";
-            }, 280);
-          }
           setTimeout(updateCanvasScale, 300);
           if (typeof window.__builderApplyCanvasBranding === "function") {
             setTimeout(window.__builderApplyCanvasBranding, 420);
@@ -2231,63 +2868,73 @@
           setTimeout(runPageNudges, 1400);
         })
         .catch(function (err) {
+          if (requestId !== pageSwitchGeneration) {
+            return;
+          }
           console.error(
             '[builder] switchToPage failed for "' + pageSlug + '":',
             err,
           );
-          select.value = previousSelectValue || previousPage;
+          // Restore the previous page completely: active page, selector,
+          // URL, audience and the captured canvas snapshot.
           activePage = previousPage;
+          _activePreviewMode = snapshot.previewMode;
+          select.value = previousPage;
           replaceBuilderPageInUrl(previousPage);
+          if (audienceSelect) {
+            audienceSelect.value = snapshot.audience;
+          }
+          restoreSwitchSnapshot(snapshot);
           toggleAudienceSelect();
           updatePageStateBadge(previousPage);
           updateLastSaveTime();
           editor.trigger("smm:page-changed", previousPage);
-          return loadPageContent(previousPage, true)
-            .then(function () {
-              injectCanvasStyles();
-              updateEmptyState();
-              toast(
-                "That page could not be opened, so the previous page was restored.",
-                "warn",
-                4500,
-              );
-            })
-            .catch(function (restoreError) {
-              showBuilderErrorPanel(
-                "Page load failed",
-                (err.message || "Unknown page load error") +
-                  "\nRestore failed: " +
-                  (restoreError.message || "Unknown restore error"),
-              );
-            })
-            .finally(function () {
-              _isLoading = false;
-              setStatus(activeState().dirty ? "dirty" : "idle");
-              updatePageStateBadge(previousPage);
-              updateLastSaveTime();
-              if (loader) {
-                loader.style.opacity = "0";
-                if (loaderLabel) loaderLabel.textContent = "Preparing canvas";
-                setTimeout(function () {
-                  loader.hidden = true;
-                  loader.style.opacity = "";
-                }, 280);
-              }
-              setTimeout(updateCanvasScale, 300);
-            });
+          injectCanvasStyles();
+          restoreCanvasReadiness();
+          toast(
+            "That page could not be opened. Your previous page was restored.",
+            "error",
+            6000,
+            {
+              label: "Retry",
+              run: function () {
+                switchToPage(pageSlug, switchOptions);
+              },
+            },
+          );
+        })
+        .finally(function () {
+          if (requestId !== pageSwitchGeneration) {
+            return;
+          }
+          _isLoading = false;
+          setPageSwitchBusy(false);
+          setStatus(activeState().dirty ? "dirty" : "idle");
+          if (loader) {
+            // A transparent fading loader still intercepts canvas clicks.
+            // Remove it when the page becomes ready; no stale timer can
+            // hide a later page's loader during a rapid switch.
+            loader.hidden = true;
+            loader.style.opacity = "";
+            if (loaderLabel) loaderLabel.textContent = "Preparing canvas";
+          }
         });
     }
   }
 
-  // -- Header audience preview toggle --
+  // Shared header/footer have separate guest and signed-in branches.
   var audienceSelect = document.getElementById("tbPreviewAudience");
   function toggleAudienceSelect() {
     if (!audienceSelect) return;
 
-    var isHeader = activePage === "header";
-    audienceSelect.hidden = !isHeader;
-    audienceSelect.disabled = !isHeader;
-    audienceSelect.style.display = isHeader ? "inline-block" : "none";
+    var hasVariants = hasAudienceVariants(activePage);
+    audienceSelect.hidden = !hasVariants;
+    audienceSelect.disabled = !hasVariants || isAudienceSwitching;
+    audienceSelect.style.display = hasVariants ? "inline-block" : "none";
+    if (hasVariants) {
+      previousAudience = previewAudienceForPage(activePage);
+      audienceSelect.value = previousAudience;
+    }
   }
   toggleAudienceSelect();
 
@@ -2295,46 +2942,117 @@
 
   if (audienceSelect) {
     on(audienceSelect, "change", function () {
-      if (activePage !== "header") {
+      var page = activePage;
+      if (!hasAudienceVariants(page)) {
         return;
       }
       var nextAudience = audienceSelect.value;
+      audienceSelect.value = previousAudience;
       if (nextAudience === previousAudience) {
         return;
       }
-      if (stateFor("header").dirty) {
+      if (isAudienceSwitching || _isLoading || isSaving || isPublishing || versionPreview) {
+        return;
+      }
+      try {
+        editor.trigger("smm:commit-inspector");
+      } catch (error) {
+        audienceSelect.value = previousAudience;
+        toast(error.message, "info", 3200);
+        return;
+      }
+      var flushResult = flushInspectorPending();
+      if (flushResult && flushResult.ok === false && flushResult.reason === "composing") {
+        toast("Finish typing before changing the audience preview.", "info", 3200);
+        return;
+      }
+      if (stateFor(page).dirty) {
         confirmDialog({
           eye: "Unsaved changes",
-          title: "Switch header audience?",
+          title: "Switch " + page + " audience?",
           body:
-            "You have unsaved changes on the header. Switching the audience preview now will discard them.",
+            "You have unsaved changes on this " + page + ". Save them before switching, or discard them.",
           okText: "Discard & switch",
           cancelText: "Stay here",
+          thirdText: "Save & switch",
           danger: true,
         }).then(function (ok) {
+          if (activePage !== page) return;
+          if (ok === "third") {
+            saveDraft({ silent: false, force: true }).then(function () {
+              if (activePage !== page) return;
+              if (stateFor(page).dirty) {
+                toast("Your latest edits still need saving before you switch.", "info", 4000);
+                return;
+              }
+              reloadSharedAudience(nextAudience, page);
+            }).catch(function () {
+              // saveDraft keeps the edits and explains the failure.
+            });
+            return;
+          }
           if (!ok) {
             audienceSelect.value = previousAudience;
             return;
           }
-          reloadHeaderAudience(nextAudience);
+          reloadSharedAudience(nextAudience, page);
         });
         return;
       }
-      reloadHeaderAudience(nextAudience);
+      reloadSharedAudience(nextAudience, page);
     });
   }
 
-  function reloadHeaderAudience(nextAudience) {
-    loadPageContent("header", false)
-      .then(function () {
+  function reloadSharedAudience(nextAudience, page) {
+    // Capture the previous audience and canvas so a failed guest/auth change
+    // restores both the selector and the rendered branch.
+    var snap = {
+      audience: previousAudience,
+      previewMode: _activePreviewMode,
+      state: Object.assign({}, stateFor(page)),
+      components: snapshotComponentsDeep(editor.getComponents()),
+      styles: snapshotStylesDeep(editor.getStyle()),
+    };
+    isAudienceSwitching = true;
+    if (_autoSaveTimer) clearTimeout(_autoSaveTimer);
+    _autoSaveTimer = null;
+    setBuilderBusy(true);
+    loadPageContent(page, false, nextAudience)
+      .then(function (result) {
+        if (activePage !== page || (result && result.stale)) return;
         previousAudience = nextAudience;
         injectCanvasStyles();
         updateEmptyState();
       })
       .catch(function (error) {
-        console.error("[builder] Header audience reload failed:", error);
-        audienceSelect.value = previousAudience;
-        toast("Could not switch the header audience preview.", "error", 5000);
+        if (activePage !== page) return;
+        console.error("[builder] Shared audience reload failed:", error);
+        audienceSelect.value = snap.audience;
+        previousAudience = snap.audience;
+        _activePreviewMode = snap.previewMode;
+        Object.assign(stateFor(page), snap.state);
+        var undo = editor.UndoManager;
+        var wasTracking =
+          typeof undo.isTracking === "function" ? undo.isTracking() : true;
+        if (wasTracking) undo.stop();
+        programmaticRestoreDepth += 1;
+        try {
+          safeSetComponents(snap.components);
+          safeSetStyle(snap.styles);
+        } finally {
+          programmaticRestoreDepth -= 1;
+          if (wasTracking) undo.start();
+        }
+        injectCanvasStyles();
+        restoreCanvasReadiness();
+        toast("Could not switch the audience preview. Your previous view and edits were restored.", "error", 5000);
+        if (stateFor(page).dirty) resetAutoSave();
+      })
+      .finally(function () {
+        isAudienceSwitching = false;
+        setBuilderBusy(false);
+        toggleAudienceSelect();
+        setStatus(activeState().dirty ? "dirty" : "idle");
       });
   }
 
@@ -2351,6 +3069,17 @@
   var committedThemeColorVars = Object.assign({}, DEFAULT_THEME_COLORS);
   var previewThemeColorVars = Object.assign({}, DEFAULT_THEME_COLORS);
   var colorPreviewActive = false;
+
+  // Brand (theme settings) checksum state from Step 14: null means no draft
+  // row exists yet, so the first save does not send an expectation.
+  var brandState = {
+    draftChecksum: null,
+    publishedChecksum: null,
+    // An unsaved brand candidate (for example from the Makeover palette)
+    // survives opening the Brand drawer; Cancel or a successful save
+    // clears it (audit Step 22 Action D).
+    localDirty: false,
+  };
 
   function setBuilderColorControls(vars) {
     var normalized = Object.assign({}, DEFAULT_THEME_COLORS, vars || {});
@@ -2545,6 +3274,16 @@
     }).then(function (response) {
       resetBuilderColorControlsToDefaults();
       applyLoadedColorVars(response.color_vars || {});
+      brandState.draftChecksum =
+        response.checksum !== undefined ? response.checksum : null;
+      // Pending is the server's decision (draft differs from live), not the
+      // mere existence of a draft row: a retained byte-identical brand draft
+      // is already live. Fall back to the legacy status field for old servers.
+      setBrandDraftPending(
+        response.has_unpublished_changes !== undefined
+          ? response.has_unpublished_changes === true
+          : response.status === "draft",
+      );
       return response;
     });
   }
@@ -2557,30 +3296,72 @@
         "X-CSRF-Token": CSRF,
       },
       credentials: "same-origin",
-      body: JSON.stringify({ color_vars: vars }),
+      body: JSON.stringify({
+        color_vars: vars,
+        expected_checksum: brandState.draftChecksum,
+      }),
+    }).then(function (response) {
+      // Update the expectation from every successful save response. A 409
+      // rejects here without retrying with the server's checksum.
+      if (response && response.draft_checksum !== undefined) {
+        brandState.draftChecksum = response.draft_checksum;
+      }
+      return response;
     });
   }
 
-  var isRetryingCsrf = false;
-  function requestBuilderJson(url, options) {
-    return fetch(url, options || {}).then(function (response) {
+  // Bounded CSRF retry (Step 11): per-request retry counter plus one shared
+  // refresh promise. Concurrent failures share a single refresh but each
+  // request still gets its own single retry.
+  var csrfRefreshPromise = null;
+
+  function cloneOptionsBody(body) {
+    if (typeof FormData === "undefined" || !(body instanceof FormData)) {
+      return body;
+    }
+    var clone = new FormData();
+    body.forEach(function (value, key) {
+      if (
+        typeof File !== "undefined" &&
+        value instanceof File &&
+        typeof clone.append === "function"
+      ) {
+        clone.append(key, value, value.name);
+      } else {
+        clone.append(key, value);
+      }
+    });
+    return clone;
+  }
+
+  function requestBuilderJson(url, options, retryCount) {
+    options = options || {};
+    retryCount = typeof retryCount === "number" ? retryCount : 0;
+    return fetch(url, options).then(function (response) {
+      if (response.status === 401) {
+        var expiredError = new Error("Admin session expired.");
+        expiredError.code = "AUTH_EXPIRED";
+        throw expiredError;
+      }
+
       var contentType = (
         response.headers.get("content-type") || ""
       ).toLowerCase();
 
       if (contentType.indexOf("application/json") === -1) {
-        throw new Error(
+        var contentTypeError = new Error(
           "Builder endpoint returned " +
             (contentType || "an unknown content type") +
             " instead of JSON. Your admin session may have expired.",
         );
+        contentTypeError.code = response.redirected
+          ? "AUTH_EXPIRED"
+          : "RESPONSE_NOT_JSON";
+        throw contentTypeError;
       }
 
       return response.json().then(function (payload) {
-        if (
-          response.status === 401 ||
-          (payload && payload.code === "AUTH_EXPIRED")
-        ) {
+        if (payload && payload.code === "AUTH_EXPIRED") {
           var authError = new Error(
             payload.message || "Admin session expired.",
           );
@@ -2588,55 +3369,72 @@
           throw authError;
         }
 
-        // Catch CSRF failure, auto-refresh token and retry the request once
-        if (
+        var csrfFailure =
+          response.status === 403 &&
           payload &&
-          payload.success === false &&
-          payload.message &&
-          payload.message.indexOf("CSRF") !== -1
-        ) {
-          if (!isRetryingCsrf) {
-            isRetryingCsrf = true;
-            return refreshCsrfToken().then(function (refreshed) {
-              isRetryingCsrf = false;
-              if (refreshed) {
-                // Shallow-copy options to avoid mutating the caller's reference.
-                // JSON.parse(JSON.stringify(...)) would strip undefined/non-serializable
-                // properties (e.g. body on GET requests).
-                var src = options || {};
-                var retryOptions = {
-                  method: src.method,
-                  credentials: src.credentials,
-                  signal: src.signal || null,
-                };
-                retryOptions.headers = {};
-                if (src.headers) {
-                  Object.keys(src.headers).forEach(function (k) {
-                    retryOptions.headers[k] = src.headers[k];
-                  });
-                }
-                retryOptions.headers["X-CSRF-Token"] = CSRF;
-                if (typeof src.body === "string") {
-                  try {
-                    var parsedBody = JSON.parse(src.body);
-                    if (parsedBody && parsedBody._csrf !== undefined) {
-                      parsedBody._csrf = CSRF;
-                      retryOptions.body = JSON.stringify(parsedBody);
-                    } else {
-                      retryOptions.body = src.body;
-                    }
-                  } catch (e) {
-                    retryOptions.body = src.body;
-                  }
-                }
-                // Retry request with cloned options
-                return requestBuilderJson(url, retryOptions);
-              }
-              var requestError = new Error(payload.message);
-              requestError.code = "CSRF_INVALID";
-              throw requestError;
+          (payload.code === "CSRF_INVALID" ||
+            (payload.message && payload.message.indexOf("CSRF") !== -1));
+
+        if (csrfFailure && retryCount === 0) {
+          if (csrfRefreshPromise === null) {
+            csrfRefreshPromise = refreshCsrfToken().finally(function () {
+              csrfRefreshPromise = null;
             });
           }
+          return csrfRefreshPromise.then(function (refreshed) {
+            if (!refreshed) {
+              var csrfError = new Error(payload.message);
+              csrfError.code = "CSRF_INVALID";
+              throw csrfError;
+            }
+
+            // Clone every original option field; never mutate the caller's
+            // Headers/FormData references.
+            var retryOptions = Object.assign({}, options);
+            var originalHeaders = options.headers || {};
+            var retryHeaders = new Headers(originalHeaders);
+            retryHeaders.set("X-CSRF-Token", CSRF);
+            retryOptions.headers = retryHeaders;
+
+            if (
+              typeof FormData !== "undefined" &&
+              options.body instanceof FormData
+            ) {
+              var clone = cloneOptionsBody(options.body);
+              if (options.body.has("_csrf")) {
+                clone.set("_csrf", CSRF);
+              }
+              retryOptions.body = clone;
+            } else if (
+              typeof options.body === "string" &&
+              (String(originalHeaders["Content-Type"] || "")
+                .toLowerCase()
+                .indexOf("json") !== -1 ||
+                String(originalHeaders["content-type"] || "")
+                  .toLowerCase()
+                  .indexOf("json") !== -1)
+            ) {
+              try {
+                var parsedBody = JSON.parse(options.body);
+                if (
+                  parsedBody &&
+                  typeof parsedBody === "object" &&
+                  Object.prototype.hasOwnProperty.call(parsedBody, "_csrf")
+                ) {
+                  parsedBody._csrf = CSRF;
+                  retryOptions.body = JSON.stringify(parsedBody);
+                }
+              } catch (parseError) {
+                // Leave non-JSON string bodies untouched.
+              }
+            }
+
+            var retryUrl = new URL(url, window.location.href);
+            if (retryUrl.searchParams.has("_csrf")) {
+              retryUrl.searchParams.set("_csrf", CSRF);
+            }
+            return requestBuilderJson(retryUrl.href, retryOptions, 1);
+          });
         }
 
         if (!response.ok || !payload || payload.success !== true) {
@@ -2649,6 +3447,7 @@
             payload && payload.code ? payload.code : "REQUEST_FAILED";
           requestError.details =
             payload && payload.errors ? payload.errors : [];
+          requestError.status = response.status;
           throw requestError;
         }
 
@@ -2660,6 +3459,15 @@
   function handleBuilderRequestError(error) {
     setStatus("error");
     hideBuilderErrorPanel();
+    // Callers higher up the stack may add their own toast; remember that this
+    // error already produced friendly feedback so it is only shown once.
+    if (error && typeof error === "object") {
+      try {
+        error.__builderHandled = true;
+      } catch (flagError) {
+        // Frozen error objects are fine - the duplicate guard simply misses.
+      }
+    }
 
     if (error && error.code === "AUTH_EXPIRED") {
       var btnSave = document.getElementById("tbSave");
@@ -3061,6 +3869,16 @@
     var result = {};
     var page = normalizePageSlug(activePage);
     var wrapper = editor.DomComponents.getWrapper();
+    // A shared page only renders one audience branch. Retain overrides for
+    // nodes absent from that branch so saving it cannot erase the other one.
+    wrapper.find('[data-bld-type="section"][data-bld-key]').forEach(function (section) {
+      var key = section.getAttributes()["data-bld-key"];
+      var retained = section.get("bldLoadedBaseOverrides");
+      if (retained && typeof retained === "object" && !Array.isArray(retained)) {
+        result[key] = JSON.parse(JSON.stringify(retained));
+      }
+    });
+    var seen = {};
 
     wrapper.find("[data-bld-node]").forEach(function (component) {
       var attrs = component.getAttributes();
@@ -3068,6 +3886,11 @@
       var section = currentSectionKey(component);
       var definition = baseNodeDefinition(page, section, nodeId);
       if (!definition || !section) return;
+      seen[section] = seen[section] || {};
+      if (!seen[section][nodeId]) {
+        if (result[section]) delete result[section][nodeId];
+        seen[section][nodeId] = true;
+      }
 
       var capabilities = BaseNodeUtils.definitionCapabilities(definition);
       var initial = component.get("bldBaseInitialState") || {
@@ -3092,16 +3915,32 @@
       }
     });
 
+    Object.keys(result).forEach(function (section) {
+      if (!Object.keys(result[section]).length) delete result[section];
+    });
     return result;
   }
 
-  function applyBaseOverrides(overrides) {
+  // Applies saved theme-content style/content overrides. The target page
+  // must be passed explicitly: during a page switch activePage still points
+  // at the outgoing page, which would silently skip every override.
+  function applyBaseOverrides(overrides, page) {
     if (!overrides || typeof overrides !== "object") return;
+
+    var targetPage = normalizePageSlug(page || activePage);
+    var wrapper = editor.DomComponents.getWrapper();
+    Object.keys(BUILDER_SECTIONS[targetPage] || {}).forEach(function (key) {
+      var section = wrapper.find('[data-bld-key="' + key + '"]')[0];
+      if (section) {
+        // Keep this on the section model so undo/restore snapshots carry it.
+        section.set("bldLoadedBaseOverrides", JSON.parse(JSON.stringify(overrides[key] || {})), { silent: true });
+      }
+    });
 
     Object.keys(overrides).forEach(function (section) {
       Object.keys(overrides[section] || {}).forEach(function (nodeId) {
         var override = overrides[section][nodeId] || {};
-        var definition = baseNodeDefinition(activePage, section, nodeId);
+        var definition = baseNodeDefinition(targetPage, section, nodeId);
         if (!definition) return;
 
         var capabilities = BaseNodeUtils.definitionCapabilities(definition);
@@ -3165,8 +4004,19 @@
 
     var titleEl = panel.querySelector(".builder-error-panel__title");
     var detailsEl = panel.querySelector(".builder-error-panel__details");
-    if (titleEl) titleEl.textContent = message || "Builder error";
-    if (detailsEl) detailsEl.textContent = details || "";
+    var toggleEl = panel.querySelector(".builder-error-panel__toggle");
+    if (titleEl) titleEl.textContent = message || "Something went wrong";
+    if (detailsEl) {
+      detailsEl.textContent = details || "";
+      // Technical details stay collapsed so a non-technical user sees a plain
+      // message first and can reveal the raw error only if support asks.
+      detailsEl.hidden = true;
+    }
+    if (toggleEl) {
+      toggleEl.hidden = !details;
+      toggleEl.setAttribute("aria-expanded", "false");
+      toggleEl.textContent = "Show technical details";
+    }
     panel.classList.add("is-visible");
   }
 
@@ -3174,6 +4024,22 @@
     var panel = document.getElementById("builderErrorPanel");
     if (panel) panel.classList.remove("is-visible");
   }
+
+  (function setupBuilderErrorPanelToggle() {
+    var panel = document.getElementById("builderErrorPanel");
+    if (!panel) return;
+    var toggleEl = panel.querySelector(".builder-error-panel__toggle");
+    var detailsEl = panel.querySelector(".builder-error-panel__details");
+    if (!toggleEl || !detailsEl) return;
+    on(toggleEl, "click", function () {
+      var expanded = toggleEl.getAttribute("aria-expanded") === "true";
+      toggleEl.setAttribute("aria-expanded", expanded ? "false" : "true");
+      detailsEl.hidden = expanded;
+      toggleEl.textContent = expanded
+        ? "Show technical details"
+        : "Hide technical details";
+    });
+  })();
 
   function normalizeStyleDeclarations(style) {
     var result = {};
@@ -3296,7 +4162,22 @@
         );
       });
       if (allIdSelectors) {
-        return false;
+        // GrapesJS moves component JSON styles into temporary #id rules.
+        // Persist custom elements using their stable instance classes so
+        // their original block design survives save, reload and publish.
+        var stableSelectors = rule.selectors.map(function (sel) {
+          var id = typeof sel === "string" ? sel.slice(1) : sel.name;
+          var component = editor.DomComponents.getById(id);
+          var attrs = component && component.getAttributes();
+          var instance = attrs && attrs["data-bld-instance"];
+          return attrs && attrs["data-bld-origin"] === "custom" &&
+            /^bld-[a-z0-9-]{8,64}$/.test(String(instance || ""))
+            ? "bld-i-" + instance : null;
+        });
+        if (stableSelectors.some(function (selector) { return !selector; })) {
+          return false;
+        }
+        rule.selectors = stableSelectors;
       }
       // Only keep rules with stable class selectors
       var allStable = rule.selectors.every(function (sel) {
@@ -3310,6 +4191,10 @@
         skipped += 1;
         return false;
       }
+      rule.selectors = rule.selectors.map(function (selector) {
+        return typeof selector === "string"
+          ? { name: selector, type: 1 } : selector;
+      });
       return true;
     });
 
@@ -3329,6 +4214,156 @@
     }
 
     return serialized;
+  }
+
+  var INSTANCE_ID_PATTERN = /^bld-[a-z0-9-]{8,64}$/;
+
+  // Serialization preflight (Step 14): every custom node below a registered
+  // section must carry a valid data-bld-instance and IDs must be unique.
+  // Corrupt imported data is reported before save; duplicates are never
+  // silently renumbered at publish time.
+  function assertSerializedInstanceIds(payload) {
+    var seen = {};
+
+    function walk(nodes, sectionKey, slot, path) {
+      if (!Array.isArray(nodes)) return;
+      nodes.forEach(function (node, index) {
+        if (!node || typeof node !== "object") return;
+        var nodePath =
+          sectionKey + "/" + slot + "/" + path + index;
+        var type = String(node.type || "");
+        var attrs =
+          node.attributes && typeof node.attributes === "object"
+            ? node.attributes
+            : {};
+        var instance = attrs["data-bld-instance"];
+        if (type !== "bld-section") {
+          if (
+            typeof instance !== "string" ||
+            !INSTANCE_ID_PATTERN.test(instance)
+          ) {
+            throw new Error(
+              "The canvas contains an element without a stable ID at " +
+                nodePath +
+                ". Reload the page and try again.",
+            );
+          }
+        }
+        if (typeof instance === "string" && INSTANCE_ID_PATTERN.test(instance)) {
+          if (Object.prototype.hasOwnProperty.call(seen, instance)) {
+            var duplicateError = new Error(
+              "Two elements share the same ID. Duplicate one again or reload the page before saving.",
+            );
+            duplicateError.code = "INSTANCE_ID_DUPLICATE";
+            duplicateError.details = {
+              instance: instance,
+              first: seen[instance],
+              second: nodePath,
+            };
+            throw duplicateError;
+          }
+          seen[instance] = nodePath;
+        }
+        if (Array.isArray(node.components)) {
+          walk(node.components, sectionKey, slot, nodePath + "/");
+        }
+      });
+    }
+
+    var sections = payload && payload.sections;
+    if (!sections || typeof sections !== "object") return;
+    Object.keys(sections).forEach(function (sectionKey) {
+      var patch = sections[sectionKey] || {};
+      walk(patch.before, sectionKey, "before", "");
+      walk(patch.after, sectionKey, "after", "");
+    });
+  }
+
+  // The server validator accepts at most 250 components per saved layout
+  // (core/lib/theme_builder_validator.php). Keep the exact same budget on the
+  // client so a very long page fails with plain-language guidance before the
+  // request is sent, instead of a technical 422 after the user's work.
+  var MAX_LAYOUT_COMPONENT_COUNT = 250;
+
+  function countSerializedComponents(components) {
+    var count = 0;
+    function walk(list) {
+      if (!Array.isArray(list)) return;
+      list.forEach(function (component) {
+        if (!component || typeof component !== "object") return;
+        count += 1;
+        var attrs = component.attributes || {};
+        if (isDynamicPreviewBlockId(attrs["data-bld-block-id"] || component.type)) {
+          return; // preview rows are not serialized, so they do not count
+        }
+        walk(component.components);
+      });
+    }
+    walk(components);
+    return count;
+  }
+
+  function layoutComponentCount(payload) {
+    var sections = payload && payload.sections;
+    if (!sections || typeof sections !== "object") return 0;
+    var count = 0;
+    Object.keys(sections).forEach(function (key) {
+      var patch = sections[key] || {};
+      count += countSerializedComponents(patch.before);
+      count += countSerializedComponents(patch.after);
+    });
+    return count;
+  }
+
+  function pageComponentLimitMessage() {
+    return (
+      "This page is full (" +
+      MAX_LAYOUT_COMPONENT_COUNT +
+      " elements maximum). Remove a section you no longer need, or build the rest on another page."
+    );
+  }
+
+  // Single budget gate for every insertion path (click add, replace selected
+  // section, ready-made page/makeover). Without this, replace/makeover could
+  // exceed the server cap and the owner only found out at save time.
+  function ensureInsertionBudget(incomingContents, removedModels) {
+    var incoming;
+    try {
+      incoming = countSerializedComponents(incomingContents || []);
+    } catch (incomingError) {
+      toast(
+        "That layout could not be prepared. Reload the builder and try again.",
+        "error",
+        5000,
+      );
+      return false;
+    }
+    var removed = 0;
+    if (removedModels && removedModels.length) {
+      try {
+        removed = countSerializedComponents(
+          JSON.parse(JSON.stringify(removedModels)),
+        );
+      } catch (removedError) {
+        removed = 0;
+      }
+    }
+    var current;
+    try {
+      current = layoutComponentCount({ sections: collectSectionPatches() });
+    } catch (collectError) {
+      toast(
+        "The page could not be checked. Reload the builder and try again.",
+        "warn",
+        5000,
+      );
+      return false;
+    }
+    if (current - removed + incoming > MAX_LAYOUT_COMPONENT_COUNT) {
+      toast(pageComponentLimitMessage(), "warn", 6500);
+      return false;
+    }
+    return true;
   }
 
   function buildSavePayload(page) {
@@ -3364,6 +4399,21 @@
       throw new Error("Builder styles are not in a saveable format.");
     }
 
+    // Fail before any request is sent when instance IDs are missing or
+    // duplicated in what we are about to save.
+    assertSerializedInstanceIds(payload);
+
+    // Fail before the request when the page outgrew the server's component
+    // budget. A technical 422 would otherwise arrive after the user finished
+    // their work.
+    var componentCount = layoutComponentCount(payload);
+    if (componentCount > MAX_LAYOUT_COMPONENT_COUNT) {
+      var limitError = new Error(pageComponentLimitMessage());
+      limitError.code = "COMPONENT_LIMIT";
+      limitError.details = { count: componentCount };
+      throw limitError;
+    }
+
     return payload;
   }
 
@@ -3386,6 +4436,53 @@
   // storeToServer removed - use buildSavePayload + storePayloadToServer
 
   // -- Mount GrapesJS panels into our custom containers -----
+  var _libraryFilter = null;
+  var _libraryRenderedSignature = "";
+
+  function blockLibrarySignature(blocks) {
+    return blocks.map(function (block) {
+      return block.get("id");
+    }).join("|");
+  }
+
+  function renderBlockLibrary() {
+    var blocks = SectionLibrary.orderedBlocks(editor);
+    _libraryRenderedSignature = blockLibrarySignature(blocks);
+    return editor.BlockManager.render(blocks);
+  }
+
+  function refreshBlockLibrary() {
+    var host = document.getElementById("blocksContainer");
+    if (!host || !_managersDidMount) return;
+
+    var blocks = SectionLibrary.orderedBlocks(editor);
+    var signature = blockLibrarySignature(blocks);
+
+    if (signature !== _libraryRenderedSignature) {
+      var scrollTop = host.scrollTop;
+      var focused = document.activeElement;
+      var focusedId = focused && host.contains(focused)
+        ? focused.getAttribute("data-id")
+        : null;
+
+      _libraryRenderedSignature = signature;
+      var rendered = editor.BlockManager.render(blocks);
+      if (rendered) host.replaceChildren(rendered);
+      host.scrollTop = scrollTop;
+
+      if (focusedId) {
+        $$(".gjs-block", host).some(function (card) {
+          if (card.getAttribute("data-id") !== focusedId) return false;
+          card.focus({ preventScroll: true });
+          return true;
+        });
+      }
+    }
+
+    if (_libraryFilter) _libraryFilter();
+    updateHiddenBlocksNote();
+  }
+
   var _managersDidMount = false;
   function mountManagers() {
     if (_managersDidMount) return; // Prevent double-mount
@@ -3404,7 +4501,7 @@
     var traitsHost = document.getElementById("traitsContainer");
     var layersHost = document.getElementById("layersContainer");
 
-    var bmEl = bm ? bm.render() : null;
+    var bmEl = bm ? renderBlockLibrary() : null;
     var selEl = sel ? sel.render() : null;
     var smEl = sm ? sm.render() : null;
     var tmEl = tm ? tm.render() : null;
@@ -3418,12 +4515,10 @@
     enhanceLayerDragHints();
     setupLayerDragAssist();
     setupDropIndicatorMirror();
+    setupSmoothCanvasDragScroll();
 
-    var count = bm ? bm.getAll().length : 0;
-    var countEl = document.getElementById("blocksCount");
-    if (countEl) countEl.textContent = String(count);
     setupBlockClickToAdd();
-    setupQuickAddSections();
+    editor.on("smm:library-policy-applied", refreshBlockLibrary);
 
     // Also display component count in canvas footer when selection changes
     function updateComponentCount() {
@@ -3434,7 +4529,14 @@
         el.textContent = "body (" + n + " components)";
       }
     }
-    editor.on("component:add component:remove", updateComponentCount);
+    var componentCountFrame = null;
+    editor.on("component:add component:remove", function () {
+      if (componentCountFrame !== null) return;
+      componentCountFrame = requestAnimationFrame(function () {
+        componentCountFrame = null;
+        updateComponentCount();
+      });
+    });
   }
 
   // -- Layers panel: drag affordances + canvas drop assist -----
@@ -3854,7 +4956,8 @@
       // small hops between nearby rows must not jitter the canvas.
       var comfortTop = viewH * 0.2;
       var comfortBottom = viewH * 0.8;
-      if (bounds.top >= comfortTop && bounds.bottom <= comfortBottom) return;
+      if ((bounds.top >= comfortTop && bounds.bottom <= comfortBottom) ||
+          (bounds.top <= comfortTop && bounds.bottom >= comfortBottom)) return;
       var targetTop =
         bounds.top +
         win.pageYOffset -
@@ -3984,6 +5087,8 @@
       if (!dragging && !rafId) return;
       dragging = false;
       layerDropDragging = false;
+      if (canvasScrollAnim && canvasScrollAnim.raf) cancelAnimationFrame(canvasScrollAnim.raf);
+      canvasScrollAnim = null;
       dragRow = null;
       lastKey = "";
       if (rafId) {
@@ -4028,7 +5133,7 @@
     // Returns true while the vendor placeholder stays visible.
     function update() {
       // The layer-row drag assist owns its own band while it runs.
-      if (layerDropDragging) {
+      if (layerDropDragging || _dragLibraryBlockId) {
         hideDropMirrorBand();
         return false;
       }
@@ -4054,7 +5159,7 @@
 
     setInterval(function () {
       if (tracking || rafId) return;
-      if (layerDropDragging) return;
+      if (layerDropDragging || !_canvasGestureActive) return;
       var placer = document.querySelector(".gjs-tools .gjs-placeholder");
       if (!placer) return;
       var rect = placer.getBoundingClientRect();
@@ -4072,6 +5177,123 @@
       },
       true,
     );
+  }
+
+  // The canvas is CSS-scaled. Vendor edge scrolling compares logical iframe
+  // pointer coordinates with its scaled rectangle and can scroll in mid-page.
+  // Own the public scroll hooks so only the iframe scrolls, at visible edges.
+  function setupSmoothCanvasDragScroll() {
+    var canvas = editor.Canvas;
+    if (!canvas || typeof canvas.startAutoscroll !== "function" ||
+        typeof canvas.stopAutoscroll !== "function") return;
+    var originalStart = canvas.startAutoscroll;
+    var originalStop = canvas.stopAutoscroll;
+    var frameId = null;
+    var endFrame = null;
+    var pointer = null;
+    var lastTime = null;
+    var boundDocuments = [];
+    function updatePointer(event, insideFrame) {
+      var point = event.touches && event.touches[0] ? event.touches[0] : event;
+      pointer = { x: point.clientX, y: point.clientY, insideFrame: insideFrame };
+    }
+    function outerMove(event) { updatePointer(event, false); }
+    function innerMove(event) { updatePointer(event, true); }
+    function tick(time) {
+      frameId = null;
+      if (!_canvasGestureActive) return;
+      var elapsed = lastTime === null ? 0 : Math.min(40, time - lastTime);
+      lastTime = time;
+      var frame = canvas.getFrameEl();
+      if (frame && pointer) {
+        var rect = frame.getBoundingClientRect();
+        var scale = rect.height / Math.max(1, frame.clientHeight);
+        var x = pointer.insideFrame ? rect.left + pointer.x * scale : pointer.x;
+        var y = pointer.insideFrame ? rect.top + pointer.y * scale : pointer.y;
+        if (scale > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+          var edge = Math.min(32, rect.height / 5);
+          var relativeY = y - rect.top;
+          var speed = relativeY < edge ? -(1 - relativeY / edge)
+            : relativeY > rect.height - edge ? 1 - (rect.height - relativeY) / edge : 0;
+          if (speed && elapsed && frame.contentWindow) {
+            frame.contentWindow.scrollBy(0, speed * 400 * elapsed / 1000 / scale);
+          }
+        }
+      }
+      frameId = requestAnimationFrame(tick);
+    }
+    function start() {
+      if (endFrame !== null) { cancelAnimationFrame(endFrame); endFrame = null; }
+      originalStop.call(canvas);
+      _canvasGestureActive = true;
+      document.body.classList.add("builder-is-dragging");
+      var doc = canvas.getDocument();
+      if (doc && doc.body) doc.body.classList.add("bld-canvas-dragging");
+      if (frameId === null) { lastTime = null; frameId = requestAnimationFrame(tick); }
+    }
+    function stop() {
+      originalStop.call(canvas);
+      if (frameId !== null) { cancelAnimationFrame(frameId); frameId = null; }
+      pointer = null;
+      lastTime = null;
+      if (endFrame !== null || !_canvasGestureActive) return;
+      // Selection during a drop must not open a panel and resize the target.
+      endFrame = requestAnimationFrame(function () {
+        endFrame = null;
+        _canvasGestureActive = false;
+        document.body.classList.remove("builder-is-dragging");
+        var doc = canvas.getDocument();
+        if (doc && doc.body) doc.body.classList.remove("bld-canvas-dragging");
+      });
+    }
+    function bindFrame() {
+      var doc = canvas.getDocument();
+      if (!doc || boundDocuments.indexOf(doc) !== -1) return;
+      boundDocuments.push(doc);
+      doc.addEventListener("pointermove", innerMove, { capture: true, passive: true });
+      doc.addEventListener("mousemove", innerMove, { capture: true, passive: true });
+      doc.addEventListener("dragover", innerMove, { capture: true, passive: true });
+      doc.addEventListener("touchmove", innerMove, { capture: true, passive: true });
+      doc.addEventListener("mouseup", stop, true);
+      doc.addEventListener("touchend", stop, true);
+      doc.addEventListener("touchcancel", stop, true);
+      doc.addEventListener("keydown", cancelOnEscape, true);
+    }
+    function cancelOnEscape(event) { if (event.key === "Escape") stop(); }
+    canvas.startAutoscroll = start;
+    canvas.stopAutoscroll = stop;
+    editor.on("block:drag:start", start);
+    editor.on("block:drag:stop smm:page-changed", stop);
+    editor.on("load canvas:frame:load smm:page-loaded", bindFrame);
+    document.addEventListener("pointermove", outerMove, { capture: true, passive: true });
+    document.addEventListener("mousemove", outerMove, { capture: true, passive: true });
+    document.addEventListener("dragover", outerMove, { capture: true, passive: true });
+    document.addEventListener("touchmove", outerMove, { capture: true, passive: true });
+    document.addEventListener("mouseup", stop, true);
+    document.addEventListener("touchend", stop, true);
+    document.addEventListener("touchcancel", stop, true);
+    document.addEventListener("keydown", cancelOnEscape, true);
+    window.addEventListener("blur", stop);
+    bindFrame();
+    editor.on("destroy", function () {
+      stop();
+      if (endFrame !== null) cancelAnimationFrame(endFrame);
+      _canvasGestureActive = false;
+      canvas.startAutoscroll = originalStart;
+      canvas.stopAutoscroll = originalStop;
+      document.body.classList.remove("builder-is-dragging");
+      [document].concat(boundDocuments).forEach(function (doc) {
+        doc.removeEventListener("pointermove", doc === document ? outerMove : innerMove, true);
+        doc.removeEventListener("mousemove", doc === document ? outerMove : innerMove, true);
+        doc.removeEventListener("dragover", doc === document ? outerMove : innerMove, true);
+        doc.removeEventListener("touchmove", doc === document ? outerMove : innerMove, true);
+        doc.removeEventListener("mouseup", stop, true);
+        doc.removeEventListener("touchend", stop, true);
+        doc.removeEventListener("touchcancel", stop, true);
+        doc.removeEventListener("keydown", cancelOnEscape, true);
+      });
+      window.removeEventListener("blur", stop);
+    });
   }
 
   // -- Inspector tabs -----
@@ -4111,133 +5333,386 @@
   function setupBlockSearch() {
     var input = $("#blockSearch");
     var empty = document.getElementById("blockSearchEmpty");
-    var _searchTimer = null;
+    var host = document.getElementById("blocksContainer");
+    var chips = document.getElementById("bldGoalChips");
+    var results = document.getElementById("bldLibraryResults");
+    var count = document.getElementById("blocksCount");
+    var timer = null;
     var activeGoal = "all";
+    var categorySnapshot = null;
+    var clearSearch = document.getElementById("bldClearSearch");
+    var resetLibrary = document.getElementById("bldResetLibrary");
 
-    var SYNONYMS = {
-      price: ["pricing", "cost", "plan", "rate", "service"],
-      pricing: ["price", "cost", "plan", "rate", "service"],
-      cost: ["price", "pricing"],
-      rate: ["price", "pricing"],
-      plan: ["pricing", "price"],
-      star: ["review", "rating", "testimonial", "trust", "feedback"],
-      review: ["star", "rating", "testimonial", "trust", "feedback"],
-      rating: ["review", "star", "testimonial"],
-      testimonial: ["review", "star", "feedback"],
-      questions: ["faq", "help", "support", "answers"],
-      question: ["faq", "help", "support", "answers"],
-      faq: ["question", "help", "support", "answers"],
-      help: ["support", "faq", "ticket", "contact"],
-      support: ["help", "ticket", "contact"],
-      contact: ["support", "ticket", "email", "help"],
-      ticket: ["support", "tickets", "contact"],
-      tickets: ["ticket", "support", "contact"],
-      banner: ["hero", "announcement", "header", "alert"],
-      hero: ["banner", "headline", "intro", "announcement"],
-      header: ["hero", "banner", "navbar"],
-      api: ["key", "doc", "developer", "endpoint"],
-      stats: ["counter", "number", "metrics", "data"],
-      counter: ["stats", "metrics"],
-      order: ["form", "services", "mass"],
-      service: ["services", "pricing", "catalog"],
-      services: ["service", "pricing", "catalog"]
-    };
+    if (!host) return;
 
-    var GOAL_KEYWORDS = {
-      attention: ["hero", "banner", "announcement", "alert", "headline", "intro"],
-      sell: ["pricing", "service", "order", "catalog", "feature", "table"],
-      trust: ["review", "stat", "counter", "metric", "faq", "trust", "testimonial"],
-      help: ["support", "ticket", "contact", "api", "help", "guide", "faq"],
-      basics: ["text", "heading", "picture", "image", "button", "spacer", "divider", "column", "row", "container", "section", "box"]
-    };
-
-    function filterBlocks() {
-      var q = (input && input.value ? input.value : "").trim().toLowerCase();
-      var synList = [];
-      if (q && SYNONYMS[q]) {
-        synList = SYNONYMS[q];
-      }
-
-      $$("#blocksContainer .gjs-block").forEach(function (b) {
-        var label = (b.textContent || "").toLowerCase();
-        var blockId = (b.getAttribute("data-id") || "").toLowerCase();
-        var policyHidden = b.getAttribute("data-policy-hidden") === "1";
-
-        var matchesQuery = !q || label.indexOf(q) !== -1 || blockId.indexOf(q) !== -1;
-        if (!matchesQuery && synList.length > 0) {
-          for (var i = 0; i < synList.length; i++) {
-            if (label.indexOf(synList[i]) !== -1 || blockId.indexOf(synList[i]) !== -1) {
-              matchesQuery = true;
-              break;
-            }
-          }
-        }
-
-        var matchesGoal = true;
-        if (activeGoal !== "all" && GOAL_KEYWORDS[activeGoal]) {
-          matchesGoal = false;
-          var kws = GOAL_KEYWORDS[activeGoal];
-          for (var k = 0; k < kws.length; k++) {
-            if (label.indexOf(kws[k]) !== -1 || blockId.indexOf(kws[k]) !== -1) {
-              matchesGoal = true;
-              break;
-            }
-          }
-        }
-
-        b.style.display = matchesQuery && matchesGoal && !policyHidden ? "" : "none";
-      });
-
-      $$("#blocksContainer .gjs-block-category").forEach(function (cat) {
-        var blocks = cat.querySelectorAll(".gjs-block");
-        var anyVisible = Array.prototype.some.call(blocks, function (b) {
-          return b.style.display !== "none";
-        });
-        cat.style.display = anyVisible ? "" : "none";
-      });
-
-      if (empty) {
-        var visibleCount = $$("#blocksContainer .gjs-block").filter(function (block) {
-          return block.style.display !== "none";
-        }).length;
-        empty.hidden = visibleCount > 0 || (!q && activeGoal === "all");
-      }
+    // The goal chips are a single-row scroller. Wrap it with a right-edge
+    // fade so a half-scrolled chip never shows as a clipped glyph.
+    if (chips && chips.parentElement &&
+      !chips.parentElement.classList.contains("bld-chip-scroller")) {
+      var chipScroller = document.createElement("div");
+      chipScroller.className = "bld-chip-scroller";
+      var chipFade = document.createElement("span");
+      chipFade.className = "bld-chip-fade";
+      chipFade.setAttribute("aria-hidden", "true");
+      chips.parentElement.insertBefore(chipScroller, chips);
+      chipScroller.appendChild(chips);
+      chipScroller.appendChild(chipFade);
     }
 
-    // Goal chips injection
-    var blocksContainer = document.getElementById("blocksContainer");
-    var existingChips = document.getElementById("bldGoalChips");
-    if (!existingChips && blocksContainer && blocksContainer.parentNode) {
-      var chipsWrap = document.createElement("div");
-      chipsWrap.id = "bldGoalChips";
-      chipsWrap.className = "bld-goal-chips";
-      chipsWrap.setAttribute("role", "tablist");
-      chipsWrap.setAttribute("aria-label", "Filter sections by goal");
-      chipsWrap.innerHTML =
-        '<button type="button" class="bld-goal-chip is-active" data-goal="all">All</button>' +
-        '<button type="button" class="bld-goal-chip" data-goal="attention">Get attention</button>' +
-        '<button type="button" class="bld-goal-chip" data-goal="sell">Sell services</button>' +
-        '<button type="button" class="bld-goal-chip" data-goal="trust">Build trust</button>' +
-        '<button type="button" class="bld-goal-chip" data-goal="help">Help customers</button>' +
-        '<button type="button" class="bld-goal-chip" data-goal="basics">Basics</button>';
-      blocksContainer.parentNode.insertBefore(chipsWrap, blocksContainer);
+    function categoryModel(groupId) {
+      return editor.BlockManager.getCategories().get(
+        "library-" + groupId,
+      );
+    }
 
-      chipsWrap.querySelectorAll(".bld-goal-chip").forEach(function (chip) {
-        on(chip, "click", function () {
-          chipsWrap.querySelectorAll(".bld-goal-chip").forEach(function (c) {
-            c.classList.remove("is-active");
-          });
-          chip.classList.add("is-active");
-          activeGoal = chip.getAttribute("data-goal") || "all";
-          filterBlocks();
+    function pageLabelFor(pageSelect) {
+      if (pageSelect && pageSelect.selectedOptions.length) {
+        return pageSelect.selectedOptions[0].textContent
+          .replace(/^[●○]\s*/, "")
+          .replace(/\s*\*$/, "")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+      return String(currentPage() || "");
+    }
+
+    function blockIdForNode(node) {
+      if (!node || node.nodeType !== 1) return "";
+      var direct = node.getAttribute("data-id");
+      if (direct) return direct;
+      var inner = node.querySelector(".gjs-block[data-id]");
+      return inner ? inner.getAttribute("data-id") : "";
+    }
+
+    // Recommended-first order inside each category. Re-ordering is skipped
+    // when the order already matches so a filter pass never churns the DOM
+    // (and the card-enhancement MutationObserver) for nothing.
+    function sortCategoryBlocks(categoryEl, libraryPage) {
+      var content = categoryEl.querySelector(".gjs-blocks-c");
+      if (!content) return;
+      var nodes = [];
+      Array.prototype.forEach.call(content.children, function (child) {
+        if (child.nodeType === 1 && blockIdForNode(child)) nodes.push(child);
+      });
+      if (nodes.length < 2) return;
+
+      var rows = nodes.map(function (node, index) {
+        var recommended = SectionLibrary.isRecommended(
+          blockIdForNode(node),
+          libraryPage,
+        ) ? 0 : 1;
+        return { node: node, rank: recommended, index: index };
+      });
+      rows.sort(function (left, right) {
+        return left.rank - right.rank || left.index - right.index;
+      });
+      var changed = rows.some(function (row, index) {
+        return nodes[index] !== row.node;
+      });
+      if (!changed) return;
+
+      var fragment = document.createDocumentFragment();
+      rows.forEach(function (row) {
+        fragment.appendChild(row.node);
+      });
+      content.appendChild(fragment);
+    }
+
+    function updateCategoryCount(categoryEl, filtering) {
+      var title = categoryEl.querySelector(".gjs-title");
+      if (!title) return;
+      var countEl = title.querySelector(".bld-category-count");
+      if (!countEl) {
+        countEl = document.createElement("span");
+        countEl.className = "bld-category-count";
+        title.appendChild(countEl);
+      }
+      var total = 0;
+      var visible = 0;
+      $$(".gjs-block", categoryEl).forEach(function (card) {
+        // Sections the current page does not allow are not part of the count:
+        // the header should describe what an owner can actually add here.
+        if (card.getAttribute("data-policy-hidden") === "1") return;
+        var item = card.closest(".bld-library-item");
+        var cardVisible =
+          card.style.display !== "none" && !(item && item.hidden);
+        total += 1;
+        if (cardVisible) visible += 1;
+      });
+      countEl.textContent = filtering && visible !== total
+        ? visible + "/" + total
+        : String(visible);
+      countEl.title = filtering && visible !== total
+        ? visible + " of " + total + " shown by the current filter"
+        : visible + (visible === 1 ? " item" : " items") + " on this page";
+    }
+
+    function filterBlocks() {
+      var query = input ? input.value.trim().toLowerCase() : "";
+      var pageSelect = document.getElementById("tbPageSelect");
+      var libraryPage = pageSelect ? pageSelect.value : currentPage();
+      var pageLabel = pageLabelFor(pageSelect);
+      var context = document.getElementById("bldLibraryContext");
+      var recommendedAvailable = SectionLibrary.entries.some(function (entry) {
+        var block = editor.BlockManager.get(entry[0]);
+        return block && !block.get("hidden") && SectionLibrary.isRecommended(entry[0], libraryPage);
+      });
+      var recommendedChip = chips && chips.querySelector('[data-goal="recommended"]');
+      if (recommendedChip) {
+        recommendedChip.disabled = !recommendedAvailable;
+        recommendedChip.title = recommendedAvailable ? "Suggested starting points for this page" : "Browse All for designs on this page";
+      }
+      if (!recommendedAvailable && activeGoal === "recommended") {
+        activeGoal = "all";
+        if (chips) $$("[data-goal]", chips).forEach(function (button) {
+          var active = button.getAttribute("data-goal") === "all";
+          button.classList.toggle("is-active", active);
+          button.setAttribute("aria-pressed", active ? "true" : "false");
         });
+      }
+      var filtering = Boolean(query || activeGoal !== "all");
+      var availableSections = 0;
+      var recommendedSections = 0;
+      var matchingItems = 0;
+      var matchingGroups = Object.create(null);
+
+      if (filtering && categorySnapshot === null) {
+        categorySnapshot = Object.create(null);
+        SectionLibrary.groups.forEach(function (group) {
+          var category = categoryModel(group.id);
+          if (category) {
+            categorySnapshot[group.id] = category.get("open");
+          }
+        });
+      }
+
+      if (!filtering && categorySnapshot !== null) {
+        Object.keys(categorySnapshot).forEach(function (groupId) {
+          var category = categoryModel(groupId);
+          if (category) category.set("open", categorySnapshot[groupId]);
+        });
+        categorySnapshot = null;
+      }
+
+      var recentBlockIds = activeGoal === "recent" ? readStoredBlockList(RECENT_BLOCKS_KEY) : [];
+      $$(".gjs-block", host).forEach(function (card) {
+        var blockId = card.getAttribute("data-id");
+        var block = blockId ? editor.BlockManager.get(blockId) : null;
+        var entry = SectionLibrary.entryById(blockId);
+        var policyAllowed = Boolean(block && !block.get("hidden"));
+        var goalMatches =
+          activeGoal === "recommended"
+            ? SectionLibrary.isRecommended(blockId, libraryPage)
+            : activeGoal === "favourites"
+              ? isFavouriteBlock(blockId)
+              : activeGoal === "recent"
+                ? recentBlockIds.indexOf(String(blockId || "")) !== -1
+                : SectionLibrary.matchesGoal(entry, activeGoal);
+        var matches = Boolean(
+          entry &&
+          policyAllowed &&
+          SectionLibrary.matchesQuery(entry, query) &&
+          goalMatches,
+        );
+
+        var itemBadge = card.parentElement.querySelector(".bld-card-recommended");
+        if (itemBadge) itemBadge.hidden = !SectionLibrary.isRecommended(blockId, libraryPage);
+        card.setAttribute(
+          "data-policy-hidden",
+          policyAllowed ? "0" : "1",
+        );
+        card.style.display = matches ? "" : "none";
+        var item = card.closest(".bld-library-item");
+        if (item) item.hidden = !matches;
+        card.setAttribute("aria-hidden", matches ? "false" : "true");
+        card.setAttribute("tabindex", matches ? "0" : "-1");
+
+        if (policyAllowed && SectionLibrary.isSection(entry)) {
+          availableSections += 1;
+          if (SectionLibrary.isRecommended(blockId, libraryPage)) {
+            recommendedSections += 1;
+          }
+        }
+
+        if (matches) {
+          matchingItems += 1;
+          matchingGroups[entry[2]] = true;
+        }
+      });
+
+      $$(".gjs-block-category", host).forEach(function (categoryEl) {
+        var firstCard = categoryEl.querySelector(".gjs-block");
+        var groupId = firstCard
+          ? firstCard.getAttribute("data-library-group")
+          : "";
+        var hasMatches = Boolean(matchingGroups[groupId]);
+
+        categoryEl.style.display = hasMatches ? "" : "none";
+        categoryEl.setAttribute("data-library-group", groupId || "");
+
+        var category = groupId ? categoryModel(groupId) : null;
+        if (filtering && hasMatches && category) {
+          category.set("open", true);
+        }
+
+        var title = categoryEl.querySelector(".gjs-title");
+        if (title && category) {
+          title.setAttribute(
+            "aria-expanded",
+            category.get("open") ? "true" : "false",
+          );
+        }
+
+        // Recommended sections rise to the top of their group, and every
+        // group header states how many items it currently shows.
+        sortCategoryBlocks(categoryEl, libraryPage);
+        updateCategoryCount(categoryEl, filtering);
+      });
+
+      if (context) {
+        var pageName = pageLabel || "this page";
+        if (filtering && !query) {
+          var filterContextNames = {
+            favourites: "Your saved sections",
+            recent: "Recently added sections",
+            recommended: "Recommended starting points",
+            attention: "Sections that get attention",
+            sell: "Sections that sell services",
+            trust: "Sections that build trust",
+            help: "Sections that help customers",
+            basics: "Basic elements",
+          };
+          context.textContent =
+            (filterContextNames[activeGoal] || "Filtered sections") +
+            " for " + pageName;
+        } else {
+          context.textContent = recommendedSections > 0
+            ? recommendedSections + " recommended for " + pageName
+            : availableSections + " ready-made " +
+              (availableSections === 1 ? "section" : "sections") +
+              " for " + pageName;
+        }
+      }
+
+      if (count) {
+        count.textContent = String(availableSections);
+        count.title = availableSections +
+          " ready-made sections available on this page";
+      }
+
+      if (results) {
+        var goalNames = {
+          recommended: "recommended",
+          favourites: "saved",
+          recent: "recent",
+          attention: "get attention",
+          sell: "sell services",
+          trust: "build trust",
+          help: "help customers",
+          basics: "basic elements"
+        };
+        var filterName = goalNames[activeGoal] || "";
+        results.textContent = filtering
+          ? matchingItems + " matching " +
+            (matchingItems === 1 ? "item" : "items") +
+            (query
+              ? ' for "' + input.value.trim() + '"'
+              : filterName
+                ? " in " + filterName
+                : "")
+          : availableSections + " ready-made " +
+            (availableSections === 1 ? "section" : "sections") +
+            " to choose from.";
+      }
+
+      if (empty) {
+        empty.hidden = matchingItems > 0;
+        if (matchingItems === 0) {
+          var emptyStrong = empty.querySelector("strong");
+          var emptySpan = empty.querySelector("span");
+          var emptyIcon = empty.querySelector("i");
+          var emptyReset = empty.querySelector("#bldResetLibrary");
+          if (query) {
+            if (emptyStrong) emptyStrong.textContent = "No matching sections or elements";
+            if (emptySpan) emptySpan.textContent = "Try another search or choose All.";
+            if (emptyIcon) emptyIcon.className = "fa-solid fa-magnifying-glass";
+            if (emptyReset) emptyReset.textContent = "Show all sections";
+          } else if (activeGoal === "favourites") {
+            if (emptyStrong) emptyStrong.textContent = "Nothing saved yet";
+            if (emptySpan) emptySpan.textContent = "Hover a section and click its star to keep it here for later.";
+            if (emptyIcon) emptyIcon.className = "fa-regular fa-star";
+            if (emptyReset) emptyReset.textContent = "Browse all sections";
+          } else if (activeGoal === "recent") {
+            if (emptyStrong) emptyStrong.textContent = "No recent sections yet";
+            if (emptySpan) emptySpan.textContent = "Sections you add will appear here for quick reuse.";
+            if (emptyIcon) emptyIcon.className = "fa-regular fa-clock";
+            if (emptyReset) emptyReset.textContent = "Browse all sections";
+          } else if (activeGoal === "recommended") {
+            if (emptyStrong) emptyStrong.textContent = "No recommendations for this page yet";
+            if (emptySpan) emptySpan.textContent = "Choose All to see every section that works on this page.";
+            if (emptyIcon) emptyIcon.className = "fa-regular fa-lightbulb";
+            if (emptyReset) emptyReset.textContent = "Show every section";
+          } else if (activeGoal !== "all") {
+            if (emptyStrong) emptyStrong.textContent = "Nothing in this category for this page";
+            if (emptySpan) emptySpan.textContent = "Choose All to see the sections that work on this page.";
+            if (emptyIcon) emptyIcon.className = "fa-solid fa-filter";
+            if (emptyReset) emptyReset.textContent = "Show all sections";
+          }
+        }
+      }
+      updateHiddenBlocksNote();
+
+      if (clearSearch) clearSearch.hidden = !query;
+    }
+
+    if (chips) {
+      on(chips, "click", function (event) {
+        var chip = event.target.closest("[data-goal]");
+        if (!chip || !chips.contains(chip)) return;
+
+        activeGoal = chip.getAttribute("data-goal") || "all";
+        $$("[data-goal]", chips).forEach(function (button) {
+          var active = button === chip;
+          button.classList.toggle("is-active", active);
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+
+        clearTimeout(timer);
+        filterBlocks();
       });
     }
 
     on(input, "input", function () {
-      clearTimeout(_searchTimer);
-      _searchTimer = setTimeout(filterBlocks, 200);
+      clearTimeout(timer);
+      timer = setTimeout(filterBlocks, 150);
     });
+
+    on(clearSearch, "click", function () {
+      if (input) input.value = "";
+      clearTimeout(timer);
+      filterBlocks();
+      if (input) input.focus();
+    });
+
+    on(resetLibrary, "click", function () {
+      if (input) input.value = "";
+      activeGoal = "all";
+      clearTimeout(timer);
+
+      if (chips) {
+        $$("[data-goal]", chips).forEach(function (button) {
+          var active = button.getAttribute("data-goal") === "all";
+          button.classList.toggle("is-active", active);
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+      }
+
+      filterBlocks();
+      if (input) input.focus();
+    });
+
+    _libraryFilter = filterBlocks;
+    filterBlocks();
   }
 
   // "No silent hiding": when the current page hides sections that exist for
@@ -4245,21 +5720,30 @@
   function updateHiddenBlocksNote() {
     var note = document.getElementById("bldHiddenNote");
     if (!note) return;
-    var host = document.getElementById("blocksContainer");
-    if (!host) return;
-    var hidden = host.querySelectorAll('.gjs-block[data-policy-hidden="1"]');
-    if (!hidden.length) {
-      note.hidden = true;
-      note.innerHTML = "";
-      return;
-    }
-    var count = hidden.length;
-    note.innerHTML =
-      "<strong>" +
-      count +
-      (count === 1 ? " more section works" : " more sections work") +
-      "</strong> on other pages - not on this one. Click to change page.";
-    note.hidden = false;
+
+    var hiddenCount = SectionLibrary.entries.filter(function (entry) {
+      if (!SectionLibrary.isSection(entry)) return false;
+
+      var block = editor.BlockManager.get(entry[0]);
+      if (!block || !block.get("hidden")) return false;
+
+      return Object.keys(BUILDER_BLOCK_POLICIES || {}).some(
+        function (slug) {
+          var policy = BUILDER_BLOCK_POLICIES[slug] || {};
+          return (policy.visible_ids || []).indexOf(entry[0]) !== -1;
+        },
+      );
+    }).length;
+
+    note.hidden = hiddenCount === 0;
+    note.textContent = hiddenCount
+      ? hiddenCount + " more " +
+        (hiddenCount === 1 ? "section is" : "sections are") +
+        " on other pages."
+      : "";
+    note.title = hiddenCount
+      ? "Choose a page to see those sections"
+      : "";
   }
 
   (function setupHiddenBlocksNote() {
@@ -4361,11 +5845,16 @@
   })();
 
   var _lastBlockDragAt = 0;
+  var _dragLibraryBlockId = null;
+  var _dragLibraryPlacement = null;
 
   function componentSection(component) {
     while (component) {
       var attrs = component.getAttributes ? component.getAttributes() : {};
-      if (attrs["data-bld-type"] === "section") return component;
+      if (
+        attrs["data-bld-type"] === "section" &&
+        attrs["data-bld-key"]
+      ) return component;
       component = component.parent && component.parent();
     }
     return null;
@@ -4412,9 +5901,210 @@
     return "This section isn't designed for this page. Try switching pages from the top bar.";
   }
 
-  function addBlockById(blockId) {
+  var _pendingInsertion = null;
+  var _isReplaceModeActive = false;
+
+  function replaceSelectedSectionWithBlock(targetSection, block) {
+    if (!targetSection || !block) return;
+    var blockContent = block.get("content");
+    if (!blockContent) return;
+
+    editor.UndoManager.stop();
+    var oldComponents = snapshotComponentsDeep(targetSection.components());
+    var incomingContent;
+    try {
+      incomingContent = JSON.parse(JSON.stringify(blockContent));
+    } catch (parseError) {
+      editor.UndoManager.start();
+      toast("That section could not be read. Try another one.", "error", 4200);
+      return false;
+    }
+    // Replacing still has to respect the saveable component budget.
+    if (!ensureInsertionBudget([incomingContent], oldComponents)) {
+      editor.UndoManager.start();
+      return false;
+    }
+
+    targetSection.components().reset();
+    var added = targetSection.components().add(incomingContent);
+    var component = Array.isArray(added)
+      ? added[0]
+      : added && added.models
+        ? added.models[0]
+        : added;
+
+    editor.UndoManager.start();
+    _isReplaceModeActive = false;
+    updateInsertionDestination();
+    if (component) {
+      editor.select(component);
+      flashAddedComponent(component);
+    }
+    markDirty();
+    toast(
+      "Replaced with " + (block.get("label") || "section") + ".",
+      "success",
+      5000,
+      {
+        label: "Undo",
+        run: function () {
+          targetSection.components().reset(oldComponents);
+          editor.select(targetSection);
+          markDirty();
+          toast("Section restored.", "info", 2400);
+        }
+      }
+    );
+    return component;
+  }
+
+  function currentInsertionPlacement() {
+    return EditorInteractions.resolveInsertionPlacement(
+      editor.DomComponents.getWrapper(),
+      editor.getSelected(),
+      _pendingInsertion,
+    );
+  }
+
+  function updateInsertionDestination() {
+    var label = document.getElementById("bldInsertDestination");
+    var cancel = document.getElementById("bldClearInsertDestination");
+    var replaceBtn = document.getElementById("bldToggleReplaceMode");
+    var placement = currentInsertionPlacement();
+    var selected = editor.getSelected();
+    var selectedAttrs = selected && selected.getAttributes ? selected.getAttributes() : {};
+    var isSectionSelected = Boolean(
+      selected &&
+      (selectedAttrs["data-bld-type"] === "section" ||
+        (selectedAttrs["data-id"] && /section/i.test(selectedAttrs["data-id"])))
+    );
+
+    if (cancel) cancel.hidden = !_pendingInsertion && !_isReplaceModeActive;
+    if (replaceBtn) {
+      replaceBtn.hidden = !isSectionSelected;
+      replaceBtn.classList.toggle("is-active", _isReplaceModeActive);
+      replaceBtn.setAttribute("aria-pressed", _isReplaceModeActive ? "true" : "false");
+    }
+    var destination = document.querySelector(".bld-insert-destination");
+    if (destination) {
+      destination.classList.toggle(
+        "has-replace",
+        Boolean(replaceBtn && !replaceBtn.hidden),
+      );
+    }
+    if (!label) return;
+
+    if (!placement) {
+      label.textContent = "This page has no place for new sections.";
+      return;
+    }
+
+    var attrs = placement.section.getAttributes();
+    var sectionName = attrs["data-bld-label"] || "page section";
+    if (_isReplaceModeActive) {
+      label.textContent = "Replacing: " + sectionName + " (Click a template below)";
+      return;
+    }
+
+    var action = placement.source === "before"
+      ? "Add before "
+      : placement.source === "selection"
+        ? "Add after the selected item in "
+        : "Add at the end of ";
+
+    label.textContent = action + sectionName;
+  }
+
+  on(document.getElementById("bldClearInsertDestination"), "click", function () {
+    _pendingInsertion = null;
+    _isReplaceModeActive = false;
+    updateInsertionDestination();
+  });
+
+  on(document.getElementById("bldToggleReplaceMode"), "click", function () {
+    _isReplaceModeActive = !_isReplaceModeActive;
+    updateInsertionDestination();
+  });
+
+  editor.on("smm:page-changed", function () {
+    _pendingInsertion = null;
+  });
+
+  editor.on("smm:page-loaded", updateInsertionDestination);
+
+  editor.on("component:selected", function () {
+    _pendingInsertion = null;
+    updateInsertionDestination();
+  });
+
+  editor.on("component:deselected", function () {
+    requestAnimationFrame(updateInsertionDestination);
+  });
+
+  var FAV_BLOCKS_KEY = "royalpanel.builder.favblocks.v1";
+  var RECENT_BLOCKS_KEY = "royalpanel.builder.recentblocks.v1";
+  var FIRST_DROP_TIP_KEY = "royalpanel.builder.tip-first-drop.v1";
+
+  function readStoredBlockList(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      var parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter(Boolean) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function writeStoredBlockList(key, list) {
+    try {
+      localStorage.setItem(key, JSON.stringify(list));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function isFavouriteBlock(blockId) {
+    return readStoredBlockList(FAV_BLOCKS_KEY).indexOf(String(blockId || "")) !== -1;
+  }
+
+  function toggleFavouriteBlock(blockId) {
+    var id = String(blockId || "");
+    if (!id) return false;
+    var list = readStoredBlockList(FAV_BLOCKS_KEY);
+    var idx = list.indexOf(id);
+    var nextState = idx === -1;
+    if (nextState) {
+      list.unshift(id);
+    } else {
+      list.splice(idx, 1);
+    }
+    writeStoredBlockList(FAV_BLOCKS_KEY, list.slice(0, 24));
+    return nextState;
+  }
+
+  function recordRecentBlock(blockId) {
+    var id = String(blockId || "");
+    if (!id) return;
+    var list = readStoredBlockList(RECENT_BLOCKS_KEY).filter(function (item) {
+      return item !== id;
+    });
+    list.unshift(id);
+    writeStoredBlockList(RECENT_BLOCKS_KEY, list.slice(0, 8));
+    if (_libraryFilter) _libraryFilter();
+  }
+
+  function addBlockById(blockId, dropPlacement) {
     if (_isLoading || isPublishing || document.body.classList.contains("builder-is-busy")) {
       toast("Please wait until the page is ready.", "info", 2400);
+      return;
+    }
+    // Canvas is read-only while previewing a restore point.
+    if (versionPreview) {
+      toast(
+        "You are previewing an older version. Return to your draft before editing.",
+        "info",
+        3600,
+      );
       return;
     }
 
@@ -4424,16 +6114,33 @@
       return;
     }
 
-    var section = componentSection(editor.getSelected());
-    if (!section) {
-      section = firstEditableSection(editor.DomComponents.getWrapper());
-    }
-    if (!section) {
+    var placement = dropPlacement || currentInsertionPlacement();
+    if (!placement) {
       toast("This page has no editable section for new elements.", "warn", 4500);
       return;
     }
 
-    var added = section.components().add(block.get("content"));
+    if (_isReplaceModeActive && placement.section) {
+      return replaceSelectedSectionWithBlock(placement.section, block);
+    }
+
+    // Refuse to start an insertion that would exceed the saveable component
+    // budget, with the same plain-language message the save path uses.
+    if (!ensureInsertionBudget([JSON.parse(JSON.stringify(block.get("content")))], null)) {
+      return;
+    }
+
+    // The editor's insert lanes are plain DOM nodes inside the section, so
+    // GrapesJS renders the new element at the raw child index while the
+    // component order uses the component index. Remember the component the
+    // new block should sit in front of and re-place the element after the
+    // insert so both orders agree.
+    var refComponent = placement.section.components().at(placement.at) || null;
+
+    var added = placement.section.components().add(
+      JSON.parse(JSON.stringify(block.get("content"))),
+      { at: placement.at },
+    );
     var component = Array.isArray(added)
       ? added[0]
       : added && added.models
@@ -4444,29 +6151,106 @@
       return;
     }
 
+    syncInsertedElement(placement.section, component, refComponent);
+
     editor.trigger("block:drag:stop", component, block);
     if (!component.parent || !component.parent()) return;
+    _pendingInsertion = null;
     editor.select(component);
     completeGuideStep("add");
     if (typeof window.checkChecklistStep === "function") {
       window.checkChecklistStep(1);
     }
+    recordRecentBlock(blockId);
     flashAddedComponent(component);
     markDirty();
-    toast((block.get("label") || "Element") + " added.", "success", 2200);
+    var showFirstDropTip = false;
+    try {
+      if (!localStorage.getItem(FIRST_DROP_TIP_KEY)) {
+        localStorage.setItem(FIRST_DROP_TIP_KEY, "1");
+        showFirstDropTip = true;
+      }
+    } catch (e) {
+      /* ignore */
+    }
+    if (showFirstDropTip) {
+      toast(
+        (block.get("label") || "Element") +
+          " added! Tip: click any headline, text, or button on the page to change its words.",
+        "success",
+        4200,
+      );
+    } else {
+      toast((block.get("label") || "Element") + " added.", "success", 2200);
+    }
+    updateInsertionDestination();
+    return component;
   }
+
+  // Moves a freshly inserted element into the DOM position that matches
+  // its component index. refComponent is the component that should stay
+  // right after the new block, or null when it lands at the section end.
+  var pendingInsertedElements = new Map();
+  var insertedElementFrame = null;
+  function alignInsertedElement(section, component) {
+    var wrapper = editor.DomComponents.getWrapper();
+    if (!EditorInteractions.isAttachedTo(component, wrapper) || component.parent() !== section) return true;
+    var sectionEl = section.getEl && section.getEl();
+    var newEl = component.getEl && component.getEl();
+    if (!sectionEl || !newEl || newEl.parentElement !== sectionEl) return false;
+    var collection = section.components();
+    var index = collection.indexOf(component);
+    if (index < 0) return true;
+    var refComponent = collection.at(index + 1);
+    var refEl = refComponent && refComponent.getEl && refComponent.getEl();
+    if (refEl && refEl.parentElement === sectionEl) {
+      if (newEl.nextElementSibling !== refEl) sectionEl.insertBefore(newEl, refEl);
+      return true;
+    }
+    var afterLines = sectionEl.querySelectorAll(
+      ":scope > .bld-insert-line[data-bld-insert-side='after']",
+    );
+    var lastLine = afterLines[afterLines.length - 1] || null;
+    if (lastLine) {
+      if (newEl.nextElementSibling !== lastLine) sectionEl.insertBefore(newEl, lastLine);
+    } else if (sectionEl.lastElementChild !== newEl) {
+      sectionEl.appendChild(newEl);
+    }
+    return true;
+  }
+  function flushInsertedElements() {
+    insertedElementFrame = null;
+    pendingInsertedElements.forEach(function (entry, component) {
+      var aligned = alignInsertedElement(entry.section, component);
+      entry.attempts += 1;
+      if (aligned || entry.attempts >= 3) pendingInsertedElements.delete(component);
+    });
+    if (pendingInsertedElements.size) insertedElementFrame = requestAnimationFrame(flushInsertedElements);
+  }
+  function syncInsertedElement(section, component) {
+    // Views mount after collection updates. Reconcile after that render using
+    // the CURRENT model order, so rapid add/move/undo never uses a stale sibling.
+    alignInsertedElement(section, component);
+    pendingInsertedElements.set(component, { section: section, attempts: 0 });
+    if (insertedElementFrame === null) insertedElementFrame = requestAnimationFrame(flushInsertedElements);
+  }
+
+  editor.on("destroy", function () {
+    if (insertedElementFrame !== null) cancelAnimationFrame(insertedElementFrame);
+    pendingInsertedElements.clear();
+  });
 
   // Bring a freshly added component into view and flash it briefly so
   // users see exactly where it landed (used by block adds and My blocks).
   function flashAddedComponent(component) {
     var newEl = component && component.getEl && component.getEl();
     if (!newEl) return;
-    if (typeof newEl.scrollIntoView === "function") {
-      try {
-        newEl.scrollIntoView({ behavior: "smooth", block: "center" });
-      } catch (error) {
-        newEl.scrollIntoView(false);
-      }
+    var canvasWindow = newEl.ownerDocument.defaultView;
+    var bounds = newEl.getBoundingClientRect();
+    var viewportHeight = newEl.ownerDocument.documentElement.clientHeight;
+    if (canvasWindow && (bounds.bottom < 24 || bounds.top > viewportHeight - 24)) {
+      canvasWindow.scrollTo({ top: Math.max(0, canvasWindow.scrollY + bounds.top - 24),
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     }
     newEl.classList.add("bld-added-flash");
     setTimeout(function () {
@@ -4474,24 +6258,408 @@
     }, 1600);
   }
 
+  var _previewSectionId = null;
+
+  var _previewSectionWidth = 1000;
+  function renderSectionDesignPreview() {
+    var graphic = document.getElementById("bldSectionPreviewGraphic");
+    var devices = document.getElementById("bldSectionPreviewDevices");
+    var block = _previewSectionId && editor.BlockManager.get(_previewSectionId);
+    if (!graphic || !block) return;
+    var actual = block.get("bldStaticPreview") === true;
+    if (devices) devices.hidden = !actual;
+    graphic.setAttribute("data-actual-design", actual ? "true" : "false");
+    if (!actual) {
+      var details = SectionLibrary.detailsById(_previewSectionId);
+      graphic.innerHTML = SectionLibrary.previewSvg(details.previewKind);
+      return;
+    }
+    var palette = {};
+    var paletteFields = {
+      cssPrimary: ["--primary-color", "--smm-primary"], cssSurface: ["--card-bg", "--smm-surface"],
+      cssText: ["--text-primary", "--smm-text"], cssBorder: ["--border-color", "--smm-border"],
+      cssBg: ["--primary-bg"],
+      // The v7 section designs also resolve the success colour, the dark-band
+      // colour and the short --accent-color alias. Without these the real
+      // design preview falls back to hard-coded placeholder colours.
+      cssAccent: ["--accent-color", "--smm-accent"],
+      cssSecondary: ["--smm-secondary"]
+    };
+    Object.keys(paletteFields).forEach(function (id) {
+      var input = document.getElementById(id);
+      if (input) paletteFields[id].forEach(function (name) { palette[name] = input.value; });
+    });
+    var frame = document.createElement("iframe");
+    frame.title = "Section design preview";
+    frame.setAttribute("sandbox", "");
+    frame.srcdoc = SectionLibrary.createPreviewDocument(block.get("content"), palette);
+    var width = _previewSectionWidth;
+    var scale = Math.min(1, Math.max(1, graphic.clientWidth - 2) / width);
+    var height = Math.min(width === 375 ? 700 : 570,
+      Math.max(220, Math.floor(window.innerHeight * 0.46 / scale)));
+    var stage = document.createElement("div");
+    stage.className = "bld-section-preview-stage";
+    stage.style.width = width * scale + "px";
+    stage.style.height = height * scale + "px";
+    frame.style.width = width + "px";
+    frame.style.height = height + "px";
+    frame.style.transform = "scale(" + scale + ")";
+    stage.appendChild(frame);
+    graphic.replaceChildren(stage);
+    if (devices) $$("[data-preview-width]", devices).forEach(function (button) {
+      var active = Number(button.getAttribute("data-preview-width")) === width;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    var note = document.getElementById("bldSectionPreviewNote");
+    if (note) note.textContent = (_previewSectionId === "template-pricing-table"
+      ? "Example prices: edit the offers and links before publishing. " : "Review the wording to match your panel. ") +
+      "Actual starting design using your current colours. Scroll inside to see the full section.";
+  }
+  on(document.getElementById("bldSectionPreviewDevices"), "click", function (event) {
+    var button = event.target.closest("[data-preview-width]");
+    if (!button) return;
+    var width = Number(button.getAttribute("data-preview-width"));
+    if (width !== 375 && width !== 1000) return;
+    _previewSectionWidth = width;
+    renderSectionDesignPreview();
+  });
+  var sectionPreviewResizeTimer;
+  on(window, "resize", function () {
+    clearTimeout(sectionPreviewResizeTimer);
+    sectionPreviewResizeTimer = setTimeout(function () {
+      if (modalIsUsable(document.getElementById("bldSectionPreviewModal"))) renderSectionDesignPreview();
+    }, 120);
+  });
+
+
+
+  function openSectionPreview(blockId) {
+    var block = editor.BlockManager.get(blockId);
+    var entry = SectionLibrary.entryById(blockId);
+    var details = SectionLibrary.detailsById(blockId);
+
+    if (
+      !block || block.get("hidden") ||
+      !SectionLibrary.isSection(entry) || !details
+    ) {
+      return;
+    }
+
+    _previewSectionId = blockId;
+    _previewSectionWidth = 1000;
+
+    // Null-safe text writes: a renamed/removed preview node must degrade to a
+    // closed (or empty) modal instead of throwing a TypeError.
+    var setText = function (id, value) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = value;
+    };
+    setText("bldSectionPreviewTitle", details.label);
+    setText("bldSectionPreviewPurpose", details.purpose);
+    setText("bldSectionPreviewNote", details.note);
+
+    var addButton = document.getElementById("bldSectionPreviewAdd");
+    if (addButton) {
+      addButton.disabled =
+        !currentInsertionPlacement() ||
+        _isLoading ||
+        isPublishing ||
+        Boolean(versionPreview) ||
+        document.body.classList.contains("builder-is-busy");
+    }
+
+    openBuilderModal(
+      document.getElementById("bldSectionPreviewModal"),
+      document.getElementById("bldSectionPreviewClose"),
+    );
+    renderSectionDesignPreview();
+  }
+
+  on(document.getElementById("bldSectionPreviewClose"), "click", function () {
+    closeBuilderModal(
+      document.getElementById("bldSectionPreviewModal"),
+    );
+  });
+
+  on(document.getElementById("bldSectionPreviewAdd"), "click", function () {
+    if (!_previewSectionId) return;
+
+    var component = addBlockById(_previewSectionId);
+    if (component) {
+      closeBuilderModal(
+        document.getElementById("bldSectionPreviewModal"),
+      );
+    }
+  });
+
+  editor.on("smm:page-changed", function () {
+    _previewSectionId = null;
+    closeBuilderModal(
+      document.getElementById("bldSectionPreviewModal"),
+    );
+  });
+
   function setupBlockClickToAdd() {
     var host = document.getElementById("blocksContainer");
     if (!host || host.dataset.clickToAdd === "1") return;
     host.dataset.clickToAdd = "1";
 
+    // Step 38 Action B: categories subscribe once to change:open and sync
+    // aria-expanded, contents inertness and card tabindex. The verified
+    // GrapesJS category content class is .gjs-blocks-c; a fallback walks to
+    // the element that actually contains this category's .gjs-block cards.
+    var _categoryA11ySubscribed = new WeakSet();
+
+    function categoryContentElement(categoryEl) {
+      var content = categoryEl.querySelector(".gjs-blocks-c");
+      if (content) return content;
+      var card = categoryEl.querySelector(".gjs-block");
+      if (!card) return null;
+      var cursor = card.parentElement;
+      while (cursor && cursor.parentElement !== categoryEl) {
+        cursor = cursor.parentElement;
+      }
+      return cursor && cursor !== categoryEl ? cursor : null;
+    }
+
+    function syncCategoryAccessibility(categoryEl, category) {
+      if (!categoryEl) return;
+      var open = category ? Boolean(category.get("open")) : true;
+      var title = categoryEl.querySelector(".gjs-title");
+      if (title) {
+        title.setAttribute("aria-expanded", open ? "true" : "false");
+      }
+      var content = categoryContentElement(categoryEl);
+      if (content && "inert" in content) {
+        content.inert = !open;
+      }
+      $$(".gjs-block", categoryEl).forEach(function (card) {
+        var visible = card.style.display !== "none";
+        card.setAttribute("tabindex", open && visible ? "0" : "-1");
+      });
+    }
+
+    function categoryElementForGroup(groupId) {
+      return $$(".gjs-block-category", host).filter(function (candidate) {
+        var firstCard = candidate.querySelector(".gjs-block");
+        return (
+          firstCard &&
+          firstCard.getAttribute("data-library-group") === groupId
+        );
+      })[0] || null;
+    }
+
+    function createCardChip(className, text) {
+      var chip = document.createElement("span");
+      chip.className = "bld-card-chip " + className;
+      chip.textContent = text;
+      return chip;
+    }
+
+    // Section cards: a cropped 16:9 thumbnail with the design name, the chips
+    // over the artwork, a two-line purpose and two 44px actions. Preview is
+    // deliberately the first focusable element after the card so Tab lands on
+    // it, then Add section.
+    function buildSectionCardBody(wrapper, blockId, details) {
+      var body = document.createElement("div");
+      body.className = "bld-card-body";
+
+      var purpose = document.createElement("p");
+      purpose.className = "bld-card-purpose";
+      purpose.textContent = details.purpose;
+      body.appendChild(purpose);
+
+      var actions = document.createElement("div");
+      actions.className = "bld-card-actions";
+
+      var previewButton = document.createElement("button");
+      previewButton.type = "button";
+      previewButton.className = "bld-card-preview";
+      previewButton.setAttribute("data-preview-block", blockId);
+      previewButton.setAttribute("aria-label", "Preview " + details.label);
+      previewButton.title = "See this design at a larger size";
+      previewButton.textContent = "Preview";
+      actions.appendChild(previewButton);
+
+      var addButton = document.createElement("button");
+      addButton.type = "button";
+      addButton.className = "bld-card-add";
+      addButton.setAttribute("data-add-block", blockId);
+      addButton.setAttribute("aria-label", "Add " + details.label + " section");
+      addButton.title = "Add this section to the page";
+      addButton.textContent = "Add section";
+      actions.appendChild(addButton);
+
+      body.appendChild(actions);
+      wrapper.appendChild(body);
+
+      // Chips sit on the lower edge of the thumbnail so the design's headline
+      // stays visible, and the body only carries the purpose and the actions.
+      var chips = document.createElement("div");
+      chips.className = "bld-card-chips";
+      var badge = document.createElement("span");
+      badge.className = "bld-card-chip bld-card-recommended";
+      badge.textContent = "Recommended";
+      var picker = document.getElementById("tbPageSelect");
+      badge.hidden = !SectionLibrary.isRecommended(
+        blockId,
+        picker ? picker.value : currentPage(),
+      );
+      chips.appendChild(badge);
+      chips.appendChild(createCardChip("bld-card-ready", "Ready-made"));
+      var media = wrapper.querySelector(".gjs-block__media");
+      (media || wrapper).appendChild(chips);
+
+      var favButton = document.createElement("button");
+      favButton.type = "button";
+      favButton.className = "bld-card-fav";
+      favButton.setAttribute("data-fav-block", blockId);
+      var isFav = isFavouriteBlock(blockId);
+      favButton.setAttribute("aria-pressed", isFav ? "true" : "false");
+      favButton.setAttribute(
+        "aria-label",
+        (isFav ? "Remove " : "Save ") + details.label + " as favourite",
+      );
+      favButton.title = isFav ? "Saved to favourites" : "Save to favourites";
+      favButton.textContent = isFav ? "\u2605" : "\u2606";
+      wrapper.classList.toggle("is-favourite", isFav);
+      wrapper.appendChild(favButton);
+    }
+
+    function updateSectionCardBody(wrapper, blockId, details) {
+      var existingFav = wrapper.querySelector("[data-fav-block]");
+      if (existingFav) {
+        var favActive = isFavouriteBlock(blockId);
+        existingFav.setAttribute("aria-pressed", favActive ? "true" : "false");
+        existingFav.textContent = favActive ? "\u2605" : "\u2606";
+        wrapper.classList.toggle("is-favourite", favActive);
+      }
+      var purpose = wrapper.querySelector(".bld-card-purpose");
+      if (purpose && details.purpose) purpose.textContent = details.purpose;
+      var previewButton = wrapper.querySelector("[data-preview-block]");
+      if (previewButton) {
+        previewButton.setAttribute("aria-label", "Preview " + details.label);
+      }
+      var addButton = wrapper.querySelector("[data-add-block]");
+      if (addButton) {
+        addButton.setAttribute("aria-label", "Add " + details.label + " section");
+      }
+    }
+
     function enhanceBlockCards() {
       $$(".gjs-block", host).forEach(function (block) {
-        var label = (block.textContent || "Element").trim();
+        var blockId = block.getAttribute("data-id");
+        var model = blockId ? editor.BlockManager.get(blockId) : null;
+        var label = model ? model.get("label") : "Element";
+        var visible = block.style.display !== "none";
+
+        var entry = SectionLibrary.entryById(blockId);
+        var details = SectionLibrary.detailsById(blockId);
+
+        if (SectionLibrary.isSection(entry) && details) {
+          var wrapper = block.parentElement;
+
+          if (!wrapper.classList.contains("bld-library-item")) {
+            wrapper = document.createElement("div");
+            wrapper.className = "bld-library-item";
+            block.parentElement.insertBefore(wrapper, block);
+            wrapper.appendChild(block);
+            buildSectionCardBody(wrapper, blockId, details);
+          } else {
+            updateSectionCardBody(wrapper, blockId, details);
+          }
+        }
+
         block.setAttribute("role", "button");
-        block.setAttribute("tabindex", "0");
+        block.setAttribute("tabindex", visible ? "0" : "-1");
         block.setAttribute(
           "aria-label",
           label + ". Click to add, or drag to choose its position.",
         );
+        block.setAttribute("aria-describedby", "bldLibraryHint");
+      });
+
+      $$(".gjs-block-category", host).forEach(function (categoryEl) {
+        var firstCard = categoryEl.querySelector(".gjs-block");
+        var groupId = firstCard
+          ? firstCard.getAttribute("data-library-group")
+          : "";
+        var category = groupId
+          ? editor.BlockManager.getCategories().get(
+              "library-" + groupId,
+            )
+          : null;
+        var title = categoryEl.querySelector(".gjs-title");
+
+        categoryEl.setAttribute("data-library-group", groupId || "");
+
+        if (title && category) {
+          title.setAttribute("role", "button");
+          title.setAttribute("tabindex", "0");
+        }
+
+        // Re-run the accessibility sync after every render/filter pass.
+        syncCategoryAccessibility(categoryEl, category);
+
+        if (category && !_categoryA11ySubscribed.has(category)) {
+          _categoryA11ySubscribed.add(category);
+          category.on("change:open", function () {
+            var targetEl = categoryElementForGroup(groupId);
+            if (targetEl) syncCategoryAccessibility(targetEl, category);
+          });
+        }
       });
     }
 
     function activate(event) {
+      var addButton = event.target.closest("[data-add-block]");
+      if (addButton && host.contains(addButton)) {
+        if (event.type === "click") {
+          event.preventDefault();
+          addBlockById(addButton.getAttribute("data-add-block"));
+        }
+        return;
+      }
+
+      var favButton = event.target.closest("[data-fav-block]");
+      if (favButton && host.contains(favButton)) {
+        if (event.type === "click") {
+          event.preventDefault();
+          var favBlockId = favButton.getAttribute("data-fav-block");
+          var nowFav = toggleFavouriteBlock(favBlockId);
+          var favDetails = SectionLibrary.detailsById(favBlockId);
+          var favName = favDetails ? favDetails.label : "Section";
+          favButton.setAttribute("aria-pressed", nowFav ? "true" : "false");
+          favButton.setAttribute(
+            "aria-label",
+            (nowFav ? "Remove " : "Save ") + favName + " as favourite",
+          );
+          favButton.title = nowFav ? "Saved to favourites" : "Save to favourites";
+          favButton.textContent = nowFav ? "\u2605" : "\u2606";
+          var itemWrap = favButton.closest(".bld-library-item");
+          if (itemWrap) itemWrap.classList.toggle("is-favourite", nowFav);
+          if (_libraryFilter) _libraryFilter();
+          toast(
+            nowFav ? favName + " saved to favourites." : favName + " removed from favourites.",
+            "info",
+            1800,
+          );
+        }
+        return;
+      }
+
+      var previewButton = event.target.closest("[data-preview-block]");
+      if (previewButton && host.contains(previewButton)) {
+        if (event.type === "click") {
+          event.preventDefault();
+          openSectionPreview(
+            previewButton.getAttribute("data-preview-block"),
+          );
+        }
+        return;
+      }
+
       var blockElement = event.target.closest(".gjs-block");
       if (!blockElement || !host.contains(blockElement)) return;
       if (Date.now() - _lastBlockDragAt < 350) return;
@@ -4506,44 +6674,277 @@
 
     on(host, "click", activate);
     on(host, "keydown", function (event) {
-      if (event.key === "Enter" || event.key === " ") activate(event);
+      if (event.key !== "Enter" && event.key !== " ") return;
+
+      var title = event.target.closest(".gjs-title");
+      if (title && host.contains(title)) {
+        event.preventDefault();
+        title.click();
+        requestAnimationFrame(enhanceBlockCards);
+        return;
+      }
+
+      activate(event);
     });
 
-    var observer = new MutationObserver(enhanceBlockCards);
+    on(host, "click", function (event) {
+      if (event.target.closest(".gjs-title")) {
+        requestAnimationFrame(enhanceBlockCards);
+      }
+    });
+
+    function clearLibraryDrag() {
+      _dragLibraryBlockId = null;
+      _dragLibraryPlacement = null;
+      hideLayerDropIndicator();
+      hideDropMirrorBand();
+      editor.Canvas.stopAutoscroll();
+      _lastBlockDragAt = Date.now();
+    }
+    function insertionIndex(container, clientY) {
+      var children = container.components().models;
+      for (var i = 0; i < children.length; i++) {
+        var el = children[i].getEl && children[i].getEl();
+        if (!el) continue;
+        var rect = el.getBoundingClientRect();
+        if (clientY < rect.top + rect.height / 2) return i;
+      }
+      return children.length;
+    }
+    function libraryDropPlacement(event) {
+      var element = event.target && event.target.closest ? event.target : null;
+      if (!element || !_dragLibraryBlockId) return null;
+      var slotEl = element.closest("[data-bld-key]");
+      if (!slotEl) return null;
+      var wrapper = editor.DomComponents.getWrapper();
+      var section = wrapper.find('[data-bld-key="' + slotEl.getAttribute("data-bld-key") + '"]')[0];
+      if (!section || !EditorInteractions.isAttachedTo(section, wrapper)) return null;
+      var target = section;
+      var entry = SectionLibrary.entryById(_dragLibraryBlockId);
+      // Basic elements can enter custom rows, columns and cards. Whole ready-made
+      // sections stay beside the original theme content and existing sections.
+      if (entry && !SectionLibrary.isSection(entry)) {
+        var cursorEl = element;
+        while (cursorEl && cursorEl !== slotEl) {
+          var id = cursorEl.getAttribute("data-gjs-id") || cursorEl.id;
+          var candidate = id && editor.DomComponents.getById(id);
+          var attrs = candidate && candidate.getAttributes ? candidate.getAttributes() : {};
+          var type = candidate && candidate.get("type");
+          var layoutContainer = type === "row-container" || type === "column-block" ||
+            type === "bld-section" || attrs["data-bld-block-id"] === "smm-card";
+          if (candidate && candidate.getEl() === cursorEl && layoutContainer &&
+              attrs["data-bld-origin"] === "custom" && candidate.get("droppable") !== false) {
+            target = candidate;
+            break;
+          }
+          cursorEl = cursorEl.parentElement;
+        }
+      }
+      var lane = element.closest(".bld-insert-line");
+      var at = lane ? (lane.getAttribute("data-bld-insert-side") === "before" ? 0 : section.components().length)
+        : insertionIndex(target, event.clientY);
+      return { section: target, at: at, source: "drop" };
+    }
+    function showLibraryDrop(placement) {
+      var el = placement.section.getEl();
+      if (!el) return;
+      var doc = el.ownerDocument;
+      var win = doc.defaultView;
+      var bounds = el.getBoundingClientRect();
+      var next = placement.section.components().at(placement.at);
+      var refEl = next && next.getEl();
+      var previous = placement.section.components().at(placement.at - 1);
+      var previousEl = placement.at > 0 && previous && previous.getEl();
+      var boundary = refEl ? refEl.getBoundingClientRect().top
+        : previousEl ? previousEl.getBoundingClientRect().bottom : bounds.top + 12;
+      positionLayerDropIndicator(doc, bounds.left + win.scrollX, boundary + win.scrollY, bounds.width);
+    }
+    on(host, "dragstart", function (event) {
+      var card = event.target.closest(".gjs-block");
+      var id = card && card.getAttribute("data-id");
+      var block = id && editor.BlockManager.get(id);
+      if (!block || block.get("hidden") || _isLoading || isPublishing || versionPreview) return;
+      _dragLibraryBlockId = id;
+      _dragLibraryPlacement = null;
+      if (event.dataTransfer) event.dataTransfer.setData("application/x-royalpanel-block", id);
+      editor.Canvas.startAutoscroll();
+    });
+    on(host, "dragend", clearLibraryDrag);
+    // Library drags use one pointer gesture across the scaled iframe rather
+    // than the vendor's competing HTML5 ghost, scroll and sorter pipelines.
+    // A short press adds once; a deliberate move previews an exact destination.
+    var libraryPointer = null;
+    var libraryGhost = null;
+    var libraryPointerFrame = null;
+    var latestLibraryPointer = null;
+    function scheduleLibraryPointer() {
+      if (!libraryPointer || !libraryPointer.dragging || libraryPointerFrame !== null) return;
+      libraryPointerFrame = requestAnimationFrame(function () {
+        libraryPointerFrame = null;
+        if (!libraryPointer || !latestLibraryPointer) return;
+        _dragLibraryPlacement = pointerPlacement(latestLibraryPointer);
+        if (_dragLibraryPlacement) showLibraryDrop(_dragLibraryPlacement);
+        else hideLayerDropIndicator();
+        showPointerGhost(latestLibraryPointer);
+      });
+    }
+    function pointerPlacement(event) {
+      var frame = editor.Canvas.getFrameEl();
+      if (!frame) return null;
+      var rect = frame.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) return null;
+      var scaleX = rect.width / Math.max(1, frame.clientWidth);
+      var scaleY = rect.height / Math.max(1, frame.clientHeight);
+      if (!scaleX || !scaleY) return null;
+      var x = (event.clientX - rect.left) / scaleX;
+      var y = (event.clientY - rect.top) / scaleY;
+      var doc = editor.Canvas.getDocument();
+      var target = doc && doc.elementFromPoint(x, y);
+      return target ? libraryDropPlacement({ target: target, clientY: y }) : null;
+    }
+    function showPointerGhost(event) {
+      if (!libraryGhost) {
+        libraryGhost = document.createElement("div");
+        libraryGhost.className = "bld-library-drag-ghost";
+        var block = editor.BlockManager.get(libraryPointer.id);
+        libraryGhost.textContent = "Add " + (block.get("label") || "element");
+        document.body.appendChild(libraryGhost);
+      }
+      libraryGhost.style.transform = "translate(" + (event.clientX + 16) + "px," + (event.clientY + 16) + "px)";
+    }
+    function finishLibraryPointer(event, cancelled) {
+      if (!libraryPointer) return;
+      var gesture = libraryPointer;
+      if (libraryPointerFrame !== null) { cancelAnimationFrame(libraryPointerFrame); libraryPointerFrame = null; }
+      latestLibraryPointer = null;
+      var placement = !cancelled && gesture.dragging ? pointerPlacement(event) : null;
+      libraryPointer = null;
+      gesture.card.draggable = gesture.wasDraggable;
+      if (gesture.card.hasPointerCapture && gesture.card.hasPointerCapture(gesture.pointerId)) {
+        gesture.card.releasePointerCapture(gesture.pointerId);
+      }
+      if (libraryGhost) { libraryGhost.remove(); libraryGhost = null; }
+      if (!cancelled && gesture.dragging && placement) {
+        _isReplaceModeActive = false;
+        addBlockById(gesture.id, placement);
+      } else if (!cancelled && !gesture.dragging) {
+        addBlockById(gesture.id);
+      } else if (!cancelled && gesture.dragging) {
+        toast("Drop over a highlighted page area, or click the element to add it.", "info", 3000);
+      }
+      clearLibraryDrag();
+    }
+    on(host, "pointerdown", function (event) {
+      if (event.button !== 0 || event.pointerType === "touch" || libraryPointer) return;
+      var card = event.target.closest(".gjs-block");
+      var id = card && card.getAttribute("data-id");
+      var block = id && editor.BlockManager.get(id);
+      if (!block || block.get("hidden") || _isLoading || isPublishing || versionPreview ||
+          document.body.classList.contains("builder-is-busy")) return;
+      event.preventDefault();
+      libraryPointer = { id: id, card: card, pointerId: event.pointerId,
+        x: event.clientX, y: event.clientY, dragging: false, wasDraggable: card.draggable };
+      card.draggable = false;
+      card.focus({ preventScroll: true });
+      if (card.setPointerCapture) card.setPointerCapture(event.pointerId);
+    });
+    function pointerMove(event) {
+      if (!libraryPointer || event.pointerId !== libraryPointer.pointerId) return;
+      if (!libraryPointer.dragging && Math.hypot(event.clientX - libraryPointer.x,
+          event.clientY - libraryPointer.y) < 6) return;
+      if (!libraryPointer.dragging) {
+        libraryPointer.dragging = true;
+        _dragLibraryBlockId = libraryPointer.id;
+        editor.trigger("block:drag:start", editor.BlockManager.get(libraryPointer.id));
+        editor.Canvas.startAutoscroll();
+      }
+      latestLibraryPointer = { clientX: event.clientX, clientY: event.clientY };
+      scheduleLibraryPointer();
+    }
+    function pointerUp(event) {
+      if (libraryPointer && event.pointerId === libraryPointer.pointerId) finishLibraryPointer(event, false);
+    }
+    function pointerCancel(event) {
+      if (libraryPointer && event.pointerId === libraryPointer.pointerId) finishLibraryPointer(event, true);
+    }
+    function pointerKey(event) {
+      if (libraryPointer && event.key === "Escape") finishLibraryPointer(event, true);
+    }
+    function pointerBlur() { if (libraryPointer) finishLibraryPointer({}, true); }
+    document.addEventListener("pointermove", pointerMove, true);
+    document.addEventListener("pointerup", pointerUp, true);
+    document.addEventListener("pointercancel", pointerCancel, true);
+    document.addEventListener("keydown", pointerKey, true);
+    window.addEventListener("blur", pointerBlur);
+    editor.on("smm:page-changed", pointerBlur);
+    on(host, "lostpointercapture", function (event) {
+      if (libraryPointer && event.pointerId === libraryPointer.pointerId) finishLibraryPointer(event, true);
+    });
+    editor.on("destroy", function () {
+      pointerBlur();
+      document.removeEventListener("pointermove", pointerMove, true);
+      document.removeEventListener("pointerup", pointerUp, true);
+      document.removeEventListener("pointercancel", pointerCancel, true);
+      document.removeEventListener("keydown", pointerKey, true);
+      window.removeEventListener("blur", pointerBlur);
+    });
+    var dragDocuments = [];
+    function frameDragOver(event) {
+      if (!_dragLibraryBlockId) return;
+      var placement = libraryDropPlacement(event);
+      _dragLibraryPlacement = placement;
+      if (!placement) { hideLayerDropIndicator(); return; }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      showLibraryDrop(placement);
+    }
+    function frameDrop(event) {
+      if (!_dragLibraryBlockId) return;
+      var placement = libraryDropPlacement(event);
+      if (!placement) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      var id = _dragLibraryBlockId;
+      _isReplaceModeActive = false;
+      addBlockById(id, placement);
+      clearLibraryDrag();
+    }
+    function bindLibraryDrop() {
+      var doc = editor.Canvas.getDocument();
+      if (!doc || dragDocuments.indexOf(doc) !== -1) return;
+      dragDocuments.push(doc);
+      doc.addEventListener("dragover", frameDragOver, true);
+      doc.addEventListener("drop", frameDrop, true);
+      doc.defaultView.addEventListener("scroll", scheduleLibraryPointer, { passive: true });
+    }
+    editor.on("load canvas:frame:load smm:page-loaded", bindLibraryDrop);
+    editor.on("smm:page-changed", clearLibraryDrag);
+    bindLibraryDrop();
+    editor.on("destroy", function () {
+      dragDocuments.forEach(function (doc) {
+        doc.removeEventListener("dragover", frameDragOver, true);
+        doc.removeEventListener("drop", frameDrop, true);
+        doc.defaultView.removeEventListener("scroll", scheduleLibraryPointer);
+      });
+    });
+
+    var blockCardFrame = null;
+    function scheduleBlockCards() {
+      if (blockCardFrame !== null) return;
+      blockCardFrame = requestAnimationFrame(function () {
+        blockCardFrame = null;
+        enhanceBlockCards();
+      });
+    }
+    var observer = new MutationObserver(scheduleBlockCards);
     observer.observe(host, { childList: true, subtree: true });
     enhanceBlockCards();
 
     editor.on("block:drag:start block:drag:stop", function () {
       _lastBlockDragAt = Date.now();
     });
-  }
-
-  function setupQuickAddSections() {
-    var container = document.getElementById("bldQuickAdd");
-    if (!container || container.dataset.ready === "1") return;
-    container.dataset.ready = "1";
-
-    function syncAvailability() {
-      var visible = 0;
-      $$("[data-quick-block]", container).forEach(function (button) {
-        var block = editor.BlockManager.get(button.dataset.quickBlock);
-        var available = Boolean(block && !block.get("hidden"));
-        button.hidden = !available;
-        if (available) visible += 1;
-      });
-      container.hidden = visible === 0;
-    }
-
-    on(container, "click", function (event) {
-      var button = event.target.closest("[data-quick-block]");
-      if (!button || button.hidden) return;
-      addBlockById(button.dataset.quickBlock);
-    });
-
-    editor.on("smm:page-changed", function () {
-      setTimeout(syncAvailability, 0);
-    });
-    syncAvailability();
   }
 
   // -- My blocks: save a customised area and reuse it on any page -----
@@ -4566,9 +6967,11 @@
         JSON.stringify(list.slice(0, 20)),
       );
     } catch (error) {
-      // Storage is optional; the list still refreshes for this session.
+      toast("Could not update your saved sections. Browser storage may be full or blocked. Keep this page open and try again.", "error", 7000);
+      return false;
     }
     renderMyBlocks();
+    return true;
   }
 
   function renderMyBlocks() {
@@ -4601,6 +7004,31 @@
     host.hidden = false;
   }
 
+  // Recursive page-policy check for saved JSON trees (Step 22): every
+  // recognized block id must be allowed on the active page.
+  function savedJsonForbiddenOnPage(json, pageSlug) {
+    var isKnown = function (id) {
+      return !!(editor.BlockManager && editor.BlockManager.get(id));
+    };
+    var ids;
+    try {
+      ids = EditorInteractions.collectBlockIds(json, new Set(), isKnown);
+    } catch (error) {
+      // A missing callback or collector failure must not grant permission.
+      return { forbidden: [json && json.type ? json.type : "unknown"] };
+    }
+    var policy = BUILDER_BLOCK_POLICIES[pageSlug] || {
+      visible_ids: [],
+      advanced_ids: [],
+    };
+    var forbidden = [];
+    ids.forEach(function (blockId) {
+      var allowed = policy.visible_ids.indexOf(blockId) !== -1;
+      if (!allowed) forbidden.push(blockId);
+    });
+    return { forbidden: forbidden };
+  }
+
   function insertMyBlock(entryId) {
     if (
       _isLoading ||
@@ -4610,21 +7038,54 @@
       toast("Please wait until the page is ready.", "info", 2400);
       return;
     }
+    if (versionPreview) {
+      toast(
+        "You are previewing an older version. Return to your draft before editing.",
+        "info",
+        3600,
+      );
+      return;
+    }
     var entry = null;
     readMyBlocks().forEach(function (item) {
       if (item.id === entryId) entry = item;
     });
     if (!entry) return;
-    var section =
-      componentSection(editor.getSelected()) ||
-      firstEditableSection(editor.DomComponents.getWrapper());
-    if (!section) {
+
+    // Parse without mutating the canvas first, then check the page policy
+    // recursively BEFORE anything is inserted.
+    var parsed;
+    try {
+      parsed = JSON.parse(JSON.stringify(entry.json));
+    } catch (parseError) {
+      toast("This saved section is damaged and cannot be added.", "error", 4200);
+      return;
+    }
+    var pageSlug = normalizePageSlug(activePage);
+    var check = savedJsonForbiddenOnPage(parsed, pageSlug);
+    if (check.forbidden.length) {
+      toast(
+        "This saved section is not compatible with this page (" +
+          check.forbidden.join(", ") +
+          "). Switch to its original page first.",
+        "warn",
+        5200,
+      );
+      return;
+    }
+
+    // Placement: an attached registered section with an allowed before /
+    // after slot, exactly like normal block insertion.
+    var placement = currentInsertionPlacement();
+    if (!placement) {
       toast("This page has no editable section for new elements.", "warn", 4500);
       return;
     }
-    var added = section
-      .components()
-      .add(JSON.parse(JSON.stringify(entry.json)));
+    var refComponent = placement.section.components().at(placement.at) || null;
+
+    var added = placement.section.components().add(parsed, {
+      at: placement.at,
+    });
     var component = Array.isArray(added)
       ? added[0]
       : added && added.models
@@ -4634,15 +7095,68 @@
       toast("The saved section could not be added.", "error", 4000);
       return;
     }
+
+    syncInsertedElement(placement.section, component, refComponent);
+    // Clear old instance IDs/classes recursively, then stamp the new tree.
     ensureUniqueClone(component);
+    restoreReusableStyles(entry, parsed, component);
     markCustomComponentsRecursively(component);
     editor.select(component);
     flashAddedComponent(component);
+    // Only after success: consume the pending destination and mark dirty
+    // exactly once for this insertion.
+    _pendingInsertion = null;
+    updateInsertionDestination();
     if (typeof window.checkChecklistStep === "function") {
       window.checkChecklistStep(1);
     }
     markDirty();
     toast(I18N.t("myblocks.inserted", "Added from Saved sections."), "success", 2400);
+  }
+
+  function reusableStyles(json) {
+    var classes = Object.create(null);
+    function collect(node) {
+      if (!node || typeof node !== "object") return;
+      var instance = node.attributes && node.attributes["data-bld-instance"];
+      if (/^bld-[a-z0-9-]{8,64}$/.test(String(instance || ""))) {
+        classes["bld-i-" + instance] = true;
+      }
+      (node.components || []).forEach(collect);
+    }
+    collect(json);
+    return serializeCssRules().filter(function (rule) {
+      return rule.selectors.length === 1 && classes[rule.selectors[0].name];
+    });
+  }
+
+  function restoreReusableStyles(entry, json, component) {
+    var replacements = Object.create(null);
+    function mapTree(source, target) {
+      if (!source || !target) return;
+      var oldInstance = source.attributes && source.attributes["data-bld-instance"];
+      var newInstance = target.getAttributes()["data-bld-instance"];
+      if (oldInstance && newInstance) {
+        replacements["bld-i-" + oldInstance] = "bld-i-" + newInstance;
+      }
+      var children = target.components().models;
+      (Array.isArray(source.components) ? source.components : []).forEach(function (child, index) {
+        mapTree(child, children[index]);
+      });
+    }
+    mapTree(json, component);
+    (Array.isArray(entry.styles) ? entry.styles : []).forEach(function (rule) {
+      if (!rule || !Array.isArray(rule.selectors) || rule.selectors.length !== 1) return;
+      var selector = rule.selectors[0];
+      var name = typeof selector === "string" ? selector : selector && selector.name;
+      var replacement = replacements[name];
+      if (!replacement) return;
+      editor.Css.setRule("." + replacement, normalizeStyleDeclarations(rule.style), {
+        state: rule.state || "",
+        atRuleType: rule.atRuleType || "",
+        mediaText: rule.mediaText || "",
+      });
+    });
   }
 
   (function setupMyBlocks() {
@@ -4697,6 +7211,7 @@
           return;
         }
         var list = readMyBlocks();
+        var savedJson = normalizeSavedComponent(target.toJSON());
         list.unshift({
           id:
             "my-" +
@@ -4705,9 +7220,10 @@
             Math.random().toString(36).slice(2, 6),
           name: name,
           savedAt: Date.now(),
-          json: normalizeSavedComponent(target.toJSON()),
+          json: savedJson,
+          styles: reusableStyles(savedJson),
         });
-        writeMyBlocks(list);
+        if (!writeMyBlocks(list)) return;
         closeBuilderModal(modal);
         toast(
           I18N.t(
@@ -4726,11 +7242,12 @@
           : null;
         if (removeBtn) {
           var removeId = removeBtn.getAttribute("data-my-block-remove");
-          writeMyBlocks(
+          var removed = writeMyBlocks(
             readMyBlocks().filter(function (item) {
               return item.id !== removeId;
             }),
           );
+          if (!removed) return;
           toast("Removed from Saved sections.", "info", 2000);
           return;
         }
@@ -4750,9 +7267,17 @@
     pages = pages || {};
     _serverDraftPages = {};
     Object.keys(pages).forEach(function (slug) {
-      _serverDraftPages[slug] = Boolean(pages[slug] && pages[slug].draft);
+      var info = pages[slug] || {};
+      // Step 14: pending state comes from the server decision table, not
+      // from draft row existence (a retained draft with no changes is not
+      // pending). Fall back to the legacy field for older responses.
+      _serverDraftPages[slug] =
+        info.has_unpublished_changes !== undefined
+          ? Boolean(info.has_unpublished_changes)
+          : Boolean(info.draft);
     });
     updateGoLiveCounter();
+    updatePageStateBadge();
     Array.prototype.forEach.call(select.options, function (option) {
       var base = String(option.textContent || "")
         .replace(/^[\u25CF\u25CB]\s*/, "")
@@ -4847,17 +7372,154 @@
     var phoneFallback = document.getElementById("bldPhoneFallback");
     var phoneCopy = document.getElementById("bldPhoneCopy");
     if (phoneModal && phoneBtn) {
-      on(phoneBtn, "click", function () {
-        var url = window.location.href;
-        if (phoneUrl) phoneUrl.value = url;
-        // Round A: no external QR service. The menu item is hidden until the
-        // signed draft-preview link ships (Round B). Never send the admin
-        // address to a third party.
-        if (phoneQr) {
+      var phoneExpiry = document.getElementById("bldPhoneExpiry");
+      var phoneLocalMode = false;
+      var phoneLocalUrl = "";
+
+      // Step 32-C: phone preview depends on the optional snapshot table.
+      // When it is unavailable, disable only this feature with a readable
+      // explanation; everything else keeps working.
+      if (!PREVIEW_SNAPSHOT_READY) {
+        phoneBtn.disabled = true;
+        phoneBtn.title = PREVIEW_SNAPSHOT_REASON;
+        var phoneMenuLabel = phoneBtn.querySelector("small");
+        if (phoneMenuLabel) {
+          phoneMenuLabel.textContent = "Unavailable until the update is applied";
+        }
+      }
+
+      // The QR code is drawn in the browser. Nothing is sent to a third party.
+      function renderLocalQr(text) {
+        if (!phoneQr) return false;
+        try {
+          if (typeof window.qrcode !== "function") {
+            throw new Error("QR library missing");
+          }
+          var qr = window.qrcode(0, "M");
+          qr.addData(text);
+          qr.make();
+          phoneQr.src = qr.createDataURL(4, 8);
+          phoneQr.hidden = false;
+          if (phoneFallback) phoneFallback.hidden = true;
+          return true;
+        } catch (error) {
           phoneQr.hidden = true;
           if (phoneFallback) phoneFallback.hidden = false;
+          return false;
         }
-        openBuilderModal(phoneModal, phoneCopy || phoneClose);
+      }
+
+      on(phoneBtn, "click", function () {
+        if (phoneBtn.disabled) return;
+        phoneBtn.disabled = true;
+
+        // Step 21: finish typing first, then save the page before the
+        // snapshot is created.
+        var phoneFlush = flushInspectorPending();
+        if (phoneFlush && phoneFlush.ok === false) {
+          toast("Finish typing before creating the preview link.", "info", 3400);
+          phoneBtn.disabled = false;
+          return;
+        }
+
+        var phonePage = normalizePageSlug(activePage);
+        var phoneAudience = previewAudienceForPage(phonePage);
+
+        var savePromise;
+        try {
+          savePromise = activeState().dirty
+            ? saveDraft({ silent: true, force: true })
+            : Promise.resolve();
+        } catch (saveError) {
+          savePromise = Promise.reject(saveError);
+        }
+        savePromise
+          .then(function () {
+            return requestBuilderJson(getEndpoints(phonePage).previewLink, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-CSRF-Token": CSRF,
+              },
+              credentials: "same-origin",
+              body: JSON.stringify({
+                page: phonePage,
+                audience: phoneAudience,
+                expected_checksum: activeState().savedChecksum || null,
+                expected_brand_checksum: brandState.draftChecksum,
+              }),
+            });
+          })
+          .then(function (res) {
+            if (!res || !res.token) {
+              throw new Error("No preview link was returned.");
+            }
+
+            // Use only the backend-returned URL resolved against SITE_URL.
+            var resolved = new URL(
+              String(res.url || "/?bld_preview=" + encodeURIComponent(res.token)),
+              SITE_URL,
+            );
+            var siteOrigin = new URL(SITE_URL, window.location.href).origin;
+            if (
+              resolved.origin !== siteOrigin ||
+              resolved.searchParams.get("bld_preview") !== String(res.token)
+            ) {
+              throw new Error("The preview link could not be verified.");
+            }
+            var url = resolved.href;
+
+            if (phoneUrl) phoneUrl.value = url;
+            var minutes = Math.max(
+              1,
+              Math.round((Number(res.expires_in) || 1800) / 60),
+            );
+
+            var localHosts = ["localhost", "127.0.0.1", "::1", "[::1]"];
+            if (localHosts.indexOf(resolved.hostname) !== -1) {
+              // A local address cannot open on a phone: show the honest
+              // message and hide the misleading Scan-on-phone QR action.
+              phoneLocalMode = true;
+              phoneLocalUrl = url;
+              if (phoneQr) phoneQr.hidden = true;
+              if (phoneFallback) phoneFallback.hidden = true;
+              if (phoneExpiry) {
+                phoneExpiry.textContent =
+                  "This local address opens on this computer. Use a reachable test address for phone preview. Press Copy link to open it here.";
+              }
+              toast(
+                "This local address opens on this computer only. Use a reachable test address for phone preview.",
+                "info",
+                6200,
+              );
+            } else {
+              phoneLocalMode = false;
+              phoneLocalUrl = "";
+              renderLocalQr(url);
+              if (phoneQr) phoneQr.hidden = false;
+              if (phoneFallback) phoneFallback.hidden = true;
+              if (phoneExpiry) {
+                phoneExpiry.textContent =
+                  "This link stops working in about " + minutes + " minutes.";
+              }
+            }
+            openBuilderModal(phoneModal, phoneCopy || phoneClose);
+          })
+          .catch(function (error) {
+            var message =
+              (error && error.message
+                ? error.message
+                : "Could not create the preview link.") +
+              " Save your draft and try again.";
+            if (error && error.code === "PREVIEW_CHANGED") {
+              message =
+                "Your saved changes moved. Save again and create a new link.";
+            }
+            toast(message, "error", 5600);
+          })
+          .finally(function () {
+            phoneBtn.disabled = false;
+          });
       });
       on(phoneClose, "click", function () {
         closeBuilderModal(phoneModal);
@@ -4867,9 +7529,14 @@
       });
       if (phoneCopy) {
         on(phoneCopy, "click", function () {
-          var value = phoneUrl ? phoneUrl.value : window.location.href;
+          var value = phoneUrl ? phoneUrl.value : "";
+          if (phoneLocalMode && phoneLocalUrl) {
+            // Local mode: the copy button opens the preview on this computer.
+            window.open(phoneLocalUrl, "_blank", "noopener");
+            return;
+          }
           var done = function () {
-            toast("Editor link copied. Open it on your phone.", "success", 2600);
+            toast("Preview link copied. Open it on your phone.", "success", 2600);
           };
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(value).then(done).catch(function () {
@@ -4890,6 +7557,9 @@
   // -- Gentle nudges: one friendly suggestion per page, once per browser -----
   function runPageNudges() {
     try {
+      // Step 22 Action E: nudges require a ready page and never claim the
+      // page is "empty" - the default layout already renders real content.
+      if (!builderReady) return;
       var page = activePage;
       if (
         page === "login" ||
@@ -4907,15 +7577,10 @@
       if (customCount > 0) return;
       window.localStorage.setItem(key, "1");
       toast(
-        page === "services"
-          ? I18N.t(
-              "nudge.services",
-              "Your Services page uses the default layout. Add a pricing section from the Add panel to make it your own.",
-            )
-          : I18N.t(
-              "nudge.emptyPage",
-              "This page still looks empty - open the Add panel and drop in your first ready-made section.",
-            ),
+        I18N.t(
+          "nudge.defaultLayout",
+          "This page uses the default layout. Add a section to customize it.",
+        ),
         "info",
         6500,
       );
@@ -4939,7 +7604,7 @@
       {
         kind: "Action",
         icon: "fa-regular fa-floppy-disk",
-        label: "Save draft",
+        label: "Save",
         hint: "Keep changes private",
         keywords: "save autosave draft",
         run: function () {
@@ -5055,12 +7720,28 @@
     var results = document.getElementById("bldCommandResults");
     if (!results) return;
     var normalized = String(query || "").trim().toLowerCase();
+    // Round 3 / F4: plain-language synonyms ("colour" finds Brand,
+    // "words" finds text tools) expand the query before matching.
+    var synonymTerms = [];
+    if (normalized) {
+      var map =
+        window.BuilderI18n && window.BuilderI18n.synonyms
+          ? window.BuilderI18n.synonyms
+          : null;
+      if (map && map[normalized]) {
+        synonymTerms = map[normalized].split(/\s+/).filter(Boolean);
+      }
+    }
     _commandVisibleItems = _commandItems
       .filter(function (item) {
         var haystack = [item.kind, item.label, item.hint, item.keywords]
           .join(" ")
           .toLowerCase();
-        return !normalized || haystack.indexOf(normalized) !== -1;
+        if (!normalized) return true;
+        if (haystack.indexOf(normalized) !== -1) return true;
+        return synonymTerms.some(function (term) {
+          return haystack.indexOf(term) !== -1;
+        });
       })
       .slice(0, 14);
     _commandActiveIndex = Math.min(
@@ -5223,6 +7904,9 @@
     requestAnimationFrame(function () {
       updateCanvasScale();
       if (editor && typeof editor.refresh === "function") editor.refresh();
+      if (typeof updateCanvasSelectionUI === "function") {
+        updateCanvasSelectionUI(editor.getSelected());
+      }
     });
   }
 
@@ -5331,11 +8015,11 @@
     var device = editor.getDevice();
     if (device === "Tablet") return deviceRotated ? 1024 : 768;
     if (device === "Mobile") return deviceRotated ? 667 : 375;
-    return 1920;
+    return 1280;
   }
 
   function updateCanvasScale() {
-    if (!editor) return;
+    if (!editor || _canvasGestureActive) return;
 
     var frameHost = document.querySelector(".canvas-frame");
     var frame = editor.Canvas.getFrameEl();
@@ -5348,42 +8032,52 @@
       canvasEl.dataset.device = deviceName.toLowerCase();
     }
 
-    var availableWidth = Math.max(1, frameHost.clientWidth - 32);
     var zoomCrumb = document.getElementById("crumbZoom");
 
-    if (deviceName === "Desktop") {
-      // Desktop: fill the available canvas width without transform scaling.
-      // CSS transform does not change the layout box, so a 1920px iframe
-      // scaled to 80% still reserves 1920px of scroll space — producing
-      // visible dark margins.  100% width avoids that entirely.
-      frame.style.width = "100%";
-      frame.style.transform = "";
-      frame.style.transformOrigin = "";
-      if (zoomCrumb) zoomCrumb.textContent = "100%";
-    } else {
-      // Tablet / Mobile: fixed logical viewport, scaled to fit.
-      var logicalWidth = currentLogicalWidth();
-      var zoom = clamp(
-        Math.floor((availableWidth / logicalWidth) * 100),
-        25,
-        100,
-      );
-      frame.style.width = logicalWidth + "px";
-      frame.style.transformOrigin = "top left";
-      if (deviceRotated) {
-        // Landscape: rotate the frame and shift it so it fills the host.
-        var frameHeight = frame.clientHeight || frame.offsetHeight || 600;
-        var rotatedZoom = zoom / 100;
-        frame.style.transform =
-          "translateX(" +
-          Math.round(frameHeight * rotatedZoom) +
-          "px) rotate(90deg) scale(" +
-          rotatedZoom +
-          ")";
-      } else {
-        frame.style.transform = "scale(" + zoom / 100 + ")";
-      }
-      if (zoomCrumb) zoomCrumb.textContent = zoom + "%";
+    // One geometry helper owns each device's logical
+    // viewport, the fit scale and the display box; rotation swaps width and
+    // height instead of rotating the frame (text stays upright).
+    var availableWidth = Math.max(1, frameHost.clientWidth - 32);
+    var availableHeight = Math.max(
+      1,
+      (frameHost.clientHeight || window.innerHeight) - 32,
+    );
+    var zoomPercent = Math.round((availableWidth / currentLogicalWidth()) * 100);
+    var geometry = EditorInteractions.builderViewportGeometry({
+      device: deviceName,
+      landscape: deviceRotated,
+      availableWidth: availableWidth,
+      availableHeight: availableHeight,
+      zoom: clamp(zoomPercent, 25, 100),
+    });
+
+    frame.style.width = geometry.width + "px";
+    frame.style.height = geometry.height + "px";
+    frame.style.transformOrigin = "top left";
+    frame.style.transform = "scale(" + geometry.scale + ")";
+
+    // GrapesJS paints its toolbar, resizer handles and component badge in its
+    // parent tools layer and positions them with its own (unscaled) zoom
+    // coordinates. When the builder CSS-scales the iframe those overlays drift
+    // away from the element, so they are suppressed while scaled (the builder
+    // has its own correctly-positioned floating toolbar and in-iframe
+    // hover/selection outlines).
+    document.body.classList.toggle(
+      "bld-canvas-scaled",
+      geometry.scale < 0.995,
+    );
+
+    // The scaled iframe only occupies displayWidth/displayHeight inside the
+    // layout, so the host reserves exactly that much scroll space.
+    var displayHost = frame.parentElement;
+    if (displayHost) {
+      displayHost.style.width = Math.round(geometry.displayWidth) + "px";
+      displayHost.style.height = Math.round(geometry.displayHeight) + "px";
+    }
+
+    // Report the APPLIED scale, not merely the requested zoom.
+    if (zoomCrumb) {
+      zoomCrumb.textContent = Math.round(geometry.scale * 100) + "%";
     }
   }
 
@@ -5396,10 +8090,10 @@
     redoBtn.disabled = !um.hasRedo();
   }
   on(undoBtn, "click", function () {
-    editor.UndoManager.undo();
+    runCanvasHistory("undo");
   });
   on(redoBtn, "click", function () {
-    editor.UndoManager.redo();
+    runCanvasHistory("redo");
   });
 
   // -- Save -----
@@ -5436,6 +8130,26 @@
     if (!busy) refreshUndoRedo();
   }
 
+  // Round 3 / F3: a failed save becomes a persistent banner with Retry
+  // instead of a toast that disappears - a lost connection must never look
+  // like silence.
+  function showSaveErrorBanner(error) {
+    var banner = document.getElementById("bldSaveErrorBanner");
+    if (!banner) return;
+    var text = banner.querySelector(".bld-save-error__text");
+    var reason = error && error.message ? String(error.message).trim() : "";
+    if (text) {
+      text.textContent = reason
+        ? "Could not save: " + reason + " Your edits are still on this screen."
+        : "Could not save your latest changes. Your edits are still on this screen.";
+    }
+    banner.hidden = false;
+  }
+  function hideSaveErrorBanner() {
+    var banner = document.getElementById("bldSaveErrorBanner");
+    if (banner) banner.hidden = true;
+  }
+
   function saveDraft(options) {
     options = Object.assign({ silent: false, force: false }, options || {});
 
@@ -5448,6 +8162,22 @@
           "Hang on - your page is still loading. Try again in a moment.",
         ),
       );
+    }
+    // A restore point is being previewed: the canvas shows an old version and
+    // must never overwrite the user's current draft. Guard here (not only on
+    // the buttons) so the Ctrl/Cmd+S shortcut cannot bypass the lock.
+    if (versionPreview) {
+      return Promise.reject(
+        new Error(
+          "You are previewing an older version. Return to your draft before saving.",
+        ),
+      );
+    }
+
+    try {
+      editor.trigger("smm:commit-inspector");
+    } catch (error) {
+      return Promise.reject(error);
     }
 
     var operationPage = normalizePageSlug(activePage);
@@ -5462,11 +8192,27 @@
       });
     }
 
-    var snapshot = {
-      page: operationPage,
-      revision: st.revision,
-      payload: buildSavePayload(operationPage),
-    };
+    var snapshot;
+    try {
+      snapshot = {
+        page: operationPage,
+        revision: st.revision,
+        payload: buildSavePayload(operationPage),
+      };
+    } catch (error) {
+      showSaveErrorBanner(error);
+      if (error && typeof error === "object") {
+        try {
+          error.__builderHandled = true;
+        } catch (flagError) {
+          // Best effort duplicate-toast guard.
+        }
+      }
+      if (!options.silent) {
+        toast(error.message || "Your changes could not be saved.", "error", 6000);
+      }
+      return Promise.reject(error);
+    }
 
     st.savePromise = st.savePromise
       .catch(function () {
@@ -5490,6 +8236,10 @@
             currentSt.savedChecksum = response.checksum;
             currentSt.loadedChecksum = response.checksum;
             currentSt.loadedStatus = "draft";
+            // A saved edit is ahead of the live version until the server's
+            // pages-status confirms otherwise; mark it pending eagerly so the
+            // counter stays truthful before the next refresh.
+            _serverDraftPages[snapshot.page] = true;
             currentSt.autoSaveDueAt = null;
 
             if (
@@ -5503,6 +8253,7 @@
               setStatus("saved");
               updatePageStateBadge(snapshot.page);
               fadeStatus();
+              hideSaveErrorBanner();
             }
 
             return response;
@@ -5514,9 +8265,9 @@
               updatePageStateBadge(snapshot.page);
             }
             handleBuilderRequestError(error);
-            if (!options.silent) {
-              toast(error.message || "Draft save failed.", "error", 6000);
-            }
+            // handleBuilderRequestError already shows one friendly toast; the
+            // banner adds the retry action, so do not duplicate the message.
+            showSaveErrorBanner(error);
             throw error;
           })
           .finally(function () {
@@ -5531,81 +8282,465 @@
       // saveDraft already reports the structured error in the builder UI.
     });
   });
+  on($("#bldSaveErrorRetry"), "click", function () {
+    saveDraft({ silent: false, force: true }).catch(function () {
+      // The banner stays visible; saveDraft explains the reason.
+    });
+  });
+  on($("#bldSaveErrorDismiss"), "click", hideSaveErrorBanner);
 
-  function executePublishWorkflow(publishPage) {
-    publishPage = publishPage || normalizePageSlug(currentPage());
-    isPublishing = true;
-    setBuilderBusy(true);
-    return saveDraft({ silent: true, force: true })
-      .then(function (saveResponse) {
-        if (!saveResponse || !saveResponse.checksum) {
-          throw new Error(
-            "The server did not confirm the saved draft checksum.",
-          );
+  // -- Go live with everything: pages + brand colours -----
+  // Uses only existing endpoints. Pages are published one after another so a
+  // failure in one page never blocks the others; one summary toast follows.
+  function listPendingPublishItems() {
+    var current = normalizePageSlug(currentPage());
+    var items = [];
+    var seen = {};
+    function addPage(slug) {
+      if (seen[slug]) return;
+      seen[slug] = true;
+      items.push({
+        kind: "page",
+        slug: slug,
+        label: (BUILDER_PAGES && BUILDER_PAGES[slug]) || slug,
+      });
+    }
+    var currentState = stateFor(current);
+    if (currentState.dirty || _serverDraftPages[current]) {
+      addPage(current);
+    }
+    Object.keys(_serverDraftPages).forEach(function (slug) {
+      if (!_serverDraftPages[slug]) return;
+      var st = pageStates[slug];
+      // Published in this session: live even if the status list is stale.
+      if (st && st.loadedStatus === "published" && !st.dirty) return;
+      addPage(slug);
+    });
+    Object.keys(pageStates).forEach(function (slug) {
+      var st = pageStates[slug];
+      if (st && (st.dirty || _serverDraftPages[slug])) addPage(slug);
+    });
+    if (_brandDraftPending) {
+      items.push({ kind: "brand", label: "Brand colours" });
+    }
+    return items;
+  }
+
+  // -- Go live batch (Step 19) -----
+  // One outer owner runs the whole batch: one busy lock, sequential verified
+  // publishes, exact per-item success/failure reporting. Each page publish
+  // stays a separate committed transaction; partial success is reported
+  // honestly and nothing is rolled back.
+  var frozenManifest = null;
+  var publishBatchPromise = null;
+
+  function buildPendingManifest() {
+    var current = normalizePageSlug(currentPage());
+    var items = [];
+    var seen = {};
+
+    function addPage(slug, label) {
+      if (seen[slug]) return;
+      seen[slug] = true;
+      var st = stateFor(slug);
+      items.push({
+        kind: "page",
+        slug: slug,
+        label: label || (BUILDER_PAGES && BUILDER_PAGES[slug]) || slug,
+        checksum: st.savedChecksum || st.loadedChecksum || null,
+        revision: st.revision,
+      });
+    }
+
+    Object.keys(_serverDraftPages).forEach(function (slug) {
+      if (!_serverDraftPages[slug]) return;
+      var st = pageStates[slug];
+      // Published in this session: live even if the status list is stale.
+      if (st && st.loadedStatus === "published" && !st.dirty) return;
+      addPage(slug);
+    });
+    Object.keys(pageStates).forEach(function (slug) {
+      var st = pageStates[slug];
+      if (st && (st.dirty || _serverDraftPages[slug])) addPage(slug);
+    });
+    if (_brandDraftPending) {
+      items.push({
+        kind: "brand",
+        label: "Brand colours",
+        checksum: brandState.draftChecksum,
+        revision: 0,
+      });
+    }
+
+    // Freeze every item and the manifest; later edits invalidate it.
+    var frozenItems = items.map(function (item) {
+      return Object.freeze(item);
+    });
+    return Object.freeze({
+      page: current,
+      items: Object.freeze(frozenItems),
+    });
+  }
+
+  function publishBrandChecksum() {
+    return requestBuilderJson(getEndpoints(activePage).themeSettingsLoad, {
+      method: "GET",
+      credentials: "same-origin",
+    }).then(function (res) {
+      var checksum = res && res.status === "draft" && res.checksum
+        ? res.checksum
+        : null;
+      return { checksum: checksum };
+    });
+  }
+
+  function publishSingleItemVerified(item) {
+    if (item.kind === "brand") {
+      return publishBrandChecksum().then(function (fresh) {
+        if (!fresh.checksum) {
+          throw new Error("DRAFT_MISSING");
         }
-        if (saveResponse.page && saveResponse.page !== publishPage) {
-          throw new Error(
-            "Save targeted a different page. Retry publishing.",
-          );
+        if (item.checksum && fresh.checksum !== item.checksum) {
+          throw new Error("DRAFT_CONFLICT");
         }
+        var expected = item.checksum || fresh.checksum;
+        return requestBuilderJson(
+          getEndpoints(activePage).themeSettingsPublish,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRF-Token": CSRF,
+            },
+            credentials: "same-origin",
+            body: JSON.stringify({ expected_checksum: expected }),
+          },
+        ).then(function () {
+          return { item: item, checksum: expected };
+        });
+      });
+    }
 
-        setStatus("publishing");
-
-        return requestBuilderJson(getEndpoints(publishPage).publish, {
+    var slug = item.slug;
+    return requestBuilderJson(getEndpoints(slug).status, {
+      method: "GET",
+      credentials: "same-origin",
+    })
+      .then(function (status) {
+        if (!status || !status.draft || !status.draft.exists || !status.draft.checksum) {
+          var missing = new Error("DRAFT_MISSING");
+          missing.code = "DRAFT_MISSING";
+          throw missing;
+        }
+        if (item.checksum && status.draft.checksum !== item.checksum) {
+          var conflict = new Error("DRAFT_CONFLICT");
+          conflict.code = "DRAFT_CONFLICT";
+          throw conflict;
+        }
+        return requestBuilderJson(getEndpoints(slug).publish, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "X-CSRF-Token": CSRF,
           },
           credentials: "same-origin",
-          body: JSON.stringify({
-            expected_checksum: saveResponse.checksum,
-          }),
-        });
-      })
-      .then(function (publishResponse) {
-        if (publishResponse.checksum !== stateFor(publishPage).savedChecksum) {
-          throw new Error(
-            "Published checksum does not match the saved draft.",
-          );
-        }
-
-        return requestBuilderJson(getEndpoints(publishPage).status, {
-          method: "GET",
-          credentials: "same-origin",
-        }).then(function (statusResponse) {
+          body: JSON.stringify({ expected_checksum: status.draft.checksum }),
+        }).then(function (publishRes) {
+          // Verify the response matches the item before any success side effect.
           if (
-            !statusResponse.published ||
-            statusResponse.published.checksum !== publishResponse.checksum
+            (publishRes.page && publishRes.page !== slug) ||
+            (publishRes.checksum && publishRes.checksum !== status.draft.checksum)
           ) {
             throw new Error("Publish verification failed.");
           }
+          return requestBuilderJson(getEndpoints(slug).status, {
+            method: "GET",
+            credentials: "same-origin",
+          }).then(function (after) {
+            if (
+              !after ||
+              !after.published ||
+              after.published.checksum !== publishRes.checksum
+            ) {
+              throw new Error("Publish verification failed.");
+            }
+            return { item: item, checksum: publishRes.checksum };
+          });
+        });
+      })
+      .then(function (result) {
+        // Only after verification: clear this page's pending state.
+        _serverDraftPages[slug] = false;
+        var st = pageStates[slug];
+        if (st) {
+          st.loadedStatus = "published";
+          // Clear local dirty only when the revision still equals the
+          // captured revision (no edits happened while publishing).
+          if (st.revision === item.revision) {
+            st.dirty = false;
+          }
+        }
+        updatePageStateBadge(slug);
+        return result;
+      });
+  }
 
-          setStatus("published");
-          var publishedState = stateFor(publishPage);
-          publishedState.loadedStatus = "published";
-          publishedState.dirty = false;
-          updatePageStateBadge(publishPage);
-          invalidatePageStatusDots();
-          fadeStatus();
+  // Round 3 / F7: the first successful publish gets a small celebration
+  // with the site link; later publishes keep the plain summary toast.
+  function isFirstLivePublish() {
+    try {
+      return (
+        window.localStorage.getItem("royalpanel.builder.firstpublish.done") !==
+        "1"
+      );
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function celebrateFirstLivePublish() {
+    if (!isFirstLivePublish()) return;
+    try {
+      window.localStorage.setItem("royalpanel.builder.firstpublish.done", "1");
+    } catch (error) {}
+    var modalEl = document.getElementById("bldFirstLiveModal");
+    var closeBtn = document.getElementById("bldFirstLiveClose");
+    if (modalEl) openBuilderModal(modalEl, closeBtn);
+  }
+
+  function runPublishBatch(manifest) {
+    manifest = manifest || frozenManifest;
+    if (!manifest || !Array.isArray(manifest.items)) {
+      return Promise.reject(new Error("REVIEW_REQUIRED"));
+    }
+    if (publishBatchPromise) return publishBatchPromise;
+
+    publishBatchPromise = (function () {
+      isPublishing = true;
+      setBuilderBusy(true);
+      var summary = { done: [], failed: [] };
+      var chain = Promise.resolve();
+      manifest.items.forEach(function (item) {
+        chain = chain.then(function () {
+          return publishSingleItemVerified(item).then(
+            function (result) {
+              summary.done.push(result.item);
+            },
+            function (error) {
+              summary.failed.push({
+                item: item,
+                code: (error && error.code) || "PUBLISH_FAILED",
+                message: (error && error.message) || String(error),
+              });
+            },
+          );
+        });
+      });
+
+      return chain.then(function () {
+        // Checklist completion happens once, after verified successes only.
+        if (!summary.failed.length && summary.done.length) {
           if (typeof window.checkChecklistStep === "function") {
             window.checkChecklistStep(5);
           }
-          toast(
-            "Your page is live now (version " +
-              publishResponse.version +
-              "). Visitors can see it immediately.",
-            "success",
-            4500,
-          );
-        });
-      })
-      .catch(handleBuilderRequestError)
+        }
+        return loadPageStatusDots()
+          .catch(function () {
+            return null;
+          })
+          .then(function () {
+            return loadThemeColorSettings().catch(function () {
+              return null;
+            });
+          })
+          .then(function () {
+            invalidatePageStatusDots();
+            updateGoLiveCounter();
+            if (summary.failed.length) {
+              toast(
+                "These did not go live: " +
+                  summary.failed
+                    .map(function (entry) {
+                      return entry.item.label;
+                    })
+                    .join(", ") +
+                  ". Everything else is live. Open the item, save it, and press Go live again.",
+                "error",
+                9000,
+              );
+            } else if (summary.done.length) {
+              toast(
+                "Everything is live: " +
+                  summary.done
+                    .map(function (entry) {
+                      // summary.done holds the items themselves; only
+                      // summary.failed wraps each item.
+                      return entry.label;
+                    })
+                    .join(", ") +
+                  ".",
+                "success",
+                6000,
+              );
+              celebrateFirstLivePublish();
+            }
+            return summary;
+          });
+      });
+    })()
       .finally(function () {
         isPublishing = false;
         setBuilderBusy(false);
         toggleAudienceSelect();
+        publishBatchPromise = null;
+        frozenManifest = null;
       });
+
+    return publishBatchPromise;
+  }
+
+  // Step 19: any edit invalidates a frozen review manifest immediately.
+  function invalidateReviewManifest() {
+    frozenManifest = null;
+  }
+
+  function publishEverything(manifest) {
+    manifest = manifest || frozenManifest || buildPendingManifest();
+    if (!manifest || !manifest.items || !manifest.items.length) {
+      toast("Your saved changes are already live.", "info", 4200);
+      return Promise.resolve({ done: [], failed: [] });
+    }
+    return runPublishBatch(manifest);
+  }
+
+  // Step 19 Action A: opening the review flushes pending edits, saves the
+  // current page, refreshes pending counts, and freezes the manifest the
+  // Confirm button will publish. An existing Brand draft is reflected by
+  // the pending flags; no new draft is created when there were no edits.
+  function openGoLiveReview() {
+    var publishPage = normalizePageSlug(currentPage());
+    var flush = flushInspectorPending();
+    if (flush && flush.ok === false) {
+      toast("Finish typing before going live.", "info", 3400);
+      return Promise.resolve(false);
+    }
+
+    setBuilderBusy(true);
+    var saveChain = Promise.resolve();
+    if (activeState().dirty) {
+      saveChain = saveChain.then(function () {
+        return saveDraft({ silent: true, force: true });
+      });
+    }
+
+    return saveChain
+      .then(function () {
+        return loadPageStatusDots().catch(function () {
+          return null;
+        });
+      })
+      .then(function () {
+        return loadThemeColorSettings().catch(function () {
+          return null;
+        });
+      })
+      .then(function () {
+        frozenManifest = buildPendingManifest();
+        var goLiveModal = document.getElementById("bldGoLiveModal");
+        var goLiveConfirm = document.getElementById("bldGoLiveConfirm");
+        var goLivePage = document.getElementById("bldGoLivePage");
+        if (goLivePage) {
+          var pageMap = BUILDER_PAGES || {};
+          goLivePage.textContent = pageMap[publishPage] || publishPage;
+        }
+        // Step 19/20: Confirm stays disabled until the comparison panes for
+        // the frozen manifest load successfully.
+        if (goLiveConfirm) {
+          goLiveConfirm.disabled = true;
+          goLiveConfirm.textContent =
+            frozenManifest && !frozenManifest.items.length
+              ? "Already live"
+              : "Yes, go live";
+        }
+        renderGoLiveChecks();
+        renderGoLiveList();
+        loadGoLiveCompare(publishPage)
+          .then(function () {
+            // An edit while the panes were loading invalidates the frozen
+            // manifest (frozenManifest === null). Nothing to enable then.
+            if (goLiveConfirm && !(frozenManifest && frozenManifest.items.length)) {
+              return;
+            }
+            var hintEl = document.getElementById("bldGoLiveCompareHint");
+            var hintFailed =
+              hintEl &&
+              /could not be loaded/i.test(String(hintEl.textContent || ""));
+            if (goLiveConfirm && !hintFailed) {
+              goLiveConfirm.disabled = false;
+            }
+          })
+          .catch(function () {
+            // The compare panes already report their own failure in the hint.
+            // Never leave an unhandled rejection behind.
+          });
+        if (goLiveModal) {
+          openBuilderModal(goLiveModal, goLiveConfirm);
+        }
+        // Round 3 / F7: first ever go-live gets the three-step guide above
+        // the review; afterwards it never appears again.
+        var firstTimeBox = document.getElementById("bldGoLiveFirst");
+        if (firstTimeBox) {
+          firstTimeBox.hidden = !isFirstLivePublish();
+        }
+        return true;
+      })
+      .catch(function (error) {
+        handleBuilderRequestError(error);
+        toast(
+          (error && error.message) || "Could not prepare the review.",
+          "error",
+          5200,
+        );
+        return false;
+      })
+      .finally(function () {
+        setBuilderBusy(false);
+      });
+  }
+
+  function renderGoLiveList() {
+    var host = document.getElementById("bldGoLiveList");
+    var confirmBtn = document.getElementById("bldGoLiveConfirm");
+    if (!host) return;
+    var items = listPendingPublishItems();
+    var multiple =
+      items.length > 1 || (items.length === 1 && items[0].kind === "brand");
+    if (!multiple) {
+      host.hidden = true;
+      host.innerHTML = "";
+      // Keep the "Already live" label when nothing is pending; only a real
+      // single item renames the confirm action.
+      if (confirmBtn && items.length) confirmBtn.textContent = "Yes, go live";
+      return;
+    }
+    var html = "<strong>These go live together</strong><ul>";
+    items.forEach(function (item) {
+      html +=
+        '<li><i class="fa-solid ' +
+        (item.kind === "brand" ? "fa-palette" : "fa-file-lines") +
+        '" aria-hidden="true"></i><span>' +
+        escapeHtml(item.label) +
+        "</span></li>";
+    });
+    html += "</ul>";
+    host.innerHTML = html;
+    host.hidden = false;
+    if (confirmBtn) {
+      confirmBtn.textContent =
+        items.length === 1
+          ? "Yes, make it live"
+          : "Yes, go live with all " + items.length;
+    }
   }
 
   // -- Pre-publish checks (review screen) -----
@@ -5636,17 +8771,20 @@
     if (!wrapper) return issues;
 
     var missingAlt = [];
+    var missingAltTargets = [];
     wrapper.find("img").forEach(function (component) {
       var attrs = component.getAttributes ? component.getAttributes() : {};
       var src = String(attrs.src || "").trim();
       var alt = String(attrs.alt || "").trim();
       if (src !== "" && alt === "") {
         missingAlt.push(componentDisplayLabel(component));
+        missingAltTargets.push(component);
       }
     });
     if (missingAlt.length) {
       issues.push({
         icon: "fa-regular fa-image",
+        targets: missingAltTargets,
         title:
           missingAlt.length === 1
             ? "1 picture has no description"
@@ -5659,16 +8797,19 @@
     }
 
     var emptyLinks = [];
+    var emptyLinkTargets = [];
     wrapper.find("a").forEach(function (component) {
       var attrs = component.getAttributes ? component.getAttributes() : {};
       var href = String(attrs.href || "").trim();
       if (href === "" || href === "#" || /^javascript:/i.test(href)) {
         emptyLinks.push(componentDisplayLabel(component));
+        emptyLinkTargets.push(component);
       }
     });
     if (emptyLinks.length) {
       issues.push({
         icon: "fa-solid fa-link-slash",
+        targets: emptyLinkTargets,
         title:
           emptyLinks.length === 1
             ? "1 link has no destination"
@@ -5681,22 +8822,31 @@
     }
 
     var placeholderText = [];
+    var placeholderTargets = [];
     wrapper
-      .find("p, h1, h2, h3, h4, h5, h6, span, li, button, a")
+      .find("p, h1, h2, h3, h4, h5, h6, span, li, button, a, code, input")
       .forEach(function (component) {
-        var content = component.get("content");
-        if (typeof content !== "string" || content.trim() === "") return;
-        if (
+        var attrs = component.getAttributes ? component.getAttributes() : {};
+        var content = String(component.get("content") || "") + " " + String(attrs.value || "");
+        if (content.trim() === "") return;
+        var isGenericPlaceholder =
           /lorem ipsum|your text here|placeholder text|insert text|sample text/i.test(
             content,
-          )
-        ) {
+          );
+        var isCustomSample =
+          attrs["data-bld-origin"] === "custom" &&
+          /yoursite\.com|sk-xxxxxxxxxxxxxxxxxxxx|Example price|Example plans:/i.test(
+            content,
+          );
+        if (isGenericPlaceholder || isCustomSample) {
           placeholderText.push(componentDisplayLabel(component));
+          placeholderTargets.push(component);
         }
       });
     if (placeholderText.length) {
       issues.push({
         icon: "fa-solid fa-keyboard",
+        targets: placeholderTargets,
         title:
           placeholderText.length === 1
             ? "1 text still looks like a placeholder"
@@ -5710,6 +8860,7 @@
 
     // Text that may be too small to read comfortably on a phone.
     var tinyText = [];
+    var tinyTargets = [];
     try {
       editor.DomComponents.getWrapper()
         .find('[style*="font-size"]')
@@ -5720,6 +8871,7 @@
           );
           if (tinyMatch && parseFloat(tinyMatch[1]) < 12) {
             tinyText.push(componentDisplayLabel(component));
+            tinyTargets.push(component);
           }
         });
     } catch (error) {
@@ -5728,6 +8880,7 @@
     if (tinyText.length) {
       issues.push({
         icon: "fa-solid fa-text-height",
+        targets: tinyTargets,
         title:
           tinyText.length === 1
             ? "1 text may be too small on a phone"
@@ -5739,13 +8892,56 @@
       });
     }
 
+    // Elements that overflow horizontally in Phone preview.
+    var overflowText = [];
+    var overflowTargets = [];
+    try {
+      var activeDev = getActiveDeviceName ? getActiveDeviceName() : "Desktop";
+      var frameDoc = editor.Canvas && editor.Canvas.getDocument ? editor.Canvas.getDocument() : null;
+      if (activeDev === "Mobile" && frameDoc && frameDoc.body) {
+        var viewportW = frameDoc.documentElement.clientWidth || 375;
+        wrapper.find("[data-bld-origin='custom']").forEach(function (component) {
+          var el = component.getEl && component.getEl();
+          if (!el || !el.getBoundingClientRect) return;
+          var rect = el.getBoundingClientRect();
+          if (rect.width > viewportW + 8 && overflowTargets.length < 5) {
+            overflowText.push(componentDisplayLabel(component));
+            overflowTargets.push(component);
+          }
+        });
+      }
+    } catch (error) {
+      // Optional check.
+    }
+    if (overflowText.length) {
+      issues.push({
+        key: "mobile-overflow",
+        icon: "fa-solid fa-mobile-screen",
+        targets: overflowTargets,
+        title:
+          overflowText.length === 1
+            ? "1 item is wider than a phone screen"
+            : overflowText.length + " items are wider than a phone screen",
+        detail:
+          "Visitors on phones may have to scroll sideways. Try setting Width to Auto or Full width: " +
+          overflowText.slice(0, 3).join("; ") +
+          (overflowText.length > 3 ? " ..." : ""),
+      });
+    }
+
     return issues;
   }
+
+  var _dismissedGoLiveIssues = Object.create(null);
 
   function renderGoLiveChecks() {
     var host = document.getElementById("bldGoLiveChecks");
     if (!host) return;
-    var issues = collectPrePublishIssues();
+    var allIssues = collectPrePublishIssues();
+    var issues = allIssues.filter(function (issue) {
+      var issueKey = String(issue.key || issue.title || "");
+      return !_dismissedGoLiveIssues[issueKey];
+    });
     host.hidden = false;
 
     // Changes summary: a quick count of what this update actually contains.
@@ -5803,12 +8999,31 @@
       host.className = "bld-golive-checks is-clean";
       host.innerHTML =
         summaryHtml +
-        '<div class="bld-golive-check"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><strong>Quick check passed</strong><span>No missing picture descriptions, empty links or placeholder text found.</span></div></div>';
+        '<div class="bld-golive-check"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><strong>Ready to go live \u2713 — Quick check passed</strong><span>No missing picture descriptions, empty links or placeholder text found.</span></div></div>';
       return;
     }
     host.className = "bld-golive-checks";
-    var html = summaryHtml;
-    issues.forEach(function (issue) {
+    var html =
+      summaryHtml +
+      '<div class="bld-golive-status-head"><strong>' +
+      issues.length +
+      (issues.length === 1 ? " thing to review" : " things to review") +
+      "</strong><span>Optional suggestions before going live</span></div>";
+    issues.forEach(function (issue, issueIndex) {
+      var issueKey = String(issue.key || issue.title || issueIndex);
+      var fixButton = "";
+      if (issue.targets && issue.targets.length) {
+        fixButton =
+          '<button type="button" class="bld-golive-fix" data-fix-issue="' +
+          issueIndex +
+          '">' +
+          (issue.targets.length > 1 ? "Show me the first one" : "Show me") +
+          "</button>";
+      }
+      var dismissButton =
+        '<button type="button" class="bld-golive-dismiss" data-dismiss-issue="' +
+        escapeHtml(issueKey) +
+        '">This is fine</button>';
       html +=
         '<div class="bld-golive-check"><i class="fa-solid ' +
         issue.icon +
@@ -5816,101 +9031,238 @@
         escapeHtml(issue.title) +
         "</strong><span>" +
         escapeHtml(issue.detail) +
-        "</span></div></div>";
+        "</span><div class=\"bld-golive-check__actions\">" +
+        fixButton +
+        dismissButton +
+        "</div></div></div>";
     });
     html +=
       '<p class="bld-golive-checks__hint">These are suggestions - you can still go live and fix them later.</p>';
     host.innerHTML = html;
+    host.onclick = function (event) {
+      var dismissBtn =
+        event.target && event.target.closest
+          ? event.target.closest("[data-dismiss-issue]")
+          : null;
+      if (dismissBtn) {
+        var keyToDismiss = dismissBtn.getAttribute("data-dismiss-issue");
+        if (keyToDismiss) {
+          _dismissedGoLiveIssues[keyToDismiss] = true;
+          renderGoLiveChecks();
+        }
+        return;
+      }
+      var btn =
+        event.target && event.target.closest
+          ? event.target.closest("[data-fix-issue]")
+          : null;
+      if (!btn) return;
+      var issue = issues[parseInt(btn.getAttribute("data-fix-issue"), 10)];
+      var target = issue && issue.targets ? issue.targets[0] : null;
+      if (!target) return;
+      var modal = document.getElementById("bldGoLiveModal");
+      if (modal) closeBuilderModal(modal);
+      try {
+        editor.select(target);
+        var targetEl = target.getEl ? target.getEl() : null;
+        if (targetEl && targetEl.scrollIntoView) {
+          targetEl.scrollIntoView({ block: "center" });
+        }
+      } catch (error) {
+        // Selection is a convenience; the modal is already closed.
+      }
+      toast(
+        "Selected it for you. Fix it in the Edit panel, then press Go live again.",
+        "info",
+        5000,
+      );
+    };
   }
 
   // -- Before / after comparison for the Go-live review -----
   // Renders both the live page and the current draft server-side so the
-  // review can show exactly what will change.
-  function canvasHeadHtml() {
-    var html = "";
-    try {
-      var doc = editor.Canvas.getDocument();
-      if (!doc) return "";
-      var nodes = doc.querySelectorAll('link[rel="stylesheet"], style');
-      Array.prototype.forEach.call(nodes, function (node) {
-        if (
-          node.tagName === "STYLE" &&
-          (node.textContent || "").indexOf('[data-bld-type="section"]') !== -1
-        ) {
-          // Editor-only section markers; keep the previews clean.
-          return;
-        }
-        html += node.outerHTML;
-      });
-    } catch (error) {
-      // Styles are best-effort; the pane still renders without them.
-    }
-    return html;
-  }
-
-  function canvasBodyClasses() {
-    try {
-      var doc = editor.Canvas.getDocument();
-      return doc && doc.body ? String(doc.body.className || "") : "";
-    } catch (error) {
-      return "";
-    }
-  }
-
-  function buildCompareDocument(pane, baseCss) {
-    pane = pane || {};
+  // review can show exactly what will change (Step 20).
+  // Comparison documents use ONLY each pane's server-provided asset
+  // manifest, body class and CSS. The live editor canvas contributes
+  // nothing, so unrelated canvas styles can never alter a pane.
+  function isApprovedAssetUrl(url) {
+    var value = String(url || "");
+    if (!value) return false;
+    if (value.indexOf("//") === 0) return false;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return false;
+    if (value.indexOf("..") !== -1) return false;
     return (
-      '<!DOCTYPE html><html><head><meta charset="utf-8">' +
-      '<base href="' +
-      escapeHtml(SITE_URL.replace(/\/+$/, "") + "/") +
+      /^core\/temp\/client\/[a-zA-Z0-9_-]+\//.test(value) ||
+      /^\/assets\//.test(value)
+    );
+  }
+
+  function neutralizedStyleText(css) {
+    return String(css || "").replace(/<\/style/gi, "<\\/style");
+  }
+
+  function buildCompareDocument(pane, fallbackBodyClass, approvedAssets) {
+    pane = pane || {};
+    var html = String(pane.html || "");
+    var css = String(pane.css || "");
+    var bodyClass = String(pane.body_class || fallbackBodyClass || "");
+
+    var assets = [];
+    var approved =
+      approvedAssets instanceof Set
+        ? approvedAssets
+        : new Set(approvedAssets || []);
+    (Array.isArray(pane.assets) ? pane.assets : []).forEach(function (asset) {
+      var url = String(asset || "");
+      if (approved.has(url) || isApprovedAssetUrl(url)) {
+        if (assets.indexOf(url) === -1) assets.push(url);
+      }
+    });
+
+    // Defense in depth: no scripts, embedded frames, base tags or inline
+    // handlers inside a comparison pane.
+    html = html
+      .replace(/<script[\s\S]*?<\/script\s*>/gi, "")
+      .replace(/<(script|iframe|object|embed|base)(\s[^>]*)?>/gi, "<$1-disabled>")
+      .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+      .replace(/\ssrcdoc\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+
+    var head = '<!DOCTYPE html><html><head><meta charset="utf-8">';
+    head +=
+      '<style>html,body{margin:0;padding:0;} .bld-golive-pane-label{margin:0 0 6px;' +
+      "font:600 12px/1.4 system-ui,sans-serif;color:#cbd5e1;" +
+      'text-transform:uppercase;letter-spacing:.4px;}</style>';
+    assets.forEach(function (url) {
+      head +=
+        '<link rel="stylesheet" href="' +
+        escapeHtml(url) +
+        '">';
+    });
+    head += "<style>" + neutralizedStyleText(css) + "</style></head>";
+
+    return (
+      head +
+      '<body class="' +
+      escapeHtml(bodyClass) +
       '">' +
-      "<style>html,body{margin:0;padding:0;}</style>" +
-      canvasHeadHtml() +
-      "<style>" +
-      String(baseCss || "") +
-      "\n" +
-      String(pane.css || "") +
-      '</style></head><body class="' +
-      escapeHtml(canvasBodyClasses()) +
-      '">' +
-      String(pane.html || "") +
+      html +
       "</body></html>"
     );
   }
 
-  function fetchCompareData(page) {
-    return requestBuilderJson(getEndpoints(page).comparePages, {
-      method: "GET",
-      credentials: "same-origin",
-      headers: { "X-CSRF-Token": CSRF },
-    });
+  // Historical thumbnails render from the version pane's own assets.
+  function buildThumbPreview(data) {
+    return buildCompareDocument(
+      {
+        html: data.html || "",
+        css: data.css || "",
+        assets: data.assets,
+        body_class: data.body_class,
+      },
+      "",
+    );
   }
+
+  function fetchCompareData(page) {
+    var audience = previewAudienceForPage(page);
+    return requestBuilderJson(
+      getEndpoints(page).comparePages + "&audience=" + audience,
+      {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { "X-CSRF-Token": CSRF },
+      },
+    );
+  }
+
+  // The latest review compare request wins; a stale response can never
+  // replace a newer review's panes.
+  var compareLoadGeneration = 0;
 
   function loadGoLiveCompare(page) {
     var host = document.getElementById("bldGoLiveCompare");
-    if (!host) return;
+    if (!host) return Promise.resolve();
     var hint = document.getElementById("bldGoLiveCompareHint");
     var liveFrame = document.getElementById("bldGoLiveFrameLive");
     var draftFrame = document.getElementById("bldGoLiveFrameDraft");
-    if (!liveFrame || !draftFrame) return;
+    if (!liveFrame || !draftFrame) return Promise.resolve();
+    var requestId = ++compareLoadGeneration;
+
+    var liveLabel = document.getElementById("bldGoLiveLiveLabel");
+    var draftLabel = document.getElementById("bldGoLiveDraftLabel");
+    var audienceLabel = previewAudienceForPage(page) === "guest" ? "Guest" : "Signed-in";
+    if (liveLabel) liveLabel.textContent = "Live \u00b7 " + audienceLabel;
+    if (draftLabel) draftLabel.textContent = "Draft \u00b7 " + audienceLabel;
+
     host.hidden = false;
     if (hint) {
       hint.hidden = false;
       hint.textContent = "Loading the before / after preview\u2026";
     }
-    fetchCompareData(page)
+
+    return fetchCompareData(page)
       .then(function (data) {
+        if (requestId !== compareLoadGeneration) return;
         if (!data || data.success !== true) {
           throw new Error("compare unavailable");
         }
-        var baseCss = String(data.css || "");
+
+        // Review verification: the compare panes must match the frozen
+        // manifest. Any mismatch disables Confirm and asks for a refresh.
+        var confirmBtn = document.getElementById("bldGoLiveConfirm");
+        if (frozenManifest && Array.isArray(frozenManifest.items)) {
+          var pageItem = frozenManifest.items.filter(function (entry) {
+            return entry.kind === "page" && entry.slug === page;
+          })[0];
+          var manifestBrand = frozenManifest.items.filter(function (entry) {
+            return entry.kind === "brand";
+          })[0];
+          var layoutMismatch =
+            pageItem &&
+            data.draft_checksum !== undefined &&
+            pageItem.checksum &&
+            data.draft_checksum !== pageItem.checksum;
+          var brandMismatch =
+            manifestBrand &&
+            data.brand_draft_checksum !== undefined &&
+            manifestBrand.checksum &&
+            data.brand_draft_checksum !== manifestBrand.checksum;
+          if ((layoutMismatch || brandMismatch) && confirmBtn) {
+            confirmBtn.disabled = true;
+            if (hint) {
+              hint.textContent =
+                "Changes updated. Refresh preview to continue.";
+            }
+            openBuilderModal(
+              document.getElementById("bldGoLiveModal"),
+              confirmBtn,
+            );
+            return;
+          }
+        }
+
+        var approvedAssets = [];
+        [data.live, data.draft].forEach(function (pane) {
+          (pane && Array.isArray(pane.assets) ? pane.assets : []).forEach(
+            function (asset) {
+              var url = String(asset || "");
+              if (
+                isApprovedAssetUrl(url) &&
+                approvedAssets.indexOf(url) === -1
+              ) {
+                approvedAssets.push(url);
+              }
+            },
+          );
+        });
+
         liveFrame.setAttribute(
           "srcdoc",
-          buildCompareDocument(data.live, baseCss),
+          buildCompareDocument(data.live, "bld-preview-auth", approvedAssets),
         );
         draftFrame.setAttribute(
           "srcdoc",
-          buildCompareDocument(data.draft, baseCss),
+          buildCompareDocument(data.draft, "bld-preview-auth", approvedAssets),
         );
         if (hint) {
           var hasLive = Boolean(data.live && data.live.has_layout);
@@ -5927,9 +9279,29 @@
           }
         }
       })
-      .catch(function () {
-        // The rest of the review stays fully usable without the previews.
-        host.hidden = true;
+      .catch(function (error) {
+        if (requestId !== compareLoadGeneration) return;
+        console.error("[builder] compare preview failed:", error);
+        // Comparison failure leaves Confirm usable but explains the state
+        // with a Retry action; it never shows a blank successful pane.
+        var confirmBtn = document.getElementById("bldGoLiveConfirm");
+        if (confirmBtn) confirmBtn.disabled = true;
+        if (hint) {
+          hint.hidden = false;
+          hint.textContent =
+            "The before / after preview could not be loaded.";
+        }
+        toast(
+          "The before / after preview could not be loaded.",
+          "warn",
+          5200,
+          {
+            label: "Retry",
+            run: function () {
+              loadGoLiveCompare(page);
+            },
+          },
+        );
       });
   }
 
@@ -5971,13 +9343,9 @@
           var frame = document.createElement("iframe");
           frame.setAttribute("tabindex", "-1");
           frame.setAttribute("aria-hidden", "true");
-          frame.setAttribute(
-            "srcdoc",
-            buildCompareDocument(
-              { html: data.html, css: data.css || "" },
-              "",
-            ),
-          );
+          frame.setAttribute("sandbox", "");
+          frame.setAttribute("referrerpolicy", "no-referrer");
+          frame.setAttribute("srcdoc", buildThumbPreview(data));
           thumb.classList.remove("is-loading");
           thumb.appendChild(frame);
         })
@@ -6012,23 +9380,11 @@
     var publishPage = normalizePageSlug(currentPage());
     var goLiveModal = document.getElementById("bldGoLiveModal");
     var goLiveConfirm = document.getElementById("bldGoLiveConfirm");
-    var goLivePage = document.getElementById("bldGoLivePage");
 
     if (goLiveModal && goLiveConfirm) {
-      if (goLivePage) {
-        var pageMap = BUILDER_PAGES || {};
-        goLivePage.textContent = pageMap[publishPage] || publishPage;
-      }
-      renderGoLiveChecks();
-      loadGoLiveCompare(publishPage);
-      openBuilderModal(goLiveModal, goLiveConfirm);
-      if (_brandDraftPending) {
-        toast(
-          "Your colour changes are separate. Open Brand and press Make colours live to publish them too.",
-          "info",
-          6000,
-        );
-      }
+      // Step 19: the review is prepared against the SAVED state (flush, save,
+      // refresh counts) before the manifest is frozen.
+      openGoLiveReview();
       return;
     }
 
@@ -6045,7 +9401,26 @@
       cancelText: "Not yet",
     }).then(function (ok) {
       if (!ok) return;
-      executePublishWorkflow(publishPage);
+      // Single-page jobs run through the same verified batch owner so the
+      // checklist completes exactly once, after verification.
+      toast("Going live. This only takes a moment.", "info", 2600);
+      flushInspectorPending();
+      var saveThenPublish = activeState().dirty
+        ? saveDraft({ silent: true, force: true })
+        : Promise.resolve();
+      saveThenPublish
+        .then(function () {
+          return publishEverything();
+        })
+        .catch(function (publishError) {
+          handleBuilderRequestError(publishError);
+          toast(
+            (publishError && publishError.message) ||
+              "Your page could not go live.",
+            "error",
+            6000,
+          );
+        });
     });
   });
 
@@ -6053,6 +9428,8 @@
   var _isLoading = true; // suppress dirty marking during initial load - must be true before event bindings
   var _statusFadeTimer = null;
   var _dirtyTimer = null;
+  var _dirtyUiFrame = null;
+  var _autoSaveResetTask = null;
   var _isRteActive = false;   // true while GrapesJS RTE (inline text editor) is active
   var _isWritingBaseContent = false; // true during programmatic writeBaseNodeContent calls
 
@@ -6074,14 +9451,21 @@
     // While a restore point is being previewed the canvas is read-only;
     // nothing may be marked dirty or auto-saved.
     if (versionPreview) return;
+    // Any edit invalidates a frozen Go-live review manifest immediately.
+    invalidateReviewManifest();
     var st = activeState();
     st.revision += 1;
     st.dirty = true;
-    updatePageStateBadge(activePage);
-    clearTimeout(_dirtyTimer);
-    _dirtyTimer = setTimeout(function () {
-      if (activeState().dirty && !isSaving) setStatus("dirty");
-    }, 300);
+    if (_dirtyUiFrame === null) {
+      _dirtyUiFrame = requestAnimationFrame(function () {
+        _dirtyUiFrame = null;
+        updatePageStateBadge(activePage);
+        clearTimeout(_dirtyTimer);
+        _dirtyTimer = setTimeout(function () {
+          if (activeState().dirty && !isSaving) setStatus("dirty");
+        }, 300);
+      });
+    }
   }
 
   var BUILDER_CHANGE_EVENTS =
@@ -6112,14 +9496,20 @@
 
   editor.on(BUILDER_CHANGE_EVENTS, function (component) {
     if (_isLoading || isHydratingPreview || isPublishing) return;
+    // Programmatic snapshot restores (failed page switch / failed audience
+    // reload / failed revert) rebuild the whole tree. Those component:add
+    // events are not user intent and must never mark a clean page dirty or
+    // spawn a phantom autosave draft.
+    if (programmaticRestoreDepth > 0) return;
     if (isViewOnlyComponentChange(component)) return;
     // During RTE editing, only mark dirty once (not on every keystroke) to reduce lag
     if (_isRteActive && activeState().dirty) return;
     markDirty();
-    if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(resetAutoSave);
-    } else {
-      setTimeout(resetAutoSave, 0);
+    if (_autoSaveResetTask === null) {
+      _autoSaveResetTask = setTimeout(function () {
+        _autoSaveResetTask = null;
+        if (activeState().dirty) resetAutoSave();
+      }, 0);
     }
   });
   editor.on("undo redo", refreshUndoRedo);
@@ -6142,6 +9532,9 @@
 
   editor.on("component:remove", function (component) {
     if (_isLoading) return;
+    // Programmatic snapshot restores deliberately rebuild the whole tree;
+    // they are not the user deleting a built-in theme part.
+    if (programmaticRestoreDepth > 0) return;
     // Suppress lock handler during RTE inline editing or programmatic content writes
     if (_isRteActive || _isWritingBaseContent) return;
 
@@ -6155,7 +9548,10 @@
         "warn",
         4500,
       );
-      loadPageContent(currentPage(), true);
+      loadPageContent(currentPage(), true).catch(function () {
+        // loadPageContent already surfaced the failure; swallow the rejection
+        // so it never becomes an unhandled promise error.
+      });
     }
   });
 
@@ -6209,6 +9605,7 @@
     activeState().autoSaveDueAt = Date.now() + AUTO_SAVE_DELAY_MS;
     updateLastSaveTime();
     _autoSaveTimer = setTimeout(function () {
+      if (_canvasGestureActive) { resetAutoSave(); return; }
       if (activeState().dirty && !isSaving && !isPublishing) {
         saveDraft({ silent: true })
           .then(updateLastSaveTime)
@@ -6242,7 +9639,11 @@
       if (!ok) return;
       setBuilderBusy(true);
       var page = normalizePageSlug(currentPage());
-      requestBuilderJson(getEndpoints(page).revert, {
+      var revertSnapshot = {
+        components: snapshotComponentsDeep(editor.getComponents()),
+        styles: snapshotStylesDeep(editor.getStyle()),
+      };
+      return requestBuilderJson(getEndpoints(page).revert, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF },
         credentials: "same-origin",
@@ -6250,17 +9651,85 @@
       })
         .then(function (res) {
           var row = res && res.data ? res.data : {};
-          if (row.layout) {
-            loadPageContent(currentPage(), true).then(function () {
-              toast("Reverted to published version.", "success", 3000);
+          var successMessage = row.layout
+            ? "Reverted to published version."
+            : "No published version found.";
+          // Step 18: the reload is awaited in BOTH branches; busy state
+          // stays locked until the canvas actually shows the reverted page.
+          return loadPageContent(page, true).then(function (result) {
+            if (result && result.stale) return;
+            if (!row.layout) {
+              toast(successMessage, "warn", 4000);
+              return;
+            }
+            // Round 3 / F1: going back to the live version is destructive for
+            // the draft, so offer one visible Undo that puts the captured
+            // draft back (canvas + server save).
+            toast(successMessage, "success", 8000, {
+              label: "Undo",
+              run: function () {
+                var undo = editor.UndoManager;
+                var wasTracking =
+                  typeof undo.isTracking === "function"
+                    ? undo.isTracking()
+                    : true;
+                if (wasTracking) undo.stop();
+                programmaticRestoreDepth += 1;
+                try {
+                  safeSetComponents(
+                    snapshotComponentsDeep(revertSnapshot.components),
+                  );
+                  safeSetStyle(snapshotStylesDeep(revertSnapshot.styles));
+                } finally {
+                  programmaticRestoreDepth -= 1;
+                  if (wasTracking) undo.start();
+                }
+                injectCanvasStyles();
+                updateEmptyState();
+                markDirty();
+                saveDraft({ silent: false, force: true })
+                  .then(function () {
+                    toast("Undone: your draft is back.", "success", 2800);
+                  })
+                  .catch(function () {
+                    // The persistent banner explains the save failure.
+                  });
+              },
             });
-          } else {
-            loadPageContent(currentPage(), true).then(function () {
-              toast("No published version found.", "warn", 4000);
-            });
-          }
+          });
         })
-        .catch(handleBuilderRequestError)
+        .catch(function (error) {
+          // A failed reload must not leave a clean-looking fresh canvas:
+          // restore the prior in-memory snapshot and say so.
+          console.error("[builder] revert reload failed:", error);
+          var undo = editor.UndoManager;
+          var wasTracking =
+            typeof undo.isTracking === "function" ? undo.isTracking() : true;
+          if (wasTracking) undo.stop();
+          programmaticRestoreDepth += 1;
+          try {
+            safeSetComponents(revertSnapshot.components);
+            safeSetStyle(revertSnapshot.styles);
+          } finally {
+            programmaticRestoreDepth -= 1;
+            if (wasTracking) undo.start();
+          }
+          injectCanvasStyles();
+          restoreCanvasReadiness();
+          toast(
+            "Reverted on server; preview reload failed. Retry.",
+            "error",
+            6000,
+            {
+              label: "Retry",
+              run: function () {
+                loadPageContent(page, true).catch(function () {
+                  toast("Preview reload failed again.", "error", 5000);
+                });
+              },
+            },
+          );
+        })
         .finally(function () {
           setBuilderBusy(false);
           toggleAudienceSelect();
@@ -6276,7 +9745,7 @@
   function openHistoryModal() {
     if (!historyModal || !historyBody) return;
     historyBody.innerHTML =
-      '<p style="color:var(--bld-fg-mute);font-size:13px;text-align:center;padding:40px 0;">Loading history\u2026</p>';
+      '<div class="bld-history-state"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Loading restore points&hellip;</span></div>';
     openBuilderModal(historyModal, historyClose);
 
     var page = normalizePageSlug(currentPage());
@@ -6287,12 +9756,12 @@
       .then(function (res) {
         if (!res || !res.success || !Array.isArray(res.items)) {
           historyBody.innerHTML =
-            '<p style="color:var(--bld-fg-mute);font-size:13px;text-align:center;padding:40px 0;">No history available.</p>';
+            '<div class="bld-history-state"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><strong>History could not be loaded</strong><span>Check your connection and try opening this window again.</span></div>';
           return;
         }
         if (res.items.length === 0) {
           historyBody.innerHTML =
-            '<p style="color:var(--bld-fg-mute);font-size:13px;text-align:center;padding:40px 0;">No published versions yet.</p>';
+            '<div class="bld-history-state"><i class="fa-regular fa-clock" aria-hidden="true"></i><strong>No restore points yet</strong><span>Every time you press Go live, a restore point appears here so you can safely come back to it later.</span></div>';
           return;
         }
 
@@ -6309,21 +9778,21 @@
           html +=
             '<div class="bld-history-meta"><strong>Version ' +
             ver +
-            '</strong><br><span style="font-size:11px;color:var(--bld-fg-mute);">' +
+            '</strong><br><small class="bld-history-meta__sub">' +
             ts +
             " &middot; " +
             chk +
             " &middot; by " +
             by +
-            "</span></div>";
+            "</small></div>";
           html +=
-            '<div style="display:flex;gap:6px;flex:0 0 auto;">' +
+            '<div class="bld-history-actions">' +
             '<button type="button" class="tb-btn" data-preview-version="' +
             ver +
-            '" style="font-size:12px;">Preview</button>' +
+            '">Preview</button>' +
             '<button type="button" class="tb-btn" data-version="' +
             ver +
-            '" style="font-size:12px;">Restore to draft</button></div>';
+            '">Restore to draft</button></div>';
           html += "</li>";
         });
         html += "</ul>";
@@ -6400,7 +9869,10 @@
       var parent = component.parent && component.parent();
       var parentAttrs =
         parent && parent.getAttributes ? parent.getAttributes() : {};
-      if (parentAttrs["data-bld-type"] === "section") {
+      if (
+        parentAttrs["data-bld-type"] === "section" &&
+        parentAttrs["data-bld-key"]
+      ) {
         return customRoot;
       }
       component = parent;
@@ -6446,6 +9918,16 @@
       at: parent.components().indexOf(target) + 1,
     });
     editor.select(clone);
+    // Reveal the copy: a large section can be duplicated while the canvas is
+    // scrolled elsewhere, which would leave the floating actions off-screen.
+    function revealClone() {
+      var cloneEl = clone.getEl && clone.getEl();
+      if (cloneEl && typeof cloneEl.scrollIntoView === "function") {
+        cloneEl.scrollIntoView({ block: "center", inline: "nearest" });
+      }
+    }
+    revealClone();
+    requestAnimationFrame(revealClone);
     markDirty();
     toast("Element duplicated.", "success", 2000);
   }
@@ -6464,24 +9946,54 @@
     }
     var target = selectedCustomBlock();
     if (!target) return;
+    var removedLabel = componentDisplayLabel(target).slice(0, 40);
     function removeTarget() {
+      if (EditorInteractions.isAttachedTo(editor.getSelected(), target)) {
+        editor.select(null);
+      }
       target.remove();
-      toast("Element deleted.", "info", 6000, {
+      toast("Element deleted." + (removedLabel ? " (" + removedLabel + ")" : ""), "info", 8000, {
         label: "Undo",
         run: function () {
           editor.UndoManager.undo();
           refreshUndoRedo();
+          toast(
+            "Undone: deleted " + (removedLabel || "element") + ".",
+            "success",
+            2800,
+          );
         },
       });
     }
-    var childCount = target.components ? target.components().length : 0;
-    if (childCount > 1) {
+    // Count every descendant, not just direct children: a designed section
+    // often wraps its content in a single layout div, and deleting it must
+    // still ask for confirmation before removing the whole tree. Non-section
+    // elements keep the historical direct-child rule so the quick delete path
+    // for small elements stays unchanged.
+    var descendantCount = 0;
+    (function countDescendants(collection) {
+      if (!collection) return;
+      var models = collection.models || [];
+      models.forEach(function (child) {
+        descendantCount += 1;
+        if (child.components) countDescendants(child.components());
+      });
+    })(target.components ? target.components() : null);
+
+    var directChildCount = target.components ? target.components().length : 0;
+    var targetAttrs = target.getAttributes ? target.getAttributes() : {};
+    var isSectionTarget = targetAttrs["data-bld-type"] === "section";
+    var shouldConfirm =
+      directChildCount > 1 || (isSectionTarget && descendantCount > 1);
+    var confirmCount = Math.max(directChildCount, descendantCount);
+
+    if (shouldConfirm) {
       confirmDialog({
         eye: "Delete element",
         title: "Delete this element and all its contents?",
         body:
           "This element contains " +
-          childCount +
+          confirmCount +
           " items that will also be deleted. You can undo this action afterward.",
         okText: "Delete element",
         cancelText: "Keep it",
@@ -6504,11 +10016,18 @@
     var nextIndex = currentIndex + direction;
     if (nextIndex < 0 || nextIndex >= collection.length) return;
     if (typeof target.move === "function") {
-      target.move(parent, { at: nextIndex });
+      // GrapesJS expects the insertion boundary BEFORE removing the source.
+      // Moving down therefore crosses the next sibling (current + 2).
+      target.move(parent, { at: direction > 0 ? nextIndex + 1 : nextIndex });
     } else {
       collection.remove(target, { temporary: true });
       collection.add(target, { at: nextIndex });
     }
+    if (collection.indexOf(target) !== nextIndex) {
+      toast("The element could not be moved. Try choosing another position.", "warn", 2800);
+      return;
+    }
+    syncInsertedElement(parent, target, collection.at(nextIndex + 1) || null);
     editor.select(target);
     markDirty();
     refreshSelectionActions();
@@ -6539,17 +10058,121 @@
   on(document.getElementById("selectionDuplicate"), "click", duplicateSelectedComponent);
   on(document.getElementById("selectionDelete"), "click", deleteSelectedComponent);
 
+  // Round 3 / F5: beginners swap a section instead of deleting and re-adding
+  // it. The picker lists the same ready-made sections the Add panel offers
+  // for this page, and one Undo puts the original back.
+  function populateReplaceGrid() {
+    var grid = document.getElementById("bldReplaceGrid");
+    if (!grid) return;
+    var pageSlug = normalizePageSlug(activePage);
+    var policy = BUILDER_BLOCK_POLICIES[pageSlug] || {
+      visible_ids: [],
+      advanced_ids: [],
+    };
+    var html = "";
+    editor.BlockManager.getAll().each(function (block) {
+      if (block.get("readyMade") !== true) return;
+      if (block.get("hidden")) return;
+      var blockId = String(block.get("id") || "");
+      var allowed =
+        policy.visible_ids.indexOf(blockId) !== -1 ||
+        policy.advanced_ids.indexOf(blockId) !== -1;
+      if (!allowed) return;
+      var label = String(block.get("label") || blockId)
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      html +=
+        '<button type="button" class="bld-replace-item" data-replace-block="' +
+        escapeHtml(blockId) +
+        '"><i class="fa-regular fa-clone" aria-hidden="true"></i><span>' +
+        escapeHtml(label) +
+        "</span><small>Click to swap it in</small></button>";
+    });
+    grid.innerHTML =
+      html ||
+      '<div class="bld-history-state"><i class="fa-regular fa-clone" aria-hidden="true"></i><strong>No compatible sections</strong><span>This page has no ready-made sections you can swap in yet. Try the Add panel to see what fits.</span></div>';
+  }
+
+  function openReplaceModal() {
+    if (!selectedCustomBlock()) {
+      toast("Select one of your sections on the page first.", "info", 3200);
+      return;
+    }
+    populateReplaceGrid();
+    var modalEl = document.getElementById("bldReplaceModal");
+    var cancel = document.getElementById("bldReplaceCancel");
+    if (modalEl) openBuilderModal(modalEl, cancel);
+  }
+
+  function replaceSectionFromLibraryPicker(blockId) {
+    var target = selectedCustomBlock();
+    var block = blockId ? editor.BlockManager.get(blockId) : null;
+    if (!target || !block) {
+      toast("That section could not be replaced. Try again.", "error", 4200);
+      return;
+    }
+    var parent = target.parent && target.parent();
+    if (!parent) return;
+    var index = parent.components().indexOf(target);
+    var blockLabel = String(block.get("label") || "the new section")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    target.remove();
+    var added = parent.components().add(
+      JSON.parse(JSON.stringify(block.get("content"))),
+      { at: index },
+    );
+    var component = Array.isArray(added)
+      ? added[0]
+      : added && added.models
+        ? added.models[0]
+        : added;
+    if (!component) {
+      toast("The section could not be replaced. Try again.", "error", 4200);
+      return;
+    }
+    editor.trigger("block:drag:stop", component, block);
+    if (!component.parent || !component.parent()) return;
+    editor.select(component);
+    flashAddedComponent(component);
+    markDirty();
+    closeBuilderModal(document.getElementById("bldReplaceModal"));
+    toast(
+      "Section replaced with " + blockLabel + ".",
+      "success",
+      8000,
+      {
+        label: "Undo",
+        run: function () {
+          editor.UndoManager.undo();
+          refreshUndoRedo();
+          toast("Undone: your original section is back.", "success", 2800);
+        },
+      },
+    );
+  }
+
+  on($("#selectionReplace"), "click", openReplaceModal);
+  on($("#bldReplaceCancel"), "click", function () {
+    closeBuilderModal(document.getElementById("bldReplaceModal"));
+  });
+  on($("#bldReplaceGrid"), "click", function (event) {
+    var button =
+      event.target && event.target.closest
+        ? event.target.closest("[data-replace-block]")
+        : null;
+    if (!button) return;
+    replaceSectionFromLibraryPicker(
+      button.getAttribute("data-replace-block"),
+    );
+  });
+
   // -- Selection feedback -----
   editor.on("component:selected", function (component) {
     var crumb = document.getElementById("crumbSelected");
-    var target = document.getElementById("inspectorTarget");
-    var inspectorTitle = document.getElementById("inspectorTitle");
-    var attrs = component.getAttributes ? component.getAttributes() : {};
-    var label =
-      attrs["data-bld-node-label"] ||
-      (component.getName ? component.getName() : "") ||
-      component.get("tagName") ||
-      "element";
 
     if (crumb) {
       crumb.innerHTML = "";
@@ -6590,8 +10213,6 @@
       });
     }
 
-    if (target) target.textContent = label;
-    if (inspectorTitle) inspectorTitle.textContent = "Edit " + label;
     completeGuideStep("edit");
     // One-time contextual tip: point beginners at the floating toolbar.
     try {
@@ -6601,7 +10222,7 @@
       ) {
         window.localStorage.setItem("royalpanel.builder.tip-select.v1", "1");
         toast(
-          "Use the toolbar above the element to move, duplicate, hide or delete it.",
+          "Edit this item in the right panel. Use the toolbar above the element to move, duplicate, hide or delete it.",
           "info",
           4200,
         );
@@ -6614,7 +10235,7 @@
       updateCanvasSelectionUI(component);
     }
 
-    if (document.body.classList.contains("right-panel-collapsed")) {
+    if (!_canvasGestureActive && document.body.classList.contains("right-panel-collapsed")) {
       document.body.classList.remove("right-panel-collapsed");
       var inspectorToggle = document.getElementById("tbToggleInspector");
       if (inspectorToggle) {
@@ -6626,71 +10247,156 @@
   });
   editor.on("component:deselected", function () {
     $("#crumbSelected").textContent = "Nothing selected";
-    $("#inspectorTarget").textContent = " - ";
-    var inspectorTitle = document.getElementById("inspectorTitle");
-    if (inspectorTitle) inspectorTitle.textContent = "Edit element";
     refreshSelectionActions();
     if (typeof updateCanvasSelectionUI === "function") {
       updateCanvasSelectionUI(null);
     }
   });
 
+  editor.on("smm:focus-edit-panel", function () {
+    document.body.classList.remove("right-panel-collapsed");
+
+    var toggle = document.getElementById("tbToggleInspector");
+    if (toggle) {
+      toggle.classList.add("is-active");
+      toggle.setAttribute("aria-pressed", "true");
+    }
+
+    var editTab = document.querySelector(
+      '.panel-tab[data-tab="design"]',
+    );
+    if (editTab) editTab.click();
+
+    scheduleCanvasGeometryRefresh();
+  });
+
   // -- Empty canvas state -----
+  // The guidance element is pure canvas chrome appended to the canvas DOM,
+  // never a component: refreshing it must not touch component count,
+  // revision, dirty flag or the undo stack (Step 13).
+  function emptyChromeHost(doc) {
+    if (!doc || !doc.body) return null;
+    var wrapperEl = doc.querySelector('[data-gjs-type="wrapper"]');
+    return wrapperEl || doc.body;
+  }
+
+  function realCustomRootsCount(wrapper) {
+    var pageSlug = currentPage();
+    var registry = BUILDER_SECTIONS[pageSlug] || {};
+    var count = 0;
+    Object.keys(registry).forEach(function (sectionKey) {
+      var sectionComponents = wrapper.find(
+        '[data-bld-key="' + sectionKey + '"]',
+      );
+      var section = sectionComponents && sectionComponents[0];
+      if (!section || !section.components) return;
+      section.components().each(function (child) {
+        var attrs = child.getAttributes ? child.getAttributes() : {};
+        if (attrs["data-bld-type"] === "section" && attrs["data-bld-key"]) return;
+        if (attrs["data-bld-origin"] === "base") return;
+        count += 1;
+      });
+    });
+    return count;
+  }
+
+  function compatibleEmptyAddButtons() {
+    if (!SectionLibrary || !Array.isArray(SectionLibrary.entries)) return [];
+    var pageSlug = currentPage();
+    var policy = BUILDER_BLOCK_POLICIES[pageSlug] || {
+      visible_ids: [],
+      advanced_ids: [],
+    };
+    var buttons = [];
+    SectionLibrary.entries.forEach(function (entry) {
+      if (buttons.length >= 3) return;
+      if (!SectionLibrary.isSection(entry)) return;
+      var blockId = entry[0];
+      var allowed = policy.visible_ids.indexOf(blockId) !== -1;
+      if (allowed) {
+        buttons.push(blockId);
+      }
+    });
+    return buttons;
+  }
+
   function updateEmptyState() {
-    var wrapper = editor.DomComponents.getWrapper();
-    if (!wrapper) {
-      // Editor not ready - retry once
-      setTimeout(updateEmptyState, 300);
+    var doc = editor.Canvas.getDocument();
+    if (!doc || !doc.body) {
+      // The canvas document is not ready yet; callers re-run this after
+      // every page load, so no recursive retry is scheduled here.
       return;
     }
-    var components = wrapper.components();
-    // Remove existing placeholder if present
-    var existing = wrapper.find(".empty-canvas-placeholder");
-    if (existing && existing.length) {
-      existing.forEach(function (c) {
-        c.remove();
+
+    // Remove legacy component placeholders once during import/reset only.
+    var wrapper = editor.DomComponents.getWrapper();
+    if (wrapper) {
+      var legacy = wrapper.find(".empty-canvas-placeholder");
+      if (legacy && legacy.length) {
+        legacy.forEach(function (c) {
+          c.remove();
+        });
+      }
+    }
+
+    var host = emptyChromeHost(doc);
+    if (!host) return;
+    var helper = doc.getElementById("bldEmptyCanvasChrome");
+
+    var errorPanel = document.getElementById("builderErrorPanel");
+    var errorVisible = Boolean(
+      errorPanel && errorPanel.classList.contains("is-visible"),
+    );
+
+    if (!builderReady || errorVisible || !wrapper) {
+      if (helper) helper.remove();
+      return;
+    }
+
+    // Only genuinely empty custom content shows the helper. A page whose
+    // registered slots contain custom roots (or protected base forms) is
+    // not an empty page.
+    if (realCustomRootsCount(wrapper) > 0) {
+      if (helper) helper.remove();
+      return;
+    }
+
+    if (helper) return;
+
+    var pageName = BUILDER_PAGES[currentPage()] || "this page";
+    helper = doc.createElement("div");
+    helper.id = "bldEmptyCanvasChrome";
+    helper.setAttribute("data-bld-canvas-chrome", "true");
+    helper.setAttribute("data-gjs-selectable", "false");
+    helper.setAttribute("data-gjs-removable", "false");
+    helper.setAttribute("data-gjs-draggable", "false");
+    helper.setAttribute("data-gjs-droppable", "false");
+    helper.textContent =
+      "This page uses the default layout. Add a section to customize it.";
+    helper.style.cssText =
+      "padding:32px 20px;text-align:center;color:#94a3b8;font-size:14px;";
+
+    var buttons = compatibleEmptyAddButtons();
+    if (buttons.length) {
+      var actions = doc.createElement("div");
+      actions.className = "bld-empty-actions";
+      buttons.forEach(function (blockId) {
+        var button = doc.createElement("button");
+        button.type = "button";
+        button.className = "bld-empty-add-btn";
+        button.setAttribute("data-bld-empty-add", blockId);
+        var details = SectionLibrary.detailsById(blockId);
+        button.textContent = "Add " + ((details && details.label) || blockId);
+        actions.appendChild(button);
       });
+      helper.appendChild(actions);
     }
-    // Count real components (ignore placeholder itself)
-    var realCount = components.filter(function (c) {
-      var cls = c.getClasses ? c.getClasses() : [];
-      return cls.indexOf("empty-canvas-placeholder") === -1;
-    }).length;
-    if (realCount === 0) {
-      var pageName = BUILDER_PAGES[currentPage()] || "this page";
-      var guidanceText = {
-        dashboard:
-          "Drag stats cards, recent orders, and announcement banners to build your dashboard.",
-        header:
-          "Customize the site header with logo, navigation, and branding.",
-        footer: "Design the site footer with links, copyright, and widgets.",
-        login:
-          "Build the login page with the login form, social buttons, and hero banner.",
-        signup:
-          "Create the registration page with signup form and feature highlights.",
-        neworder:
-          "Design the order placement page with service selector, link field, and quantity input.",
-        services:
-          "Arrange service cards, category filters, and pricing tables.",
-        orders:
-          "Design the order history page with filters, table, and status badges.",
-        blog: "Build the blog listing page with cards, categories, and sidebar.",
-        tickets:
-          "Design the support ticket page with ticket list and create-ticket form.",
-      };
-      var pageGuidance =
-        guidanceText[currentPage()] ||
-        "Choose blocks from the left panel and drop them onto this canvas to design the " +
-          pageName +
-          " page.";
-      wrapper.append(
-        '<div class="empty-canvas-placeholder" data-gjs-removable="false" data-gjs-copyable="false" data-gjs-selectable="false" data-gjs-draggable="false" style="text-align:center;padding:80px 20px;color:#666;font-size:18px;"><p style="font-size:48px;margin-bottom:16px;">\uD83C\uDFA8</p><h3 style="margin:0 0 8px;color:#444;">Design the ' +
-          escapeHtml(pageName) +
-          ' Page</h3><p style="margin:0 0 6px;color:#999;max-width:420px;margin-left:auto;margin-right:auto;">' +
-          pageGuidance +
-          '</p><div class="bld-empty-actions"><button type="button" class="bld-empty-add-btn" data-bld-empty-add="hero-section">Add a hero</button><button type="button" class="bld-empty-add-btn" data-bld-empty-add="feature-cards-row">Add features</button><button type="button" class="bld-empty-add-btn" data-bld-empty-add="template-pricing-table">Add pricing</button></div><p style="margin:16px 0 0;font-size:12px;color:#bbb;">Tip: Try the <strong>Page Templates</strong> category for pre-built sections</p></div>',
-      );
-    }
+
+    helper.setAttribute(
+      "aria-label",
+      "Empty page hint for " + pageName,
+    );
+    host.appendChild(helper);
   }
 
   // "+ Add section here" lines between areas so dragging is never the only
@@ -6708,24 +10414,42 @@
         node.remove();
       });
 
-    var sections = doc.body.querySelectorAll('[data-bld-type="section"]');
+    var sections = doc.body.querySelectorAll(
+      '[data-bld-type="section"][data-bld-key]',
+    );
     Array.prototype.forEach.call(sections, function (sectionEl) {
-      var line = doc.createElement("div");
-      line.className = "bld-insert-line";
-      line.setAttribute("data-gjs-selectable", "false");
-      line.setAttribute("data-gjs-removable", "false");
-      line.setAttribute("data-gjs-draggable", "false");
-      line.setAttribute("data-gjs-droppable", "false");
-      var button = doc.createElement("button");
-      button.type = "button";
-      button.className = "bld-insert-btn";
-      button.textContent = "+ Add section here";
-      button.setAttribute("aria-label", "Add an element to this section");
-      line.appendChild(button);
-      if (sectionEl.style && !sectionEl.style.position) {
-        sectionEl.style.position = "relative";
-      }
-      sectionEl.insertBefore(line, sectionEl.firstChild);
+      ["before", "after"].forEach(function (side) {
+        var line = doc.createElement("div");
+        line.className = "bld-insert-line";
+        line.setAttribute("data-bld-insert-side", side);
+        line.setAttribute("data-gjs-selectable", "false");
+        line.setAttribute("data-gjs-removable", "false");
+        line.setAttribute("data-gjs-draggable", "false");
+        line.setAttribute("data-gjs-droppable", "false");
+
+        var button = doc.createElement("button");
+        button.type = "button";
+        button.className = "bld-insert-btn";
+        button.textContent = side === "before"
+          ? "+ Add section before"
+          : "+ Add section after";
+        button.setAttribute(
+          "aria-label",
+          button.textContent.slice(2),
+        );
+
+        line.appendChild(button);
+
+        if (!sectionEl.style.position) {
+          sectionEl.style.position = "relative";
+        }
+
+        if (side === "before") {
+          sectionEl.insertBefore(line, sectionEl.firstChild);
+        } else {
+          sectionEl.appendChild(line);
+        }
+      });
     });
 
     if (doc.documentElement.getAttribute("data-bld-insert-wired") !== "1") {
@@ -6759,7 +10483,19 @@
                 '[data-bld-key="' + key + '"]',
               )[0]
             : null;
+
+          if (!sectionComponent) return;
+
+          // Select the target section first: its selection event clears any
+          // older pending destination, so the new hint must be set after.
           if (sectionComponent) editor.select(sectionComponent);
+
+          _pendingInsertion = {
+            section: sectionComponent,
+            side: button.closest(".bld-insert-line")
+              .getAttribute("data-bld-insert-side"),
+          };
+          updateInsertionDestination();
           document.body.classList.remove("left-panel-collapsed");
           var toggle = document.getElementById("tbToggleBlocks");
           if (toggle) {
@@ -6769,7 +10505,7 @@
           var search = document.getElementById("blockSearch");
           if (search) search.focus();
           toast(
-            "Nice - pick an element and it will be added inside this section.",
+            "Choose a section below. It will be added at this position.",
             "info",
             2800,
           );
@@ -6804,7 +10540,7 @@
           var el =
             event.target && event.target.closest
               ? event.target.closest(
-                  "[data-bld-node], [data-bld-type='section']",
+                  "[data-bld-node], [data-bld-type='section'], [data-bld-origin='custom']",
                 )
               : null;
           if (!el) {
@@ -6812,16 +10548,23 @@
             return;
           }
           var label =
+            el.getAttribute("data-bld-custom-label") ||
             el.getAttribute("data-bld-node-label") ||
             el.getAttribute("data-bld-label") ||
             "";
+          if (!label && el.getAttribute("data-bld-origin") === "custom") {
+            label = "Your element";
+          }
           if (!label) {
             chip.style.display = "none";
             return;
           }
+          var isEditable =
+            el.getAttribute("data-bld-can-content") === "1" ||
+            el.getAttribute("data-bld-origin") === "custom";
           var rect = el.getBoundingClientRect();
           var win = doc.defaultView || window;
-          chip.textContent = label;
+          chip.textContent = isEditable ? label + " \u00b7 Click to edit" : label;
           chip.style.left =
             Math.round(rect.left + (win.pageXOffset || 0)) + "px";
           chip.style.top =
@@ -7026,15 +10769,17 @@
         "  height: 0;",
         "  display: flex;",
         "  align-items: center;",
-        "  justify-content: center;",
+        "  justify-content: flex-start;",
+        "  padding-left: 12px;",
+        "  box-sizing: border-box;",
         "  z-index: 98;",
         "  pointer-events: none;",
         "}",
         ".bld-insert-btn {",
-        "  pointer-events: auto;",
         "  transform: translateY(-50%);",
         "  opacity: 0;",
         "  transition: opacity 0.12s ease;",
+        "  pointer-events: none;",
         "  background: rgba(168, 85, 247, 0.92);",
         "  color: #ffffff;",
         "  border: 1px dashed #7c3aed;",
@@ -7044,7 +10789,7 @@
         "  cursor: pointer;",
         "}",
         "[data-bld-type='section']:hover > .bld-insert-line .bld-insert-btn,",
-        ".bld-insert-btn:focus-visible { opacity: 1; }",
+        ".bld-insert-btn:focus-visible { opacity: 1; pointer-events: auto; }",
         ".bld-insert-btn:hover { background: #7c3aed; }",
         "body.bld-preview-on .bld-insert-line { display: none !important; }",
         /* Brief highlight after a click-to-add so users see where it landed */
@@ -7055,6 +10800,11 @@
         ".empty-canvas-placeholder .bld-empty-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }",
         ".empty-canvas-placeholder .bld-empty-add-btn { pointer-events: auto; background: rgba(168, 85, 247, 0.92); color: #ffffff; border: 1px dashed #7c3aed; border-radius: 999px; font: 600 11px/1 Inter, sans-serif; padding: 8px 14px; cursor: pointer; }",
         ".empty-canvas-placeholder .bld-empty-add-btn:hover { background: #7c3aed; }",
+        ".bld-insert-line[data-bld-insert-side='after'] { top: auto; bottom: 0; }",
+        ".bld-insert-line[data-bld-insert-side='before'] .bld-insert-btn { transform: translateY(50%); }",
+        ".bld-insert-btn { min-height: 32px; background: #e8a93b; border-color: #c8861d; color: #141925; }",
+        ".bld-insert-btn:hover { background: #f2bc5c; }",
+        ".bld-added-flash { outline-color: #e8a93b !important; }",
       ].join("\n");
       doc.head.appendChild(style);
     }
@@ -7120,6 +10870,113 @@
   var updateCanvasSelectionUI = null;
 
   function setupRedesignFeatures(editor) {
+    var pageNavigator = document.getElementById("bldPageNavigator");
+    var contentLibrary = document.getElementById("bldContentLibrary");
+    var pageList = document.getElementById("bldPageList");
+    var pageSearch = document.getElementById("bldPageSearch");
+    var pagePicker = document.getElementById("tbPageSelect");
+    var pageNavigatorSignature = "";
+    var pageNavigatorFrame = null;
+    function schedulePageNavigator() {
+      if (pageNavigatorFrame !== null) return;
+      pageNavigatorFrame = requestAnimationFrame(function () {
+        pageNavigatorFrame = null;
+        renderPageNavigator();
+      });
+    }
+    function renderPageNavigator() {
+      if (!pageList || !pagePicker) return;
+      var query = String(pageSearch.value || "").trim().toLowerCase();
+      var signature = [query, activePage, pagePicker.disabled].concat(
+        Array.prototype.map.call(pagePicker.options, function (option) {
+          return [option.value, option.textContent, Boolean(_serverDraftPages[option.value]),
+            Boolean(pageStates[option.value] && pageStates[option.value].dirty)].join(":");
+        })).join("|");
+      if (signature === pageNavigatorSignature) return;
+      pageNavigatorSignature = signature;
+      var focusedPage = pageList.contains(document.activeElement)
+        ? document.activeElement.dataset.page : null;
+      var groups = [
+        { label: "Across your site", pages: [] },
+        { label: "Public pages", pages: [] },
+        { label: "Member pages", pages: [] },
+      ];
+      var memberPages = ["dashboard", "neworder", "massorder", "orders", "tickets", "addfunds", "affiliates", "subscriptions", "child-panels", "kupon", "dripfeeds", "refill", "transferfunds", "viewticket", "completed-orders"];
+      Array.prototype.forEach.call(pagePicker.options, function (option) {
+        var label = String(option.textContent).replace(/^[\u25CF\u25CB]\s*/, "").replace(/\s*\*$/, "").trim();
+        if (query && label.toLowerCase().indexOf(query) === -1) return;
+        var index = option.value === "header" || option.value === "footer" ? 0 : memberPages.indexOf(option.value) !== -1 ? 2 : 1;
+        groups[index].pages.push({ slug: option.value, label: label });
+      });
+      pageList.replaceChildren();
+      var matches = 0;
+      groups.forEach(function (group) {
+        if (!group.pages.length) return;
+        var heading = document.createElement("h3");
+        heading.className = "bld-page-group";
+        heading.textContent = group.label;
+        pageList.appendChild(heading);
+        group.pages.forEach(function (page) {
+          matches += 1;
+          var button = document.createElement("button");
+          button.type = "button";
+          button.className = "bld-page-item";
+          button.dataset.page = page.slug;
+          button.disabled = pagePicker.disabled;
+          if (page.slug === activePage) button.setAttribute("aria-current", "page");
+          var name = document.createElement("span");
+          name.textContent = page.label;
+          var status = document.createElement("small");
+          var pending = Boolean(_serverDraftPages[page.slug] || (pageStates[page.slug] && pageStates[page.slug].dirty));
+          status.textContent = pending ? "Not live yet" : "Live";
+          status.className = pending ? "is-pending" : "";
+          button.append(name, status);
+          pageList.appendChild(button);
+        });
+      });
+      document.getElementById("bldPageSearchEmpty").hidden = matches > 0;
+      if (focusedPage) {
+        Array.prototype.some.call(pageList.querySelectorAll("[data-page]"), function (button) {
+          if (button.dataset.page !== focusedPage) return false;
+          button.focus({ preventScroll: true });
+          return true;
+        });
+      }
+    }
+    if (pageList && pagePicker) {
+      on(pageSearch, "input", renderPageNavigator);
+      on(pageList, "click", function (event) {
+        var button = event.target.closest("[data-page]");
+        if (!button || pagePicker.disabled || button.dataset.page === activePage) return;
+        pagePicker.value = button.dataset.page;
+        pagePicker.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      editor.on("smm:page-loaded smm:page-changed component:update undo redo", schedulePageNavigator);
+      var pageObserver = new MutationObserver(schedulePageNavigator);
+      pageObserver.observe(pagePicker, { subtree: true, childList: true, characterData: true, attributes: true });
+      editor.on("destroy", function () { pageObserver.disconnect(); if (pageNavigatorFrame !== null) cancelAnimationFrame(pageNavigatorFrame); });
+      renderPageNavigator();
+    }
+    var friendlyHost = document.getElementById("friendlyInspector");
+    if (friendlyHost) on(friendlyHost, "click", function (event) {
+      var goalBtn = event.target.closest("[data-builder-goal]");
+      if (goalBtn) {
+        var goalKey = goalBtn.getAttribute("data-builder-goal") || "all";
+        var addRailBtn = document.querySelector('[data-rail-tab="add"]');
+        if (addRailBtn && (!addRailBtn.classList.contains("is-active") || document.body.classList.contains("left-panel-collapsed"))) {
+          addRailBtn.click();
+        }
+        var goalChip = document.querySelector('#bldGoalChips [data-goal="' + goalKey + '"]');
+        if (goalChip && !goalChip.disabled) goalChip.click();
+        return;
+      }
+      var action = event.target.closest("[data-builder-shortcut]");
+      if (!action) return;
+      var target = action.getAttribute("data-builder-shortcut") === "layout"
+        ? document.getElementById("tbMakeoverMenu")
+        : document.querySelector('[data-rail-tab="brand"]');
+      if (target && !target.disabled) target.click();
+    });
     // 1. Mode Switching (Simple Mode vs Pro Mode)
     var modeToggle = document.getElementById("tbModeToggle");
     var modeLabel = document.getElementById("tbModeLabel");
@@ -7199,16 +11056,36 @@
     if (rail) {
       var railTabs = rail.querySelectorAll(".rail-btn[data-rail-tab]");
       railTabs.forEach(function (btn) {
-        on(btn, "click", function () {
+        on(btn, "click", function (event) {
+          // Round 3 / F6: the progress ring on the Pages icon opens the
+          // getting-started list instead of switching the left pane.
+          if (event && event.target && event.target.closest(".rail-btn__ring")) {
+            var ringChecklist = document.getElementById("bldChecklist");
+            var ringToggle = document.getElementById("bldChecklistToggle");
+            var ringChevron = document.getElementById("bldChecklistChevron");
+            if (ringChecklist) ringChecklist.classList.remove("is-minimized");
+            if (ringToggle) ringToggle.setAttribute("aria-expanded", "true");
+            if (ringChevron) {
+              ringChevron.className = "fa-solid fa-chevron-down";
+            }
+            return;
+          }
           var tabName = btn.getAttribute("data-rail-tab");
-          railTabs.forEach(function (b) { b.classList.remove("is-active"); });
-          btn.classList.add("is-active");
+          var wasCurrentTab = btn.classList.contains("is-active");
+          railTabs.forEach(function (b) {
+            var isCurrent = b === btn;
+            b.classList.toggle("is-active", isCurrent);
+            if (isCurrent) b.setAttribute("aria-current", "page");
+            else b.removeAttribute("aria-current");
+          });
 
           if (tabName === "add") {
+            if (pageNavigator) pageNavigator.hidden = true;
+            if (contentLibrary) contentLibrary.hidden = false;
             // Clicking the active Add icon collapses the drawer, like the
             // other rail destinations; clicking again brings it back.
             var wasCollapsed =
-              document.body.classList.contains("left-panel-collapsed");
+              document.body.classList.contains("left-panel-collapsed") || !wasCurrentTab;
             document.body.classList.toggle("left-panel-collapsed", !wasCollapsed);
             var toggleBlocks = document.getElementById("tbToggleBlocks");
             if (toggleBlocks) {
@@ -7229,11 +11106,13 @@
               if (search) search.focus();
             }
           } else if (tabName === "pages") {
-            var pageSelect = document.getElementById("tbPageSelect");
-            if (pageSelect) {
-              pageSelect.focus();
-              try { if (typeof pageSelect.showPicker === "function") pageSelect.showPicker(); } catch (e) {}
-            }
+            document.body.classList.remove("left-panel-collapsed");
+            var toggleAdd = document.getElementById("tbToggleBlocks");
+            if (toggleAdd) toggleAdd.setAttribute("aria-pressed", "true");
+            if (contentLibrary) contentLibrary.hidden = true;
+            if (pageNavigator) pageNavigator.hidden = false;
+            renderPageNavigator();
+            if (pageSearch) pageSearch.focus();
           } else if (tabName === "brand") {
             var colorBtn = document.getElementById("tbColorScheme");
             if (colorBtn) colorBtn.click();
@@ -7274,34 +11153,88 @@
 
     function positionFloatingToolbar(selected) {
       if (!ftBar) return;
-      if (!selected || !selected.view || !selected.view.el || !selected.view.el.isConnected) {
+
+      var frameEl = editor.Canvas.getFrameEl();
+      var canvas = document.querySelector(".builder-canvas");
+      var element = selected && selected.getEl && selected.getEl();
+
+      if (
+        !selected || !element || !element.isConnected ||
+        !frameEl || !canvas ||
+        document.body.classList.contains("is-preview-mode")
+      ) {
         ftBar.hidden = true;
         return;
       }
 
-      var frameEl = document.querySelector("iframe.gjs-frame");
-      if (!frameEl) {
-        ftBar.hidden = true;
-        return;
-      }
+      var attrs = selected.getAttributes();
+      var customRoot = selectedCustomBlock();
+      var locked = attrs["data-bld-origin"] === "base" &&
+        !attrs["data-bld-node"];
+      var busy = _isLoading || isPublishing ||
+        document.body.classList.contains("builder-is-busy");
 
-      var el = selected.view.el;
-      var rect = el.getBoundingClientRect();
+      var parent = customRoot && customRoot.parent();
+      var collection = parent && parent.components();
+      var index = collection ? collection.indexOf(customRoot) : -1;
+
+      if (ftMoveUp) ftMoveUp.disabled =
+        busy || !customRoot || index <= 0;
+      if (ftMoveDown) ftMoveDown.disabled =
+        busy || !customRoot || !collection ||
+        index >= collection.length - 1;
+      if (ftDuplicate) ftDuplicate.disabled = busy || !customRoot;
+      if (ftDelete) ftDelete.disabled = busy || !customRoot;
+      if (ftEdit) ftEdit.disabled = busy || locked;
+      if (ftHideDevice) ftHideDevice.disabled =
+        busy || locked || EditorInteractions.isRegisteredSection(selected);
+
+      var rect = element.getBoundingClientRect();
       var frameRect = frameEl.getBoundingClientRect();
+      var canvasRect = canvas.getBoundingClientRect();
       var scaleX = frameRect.width / (frameEl.clientWidth || 1);
       var scaleY = frameRect.height / (frameEl.clientHeight || 1);
 
-      var topOnParent = frameRect.top + rect.top * scaleY - 44;
-      var leftOnParent = frameRect.left + (rect.left + rect.width / 2) * scaleX;
+      var selectionRect = {
+        left: frameRect.left + rect.left * scaleX,
+        right: frameRect.left + rect.right * scaleX,
+        top: frameRect.top + rect.top * scaleY,
+        bottom: frameRect.top + rect.bottom * scaleY,
+      };
 
-      if (topOnParent < frameRect.top + 8) {
-        topOnParent = frameRect.top + rect.bottom * scaleY + 8;
+      var guide = document.getElementById("canvasGuide");
+      var guideBottom = guide && !guide.hidden
+        ? guide.getBoundingClientRect().bottom
+        : canvasRect.top;
+
+      var bounds = {
+        left: Math.max(frameRect.left, canvasRect.left),
+        right: Math.min(frameRect.right, canvasRect.right),
+        top: Math.max(frameRect.top, guideBottom),
+        bottom: Math.min(frameRect.bottom, canvasRect.bottom - 32),
+      };
+
+      ftBar.hidden = false;
+      ftBar.style.visibility = "hidden";
+      ftBar.style.maxWidth =
+        Math.max(0, bounds.right - bounds.left - 16) + "px";
+
+      var toolbarRect = ftBar.getBoundingClientRect();
+      var position = EditorInteractions.placeToolbar(
+        selectionRect,
+        bounds,
+        { width: toolbarRect.width, height: toolbarRect.height },
+      );
+
+      if (!position) {
+        ftBar.hidden = true;
+        ftBar.style.visibility = "";
+        return;
       }
 
-      ftBar.style.top = Math.round(topOnParent) + "px";
-      ftBar.style.left = Math.round(leftOnParent) + "px";
-      ftBar.style.transform = "translateX(-50%)";
-      ftBar.hidden = false;
+      ftBar.style.left = position.left + "px";
+      ftBar.style.top = position.top + "px";
+      ftBar.style.visibility = "";
     }
 
     if (ftMoveUp) on(ftMoveUp, "click", function () { moveSelectedComponent(-1); });
@@ -7309,13 +11242,7 @@
     if (ftDuplicate) on(ftDuplicate, "click", function () { duplicateSelectedComponent(); });
     if (ftDelete) on(ftDelete, "click", function () { deleteSelectedComponent(); });
     if (ftEdit) on(ftEdit, "click", function () {
-      var openDrip = document.getElementById("openStyleEditorButton");
-      if (openDrip && !openDrip.disabled) openDrip.click();
-      else {
-        document.body.classList.remove("right-panel-collapsed");
-        var dTab = document.querySelector('.panel-tab[data-tab="design"]');
-        if (dTab) dTab.click();
-      }
+      editor.trigger("smm:focus-edit-panel");
     });
     if (ftHideDevice) on(ftHideDevice, "click", function () {
       var selected = editor.getSelected();
@@ -7405,6 +11332,60 @@
       }
     };
 
+    var toolbarRefreshFrame = null;
+    var watchedFrameWindow = null;
+
+    function scheduleToolbarRefresh() {
+      if (toolbarRefreshFrame !== null) return;
+      toolbarRefreshFrame = requestAnimationFrame(function () {
+        toolbarRefreshFrame = null;
+        positionFloatingToolbar(editor.getSelected());
+      });
+    }
+
+    function bindToolbarFrameScroll() {
+      var frame = editor.Canvas.getFrameEl();
+      var frameWindow = frame && frame.contentWindow;
+      if (frameWindow === watchedFrameWindow) return;
+
+      if (watchedFrameWindow) {
+        watchedFrameWindow.removeEventListener(
+          "scroll", scheduleToolbarRefresh,
+        );
+      }
+
+      watchedFrameWindow = frameWindow;
+
+      if (watchedFrameWindow) {
+        watchedFrameWindow.addEventListener(
+          "scroll", scheduleToolbarRefresh, { passive: true },
+        );
+      }
+
+      scheduleToolbarRefresh();
+    }
+
+    window.addEventListener("resize", scheduleToolbarRefresh);
+    document.querySelector(".builder-canvas").addEventListener(
+      "scroll", scheduleToolbarRefresh, { passive: true },
+    );
+
+    editor.on("canvas:frame:load smm:page-loaded", bindToolbarFrameScroll);
+    editor.on("component:update undo redo", scheduleToolbarRefresh);
+    bindToolbarFrameScroll();
+
+    editor.on("destroy", function () {
+      window.removeEventListener("resize", scheduleToolbarRefresh);
+      if (watchedFrameWindow) {
+        watchedFrameWindow.removeEventListener(
+          "scroll", scheduleToolbarRefresh,
+        );
+      }
+      if (toolbarRefreshFrame !== null) {
+        cancelAnimationFrame(toolbarRefreshFrame);
+      }
+    });
+
     // 5. Getting Started Checklist (#bldChecklist)
     var chkBox = document.getElementById("bldChecklist");
     var chkToggle = document.getElementById("bldChecklistToggle");
@@ -7422,6 +11403,21 @@
         if (chk.checked) checked++;
       }
       if (chkProgress) chkProgress.textContent = checked + "/" + total;
+      // Round 3 / F6: mirror the progress on the Pages rail ring.
+      var railRing = document.getElementById("bldRailProgress");
+      if (railRing) {
+        var pct = total ? Math.round((checked / total) * 100) : 0;
+        railRing.style.setProperty("--bld-ring", String(pct));
+        railRing.setAttribute(
+          "data-done",
+          checked === total && total > 0 ? "1" : "0",
+        );
+        var ringLabel =
+          "Getting started: " + checked + " of " + total + " done";
+        railRing.setAttribute("title", ringLabel);
+        var ringSr = railRing.querySelector(".sr-only");
+        if (ringSr) ringSr.textContent = ringLabel;
+      }
     }
 
     if (chkToggle && chkBox) {
@@ -7458,77 +11454,245 @@
       openBuilderModal(makeoverModal, makeoverApply);
     }
 
-    // Ready-made page templates (the "Page Templates" block category) can be
-    // applied from the makeover wizard, replacing or extending the page.
+    // Ready-made page templates (Step 22 Action B): metadata-driven via the
+    // readyMade flag from Step 10 instead of a category label, excluding
+    // hidden/incompatible blocks. Repopulated on every modal opening and
+    // page-policy change (no permanent data-ready freeze).
+    function getStarterKitBlocksForPage(pageSlug) {
+      var policy = BUILDER_BLOCK_POLICIES[pageSlug] || {
+        visible_ids: [],
+        advanced_ids: [],
+      };
+      var kit = [];
+      editor.BlockManager.getAll().each(function (block) {
+        if (block.get("readyMade") !== true) return;
+        if (block.get("hidden")) return;
+        var blockId = String(block.get("id") || "");
+        var allowed =
+          policy.visible_ids.indexOf(blockId) !== -1 ||
+          policy.advanced_ids.indexOf(blockId) !== -1;
+        if (!allowed) return;
+        if (SectionLibrary.isRecommended(blockId, pageSlug)) {
+          kit.push(block);
+        }
+      });
+      return kit.slice(0, 3);
+    }
+
     function populateMakeoverTemplates() {
       var select = document.getElementById("bldMakeoverTemplate");
-      if (!select || select.getAttribute("data-ready") === "1") return;
+      if (!select) return;
+      var previous = String(select.value || "");
+      var pageSlug = normalizePageSlug(activePage);
+      var policy = BUILDER_BLOCK_POLICIES[pageSlug] || {
+        visible_ids: [],
+        advanced_ids: [],
+      };
       var options = "";
+      var kitBlocks = getStarterKitBlocksForPage(pageSlug);
+      if (kitBlocks.length >= 2) {
+        options +=
+          '<option value="__starter_kit__">&#9733; Recommended page kit (' +
+          kitBlocks.length +
+          " matched sections)</option>";
+      }
       editor.BlockManager.getAll().each(function (block) {
-        var category = block.get("category");
-        var categoryName =
-          category && typeof category === "object" && category.get
-            ? category.get("id") || category.get("name") || ""
-            : String(category || "");
-        if (String(categoryName).toLowerCase() !== "page templates") return;
-        var label = String(block.get("label") || block.get("id") || "")
+        if (block.get("readyMade") !== true) return;
+        if (block.get("hidden")) return;
+        var blockId = String(block.get("id") || "");
+        var allowed =
+          policy.visible_ids.indexOf(blockId) !== -1 ||
+          policy.advanced_ids.indexOf(blockId) !== -1;
+        if (!allowed) return;
+        var label = String(block.get("label") || blockId)
           .replace(/<[^>]*>/g, " ")
           .replace(/\s+/g, " ")
           .trim();
         options +=
           '<option value="' +
-          escapeHtml(String(block.get("id"))) +
+          escapeHtml(blockId) +
           '">' +
           escapeHtml(label) +
           "</option>";
       });
-      if (options) {
-        select.insertAdjacentHTML("beforeend", options);
-        select.setAttribute("data-ready", "1");
+      select.innerHTML =
+        '<option value="">&#8212; keep my content &#8212;</option>' + options;
+      if (previous && select.querySelector('option[value="' + previous + '"]')) {
+        select.value = previous;
+      } else {
+        select.value = "";
       }
+      var picker = document.getElementById("bldMakeoverTemplateRow");
+      if (picker) picker.hidden = !options;
     }
 
     function applyReadyMadeTemplate() {
       var select = document.getElementById("bldMakeoverTemplate");
       var blockId = select ? String(select.value || "") : "";
-      if (!blockId) return;
-      var block = editor.BlockManager.get(blockId);
-      if (!block) {
-        toast("That ready-made layout is not available right now.", "warn", 3600);
+      if (!blockId) {
+        // "Keep my content" stays first and is a plain no-op.
         return;
       }
+      var pageSlug = normalizePageSlug(activePage);
+      var targetBlocks = [];
+      if (blockId === "__starter_kit__") {
+        targetBlocks = getStarterKitBlocksForPage(pageSlug);
+        if (!targetBlocks.length) {
+          toast("That ready-made layout is not available right now.", "warn", 3600);
+          return;
+        }
+      } else {
+        var singleBlock = editor.BlockManager.get(blockId);
+        if (!singleBlock || singleBlock.get("hidden")) {
+          toast("That ready-made layout is not available right now.", "warn", 3600);
+          return;
+        }
+        targetBlocks = [singleBlock];
+      }
+
+      // Validate compatibility recursively BEFORE any removals.
+      for (var bIdx = 0; bIdx < targetBlocks.length; bIdx += 1) {
+        var compatibility = savedJsonForbiddenOnPage(
+          targetBlocks[bIdx].get("content"),
+          pageSlug,
+        );
+        if (compatibility.forbidden.length) {
+          toast(
+            "This ready-made layout is not compatible with this page (".concat(
+              compatibility.forbidden.join(", "),
+              ").",
+            ),
+            "warn",
+            5200,
+          );
+          return;
+        }
+      }
+
       var modeRadio = document.querySelector(
         'input[name="mkTemplateMode"]:checked',
       );
       var mode = modeRadio ? modeRadio.value : "replace";
 
-      function applyTemplate() {
-        var wrapper = editor.DomComponents.getWrapper();
-        if (mode === "replace") {
-          wrapper.find("[data-bld-origin='custom']").forEach(function (component) {
-            var parent = component.parent && component.parent();
-            var parentAttrs =
-              parent && parent.getAttributes ? parent.getAttributes() : {};
-            if (parentAttrs["data-bld-type"] === "section") {
-              component.remove();
-            }
-          });
+      function performApply() {
+        // Snapshot the full canvas state first so any parsing/insertion
+        // failure leaves the old content untouched.
+        var snapshot = {
+          components: snapshotComponentsDeep(editor.getComponents()),
+          styles: snapshotStylesDeep(editor.getStyle()),
+        };
+
+        // Construct detached clones and validate before touching live wrapper.
+        var stagedList = [];
+        try {
+          for (var sIdx = 0; sIdx < targetBlocks.length; sIdx += 1) {
+            stagedList.push(
+              JSON.parse(JSON.stringify(targetBlocks[sIdx].get("content"))),
+            );
+          }
+        } catch (parseError) {
+          toast("That ready-made layout could not be read.", "error", 4200);
+          return false;
         }
-        var section = firstEditableSection(wrapper);
+
+        var wrapper = editor.DomComponents.getWrapper();
+        var placement = currentInsertionPlacement();
+        var section =
+          placement && placement.section
+            ? placement.section
+            : firstEditableSection(wrapper);
         if (!section) {
           toast("This page has no editable section for new elements.", "warn", 4200);
           return false;
         }
-        var added = section.components().add(block.get("content"));
-        var component = Array.isArray(added)
-          ? added[0]
-          : added && added.models
-            ? added.models[0]
-            : added;
-        if (!component) return false;
-        editor.trigger("block:drag:stop", component, block);
-        editor.select(component);
-        flashAddedComponent(component);
+        var registry = BUILDER_SECTIONS[pageSlug] || {};
+        var sectionAttrs = section.getAttributes ? section.getAttributes() : {};
+        var sectionKey = String(sectionAttrs["data-bld-key"] || "");
+        if (!Object.prototype.hasOwnProperty.call(registry, sectionKey)) {
+          toast("That page area cannot receive layouts right now.", "warn", 4200);
+          return false;
+        }
+        var insertAt =
+          placement && placement.section === section
+            ? placement.at
+            : section.components().length;
+        var refComponent = section.components().at(insertAt) || null;
+
+        var previousRoots = section
+          .components()
+          .models.filter(function (child) {
+            var attrs = child.getAttributes ? child.getAttributes() : {};
+            return attrs["data-bld-origin"] === "custom";
+          });
+
+        // Apply-mode insertions must respect the same saveable budget as a
+        // single block add, otherwise the page only fails at save time.
+        if (!ensureInsertionBudget(stagedList, mode === "replace" ? previousRoots : null)) {
+          return false;
+        }
+
+        var restoreNeeded = false;
+        var lastComponent = null;
+        try {
+          if (mode === "replace") {
+            previousRoots.forEach(function (child) {
+              child.remove();
+            });
+            insertAt = section.components().length;
+            refComponent = null;
+          }
+          for (var cIdx = 0; cIdx < stagedList.length; cIdx += 1) {
+            var added = section.components().add(stagedList[cIdx], {
+              at: insertAt + cIdx,
+            });
+            var component = Array.isArray(added)
+              ? added[0]
+              : added && added.models
+                ? added.models[0]
+                : added;
+            if (!component) {
+              restoreNeeded = true;
+              break;
+            }
+            syncInsertedElement(section, component, refComponent);
+            ensureUniqueClone(component);
+            markCustomComponentsRecursively(component);
+            lastComponent = component;
+          }
+        } catch (insertError) {
+          console.error("[builder] ready-made insert failed:", insertError);
+          restoreNeeded = true;
+        }
+        if (!restoreNeeded && !lastComponent) restoreNeeded = true;
+
+        if (!restoreNeeded && lastComponent) {
+          editor.select(lastComponent);
+          flashAddedComponent(lastComponent);
+        }
+
+        if (restoreNeeded) {
+          var undo = editor.UndoManager;
+          var wasTracking =
+            typeof undo.isTracking === "function" ? undo.isTracking() : true;
+          if (wasTracking) undo.stop();
+          programmaticRestoreDepth += 1;
+          try {
+            safeSetComponents(snapshot.components);
+            safeSetStyle(snapshot.styles);
+          } finally {
+            programmaticRestoreDepth -= 1;
+            if (wasTracking) undo.start();
+          }
+          injectCanvasStyles();
+          updateEmptyState();
+          toast(
+            "That layout could not be applied, so your previous content was kept.",
+            "error",
+            5200,
+          );
+          return false;
+        }
+
         markDirty();
         return true;
       }
@@ -7540,12 +11704,17 @@
             "Ready-made page applied. Use Undo if you change your mind.",
           ),
           "success",
-          6500,
+          8000,
           {
             label: "Undo",
             run: function () {
               editor.UndoManager.undo();
               refreshUndoRedo();
+              toast(
+                "Undone: the ready-made page was removed.",
+                "success",
+                2800,
+              );
             },
           },
         );
@@ -7562,9 +11731,9 @@
           danger: true,
         }).then(function (ok) {
           if (!ok) return;
-          if (applyTemplate()) celebrate();
+          if (performApply()) celebrate();
         });
-      } else if (applyTemplate()) {
+      } else if (performApply()) {
         celebrate();
       }
     }
@@ -7603,37 +11772,58 @@
         var palKey = palRadio ? palRadio.value : "gold";
         var pal = MAKEOVER_PALETTES[palKey] || MAKEOVER_PALETTES.gold;
 
-        var themeVarMap = {
+        // Step 22 Action D: palette changes route through the same candidate
+        // state as Brand editing. Nothing is published or saved from here;
+        // the Brand drawer keeps showing this candidate and saving uses the
+        // expected_checksum flow.
+        var candidate = {
           "--smm-primary": pal.primary,
           "--smm-secondary": pal.secondary,
           "--smm-accent": pal.accent,
           "--smm-bg": pal.bg,
           "--smm-surface": pal.surface,
           "--smm-text": pal.text,
-          "--smm-border": pal.border
+          "--smm-border": pal.border,
         };
+        var nextVars = Object.assign(
+          {},
+          getBuilderColorVars(),
+          candidate,
+        );
+        previewThemeColorVars = Object.assign(
+          {},
+          DEFAULT_THEME_COLORS,
+          nextVars,
+        );
+        applyColorVarsToCanvas(previewThemeColorVars);
+        colorPreviewActive = false;
 
-        Object.keys(themeVarMap).forEach(function (prop) {
-          document.documentElement.style.setProperty(prop, themeVarMap[prop]);
+        // Reflect the candidate in the Brand controls so opening Brand shows
+        // the new colours instead of resetting them. The flag makes the
+        // Brand drawer keep this unsaved candidate until it is saved,
+        // published or explicitly discarded.
+        brandState.localDirty = true;
+        setBuilderColorControls(previewThemeColorVars);
+        [
+          ["cssPrimary", pal.primary],
+          ["cssSecondary", pal.secondary],
+          ["cssAccent", pal.accent],
+          ["cssBg", pal.bg],
+          ["cssSurface", pal.surface],
+          ["cssText", pal.text],
+          ["cssBorder", pal.border],
+        ].forEach(function (pair) {
+          var el = document.getElementById(pair[0]);
+          if (el) el.value = pair[1];
         });
 
-        var frame = document.querySelector("iframe.gjs-frame");
-        if (frame && frame.contentDocument && frame.contentDocument.documentElement) {
-          Object.keys(themeVarMap).forEach(function (prop) {
-            frame.contentDocument.documentElement.style.setProperty(prop, themeVarMap[prop]);
-          });
-        }
-
-        var cssP = document.getElementById("cssPrimary"); if (cssP) cssP.value = pal.primary;
-        var cssS = document.getElementById("cssSecondary"); if (cssS) cssS.value = pal.secondary;
-        var cssA = document.getElementById("cssAccent"); if (cssA) cssA.value = pal.accent;
-        var cssB = document.getElementById("cssBg"); if (cssB) cssB.value = pal.bg;
-        var cssSf = document.getElementById("cssSurface"); if (cssSf) cssSf.value = pal.surface;
-        var cssT = document.getElementById("cssText"); if (cssT) cssT.value = pal.text;
-        var cssBd = document.getElementById("cssBorder"); if (cssBd) cssBd.value = pal.border;
-
+        markDirty();
         closeBuilderModal(makeoverModal);
-        toast("Makeover applied. Open Brand and press Save colours to keep the new colours.", "success", 3600);
+        toast(
+          "Makeover applied. Open Brand and press Save colours to keep the new colours.",
+          "success",
+          3600,
+        );
         applyReadyMadeTemplate();
       });
     }
@@ -7650,11 +11840,48 @@
     }
     if (goLiveConfirm) {
       on(goLiveConfirm, "click", function () {
+        if (goLiveConfirm.disabled) return;
         closeBuilderModal(goLiveModal);
-        checkChecklistStep(5);
-        executePublishWorkflow(normalizePageSlug(currentPage()));
+        // Step 19 Action C: no pre-request checklist completion; the batch
+        // marks Go live complete only after verified successes.
+        if (!frozenManifest || !frozenManifest.items.length) {
+          toast("Your saved changes are already live.", "info", 4200);
+          return;
+        }
+        publishEverything(frozenManifest);
       });
     }
+
+    // Round 3 / F7: celebration actions shown after the first go-live.
+    var firstLiveModal = document.getElementById("bldFirstLiveModal");
+    var firstLiveClose = document.getElementById("bldFirstLiveClose");
+    if (firstLiveClose) {
+      on(firstLiveClose, "click", function () {
+        closeBuilderModal(firstLiveModal);
+      });
+    }
+    on($("#bldFirstLiveView"), "click", function () {
+      window.open(SITE_URL, "_blank", "noopener");
+    });
+    on($("#bldFirstLiveCopy"), "click", function () {
+      var copyDone = function () {
+        toast("Link copied. Share it with the world!", "success", 2600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(SITE_URL).then(copyDone, function () {
+          window.prompt("Copy your site link:", SITE_URL);
+        });
+      } else {
+        window.prompt("Copy your site link:", SITE_URL);
+      }
+    });
+
+    // Round 3 / F8: on screens under 900 px the gate offers a read-only
+    // review of the saved draft instead of a dead end.
+    on($("#tsReviewButton"), "click", function () {
+      var previewTab = document.getElementById("tbPreviewTab");
+      if (previewTab) previewTab.click();
+    });
 
     // 8. AI Headline Helper (#bldAiPopover)
     var aiPopover = document.getElementById("bldAiPopover");
@@ -7714,7 +11941,6 @@
             activeAiInput.dispatchEvent(new Event("change", { bubbles: true }));
           }
           if (aiPopover) aiPopover.hidden = true;
-          checkChecklistStep(3);
           toast("Idea applied. You can edit the text any time.", "success", 2200);
         });
       });
@@ -7769,6 +11995,15 @@
     });
   }
 
+  // Inspector pending-write flush bridge (Step 16). Returns {ok, reason}.
+  var _wireInspectorFlush = null;
+  function flushInspectorPending() {
+    if (typeof _wireInspectorFlush === "function") {
+      return _wireInspectorFlush();
+    }
+    return { ok: true };
+  }
+
   function initBuilder() {
     if (editorReady) return; // guard against double-init
     editorReady = true;
@@ -7778,70 +12013,16 @@
     if (window.initFriendlyInspector) {
       window.initFriendlyInspector(editor, {
         container: document.getElementById("friendlyInspector"),
-        onAutoRegister: function (component) {
-          var attrs = component.getAttributes ? component.getAttributes() : {};
-          if (attrs["data-bld-node"]) return; // already registered
-
-          var section = currentSectionKey(component);
-          var tag = (component.get("tagName") || "div").toLowerCase();
-          var classes = component.getClasses ? component.getClasses() : [];
-
-          // Generate a unique node ID based on the element's position
-          var autoId =
-            "auto." +
-            section +
-            "." +
-            tag +
-            "-" +
-            Array.from(component.parent().components().models).indexOf(
-              component,
-            );
-
-          component.addAttributes({
-            "data-bld-origin": "custom",
-            "data-bld-node": autoId,
-            "data-bld-node-label":
-              tag + (classes.length ? "." + classes[0] : ""),
-            "data-bld-node-multiple": "0",
-            "data-bld-can-content": "0",
-            "data-bld-attributes": "",
-          });
-
-          // Store a minimal definition so lockBaseTree recognizes it
-          var definition = {
-            label: tag + (classes.length ? "." + classes[0] : ""),
-            preview_selector: '[data-bld-node="' + autoId + '"]',
-            runtime_selector: '[data-bld-node="' + autoId + '"]',
-            groups: ["spacing", "typography", "surface"],
-            multiple: false,
-            capabilities: { content: false, attributes: [] },
-            allowed_properties: [
-              "padding",
-              "margin",
-              "color",
-              "font-size",
-              "font-weight",
-              "text-align",
-              "background-color",
-              "border-style",
-              "border-width",
-              "border-color",
-              "border-radius",
-              "box-shadow",
-              "width",
-              "height",
-              "max-width",
-              "min-height",
-              "line-height",
-            ],
-          };
-
-          component.set("bldBaseDefinition", definition);
-          component.set("bldBaseInitialState", {
-            styles: Object.assign({}, component.getStyle() || {}),
-            content: "",
-            attributes: {},
-          });
+        // Pending inspector writes flush through this bridge before page
+        // switches, saves, publishes and uploads (Step 12/16).
+        exposeControls: function (controls) {
+          _wireInspectorFlush = controls.flushPending;
+        },
+        getCurrentPageGeneration: function () {
+          return loadGeneration;
+        },
+        onChange: function () {
+          markDirty();
         },
         updateBaseNodeGroup: updateBaseNodeGroup,
         getBaseNodeContent: readBaseNodeContent,
@@ -7894,12 +12075,14 @@
           ? loader.querySelector(".bld-loader__label")
           : null;
         if (loader) {
-          loader.style.opacity = "0";
+          loader.hidden = true;
+          loader.style.opacity = "";
           if (loaderLabel) loaderLabel.textContent = "Preparing canvas";
-          setTimeout(function () {
-            loader.hidden = true;
-          }, 280);
         }
+        // Round 3 / V9: the server-rendered skeleton hands over to the real
+        // canvas as soon as the editor reports the page loaded.
+        var canvasSkeleton = document.getElementById("canvasSkeleton");
+        if (canvasSkeleton) canvasSkeleton.hidden = true;
         var wrapper = editor.DomComponents.getWrapper();
         if (wrapper) {
           // Setting a wrapper property emits component:update events across
@@ -7915,18 +12098,28 @@
         }
         injectCanvasStyles();
         setTimeout(function () {
-          injectCanvasStyles();
-          reapplyAllSectionStyles();
-          updateEmptyState();
-          updateCanvasScale();
-          installSectionInsertLines();
-          updateHiddenBlocksNote();
-          // Re-apply canvas colors after setComponents and stylesheet injection.
-          if (typeof _applyCanvasColors === "function") {
-            _applyCanvasColors();
-          }
-          if (typeof window.__builderApplyCanvasBranding === "function") {
-            window.__builderApplyCanvasBranding();
+          // Re-applying saved section styles and canvas colours emits
+          // component:update events. Those are not user edits; without this
+          // guard a freshly loaded page with saved custom content flipped to
+          // "Unsaved changes" a second after load and triggered the leave
+          // guard plus a phantom autosave.
+          isHydratingPreview = true;
+          try {
+            injectCanvasStyles();
+            reapplyAllSectionStyles();
+            updateEmptyState();
+            updateCanvasScale();
+            installSectionInsertLines();
+            updateHiddenBlocksNote();
+            // Re-apply canvas colors after setComponents and stylesheet injection.
+            if (typeof _applyCanvasColors === "function") {
+              _applyCanvasColors();
+            }
+            if (typeof window.__builderApplyCanvasBranding === "function") {
+              window.__builderApplyCanvasBranding();
+            }
+          } finally {
+            isHydratingPreview = false;
           }
           setTimeout(runPageNudges, 1200);
         }, 350);
@@ -7937,7 +12130,6 @@
             "1"
           ) {
             setTimeout(showWelcomeGuide, 600);
-            window.localStorage.setItem("royalpanel.builder.welcome.v1", "1");
           }
         } catch (error) {
           // Storage is optional; skip the auto-guide when unavailable.
@@ -7949,6 +12141,12 @@
             err && err.message ? err.message : "Initial page load failed.",
           );
         }
+        // Boot failure (audit Step 27/plan): no ready state means no Save or
+        // Go live - both stay disabled until a reload succeeds.
+        ["tbSave", "tbPublish"].forEach(function (id) {
+          var control = document.getElementById(id);
+          if (control) control.disabled = true;
+        });
         console.warn("[builder] initBuilder loadPageContent failed:", err);
         _isLoading = false;
         setStatus("idle");
@@ -7957,27 +12155,53 @@
           ? loader.querySelector(".bld-loader__label")
           : null;
         if (loader) {
-          loader.style.opacity = "0";
+          loader.hidden = true;
+          loader.style.opacity = "";
           if (loaderLabel) loaderLabel.textContent = "Preparing canvas";
-          setTimeout(function () {
-            loader.hidden = true;
-          }, 280);
         }
+        // Round 3 / V9: the server-rendered skeleton hands over to the real
+        // canvas as soon as the editor reports the page loaded.
+        var canvasSkeleton = document.getElementById("canvasSkeleton");
+        if (canvasSkeleton) canvasSkeleton.hidden = true;
         setTimeout(function () {
           updateEmptyState();
         }, 300);
       });
   }
 
+  var emptyStateTask = null;
+  function scheduleEmptyState() {
+    clearTimeout(emptyStateTask);
+    emptyStateTask = setTimeout(function () {
+      emptyStateTask = null;
+      updateEmptyState();
+    }, 100);
+  }
+  editor.on("component:mount", function (component) {
+    if (!component || !component.getAttributes || !component.parent) return;
+    var attrs = component.getAttributes();
+    var parent = component.parent();
+    if (parent && attrs["data-bld-origin"] === "custom" && attrs["data-bld-block-id"]) {
+      syncInsertedElement(parent, component);
+    }
+  });
   editor.on("component:add", function (component) {
-    if (!_isLoading) {
-      markCustomComponentsRecursively(component);
+    if (!_isLoading && programmaticRestoreDepth === 0 && component && component.getAttributes) {
+      if (!component.getAttributes()["data-bld-origin"]) component.addAttributes({ "data-bld-origin": "custom" });
       completeGuideStep("add");
     }
-    setTimeout(updateEmptyState, 100);
+    scheduleEmptyState();
   });
   editor.on("component:remove", function () {
-    setTimeout(updateEmptyState, 100);
+    // GrapesJS emits removal before it clears the model's parent reference.
+    setTimeout(function () {
+      var selected = editor.getSelected();
+      var wrapper = editor.DomComponents.getWrapper();
+      if (selected && !EditorInteractions.isAttachedTo(selected, wrapper)) {
+        editor.select(null);
+      }
+    }, 0);
+    scheduleEmptyState();
     setTimeout(refreshSelectionActions, 0);
   });
 
@@ -8025,6 +12249,34 @@
   });
 
   // â”€â”€ Keyboard shortcuts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // Canvas undo/redo ownership (Step 17): flush non-composing inspector
+  // writes first; an unresolved composition delays the canvas operation.
+  // After the operation the inspector drops its stale commit cache so an
+  // old delayed control cannot write back the value undo just removed.
+  function runCanvasHistory(kind) {
+    var flush = flushInspectorPending();
+    if (flush && flush.ok === false && flush.reason === "composing") {
+      toast("Finish typing first.", "info", 3000);
+      return;
+    }
+    if (kind === "redo") {
+      editor.UndoManager.redo();
+    } else {
+      editor.UndoManager.undo();
+    }
+    editor.trigger("smm:canvas-history", {
+      kind: kind,
+      focusOutsideEditor: !(
+        document.activeElement &&
+        document.activeElement.closest &&
+        document.activeElement.closest(
+          'input,textarea,select,[contenteditable="true"],[contenteditable=""],[role="textbox"]',
+        )
+      ),
+    });
+    refreshUndoRedo();
+  }
+
   function handleGlobalKeydown(e) {
     if (e.key === "Escape" && isSpotlightOpen()) {
       e.preventDefault();
@@ -8044,17 +12296,16 @@
     }
     if (colorDrawer && colorDrawer.classList.contains("is-open")) return;
 
-    // Modal handling (before editor shortcuts)
-    var openModals = document.querySelectorAll(".bld-modal.is-open");
-    var openModal = openModals.length
-      ? openModals[openModals.length - 1]
-      : null;
+    // Modal handling (before editor shortcuts). The active modal is the
+    // Step 38 stack top, not the last modal in document order.
+    var openModal = activeModalElement();
     if (openModal) {
       if (e.key === "Escape") {
         e.preventDefault();
         if (openModal === modal) {
           closeModal(false);
-        } else {
+        } else if (!isPublishing) {
+          // An in-flight publish keeps its dialog locked deliberately.
           closeBuilderModal(openModal);
         }
         return;
@@ -8095,11 +12346,36 @@
       return;
     }
     var meta = e.metaKey || e.ctrlKey;
-    if (meta && !e.shiftKey && (e.key === "k" || e.key === "K")) {
+    if (
+      meta &&
+      !e.shiftKey &&
+      (e.key === "k" || e.key === "K") &&
+      !isTargetInput
+    ) {
       e.preventDefault();
       openCommandPalette();
       return;
     }
+
+    // Native-edit guard (Step 17): inside text fields, Ctrl/Cmd+Z/Y/D belong
+    // to the browser's own text history and must never reach the canvas.
+    // isContentEditable covers inherited contenteditable ancestors.
+    var nativeEdit = Boolean(
+      (target && target.closest && target.closest(
+        'input,textarea,select,[contenteditable="true"],[contenteditable=""],[role="textbox"]',
+      )) ||
+        (target && target.isContentEditable),
+    );
+    if (
+      nativeEdit &&
+      meta &&
+      (e.key.toLowerCase() === "z" ||
+        e.key.toLowerCase() === "y" ||
+        e.key.toLowerCase() === "d")
+    ) {
+      return;
+    }
+
     if (
       e.altKey &&
       (e.key === "ArrowUp" || e.key === "ArrowDown") &&
@@ -8124,13 +12400,43 @@
       }
     } else if (meta && !e.shiftKey && (e.key === "s" || e.key === "S")) {
       e.preventDefault();
-      saveDraft({ silent: false, force: true });
+      // A restore point is being previewed - never save the previewed old
+      // version over the user's real draft (matches the disabled Save button).
+      if (versionPreview) {
+        toast(
+          "You are previewing an older version. Return to your draft before saving.",
+          "info",
+          4200,
+        );
+        return;
+      }
+      // Flush pending inspector text first; a failed flush is reported once
+      // instead of leaving an unhandled rejection.
+      var saveFlush = flushInspectorPending();
+      if (saveFlush && saveFlush.ok === false) {
+        toast("Finish typing before saving.", "info", 3200);
+      } else {
+        var savePromise = saveDraft({ silent: false, force: true });
+        if (savePromise && typeof savePromise.catch === "function") {
+          savePromise.catch(function (saveError) {
+            // The save path already shows one friendly message plus the retry
+            // banner; do not stack a second toast on top of it.
+            if (saveError && saveError.__builderHandled) return;
+            toast(
+              (saveError && saveError.message) ||
+                "Your changes could not be saved. Try again.",
+              "error",
+              5200,
+            );
+          });
+        }
+      }
     } else if (meta && !e.shiftKey && (e.key === "z" || e.key === "Z")) {
       e.preventDefault();
-      editor.UndoManager.undo();
+      runCanvasHistory("undo");
     } else if (meta && e.shiftKey && (e.key === "z" || e.key === "Z")) {
       e.preventDefault();
-      editor.UndoManager.redo();
+      runCanvasHistory("redo");
     } else if (meta && !e.shiftKey && (e.key === "d" || e.key === "D")) {
       e.preventDefault();
       duplicateSelectedComponent();
@@ -8164,6 +12470,23 @@
     };
 
     if (!drawerEl || !openBtn) return;
+
+    // Keep the drawer below the full, responsive toolbar. The toolbar can wrap
+    // onto multiple rows, so the legacy fixed 52px offset could cover Save and
+    // Publish on common laptop widths.
+    function positionColorDrawer() {
+      var toolbar = document.querySelector(".builder-topbar");
+      if (!toolbar) return;
+      drawerEl.style.setProperty(
+        "--bld-color-drawer-top",
+        Math.max(0, toolbar.getBoundingClientRect().bottom) + "px",
+      );
+    }
+
+    window.addEventListener("resize", function () {
+      if (!drawerEl.classList.contains("is-open")) return;
+      window.requestAnimationFrame(positionColorDrawer);
+    });
 
     // Ready-made looks: one click fills every colour, previewing live.
     var COLOR_PRESETS = {
@@ -8455,6 +12778,23 @@
       );
       var pickedFile = pickInput && pickInput.files && pickInput.files[0];
       if (!pickedFile) return;
+      // Fail fast with a friendly message instead of letting the server
+      // reject the request as a raw 413 (which shows no useful feedback).
+      if (pickedFile.size > 4 * 1024 * 1024) {
+        if (pickInput) pickInput.value = "";
+        if (brandingStatus) {
+          brandingStatus.textContent =
+            (field === "logo" ? "Logo" : "Favicon") +
+            " is larger than 4 MB. Pick a smaller image.";
+        }
+        toast(
+          (field === "logo" ? "Logo" : "Favicon") +
+            " is larger than 4 MB. Pick a smaller image.",
+          "warn",
+          6000,
+        );
+        return;
+      }
       confirmDialog({
         eye: "Brand",
         title: "Change your live " + (field === "logo" ? "logo" : "favicon") + "?",
@@ -8480,23 +12820,14 @@
       var form = new FormData();
       form.append(field, file, file.name || field + ".png");
       if (brandingStatus) brandingStatus.textContent = "Uploading " + field + "...";
-      fetch(getEndpoints(activePage).saveBranding, {
+      // requestBuilderJson retries once after a CSRF rotation and reports an
+      // expired session as such instead of a JSON parse error.
+      requestBuilderJson(getEndpoints(activePage).saveBranding, {
         method: "POST",
         headers: { "X-CSRF-Token": CSRF },
         credentials: "same-origin",
         body: form,
       })
-        .then(function (response) {
-          return response.json().then(function (payload) {
-            if (!response.ok || !payload || payload.success !== true) {
-              throw new Error(
-                (payload && payload.message) ||
-                  "The " + field + " could not be uploaded.",
-              );
-            }
-            return payload;
-          });
-        })
         .then(function (payload) {
           if (payload.branding) {
             brandingState.logo = String(payload.branding.logo || "");
@@ -8515,12 +12846,11 @@
           }
         })
         .catch(function (error) {
-          if (brandingStatus) {
-            brandingStatus.textContent =
-              error && error.message
-                ? error.message
-                : "The upload failed. Try again.";
-          }
+          var uploadMessage =
+            (error && error.message) ||
+            "The upload failed. Try again in a moment.";
+          if (brandingStatus) brandingStatus.textContent = uploadMessage;
+          toast(uploadMessage, "error", 6000);
         })
         .finally(function () {
           if (input) input.value = "";
@@ -8542,7 +12872,8 @@
     };
     window.__builderApplyCanvasBranding = applyCanvasBranding;
 
-    // Open: initialize preview from committed state
+    // Open: initialize preview from committed state. An unsaved candidate
+    // (Makeover palette) is kept instead of being reset.
     on(openBtn, "click", function () {
       if (drawerEl.classList.contains("is-open")) {
         cancelColorPreview();
@@ -8550,16 +12881,20 @@
         return;
       }
 
-      previewThemeColorVars = Object.assign({}, committedThemeColorVars);
-      setBuilderColorControls(previewThemeColorVars);
-      setBrandStyleControls(previewThemeColorVars);
+      if (!brandState.localDirty) {
+        previewThemeColorVars = Object.assign({}, committedThemeColorVars);
+        setBuilderColorControls(previewThemeColorVars);
+        setBrandStyleControls(previewThemeColorVars);
+      }
       colorPreviewActive = true;
+      positionColorDrawer();
       drawerEl.classList.add("is-open");
       updateColorReadability();
     });
 
     // Cancel: restore committed state
     function cancelColorPreview() {
+      brandState.localDirty = false;
       colorPreviewActive = false;
       previewThemeColorVars = Object.assign({}, committedThemeColorVars);
       setBuilderColorControls(committedThemeColorVars);
@@ -8602,6 +12937,7 @@
           committedThemeColorVars = Object.assign({}, candidate);
           previewThemeColorVars = Object.assign({}, candidate);
           colorPreviewActive = false;
+          brandState.localDirty = false;
           applyColorVarsToCanvas(candidate);
           drawerEl.classList.remove("is-open");
           setBrandDraftPending(true);
@@ -8639,6 +12975,7 @@
             committedThemeColorVars = Object.assign({}, candidate);
             previewThemeColorVars = Object.assign({}, candidate);
             colorPreviewActive = false;
+            brandState.localDirty = false;
             applyColorVarsToCanvas(candidate);
             drawerEl.classList.remove("is-open");
             setBrandDraftPending(false);
@@ -8678,6 +13015,7 @@
               data.color_vars && typeof data.color_vars === "object"
                 ? data.color_vars
                 : {};
+            brandState.localDirty = false;
             applyLoadedColorVars(vars);
             drawerEl.classList.remove("is-open");
             setBrandDraftPending(false);

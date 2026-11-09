@@ -1,9 +1,10 @@
 /**
  * RoyalPanel Centralized Frontend Debug & Error Tracking
  *
- * Provides client-side error capture, logging, and server-side reporting.
- * Includes: window.onerror, unhandledrejection, AJAX error interception,
- * and a structured console logging wrapper.
+ * Provides client-side error capture and structured console logging.
+ * Remote reporting is opt-in (CONFIG.remoteReporting === true) because the
+ * /ajax_data `client_side_error` action is not implemented server-side.
+ * Includes: window.onerror, unhandledrejection, AJAX error interception.
  *
  * Load this file early (in <head>) to catch initialization errors.
  */
@@ -15,15 +16,19 @@
   window.__RoyalPanelDebugLoaded = true;
 
   var CONFIG = {
-    // Send client errors to server
+    // Enable console logging
     enabled: true,
     // Log level: 'debug', 'info', 'warn', 'error'
     level: "debug",
-    // Batch errors before sending (ms)
+    // Batch errors before flushing (ms)
     batchInterval: 5000,
-    // Maximum queued errors before forced send
+    // Maximum queued errors per flush
     batchMax: 10,
-    // Server endpoint for error reporting
+    // Remote error reporting is opt-in only. The /ajax_data endpoint does not
+    // implement the `client_side_error` action (it answers 400/403), so the
+    // queue is drained locally unless a caller explicitly enables this flag.
+    remoteReporting: false,
+    // Server endpoint for error reporting (only used when remoteReporting is true)
     errorEndpoint: "/ajax_data",
     // Session info (populated on init)
     sessionUserId: null,
@@ -154,6 +159,9 @@
         if (options.enabled !== undefined) CONFIG.enabled = options.enabled;
         if (options.userId) CONFIG.sessionUserId = options.userId;
         if (options.csrfToken) CONFIG.sessionCsrf = options.csrfToken;
+        if (options.remoteReporting !== undefined) {
+          CONFIG.remoteReporting = options.remoteReporting === true;
+        }
       }
 
       if (CONFIG.enabled) {
@@ -179,6 +187,13 @@
     if (errorQueue.length === 0) return;
 
     var batch = errorQueue.splice(0, CONFIG.batchMax);
+
+    // Remote reporting is disabled by default: never hit /ajax_data with an
+    // unsupported `client_side_error` action (it would answer 400/403).
+    if (CONFIG.remoteReporting !== true) {
+      errorQueue.length = 0;
+      return;
+    }
 
     // Send via fetch (don't use jQuery to avoid circular issues)
     try {

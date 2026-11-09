@@ -1,8 +1,16 @@
 (function () {
   "use strict";
 
-  var I18N = window.BuilderI18n || {
-    t: function (key, fallback) {
+  // Resolve the copy dictionary lazily. This file may be parsed before
+  // i18n-en.js has executed (both are deferred scripts), so capturing
+  // window.BuilderI18n here would permanently bind the fallback stub and
+  // every dictionary-only copy edit would be ignored.
+  var I18N = {
+    t: function (key, fallback, vars) {
+      var dict = window.BuilderI18n;
+      if (dict && typeof dict.t === "function") {
+        return dict.t(key, fallback, vars);
+      }
       return fallback !== undefined ? fallback : key;
     },
   };
@@ -14,12 +22,6 @@
     strong: "0 16px 40px rgba(0,0,0,.28)",
   };
 
-  // Water-drop icon shown on the selected element in the canvas.
-  var DRIP_ICON_SVG =
-    '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">' +
-    '<path fill="currentColor" d="M12 2.4C12 2.4 5.2 10.6 5.2 15.2a6.8 6.8 0 0 0 13.6 0C18.8 10.6 12 2.4 12 2.4Z"/>' +
-    "</svg>";
-
   // Collapsible style groups: open state survives re-renders and is
   // reset every time the floating editor is opened.
   var OPEN_GROUPS = {};
@@ -28,8 +30,92 @@
   // / Show hide (on which devices it appears). Max three, per the redesign.
   var ACTIVE_TAB = "content";
 
+  // Round 3 / F2: two-sentence explanations behind the "?" beside each
+  // group title. Plain words, no jargon.
+  var GROUP_HELP_TEXT = {
+    content:
+      "Change the words visitors read on this item. Type here and the page updates as you go - your change stays private until you save or go live.",
+    size:
+      "Set how wide or tall this item is. Leave a field empty to keep the size the theme picked for you.",
+    spacing:
+      "Add breathing room on this item. Padding adds space inside the box; margin pushes other elements away from it.",
+    text:
+      "Adjust how the words look: size, weight, alignment and colour. Changes apply to this item only.",
+    background:
+      "Put a colour or picture behind this item. Keep it clear to let the section behind show through.",
+    border:
+      "Round the corners or draw an outline around this item so it stands apart from the page.",
+    shadow:
+      "Add a soft shadow under this item so it looks slightly raised above the page.",
+    visibility:
+      "Choose which devices show this item. Hidden items stay safe in your draft and never appear to visitors on that device.",
+  };
+
   function groupIsOpen(key) {
     return OPEN_GROUPS[key] === true;
+  }
+
+  // Labels are visible next to inspector controls, but many generated fields
+  // are not descendants of their label elements. Add explicit accessible
+  // names so screen readers announce the same plain-language control name.
+  function labelInspectorControls(root) {
+    if (!root || !root.querySelectorAll) return;
+    root
+      .querySelectorAll(
+        'input[data-fi-action], select[data-fi-action], textarea[data-fi-action]',
+      )
+      .forEach(function (control) {
+        if (
+          control.type === "hidden" ||
+          control.type === "file" ||
+          control.hasAttribute("aria-label") ||
+          control.hasAttribute("aria-labelledby") ||
+          (control.labels && control.labels.length)
+        ) {
+          return;
+        }
+
+        var row = control.closest(".fi-row");
+        var label = row && row.querySelector(".fi-label");
+        var help = control.closest(".fi-slider-row");
+        var helpLabel = help && help.querySelector(".fi-help");
+        var name = String(
+          (label && label.textContent) ||
+            (helpLabel && helpLabel.textContent) ||
+            "",
+        )
+          .replace(/\s+/g, " ")
+          .trim();
+        var action = String(control.getAttribute("data-fi-action") || "");
+
+        if (action === "link-page") name = "Choose a page for this link";
+        if (action === "href") {
+          var kind = control.getAttribute("data-link-kind");
+          if (kind === "website") name = "Website address";
+          else if (kind === "phone") name = "Phone number";
+          else if (kind === "email") name = "Email address";
+        }
+        if (!name) {
+          name = action
+            .replace(/([a-z])([A-Z])/g, "$1 $2")
+            .replace(/[-_]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          name = name ? name.charAt(0).toUpperCase() + name.slice(1) : "Setting";
+        }
+
+        if (control.closest(".fi-color-row")) {
+          name += control.type === "color" ? " color picker" : " hex value";
+        } else if (control.type === "range") {
+          name += " slider";
+        } else if (
+          control.type === "number" &&
+          control.closest(".fi-slider-row")
+        ) {
+          name += " value";
+        }
+        control.setAttribute("aria-label", name);
+      });
   }
 
   function hexLuminance(hex) {
@@ -154,20 +240,294 @@
       .replace(/'/g, "&#039;");
   }
 
-  function selectedContext(editor) {
-    var selected = editor.getSelected();
+  // ── Plain-language element identity ─────────────────────────
+  // Non-technical owners think in "heading", "picture", "button", not in
+  // tag names. Every inspector surface uses this vocabulary.
+  var FRIENDLY_TYPES = {
+    heading: {
+      label: "Heading",
+      icon: "fa-heading",
+      hint: "The title visitors notice first.",
+    },
+    paragraph: {
+      label: "Paragraph",
+      icon: "fa-align-left",
+      hint: "A block of reading text.",
+    },
+    text: { label: "Text", icon: "fa-font", hint: "A short piece of text." },
+    link: {
+      label: "Link",
+      icon: "fa-link",
+      hint: "Takes visitors to another page.",
+    },
+    button: {
+      label: "Button",
+      icon: "fa-square-check",
+      hint: "The action visitors click.",
+    },
+    picture: {
+      label: "Picture",
+      icon: "fa-image",
+      hint: "An image shown on the page.",
+    },
+    list: { label: "List", icon: "fa-list-ul", hint: "A list of short points." },
+    quote: {
+      label: "Quote",
+      icon: "fa-quote-left",
+      hint: "A highlighted quotation.",
+    },
+    divider: {
+      label: "Divider",
+      icon: "fa-minus",
+      hint: "A thin separating line.",
+    },
+    video: {
+      label: "Video",
+      icon: "fa-video",
+      hint: "A video or embedded media.",
+    },
+    section: {
+      label: "Section",
+      icon: "fa-layer-group",
+      hint: "A complete band of page content.",
+    },
+    card: {
+      label: "Card",
+      icon: "fa-square",
+      hint: "A boxed group of content.",
+    },
+    row: {
+      label: "Layout row",
+      icon: "fa-table-columns",
+      hint: "Places items side by side.",
+    },
+    column: {
+      label: "Column",
+      icon: "fa-table-columns",
+      hint: "One column inside a layout row.",
+    },
+    icon: { label: "Icon", icon: "fa-star", hint: "A small symbol." },
+    element: {
+      label: "Element",
+      icon: "fa-cube",
+      hint: "A part of the page.",
+    },
+  };
+
+  function looksLikeButton(tag, style, attrs) {
+    if (tag === "button") return true;
+    if (tag !== "a") return false;
+    var classes = String((attrs && attrs.class) || "").toLowerCase();
+    return (
+      /btn|button|cta|action/.test(classes) ||
+      Boolean(style["background-color"] || style.background) ||
+      Boolean(style["border-radius"])
+    );
+  }
+
+  function looksLikeRow(style) {
+    var display = String((style && style.display) || "").toLowerCase();
+    return /^(flex|grid)$/.test(display);
+  }
+
+  function hasBoxLook(style) {
+    if (!style) return false;
+    return Boolean(
+      style.background ||
+        style["background-color"] ||
+        style.border ||
+        style["border-color"] ||
+        style["box-shadow"],
+    );
+  }
+
+  function friendlyKindFor(component, tag, isBaseNode) {
+    var style = (component && component.getStyle ? component.getStyle() : {}) || {};
+    var attrs =
+      (component && component.getAttributes
+        ? component.getAttributes()
+        : {}) || {};
+    if (tag === "img" || tag === "picture") return "picture";
+    if (/^h[1-6]$/.test(tag)) return "heading";
+    if (tag === "p") return "paragraph";
+    if (tag === "a") return looksLikeButton(tag, style, attrs) ? "button" : "link";
+    if (tag === "button") return "button";
+    if (tag === "ul" || tag === "ol") return "list";
+    if (tag === "li") return "list";
+    if (tag === "blockquote") return "quote";
+    if (tag === "hr") return "divider";
+    if (tag === "video" || tag === "iframe") return "video";
+    if (attrs["data-bld-block-id"] === "smm-card") return "card";
+    if (attrs["data-bld-type"] === "section" || tag === "section") return "section";
+    if (looksLikeRow(style)) return "row";
+    if (tag === "i" || tag === "svg") return "icon";
+    if (tag === "div" && hasBoxLook(style)) return "card";
+    if (tag === "span" && hasBoxLook(style)) return "card";
+    if (tag === "span" || tag === "strong" || tag === "em" || tag === "b") {
+      return "text";
+    }
+    if (isBaseNode) return "element";
+    return "element";
+  }
+
+  function textSnippet(value, maxLength) {
+    var text = String(value || "")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text) return "";
+    var limit = maxLength || 46;
+    return text.length > limit ? text.slice(0, limit - 1).trim() + "\u2026" : text;
+  }
+
+  // Finds the nearest enclosing page section so the header can say where the
+  // selected item lives ("in Welcome banner").
+  function enclosingSectionLabel(component) {
+    var cursor = component && component.parent ? component.parent() : null;
+    while (cursor) {
+      var attrs = cursor.getAttributes ? cursor.getAttributes() : {};
+      if (attrs["data-bld-type"] === "section") {
+        return (
+          attrs["data-bld-label"] ||
+          attrs["data-bld-node-label"] ||
+          "this section"
+        );
+      }
+      cursor = cursor.parent && cursor.parent();
+    }
+    return "";
+  }
+
+  function friendlyIdentity(component, context, isBaseNode, tag) {
+    var kind = friendlyKindFor(component, tag, isBaseNode);
+    var type = FRIENDLY_TYPES[kind] || FRIENDLY_TYPES.element;
+    var attrs = component.getAttributes ? component.getAttributes() : {};
+    var style = component.getStyle ? component.getStyle() : {};
+    var snippet = "";
+    if (tag === "img") {
+      snippet = attrs.alt ? textSnippet(attrs.alt) : "Picture";
+    } else if (tag === "a" || tag === "button") {
+      snippet =
+        textSnippet(component.get("content")) ||
+        textSnippet(attrs["aria-label"]) ||
+        "";
+    } else if (kind === "section" || kind === "card" || kind === "row") {
+      snippet =
+        attrs["data-bld-label"] ||
+        context.label ||
+        "";
+    } else {
+      snippet = textSnippet(component.get("content"));
+    }
+    if (
+      !snippet &&
+      isBaseNode &&
+      attrs["data-bld-node-label"]
+    ) {
+      snippet = attrs["data-bld-node-label"];
+    }
+    var where = enclosingSectionLabel(component);
+    var icon = type.icon;
+    var badge = isBaseNode ? "Theme element" : "Your element";
+    if (context && context.mode === "base-unregistered") {
+      badge = "Theme element";
+    }
+    if (context && context.multiple) {
+      badge = "Repeated theme element";
+    }
+    return {
+      kind: kind,
+      label: type.label,
+      icon: icon,
+      hint: type.hint,
+      snippet: snippet,
+      where: where,
+      badge: badge,
+      isBaseNode: Boolean(isBaseNode),
+      stylePreview: {
+        background:
+          style["background-color"] ||
+          style.background ||
+          "",
+        borderRadius: style["border-radius"] || "",
+        color: style.color || "",
+      },
+    };
+  }
+
+  function renderFriendlyIdentity(identity) {
+    var badgeClass = identity.isBaseNode
+      ? "fi-selection-badge fi-selection-badge--base"
+      : "fi-selection-badge fi-selection-badge--custom";
+    var whereText = identity.where
+      ? "Inside " + identity.where
+      : identity.isBaseNode
+        ? "Part of the page layout"
+        : "On this page";
+    var previewStyle = "";
+    if (identity.stylePreview && identity.stylePreview.background) {
+      previewStyle =
+        ' style="background:' +
+        escapeHtml(identity.stylePreview.background) +
+        ";border-radius:" +
+        escapeHtml(identity.stylePreview.borderRadius || "8px") +
+        '"';
+    }
+    return (
+      '<header class="fi-identity" data-fi-kind="' +
+      escapeHtml(identity.kind) +
+      '">' +
+      '<span class="fi-identity__icon" aria-hidden="true"' +
+      previewStyle +
+      "><i class=\"fa-solid " +
+      identity.icon +
+      '"></i></span>' +
+      '<div class="fi-identity__text">' +
+      '<span class="fi-identity__kicker">You are editing</span>' +
+      '<h2 class="fi-identity__title">' +
+      escapeHtml(identity.label) +
+      "</h2>" +
+      (identity.snippet
+        ? '<p class="fi-identity__snippet">\u201c' +
+          escapeHtml(identity.snippet) +
+          "\u201d</p>"
+        : "") +
+      '<p class="fi-identity__where">' +
+      escapeHtml(whereText) +
+      "</p>" +
+      "</div>" +
+      '<button type="button" class="fi-identity__done" data-fi-action="deselect" title="Stop editing this item">Done</button>' +
+      '<span class="' +
+      badgeClass +
+      '">' +
+      escapeHtml(identity.badge) +
+      "</span>" +
+      "</header>"
+    );
+  }
+
+  function groupSummary(text) {
+    if (!text) return "";
+    return '<span class="fi-group__summary">' + escapeHtml(text) + "</span>";
+  }
+
+  function selectedContext(editor, selectedOverride) {
+    var selected = selectedOverride === undefined
+      ? editor.getSelected()
+      : selectedOverride;
     if (!selected) {
       return { mode: "none", component: null };
     }
 
-    // A page switch can leave a detached component as "selected"; treat it
-    // as no selection so stale UI state can never be rendered again.
-    var selectedView = selected.view;
-    if (
-      selectedView &&
-      selectedView.el &&
-      selectedView.el.isConnected === false
-    ) {
+    // Check model ownership, not the view's temporary DOM lifecycle. A
+    // connected model can retain an old view while GrapesJS replaces the
+    // canvas; rejecting it makes the first click select without controls.
+    var wrapper = editor.DomComponents && editor.DomComponents.getWrapper();
+    var owner = selected;
+    while (owner && owner !== wrapper) {
+      owner = owner.parent && owner.parent();
+    }
+    if (wrapper && owner !== wrapper) {
       return { mode: "none", component: null };
     }
 
@@ -201,7 +561,10 @@
       cursor = cursor.parent && cursor.parent();
     }
 
-    if (attrs["data-bld-type"] === "section") {
+    if (
+      attrs["data-bld-type"] === "section" &&
+      attrs["data-bld-key"]
+    ) {
       return {
         mode: "section",
         component: selected,
@@ -304,6 +667,24 @@
     component.addStyle(next);
   }
 
+  // Removes style keys in one write. removeStyle() is not available on every
+  // GrapesJS build, so the style map is cloned, trimmed and set back
+  // (setStyle replaces the whole map).
+  function removeStyleKeys(component, keys) {
+    if (!component) return;
+    if (typeof component.removeStyle === "function") {
+      component.removeStyle(keys);
+      return;
+    }
+    var style = Object.assign({}, component.getStyle ? component.getStyle() : {});
+    keys.forEach(function (key) {
+      delete style[key];
+    });
+    if (typeof component.setStyle === "function") {
+      component.setStyle(style);
+    }
+  }
+
   function setAttribute(component, name, value) {
     var attrs = {};
     attrs[name] = value;
@@ -395,24 +776,155 @@
       });
   }
 
+  // True when a base node's definition allows a style property (either the
+  // exact name or any of its side variants, e.g. "padding" also matches
+  // "padding-top"). Non-base contexts are always allowed.
+  function baseAllowsProperty(context, property) {
+    if (!context || context.mode !== "base-node") return true;
+    var allowed =
+      context.definition && Array.isArray(context.definition.allowed_properties)
+        ? context.definition.allowed_properties
+        : null;
+    if (!allowed) return true;
+    var prefix = property + "-";
+    return allowed.some(function (name) {
+      return name === property || String(name).indexOf(prefix) === 0;
+    });
+  }
+
+  // ── Save-safe input normalization ─────────────────────────────
+  // The server accepts only these URL shapes (themeBuilderIsValidUrl):
+  // page-relative "/…", anchors "#…", http(s)://, mailto:, tel: and inline
+  // image data URLs. Normalizing here keeps ordinary owner input ("services",
+  // "www.example.com") from turning into a late 422 at save time.
+  function isSaveSafeUrl(value) {
+    var url = String(value == null ? "" : value).trim();
+    if (!url) return true;
+    if (url.charAt(0) === "/" || url.charAt(0) === "#") return true;
+    if (/^https?:\/\//i.test(url)) return true;
+    if (/^(mailto:|tel:)/i.test(url)) return true;
+    if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(url)) return true;
+    return false;
+  }
+
+  function normalizeHrefValue(rawValue, kind) {
+    var value = String(rawValue == null ? "" : rawValue).trim();
+    if (!value) return { ok: true, value: "" };
+    // Protocol-relative links (//host) are ambiguous; make them explicit.
+    if (value.indexOf("//") === 0) value = "https:" + value;
+    kind = String(kind || "").toLowerCase();
+
+    if (kind === "phone") {
+      var phone = value.replace(/^tel:/i, "").replace(/\s+/g, "");
+      if (!phone) return { ok: false, message: "Enter a phone number, for example +1 555 123 4567." };
+      return { ok: true, value: "tel:" + phone };
+    }
+    if (kind === "email") {
+      var email = value.replace(/^mailto:/i, "").replace(/\s+/g, "");
+      if (!email) return { ok: false, message: "Enter an email address, for example name@example.com." };
+      return { ok: true, value: "mailto:" + email };
+    }
+    if (kind === "website") {
+      var site = value;
+      if (site.indexOf("//") === 0) site = "https:" + site;
+      else if (!/^https?:\/\//i.test(site)) site = "https://" + site;
+      if (!/^https?:\/\/[^\s]+\.[^\s]+$/i.test(site.replace(/^https?:\/\//i, "https://")))
+        return { ok: false, message: "Enter a full web address, for example https://example.com." };
+      return { ok: true, value: site };
+    }
+    if (kind === "page") {
+      if (value.charAt(0) === "/" || value.charAt(0) === "#") return { ok: true, value: value };
+      if (/^https?:\/\//i.test(value) || /^(mailto:|tel:)/i.test(value)) {
+        return isSaveSafeUrl(value) ? { ok: true, value: value } : { ok: false, message: "Enter a page name, for example /services." };
+      }
+      if (/\s/.test(value)) return { ok: false, message: "Page names cannot contain spaces. Use a page name such as /services." };
+      return { ok: true, value: "/" + value.replace(/^\/+/, "") };
+    }
+
+    // Unknown kind (for example a theme element's link attribute): infer the
+    // most likely intent instead of rejecting everyday input.
+    if (isSaveSafeUrl(value)) return { ok: true, value: value };
+    if (/^www\./i.test(value) || /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(value)) {
+      var guessed = "https://" + value;
+      return { ok: true, value: guessed };
+    }
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return { ok: true, value: "mailto:" + value };
+    if (/^[\d+().\-\s]{6,}$/.test(value)) return { ok: true, value: "tel:" + value.replace(/[\s().-]/g, "") };
+    if (/\s/.test(value)) return { ok: false, message: "That link cannot contain spaces. Use /page-name or https://example.com." };
+    return { ok: true, value: "/" + value.replace(/^\/+/, "") };
+  }
+
+  function normalizeImageSource(rawValue) {
+    var value = String(rawValue == null ? "" : rawValue).trim();
+    if (!value) return { ok: true, value: "" };
+    if (value.indexOf("//") === 0) value = "https:" + value;
+    if (isSaveSafeUrl(value)) return { ok: true, value: value };
+    if (/^uploads\//i.test(value)) {
+      var relative = "/" + value;
+      return { ok: true, value: relative };
+    }
+    if (/^[^/\\]+\.(png|jpe?g|gif|webp)$/i.test(value)) {
+      return { ok: true, value: "/uploads/builder/" + value };
+    }
+    return {
+      ok: false,
+      message: "Use a full https:// link, a /uploads/… path or the Upload picture button.",
+    };
+  }
+
+  // Base-node (theme) text must stay plain: the server rejects HTML tags,
+  // Twig delimiters and strings over 2000 characters.
+  function normalizeBaseNodeText(rawValue) {
+    var text = String(rawValue == null ? "" : rawValue);
+    text = text.replace(/[<>]/g, "").replace(/\{\{|\}\}|\{%|%\}/g, "");
+    if (text.length > 2000) text = text.slice(0, 2000);
+    return text;
+  }
+
+  function setFieldMessage(control, message) {
+    if (!control || !control.closest) return;
+    var row = control.closest(".fi-row");
+    if (!row) return;
+    var el = row.querySelector("[data-fi-field-msg]");
+    if (!message) {
+      if (el) {
+        el.textContent = "";
+        el.hidden = true;
+      }
+      return;
+    }
+    if (!el) {
+      el = document.createElement("span");
+      el.setAttribute("data-fi-field-msg", "");
+      row.appendChild(el);
+    }
+    el.className = "fi-inline-msg is-warn";
+    el.hidden = false;
+    el.textContent = message;
+  }
+
   function applyControl(editor, control, options) {
-    var context = selectedContext(editor);
+    var context = selectedContext(
+      editor,
+      options && options.editTarget,
+    );
     if (!context.component) return;
 
-    // Unregistered theme elements render a locked panel, never controls;
-    // bail out defensively so nothing can be written that cannot be saved.
-    if (context.mode === "base-unregistered") return;
-
-    // Auto-register unregistered base elements on first edit
-    if (
-      context.mode === "base-unregistered" &&
-      options &&
-      typeof options.onAutoRegister === "function"
-    ) {
-      options.onAutoRegister(context.component);
-      // Re-read context after registration
-      context = selectedContext(editor);
+    // The "Done" button is available on every panel, including read-only
+    // locked theme elements, so handle it before the read-only bail-out.
+    if (control.getAttribute("data-fi-action") === "deselect") {
+      editor.select();
+      if (typeof window.refreshFriendlyInspector === "function") {
+        window.refreshFriendlyInspector();
+      }
+      return;
     }
+
+    // Unregistered theme elements are read-only by design: their rendering is
+    // owned by the theme, so any style written here could never be serialized
+    // into a saveable base-node override (silent data loss). The locked panel
+    // only offers navigation shortcuts, which are handled before this point.
+    if (context.mode === "base-unregistered") return;
 
     var component = context.component;
     var action = control.getAttribute("data-fi-action");
@@ -440,6 +952,22 @@
       if (
         attributeActionMap[action] &&
         capabilities.attributes.indexOf(attributeActionMap[action]) === -1
+      ) {
+        return;
+      }
+
+      // Spacing writes must respect the base node's allowed_properties. The
+      // render step already hides the sliders, but the delegated change
+      // handler can still be reached via a stale control or keyboard input.
+      if (
+        (action === "padding-linked" || action.indexOf("padding") === 0) &&
+        !baseAllowsProperty(context, "padding")
+      ) {
+        return;
+      }
+      if (
+        (action === "margin-linked" || action.indexOf("margin") === 0) &&
+        !baseAllowsProperty(context, "margin")
       ) {
         return;
       }
@@ -481,6 +1009,12 @@
 
     var num, unit, linked, top, right, bottom, left;
     switch (action) {
+      case "deselect":
+        editor.select();
+        if (typeof window.refreshFriendlyInspector === "function") {
+          window.refreshFriendlyInspector();
+        }
+        break;
       case "content":
       case "button-label":
         if (
@@ -488,7 +1022,17 @@
           options &&
           typeof options.setBaseNodeContent === "function"
         ) {
-          options.setBaseNodeContent(component, val);
+          var normalizedBaseText = normalizeBaseNodeText(val);
+          if (normalizedBaseText !== String(val == null ? "" : val)) {
+            control.value = normalizedBaseText;
+            setFieldMessage(
+              control,
+              "Theme text cannot include < > or {{ }} / {% %}. Those characters were removed (2000 character limit).",
+            );
+          } else {
+            setFieldMessage(control, "");
+          }
+          options.setBaseNodeContent(component, normalizedBaseText);
         } else {
           component.set("content", val);
         }
@@ -496,24 +1040,47 @@
       case "href":
         var hrefKind =
           control.getAttribute && control.getAttribute("data-link-kind");
-        if (hrefKind === "phone" && val && !/^tel:/i.test(val)) {
-          val = "tel:" + val.replace(/\s+/g, "");
-        } else if (hrefKind === "email" && val && !/^mailto:/i.test(val)) {
-          val = "mailto:" + val;
+        var normalizedHref = normalizeHrefValue(val, hrefKind);
+        if (!normalizedHref.ok) {
+          setFieldMessage(control, normalizedHref.message);
+          return;
         }
-        setAttribute(component, "href", val);
+        setFieldMessage(control, "");
+        if (normalizedHref.value !== String(val == null ? "" : val)) {
+          control.value = normalizedHref.value;
+        }
+        setAttribute(component, "href", normalizedHref.value);
         break;
       case "image-src":
-        setAttribute(component, "src", val);
+        var normalizedImage = normalizeImageSource(val);
+        if (!normalizedImage.ok) {
+          setFieldMessage(control, normalizedImage.message);
+          return;
+        }
+        setFieldMessage(control, "");
+        if (normalizedImage.value !== String(val == null ? "" : val)) {
+          control.value = normalizedImage.value;
+        }
+        setAttribute(component, "src", normalizedImage.value);
         break;
       case "image-alt":
         setAttribute(component, "alt", val);
         break;
       case "width-mode":
+        // Width presets (Step 16): each preset fully replaces the previous
+        // one's styles, so Narrow's max-width never lingers behind Full/Auto.
         if (val === "auto") {
-          setStyle(component, "width", "");
+          removeStyleKeys(component, [
+            "width",
+            "max-width",
+            "margin-left",
+            "margin-right",
+          ]);
         } else if (val === "full") {
           setStyle(component, "width", "100%");
+          setStyle(component, "max-width", "none");
+          setStyle(component, "margin-left", "0");
+          setStyle(component, "margin-right", "0");
         } else if (val === "narrow") {
           setStyle(component, "width", "100%");
           setStyle(component, "max-width", "720px");
@@ -578,11 +1145,15 @@
       case "padding-bottom":
       case "padding-left":
       case "padding-unit":
-        linked = document.querySelector(
+        var pLinkedEl = document.querySelector(
           '[data-fi-action="padding-linked"]',
-        ).checked;
-        unit = document.querySelector('[data-fi-action="padding-unit"]').value;
-        top = document.querySelector('[data-fi-action="padding-top"]').value;
+        );
+        var pUnitEl = document.querySelector('[data-fi-action="padding-unit"]');
+        var pTopEl = document.querySelector('[data-fi-action="padding-top"]');
+        if (!pLinkedEl || !pUnitEl || !pTopEl) return;
+        linked = pLinkedEl.checked;
+        unit = pUnitEl.value;
+        top = pTopEl.value;
         if (linked && /^padding-(top|right|bottom|left)$/.test(action)) {
           top = val;
         }
@@ -611,11 +1182,15 @@
       case "margin-bottom":
       case "margin-left":
       case "margin-unit":
-        linked = document.querySelector(
+        var mLinkedEl = document.querySelector(
           '[data-fi-action="margin-linked"]',
-        ).checked;
-        unit = document.querySelector('[data-fi-action="margin-unit"]').value;
-        top = document.querySelector('[data-fi-action="margin-top"]').value;
+        );
+        var mUnitEl = document.querySelector('[data-fi-action="margin-unit"]');
+        var mTopEl = document.querySelector('[data-fi-action="margin-top"]');
+        if (!mLinkedEl || !mUnitEl || !mTopEl) return;
+        linked = mLinkedEl.checked;
+        unit = mUnitEl.value;
+        top = mTopEl.value;
         if (linked && /^margin-(top|right|bottom|left)$/.test(action)) {
           top = val;
         }
@@ -753,6 +1328,12 @@
         var quickNext = Math.min(72, Math.round(quickBase * 1.15));
         setStyle(component, "font-size", quickNext + "px");
         break;
+      case "quick-center":
+        setStyle(component, "text-align", "center");
+        break;
+      case "quick-bold":
+        setStyle(component, "font-weight", "700");
+        break;
       case "reset-group":
         var resetProps = String(control.getAttribute("data-reset-props") || "")
           .split(",")
@@ -823,6 +1404,38 @@
         var shVal = dpVal === "flat" ? "none" : dpVal === "raised" ? SHADOWS.medium : SHADOWS.soft;
         setStyle(component, "box-shadow", shVal);
         break;
+      case "preset-card-style":
+        var csVal = control.getAttribute("data-preset-val") || "surface";
+        if (csVal === "gradient") {
+          setStyle(component, "background", "linear-gradient(135deg, #172554 0%, #312e81 55%, #4338ca 100%)");
+          setStyle(component, "background-color", "#1e1b4b");
+          setStyle(component, "border-style", "solid");
+          setStyle(component, "border-width", "1px");
+          setStyle(component, "border-color", "rgba(165, 180, 252, 0.35)");
+          setStyle(component, "box-shadow", SHADOWS.medium);
+        } else if (csVal === "minimal") {
+          setStyle(component, "background", "transparent");
+          setStyle(component, "background-color", "transparent");
+          setStyle(component, "border-style", "solid");
+          setStyle(component, "border-width", "1px");
+          setStyle(component, "border-color", "var(--border-color, var(--smm-border, #334155))");
+          setStyle(component, "box-shadow", "none");
+        } else if (csVal === "accent") {
+          setStyle(component, "background", "var(--card-bg, var(--smm-surface, #111827))");
+          setStyle(component, "background-color", "#111827");
+          setStyle(component, "border-style", "solid");
+          setStyle(component, "border-width", "2px");
+          setStyle(component, "border-color", "var(--primary-color, var(--smm-primary, #6366f1))");
+          setStyle(component, "box-shadow", SHADOWS.soft);
+        } else {
+          setStyle(component, "background", "var(--card-bg, var(--smm-surface, #111827))");
+          setStyle(component, "background-color", "#111827");
+          setStyle(component, "border-style", "solid");
+          setStyle(component, "border-width", "1px");
+          setStyle(component, "border-color", "var(--border-color, var(--smm-border, #334155))");
+          setStyle(component, "box-shadow", SHADOWS.soft);
+        }
+        break;
       case "visible-desktop":
         if (control.checked) {
           component.removeClass("bld-hide-desktop");
@@ -850,10 +1463,43 @@
         });
         break;
       case "section-bg-color":
-        commitSectionPatch(editor, component, options, { bgColor: val });
+        if (
+          String(val || "").trim() !== "" &&
+          !/^#[0-9a-fA-F]{6}$/.test(String(val).trim())
+        ) {
+          setFieldMessage(
+            control,
+            "Use a colour value like #0b1220, or clear the field for no colour.",
+          );
+          return;
+        }
+        setFieldMessage(control, "");
+        commitSectionPatch(editor, component, options, {
+          bgColor: String(val || "").trim().toLowerCase(),
+        });
         break;
       case "section-bg-image":
-        commitSectionPatch(editor, component, options, { bgImage: val });
+        var rawBgImage = String(val || "").trim();
+        if (rawBgImage !== "") {
+          if (/^uploads\//i.test(rawBgImage)) {
+            rawBgImage = "/" + rawBgImage;
+          }
+          if (
+            /[\s"'()<>\\]/.test(rawBgImage) ||
+            !/^(https?:\/\/|\/)/i.test(rawBgImage)
+          ) {
+            setFieldMessage(
+              control,
+              "Use a full https:// link or a /uploads/… path, with no spaces.",
+            );
+            return;
+          }
+        }
+        setFieldMessage(control, "");
+        control.value = rawBgImage;
+        commitSectionPatch(editor, component, options, {
+          bgImage: rawBgImage,
+        });
         break;
       case "section-bg-size":
         commitSectionPatch(editor, component, options, { bgSize: val });
@@ -864,8 +1510,19 @@
         });
         break;
       case "section-overlay-color":
+        if (
+          String(val || "").trim() !== "" &&
+          !/^#[0-9a-fA-F]{6}$/.test(String(val).trim())
+        ) {
+          setFieldMessage(
+            control,
+            "Use a colour value like #000000, or clear the field for no dark layer.",
+          );
+          return;
+        }
+        setFieldMessage(control, "");
         commitSectionPatch(editor, component, options, {
-          overlayColor: val,
+          overlayColor: String(val || "").trim().toLowerCase(),
         });
         break;
       case "section-overlay-opacity":
@@ -893,6 +1550,46 @@
         break;
       case "section-pad-bottom":
         commitSectionPatch(editor, component, options, { padBottom: val });
+        break;
+      case "section-preset-spacing":
+        var secSpVal = control.getAttribute("data-preset-val");
+        var secPad = secSpVal === "compact" ? 24 : secSpVal === "spacious" ? 96 : 56;
+        commitSectionPatch(editor, component, options, {
+          padTop: secPad,
+          padBottom: secPad,
+        });
+        break;
+      case "section-quick-look":
+        var lookVal = control.getAttribute("data-preset-val") || "default";
+        var surfaceInput = document.getElementById("cssSurface");
+        var primaryInput = document.getElementById("cssPrimary");
+        var surfaceColor = surfaceInput && /^#[0-9a-fA-F]{6}$/.test(surfaceInput.value)
+          ? surfaceInput.value
+          : "#111827";
+        var primaryColor = primaryInput && /^#[0-9a-fA-F]{6}$/.test(primaryInput.value)
+          ? primaryInput.value
+          : "#ffd700";
+        if (lookVal === "card") {
+          commitSectionPatch(editor, component, options, {
+            bgType: "color",
+            bgColor: surfaceColor,
+            bgImage: "",
+          });
+        } else if (lookVal === "brand") {
+          commitSectionPatch(editor, component, options, {
+            bgType: "color",
+            bgColor: primaryColor,
+            bgImage: "",
+          });
+        } else if (lookVal === "image") {
+          commitSectionPatch(editor, component, options, { bgType: "image" });
+        } else {
+          commitSectionPatch(editor, component, options, {
+            bgType: "color",
+            bgColor: "",
+            bgImage: "",
+          });
+        }
         break;
       case "section-reset":
         component.set("bldSectionStyles", {});
@@ -981,6 +1678,16 @@
     );
 
     function groupHead(key, label, icon) {
+      var helpButton = GROUP_HELP_TEXT[key]
+        ? '<button type="button" class="fi-group__help" data-fi-help="' +
+          key +
+          '" aria-expanded="false" aria-label="What does ' +
+          label +
+          ' do?" title="What does this do?">?</button>' +
+          '<p class="fi-group__help-text" data-fi-help-text="' +
+          key +
+          '" hidden></p>'
+        : "";
       return (
         '<button type="button" class="fi-group__toggle" data-fi-group-toggle="' +
         key +
@@ -994,7 +1701,8 @@
         label +
         "</span>" +
         '<svg class="fi-group__chevron" viewBox="0 0 24 24" width="10" height="10" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41Z"/></svg>' +
-        "</button>"
+        "</button>" +
+        helpButton
       );
     }
 
@@ -1093,35 +1801,59 @@
       );
     }
 
-    var html = "";
+    // Open the background controls on first visit so the section editor never
+    // looks empty.
+    if (!groupIsOpen("sec-background") && !groupIsOpen("sec-layout")) {
+      OPEN_GROUPS["sec-background"] = true;
+    }
+
+    var html = renderFriendlyIdentity({
+      kind: "section",
+      label: "Section",
+      icon: FRIENDLY_TYPES.section.icon,
+      snippet: context.label || "Page section",
+      where: "",
+      badge: "Your section",
+      isBaseNode: false,
+      stylePreview: { background: styles.bgColor || "", borderRadius: "" },
+    });
     html +=
-      '<div class="fi-selection-badge fi-selection-badge--section">' +
-      escapeHtml(context.label || "Page section") +
-      "</div>";
+      '<p class="fi-section-note"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> These choices change this whole section, not just one item.</p>';
+
+    // One-tap section styles for beginners: default, card, brand and picture.
+    html +=
+      '<div class="fi-section-look">' +
+      '<div class="fi-section-look__head"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Quick section styles</span></div>' +
+      '<div class="fi-preset-pills fi-preset-pills--look">' +
+      '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="section-quick-look" data-preset-val="default">Plain</button>' +
+      '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="section-quick-look" data-preset-val="card">Card</button>' +
+      '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="section-quick-look" data-preset-val="brand">Brand tint</button>' +
+      '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="section-quick-look" data-preset-val="image">Picture</button>' +
+      "</div></div>";
 
     // ── Background group ─────────────────────────────────────
     html +=
       '<div class="' +
       groupOpenClass("sec-background") +
       '" data-fi-group="sec-background"><h3 class="fi-group__title">' +
-      groupHead("sec-background", "Background", "fa-fill-drip") +
+      groupHead("sec-background", "Section background", "fa-fill-drip") +
       '</h3><div class="fi-group__body">' +
-      selectRow("Background", "section-bg-type", styles.bgType, [
-        ["color", "Background color"],
-        ["image", "Background image"],
+      selectRow("What sits behind", "section-bg-type", styles.bgType, [
+        ["color", "A plain colour"],
+        ["image", "A picture"],
       ]) +
-      colorRow("Color", "section-bg-color", styles.bgColor, "#0b1220");
+      colorRow("Background colour", "section-bg-color", styles.bgColor, "#0b1220");
 
     if (styles.bgType === "image") {
       html +=
-        '<div class="fi-row"><label class="fi-label">Image URL</label>' +
+        '<div class="fi-row"><label class="fi-label">Picture address</label>' +
         '<input type="text" class="fi-control" data-fi-action="section-bg-image" value="' +
         escapeHtml(styles.bgImage) +
         '" placeholder="https://..."></div>';
 
       if (styles.bgImage) {
         html +=
-          '<div class="fi-row fi-row--stack"><label class="fi-label">Image focus</label>' +
+          '<div class="fi-row fi-row--stack"><label class="fi-label">Which part shows</label>' +
           '<div class="fi-focus-pad" data-fi-focus-pad style="background-image:url(&quot;' +
           escapeHtml(styles.bgImage) +
           '&quot;)"><span class="fi-focus-pad__dot" style="left:' +
@@ -1133,22 +1865,22 @@
       }
 
       html +=
-        selectRow("Image size", "section-bg-size", styles.bgSize, [
-          ["cover", "Fill (cover)"],
-          ["contain", "Fit (contain)"],
+        selectRow("Picture fit", "section-bg-size", styles.bgSize, [
+          ["cover", "Fill the area"],
+          ["contain", "Fit inside"],
           ["auto", "Original size"],
         ]) +
-        switchRow("Tile image", "section-bg-repeat", styles.bgRepeat) +
-        switchRow("Parallax effect", "section-parallax", styles.parallax) +
-        '<div class="fi-help">Parallax is ignored by iOS and most mobile browsers.</div>' +
+        switchRow("Repeat the picture", "section-bg-repeat", styles.bgRepeat) +
+        switchRow("Slow scrolling effect", "section-parallax", styles.parallax) +
+        '<div class="fi-help">The slow scrolling effect is ignored by iPhone, iPad and most phone browsers.</div>' +
         colorRow(
-          "Overlay color",
+          "Dark layer colour",
           "section-overlay-color",
           styles.overlayColor,
           "#000000",
         ) +
         sliderRow(
-          "Overlay",
+          "Dark layer strength",
           "section-overlay-opacity",
           0,
           100,
@@ -1162,18 +1894,25 @@
       '<div class="' +
       groupOpenClass("sec-layout") +
       '" data-fi-group="sec-layout"><h3 class="fi-group__title">' +
-      groupHead("sec-layout", "Layout", "fa-table-columns") +
+      groupHead("sec-layout", "Section layout and spacing", "fa-table-columns") +
       '</h3><div class="fi-group__body">' +
-      switchRow("Stretch content to full width", "section-fullwidth", styles.fullWidth) +
-      switchRow("Stretch section to full screen", "section-fullscreen", styles.fullScreen) +
-      sliderRow("Pad top", "section-pad-top", 0, 200, styles.padTop) +
-      sliderRow("Pad bottom", "section-pad-bottom", 0, 200, styles.padBottom) +
+      '<div class="fi-preset-group" style="margin-bottom:12px;">' +
+      '<label class="fi-label" style="display:block;margin-bottom:6px;font-size:11px;color:var(--bld-fg-mute);text-transform:uppercase;letter-spacing:0.5px;">Space around the content</label>' +
+      '<div class="fi-preset-pills" style="display:flex;gap:6px;margin-bottom:8px;">' +
+      '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="section-preset-spacing" data-preset-val="compact" style="flex:1;font-size:11px;padding:4px 8px;">Compact</button>' +
+      '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="section-preset-spacing" data-preset-val="regular" style="flex:1;font-size:11px;padding:4px 8px;">Regular</button>' +
+      '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="section-preset-spacing" data-preset-val="spacious" style="flex:1;font-size:11px;padding:4px 8px;">Spacious</button>' +
+      "</div></div>" +
+      switchRow("Use the full page width", "section-fullwidth", styles.fullWidth) +
+      switchRow("Fill the whole screen", "section-fullscreen", styles.fullScreen) +
+      sliderRow("Space above", "section-pad-top", 0, 200, styles.padTop) +
+      sliderRow("Space below", "section-pad-bottom", 0, 200, styles.padBottom) +
       "</div></div>";
 
     html +=
       '<div class="fi-group">' +
       '<button type="button" class="fi-reset-button" data-fi-action="section-reset">' +
-      "Reset section styles" +
+      "Reset this section's style" +
       "</button></div>";
 
     var scrollHost = container.closest
@@ -1181,6 +1920,7 @@
       : null;
     var prevScrollTop = scrollHost ? scrollHost.scrollTop : 0;
     container.innerHTML = html;
+    labelInspectorControls(container);
     if (scrollHost) scrollHost.scrollTop = prevScrollTop;
 
     wireColorRowHelpers(container);
@@ -1224,11 +1964,82 @@
       });
   }
 
+  function collectComponentBreadcrumbs(component) {
+    var crumbs = [];
+    var cursor = component;
+    while (cursor) {
+      var tag = (cursor.get("tagName") || "div").toLowerCase();
+      var attrs = cursor.getAttributes ? cursor.getAttributes() : {};
+      var style = cursor.getStyle ? cursor.getStyle() : {};
+      var label = "";
+      var skip = false;
+      if (attrs["data-bld-type"] === "section") {
+        label = attrs["data-bld-label"] || "Section";
+      } else if (attrs["data-bld-label"]) {
+        label = attrs["data-bld-label"];
+      } else if (attrs["data-bld-node-label"]) {
+        label = attrs["data-bld-node-label"];
+      } else if (/^h[1-6]$/.test(tag)) {
+        label = "Heading";
+      } else if (tag === "p") {
+        label = "Paragraph";
+      } else if (tag === "a" || tag === "button") {
+        label = looksLikeButton(tag, style, attrs) ? "Button" : "Link";
+      } else if (tag === "img") {
+        label = "Picture";
+      } else if (tag === "ul" || tag === "ol") {
+        label = "List";
+      } else if (tag === "li") {
+        label = "List item";
+      } else if (tag === "blockquote") {
+        label = "Quote";
+      } else if (tag === "span" || tag === "strong" || tag === "em" || tag === "b") {
+        label = "Text";
+      } else if (tag === "i" || tag === "svg") {
+        label = "Icon";
+      } else if (tag === "section") {
+        label = "Section";
+      } else if (tag === "div" || tag === "*") {
+        // Anonymous layout wrappers are noise for non-technical owners: they
+        // are skipped unless they look like a real row or card.
+        if (looksLikeRow(style)) {
+          label = "Row";
+        } else if (hasBoxLook(style) && attrs["data-bld-block-id"]) {
+          label = "Card";
+        } else if (attrs["data-bld-block-id"]) {
+          label = FRIENDLY_TYPES[friendlyKindFor(cursor, tag, false)].label;
+        } else {
+          skip = true;
+        }
+      } else {
+        skip = true;
+      }
+      if (!skip) {
+        crumbs.unshift({
+          cid: cursor.cid,
+          label: label,
+        });
+      }
+      if (attrs["data-bld-type"] === "section" || !cursor.parent || !cursor.parent()) {
+        break;
+      }
+      cursor = cursor.parent();
+    }
+    // Keep the trail readable: section > parent > current item.
+    if (crumbs.length > 3) {
+      crumbs = [crumbs[0]].concat(crumbs.slice(-2));
+    }
+    return crumbs;
+  }
+
   function findSectionAncestor(component) {
     var cursor = component && component.parent ? component.parent() : null;
     while (cursor) {
       var attrs = cursor.getAttributes ? cursor.getAttributes() : {};
-      if (attrs["data-bld-type"] === "section") {
+      if (
+        attrs["data-bld-type"] === "section" &&
+        attrs["data-bld-key"]
+      ) {
         return cursor;
       }
       cursor = cursor.parent && cursor.parent();
@@ -1252,7 +2063,28 @@
     var context = selectedContext(editor);
     if (!context.component) {
       container.innerHTML =
-        '<div class="fi-empty">Select a custom block to edit it.</div>';
+        '<div class="fi-empty fi-empty--v2">' +
+        '<span class="fi-empty__art" aria-hidden="true"><i class="fa-solid fa-arrow-pointer"></i></span>' +
+        '<span class="fi-empty__kicker">Nothing selected yet</span>' +
+        "<strong>What would you like to change?</strong>" +
+        "<span>Click any text, picture, button or section on the page. Its friendly edit tools appear here.</span>" +
+        '<ol class="fi-empty__steps">' +
+        "<li><span>1</span>Click something on the page</li>" +
+        "<li><span>2</span>Change its words or style here</li>" +
+        "<li><span>3</span>Save, then go live when ready</li>" +
+        "</ol>" +
+        '<div class="bld-start-actions">' +
+        '<button type="button" data-builder-shortcut="layout"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Choose a ready-made page<small>A complete layout to make your own</small></span></button>' +
+        '<button type="button" data-builder-shortcut="brand"><i class="fa-solid fa-palette" aria-hidden="true"></i><span>Set your site style<small>Colours, fonts and buttons across your site</small></span></button>' +
+        "</div>" +
+        '<div class="bld-goal-starters">' +
+        '<span class="bld-goal-starters__label">Or add a section by goal</span>' +
+        '<div class="bld-goal-starters__pills">' +
+        '<button type="button" class="tb-btn" data-builder-goal="sell">Sell services</button>' +
+        '<button type="button" class="tb-btn" data-builder-goal="trust">Build trust</button>' +
+        '<button type="button" class="tb-btn" data-builder-goal="help">Help customers</button>' +
+        "</div></div>" +
+        "</div>";
       return;
     }
 
@@ -1263,6 +2095,9 @@
 
     var component = context.component;
     var isBaseNode = context.mode === "base-node";
+    // Exact values (px, numeric weights) are a Pro-tools affordance; Simple
+    // mode keeps the friendly names only.
+    var proMode = document.body.classList.contains("bld-mode-pro");
     var capabilities = context.capabilities || {
       content: false,
       attributes: [],
@@ -1272,12 +2107,43 @@
     var attrs = component.getAttributes() || {};
     var tag = (component.get("tagName") || "div").toLowerCase();
     var content = component.get("content") || "";
-    var hasChildren = component.components().length > 0;
+    // Only element children count: a lone textnode child IS the node's leaf
+    // text (for example a saved title override), so text editing and quick
+    // fixes must stay available for it.
+    var hasChildren = false;
+    component.components().each(function (child) {
+      if (child.get("type") !== "textnode") hasChildren = true;
+    });
     var binding = attrs["data-bld-bind"] || "";
+    var identity = friendlyIdentity(component, context, isBaseNode, tag);
 
     var html = "";
 
-    function groupHead(key, label, icon) {
+    // Plain-language identity header: what the owner selected, where it lives,
+    // and one way out ("Done").
+    html += renderFriendlyIdentity(identity);
+
+    if (isBaseNode) {
+      html +=
+        '<div class="fi-lock-note" role="note">' +
+        '<i class="fa-solid fa-lock" aria-hidden="true"></i>' +
+        "<div><strong>Built into your theme</strong>" +
+        "<span>You can change how it looks and, where allowed, its words. " +
+        "It cannot be deleted or moved, so the page always keeps working.</span></div>" +
+        "</div>";
+    }
+
+    function groupHead(key, label, icon, summary) {
+      var helpButton = GROUP_HELP_TEXT[key]
+        ? '<button type="button" class="fi-group__help" data-fi-help="' +
+          key +
+          '" aria-expanded="false" aria-label="What does ' +
+          label +
+          ' do?" title="What does this do?">?</button>' +
+          '<p class="fi-group__help-text" data-fi-help-text="' +
+          key +
+          '" hidden></p>'
+        : "";
       return (
         '<button type="button" class="fi-group__toggle" data-fi-group-toggle="' +
         key +
@@ -1290,8 +2156,10 @@
         "<span>" +
         label +
         "</span>" +
+        groupSummary(summary) +
         '<svg class="fi-group__chevron" viewBox="0 0 24 24" width="10" height="10" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6-1.41-1.41Z"/></svg>' +
-        "</button>"
+        "</button>" +
+        helpButton
       );
     }
 
@@ -1310,7 +2178,7 @@
       visibility: "showhide",
     };
 
-    function tabButton(name, label) {
+    function tabButton(name, label, icon, ariaLabel) {
       return (
         '<button type="button" class="fi-tab' +
         (name === TAB ? " is-active" : "") +
@@ -1318,8 +2186,15 @@
         name +
         '" role="tab" aria-selected="' +
         (name === TAB ? "true" : "false") +
-        '">' +
+        '"' +
+        (ariaLabel ? ' aria-label="' + escapeHtml(ariaLabel) + '"' : "") +
+        ">" +
+        '<i class="fa-solid ' +
+        (icon || "fa-circle") +
+        '" aria-hidden="true"></i>' +
+        '<span>' +
         label +
+        "</span>" +
         "</button>"
       );
     }
@@ -1433,43 +2308,60 @@
       );
     }
 
-    // Selection badge
-    if (isBaseNode) {
+    // Component hierarchy breadcrumb trail: lets non-programmers click parent
+    // card, column, row or section directly without struggling with thin borders.
+    var breadcrumbs = collectComponentBreadcrumbs(component);
+    if (breadcrumbs.length > 1) {
       html +=
-        '<div class="fi-selection-badge fi-selection-badge--base">' +
-        '<i class="fa-solid fa-lock" aria-hidden="true"></i> Theme element' +
-        "</div>";
-      if (context.multiple) {
-        html +=
-          '<div class="fi-note">This change applies to all matching elements on this page.</div>';
-      }
-    } else if (context.mode === "base-unregistered") {
+        '<nav class="fi-breadcrumbs" aria-label="Selected element hierarchy">' +
+        '<span class="fi-breadcrumbs__label">Inside</span>';
+      breadcrumbs.forEach(function (crumb, idx) {
+        var isCurrent = idx === breadcrumbs.length - 1;
+        if (idx > 0) {
+          html += '<span class="fi-breadcrumbs__sep" aria-hidden="true">\u203a</span>';
+        }
+        if (isCurrent) {
+          html += '<span class="fi-breadcrumbs__item is-active" aria-current="location">' +
+            escapeHtml(crumb.label) + '</span>';
+        } else {
+          html += '<button type="button" class="fi-breadcrumbs__item fi-breadcrumbs__btn" ' +
+            'data-fi-action="select-crumb" data-crumb-cid="' + escapeHtml(crumb.cid) + '">' +
+            escapeHtml(crumb.label) + '</button>';
+        }
+      });
+      html += '</nav>';
+    }
+
+    if (context.multiple) {
       html +=
-        '<div class="fi-selection-badge fi-selection-badge--base">' +
-        '<i class="fa-solid fa-lock" aria-hidden="true"></i> Theme element' +
-        "</div>";
-    } else {
+        '<div class="fi-note"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> This change applies to every matching item on this page.</div>';
+    }
+    if (attrs["data-bld-block-id"] === "smm-custom-html") {
       html +=
-        '<div class="fi-selection-badge fi-selection-badge--custom">' +
-        "Custom element" +
+        '<div class="fi-note fi-note--info">' +
+        '<i class="fa-solid fa-code" style="margin-right:4px;font-size:11px;"></i>' +
+        "Advanced block: paste trusted embed codes or HTML snippets here. Standard scripts and dangerous tags are stripped for your site's safety." +
         "</div>";
     }
 
     // Shortcut: this element lives inside a section, offer its editor so the
     // background/layout controls are always reachable from inner elements.
+    // The section wrapper itself already edits that section, so skip it there.
     var sectionAncestor = findSectionAncestor(component);
-    if (sectionAncestor) {
+    var isCustomSectionRoot =
+      attrs["data-bld-origin"] === "custom" && attrs["data-bld-type"] === "section";
+    if (sectionAncestor && !isCustomSectionRoot) {
       var sectionLabel =
         sectionAncestor.getAttributes()["data-bld-label"] || "Page section";
       html +=
         '<button type="button" class="fi-section-link" data-fi-action="open-section-styles">' +
         '<i class="fa-solid fa-image" aria-hidden="true"></i>' +
-        "<span>Edit section background</span>" +
-        '<i class="fa-solid fa-chevron-right fi-section-link__arrow" aria-hidden="true"></i>' +
-        "</button>" +
-        '<div class="fi-note">Part of section: ' +
+        "<span>Edit the whole section" +
+        '<small>Background, spacing and width for \u201c' +
         escapeHtml(sectionLabel) +
-        "</div>";
+        "\u201d</small></span>" +
+        '<i class="fa-solid fa-chevron-right fi-section-link__arrow" aria-hidden="true"></i>' +
+        "</button>";
     }
 
     // Unregistered theme elements cannot be stored (the server only accepts
@@ -1502,6 +2394,7 @@
         : null;
       var lockedPrevScroll = lockedScrollHost ? lockedScrollHost.scrollTop : 0;
       container.innerHTML = html;
+      labelInspectorControls(container);
       if (lockedScrollHost) lockedScrollHost.scrollTop = lockedPrevScroll;
       return;
     }
@@ -1563,10 +2456,30 @@
         '<button type="button" class="fi-quickfix" data-fi-action="quick-text-larger">' +
         '<i class="fa-solid fa-text-height" aria-hidden="true"></i>' +
         "<span>Make the text larger</span></button>";
+      if (
+        !isBaseNode ||
+        (quickAllowedProperties &&
+          quickAllowedProperties.indexOf("text-align") !== -1)
+      ) {
+        quickFixHtml +=
+          '<button type="button" class="fi-quickfix" data-fi-action="quick-center">' +
+          '<i class="fa-solid fa-align-center" aria-hidden="true"></i>' +
+          "<span>Centre the text</span></button>";
+      }
+      if (
+        !isBaseNode ||
+        (quickAllowedProperties &&
+          quickAllowedProperties.indexOf("font-weight") !== -1)
+      ) {
+        quickFixHtml +=
+          '<button type="button" class="fi-quickfix" data-fi-action="quick-bold">' +
+          '<i class="fa-solid fa-bold" aria-hidden="true"></i>' +
+          "<span>Make the text bold</span></button>";
+      }
     }
     if (quickFixHtml) {
       html +=
-        '<div class="fi-quickfix-row"><span class="fi-quickfix-row__label">Quick fixes</span>' +
+        '<div class="fi-quickfix-row"><span class="fi-quickfix-row__label">One-tap fixes<small>Try these first</small></span>' +
         quickFixHtml +
         "</div>";
     }
@@ -1601,9 +2514,22 @@
 
     // Tab strip - at most three plain-language sections, per the redesign.
     var tabButtons = "";
-    if (contentTabExists) tabButtons += tabButton("content", "Content");
-    tabButtons += tabButton("design", "Design");
-    if (!isBaseNode) tabButtons += tabButton("showhide", "Show hide");
+    if (contentTabExists) {
+      tabButtons += tabButton(
+        "content",
+        identity.kind === "picture" ? "Picture" : "Words",
+        "fa-pen-nib",
+      );
+    }
+    tabButtons += tabButton("design", "Style", "fa-palette");
+    if (!isBaseNode) {
+      tabButtons += tabButton(
+        "showhide",
+        "Devices",
+        "fa-eye",
+        "Show or hide on devices",
+      );
+    }
     var tabCount = (tabButtons.match(/data-fi-tab-btn/g) || []).length;
     if (tabCount > 1) {
       html += '<div class="fi-tabs" role="tablist">' + tabButtons + "</div>";
@@ -1614,8 +2540,18 @@
         '<div class="' +
         groupOpenClass("content") +
         '" data-fi-group="content"><h3 class="fi-group__title">' +
-        groupHead("content", "Content", "fa-pen") +
-        '</h3><div class="fi-group__body">';
+        groupHead(
+          "content",
+          identity.kind === "picture" ? "Picture" : "Words",
+          "fa-pen",
+          identity.snippet,
+        ) +
+        '</h3><div class="fi-group__body">' +
+        '<p class="fi-group__intro">' +
+        (identity.kind === "picture"
+          ? "Choose the picture and describe it for visitors who cannot see it."
+          : "Change what visitors read. Keep it short and helpful.") +
+        "</p>";
         if (showContentTextarea) {
           var editableText =
             isBaseNode &&
@@ -1631,9 +2567,15 @@
             '<i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Headline ideas' +
             '</button>' +
             '</div>' +
-            '<textarea class="fi-control" data-fi-action="content">' +
+            '<textarea class="fi-control" data-fi-action="content"' +
+            (isBaseNode ? ' maxlength="2000"' : "") +
+            ">" +
             escapeHtml(editableText) +
-            "</textarea></div>";
+            "</textarea>" +
+            (isBaseNode
+              ? '<p class="fi-inline-tip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Theme text is plain: symbols like &lt; and &gt; and HTML tags are not allowed. Up to 2000 characters.</p>'
+              : '<p class="fi-inline-tip"><i class="fa-solid fa-lightbulb" aria-hidden="true"></i> Tip: you can also double-click this text on the page.</p>') +
+            "</div>";
         }
         if (showLinkUrl) {
           if (isBaseNode) {
@@ -1731,12 +2673,24 @@
         }
         if (showImageFields) {
           if (!isBaseNode || attrWhitelist.indexOf("src") !== -1) {
+            var imageSrc = String(attrs.src || "");
+            if (imageSrc) {
+              html +=
+                '<div class="fi-image-preview">' +
+                '<img src="' +
+                escapeHtml(imageSrc) +
+                '" alt="' +
+                escapeHtml(attrs.alt || "Current picture") +
+                '">' +
+                '<span class="fi-image-preview__label">Current picture</span>' +
+                "</div>";
+            }
             html +=
               '<div class="fi-row"><label class="fi-label">Picture link (URL)</label>' +
               '<input type="text" class="fi-control" data-fi-action="image-src" value="' +
               escapeHtml(attrs.src || "") +
               '" placeholder="https://...">' +
-              '<div class="fi-help">Paste the web address of the picture, or keep the current one.</div>' +
+              '<div class="fi-help">Paste the web address of the picture, or upload one below.</div>' +
               '<div class="fi-upload-row">' +
               '<label class="fi-upload-btn" role="button" tabindex="0">' +
               '<i class="fa-solid fa-upload" aria-hidden="true"></i> Upload picture' +
@@ -1820,7 +2774,18 @@
           '<div class="' +
           groupOpenClass("size") +
           '" data-fi-group="size"><h3 class="fi-group__title">' +
-          groupHead("size", "Size", "fa-maximize") +
+          groupHead(
+            "size",
+            "Size and width",
+            "fa-maximize",
+            wMode === "full"
+              ? "Full width"
+              : wMode === "narrow"
+                ? "Narrow column"
+                : wMode === "custom"
+                  ? "Custom size"
+                  : "Auto",
+          ) +
           '</h3><div class="fi-group__body">' +
           '<div class="fi-row"><label class="fi-label">Width</label>' +
           '<select class="fi-control" data-fi-action="width-mode">' +
@@ -1939,61 +2904,95 @@
       _allows("border-radius") ||
       _allows("box-shadow");
 
-    // Group 3: Spacing (Padding and Margin)
-    var pSides = parseFourSides(style.padding);
-    var mSides = parseFourSides(style.margin);
-    var pLinked =
-      pSides.top === pSides.right &&
-      pSides.top === pSides.bottom &&
-      pSides.top === pSides.left;
-    var mLinked =
-      mSides.top === mSides.right &&
-      mSides.top === mSides.bottom &&
-      mSides.top === mSides.left;
+    // Group 3: Spacing (Padding and Margin). Gated by the base-node
+    // capability whitelist so a locked theme element never shows sliders that
+    // would write styles beyond its allowed_properties.
+    var _showPadding = _allows("padding");
+    var _showMargin = _allows("margin");
+    if (_showPadding || _showMargin) {
+      var pSides = parseFourSides(style.padding);
+      var mSides = parseFourSides(style.margin);
+      var pLinked =
+        pSides.top === pSides.right &&
+        pSides.top === pSides.bottom &&
+        pSides.top === pSides.left;
+      var mLinked =
+        mSides.top === mSides.right &&
+        mSides.top === mSides.bottom &&
+        mSides.top === mSides.left;
 
-    html +=
-      '<div class="' +
-      groupOpenClass("spacing") +
-      '" data-fi-group="spacing"><h3 class="fi-group__title">' +
-      groupHead("spacing", "Spacing", "fa-arrows-up-down-left-right") +
-      '</h3><div class="fi-group__body">' +
-      '<div class="fi-preset-group" style="margin-bottom:12px;">' +
-      '<label class="fi-label" style="display:block;margin-bottom:6px;font-size:11px;color:var(--bld-fg-mute);text-transform:uppercase;letter-spacing:0.5px;">Quick Presets</label>' +
-      '<div class="fi-preset-pills" style="display:flex;gap:6px;margin-bottom:8px;">' +
-      '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-spacing" data-preset-val="compact" style="flex:1;font-size:11px;padding:4px 8px;">Compact</button>' +
-      '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-spacing" data-preset-val="comfortable" style="flex:1;font-size:11px;padding:4px 8px;">Comfortable</button>' +
-      '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-spacing" data-preset-val="spacious" style="flex:1;font-size:11px;padding:4px 8px;">Spacious</button>' +
-      '</div></div>';
+      html +=
+        '<div class="' +
+        groupOpenClass("spacing") +
+        '" data-fi-group="spacing"><h3 class="fi-group__title">' +
+        groupHead(
+          "spacing",
+          "Spacing",
+          "fa-arrows-up-down-left-right",
+          pSides.top || pSides.unit !== "px"
+            ? pSides.top + " " + pSides.unit + " inside"
+            : "Default gap",
+        ) +
+        '</h3><div class="fi-group__body">';
 
-    // Padding
-    html +=
-      '<div class="fi-sub"><div class="fi-sub__head">' +
-      '<span class="fi-sub__title">Padding</span>' +
-      '<label class="fi-switch"><input type="checkbox" data-fi-action="padding-linked"' +
-      (pLinked ? " checked" : "") +
-      "> Link sides</label></div>" +
-      sideSlider("padding", "Top", pSides.top) +
-      sideSlider("padding", "Right", pSides.right) +
-      sideSlider("padding", "Bottom", pSides.bottom) +
-      sideSlider("padding", "Left", pSides.left) +
-      unitSelect("padding", pSides.unit) +
-      "</div>";
+      if (_showPadding && _showMargin) {
+        html +=
+          '<div class="fi-preset-group" style="margin-bottom:12px;">' +
+          '<label class="fi-label" style="display:block;margin-bottom:6px;font-size:11px;color:var(--bld-fg-mute);text-transform:uppercase;letter-spacing:0.5px;">Spacing presets</label>' +
+          '<div class="fi-preset-pills" style="display:flex;gap:6px;margin-bottom:8px;">' +
+          '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-spacing" data-preset-val="compact" style="flex:1;font-size:11px;padding:4px 8px;">Compact</button>' +
+          '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-spacing" data-preset-val="comfortable" style="flex:1;font-size:11px;padding:4px 8px;">Comfortable</button>' +
+          '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-spacing" data-preset-val="spacious" style="flex:1;font-size:11px;padding:4px 8px;">Spacious</button>' +
+          "</div></div>";
+      }
 
-    // Margin
-    html +=
-      '<div class="fi-sub"><div class="fi-sub__head">' +
-      '<span class="fi-sub__title">Margin</span>' +
-      '<label class="fi-switch"><input type="checkbox" data-fi-action="margin-linked"' +
-      (mLinked ? " checked" : "") +
-      "> Link sides</label></div>" +
-      sideSlider("margin", "Top", mSides.top) +
-      sideSlider("margin", "Right", mSides.right) +
-      sideSlider("margin", "Bottom", mSides.bottom) +
-      sideSlider("margin", "Left", mSides.left) +
-      unitSelect("margin", mSides.unit) +
-      "</div>" +
-      groupResetButton("spacing", "padding,margin") +
-      "</div></div>";
+      if (_showPadding) {
+        // Padding
+        html +=
+          '<div class="fi-sub"><div class="fi-sub__head">' +
+          '<span class="fi-sub__title">Space inside <span class="fi-sub__hint">(padding - inside breathing room)</span></span>' +
+          '<label class="fi-switch-row"><span class="fi-help">Link sides</span>' +
+          '<input type="checkbox" class="fi-switch" data-fi-action="padding-linked"' +
+          (pLinked ? " checked" : "") +
+          "></label></div>" +
+          sideSlider("padding", "Top", pSides.top) +
+          sideSlider("padding", "Right", pSides.right) +
+          sideSlider("padding", "Bottom", pSides.bottom) +
+          sideSlider("padding", "Left", pSides.left) +
+          unitSelect("padding", pSides.unit) +
+          "</div>";
+      }
+
+      if (_showMargin) {
+        // Margin
+        html +=
+          '<div class="fi-sub"><div class="fi-sub__head">' +
+          '<span class="fi-sub__title">Space outside <span class="fi-sub__hint">(margin - outside spacing)</span></span>' +
+          '<label class="fi-switch-row"><span class="fi-help">Link sides</span>' +
+          '<input type="checkbox" class="fi-switch" data-fi-action="margin-linked"' +
+          (mLinked ? " checked" : "") +
+          "></label></div>" +
+          sideSlider("margin", "Top", mSides.top) +
+          sideSlider("margin", "Right", mSides.right) +
+          sideSlider("margin", "Bottom", mSides.bottom) +
+          sideSlider("margin", "Left", mSides.left) +
+          unitSelect("margin", mSides.unit) +
+          "</div>";
+      }
+
+      var _spacingResetProps = [
+        _showPadding ? "padding" : "",
+        _showMargin ? "margin" : "",
+      ]
+        .filter(Boolean)
+        .join(",");
+      if (_showPadding && _showMargin) {
+        html += groupResetButton("spacing", "padding,margin") + "</div></div>";
+      } else {
+        html +=
+          groupResetButton("spacing", _spacingResetProps) + "</div></div>";
+      }
+    }
 
     // Group 4: Text
     if (_showTypography) {
@@ -2019,7 +3018,24 @@
         '<div class="' +
         groupOpenClass("text") +
         '" data-fi-group="text"><h3 class="fi-group__title">' +
-        groupHead("text", "Text", "fa-font") +
+        groupHead(
+          "text",
+          "Text style",
+          "fa-font",
+          (textSizeVal === "small"
+            ? "Small"
+            : textSizeVal === "xl"
+              ? "Extra large"
+              : textSizeVal === "large"
+                ? "Large"
+                : "Normal") +
+            " \u00b7 " +
+            (tAlign === "center"
+              ? "Centred"
+              : tAlign === "right"
+                ? "Right aligned"
+                : "Left aligned"),
+        ) +
         '</h3><div class="fi-group__body">' +
         '<div class="fi-preset-group">' +
         '<label class="fi-label" style="display:block;margin-bottom:6px;font-size:11px;color:var(--bld-fg-mute);text-transform:uppercase;letter-spacing:0.5px;">Text size</label>' +
@@ -2037,7 +3053,7 @@
         (textSizeVal === "xl" ? " is-active" : "") +
         '" data-fi-action="preset-text-size" data-preset-val="xl" style="flex:1;font-size:11px;padding:4px 8px;">Extra large</button>' +
         '</div></div>' +
-        '<div class="fi-row fi-pro-only"><label class="fi-label">Font Size (px)</label>' +
+        '<div class="fi-row fi-pro-only"><label class="fi-label">Exact font size (px)</label>' +
         '<div class="fi-slider-row fi-slider-row--no-label">' +
         '<input type="range" min="10" max="72" step="1" class="fi-control fi-range" data-fi-action="font-size" value="' +
         fSize +
@@ -2046,22 +3062,30 @@
         fSize +
         '">' +
         "</div></div>" +
-        '<div class="fi-row"><label class="fi-label">Font Weight</label>' +
+        '<div class="fi-row"><label class="fi-label">Text weight <span class="fi-label__hint">(text thickness)</span></label>' +
         '<select class="fi-control" data-fi-action="font-weight">' +
         '<option value="400"' +
         (fWeight == "400" ? " selected" : "") +
-        ">Regular 400</option>" +
+        ">Regular" +
+        (proMode ? " 400" : "") +
+        "</option>" +
         '<option value="500"' +
         (fWeight == "500" ? " selected" : "") +
-        ">Medium 500</option>" +
+        ">Medium" +
+        (proMode ? " 500" : "") +
+        "</option>" +
         '<option value="600"' +
         (fWeight == "600" ? " selected" : "") +
-        ">Semibold 600</option>" +
+        ">Semibold" +
+        (proMode ? " 600" : "") +
+        "</option>" +
         '<option value="700"' +
         (fWeight == "700" ? " selected" : "") +
-        ">Bold 700</option>" +
+        ">Bold" +
+        (proMode ? " 700" : "") +
+        "</option>" +
         "</select></div>" +
-        '<div class="fi-row"><label class="fi-label">Alignment</label>' +
+        '<div class="fi-row"><label class="fi-label">Align text</label>' +
         '<div class="fi-segmented">' +
         '<button type="button" data-fi-action="text-align" value="left" class="' +
         (tAlign === "left" ? "is-active" : "") +
@@ -2073,7 +3097,7 @@
         (tAlign === "right" ? "is-active" : "") +
         '">Right</button>' +
         "</div></div>" +
-        '<div class="fi-row"><label class="fi-label">Color</label>' +
+        '<div class="fi-row"><label class="fi-label">Text colour</label>' +
         '<div class="fi-color-row">' +
         '<input type="text" class="fi-control" data-fi-action="text-color" value="' +
         escapeHtml(tColor) +
@@ -2092,7 +3116,7 @@
             "</span>"
           : "") +
         "</div>" +
-        '<div class="fi-row fi-pro-only"><label class="fi-label">Line Height</label>' +
+        '<div class="fi-row fi-pro-only"><label class="fi-label">Line spacing</label>' +
         '<div class="fi-slider-row fi-slider-row--no-label">' +
         '<input type="range" min="1.0" max="2.0" step="0.1" class="fi-control fi-range" data-fi-action="line-height" value="' +
         lHeight +
@@ -2116,9 +3140,24 @@
         '<div class="' +
         groupOpenClass("background") +
         '" data-fi-group="background"><h3 class="fi-group__title">' +
-        groupHead("background", "Background", "fa-fill-drip") +
+        groupHead(
+          "background",
+          "Background",
+          "fa-fill-drip",
+          isTrans ? "Transparent" : bgColor,
+        ) +
         '</h3><div class="fi-group__body">' +
-        '<div class="fi-row"><label class="fi-label">Color</label>' +
+        (!isBaseNode
+          ? '<div class="fi-preset-group" style="margin-bottom:12px;">' +
+            '<label class="fi-label" style="display:block;margin-bottom:6px;font-size:11px;color:var(--bld-fg-mute);text-transform:uppercase;letter-spacing:0.5px;">Quick background styles</label>' +
+            '<div class="fi-preset-pills" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px;">' +
+            '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-card-style" data-preset-val="surface" aria-label="Apply the normal card surface" style="font-size:11px;padding:5px 8px;">Normal card</button>' +
+            '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-card-style" data-preset-val="gradient" aria-label="Apply a deep gradient" style="font-size:11px;padding:5px 8px;">Gradient</button>' +
+            '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-card-style" data-preset-val="minimal" aria-label="Apply a plain outline" style="font-size:11px;padding:5px 8px;">Outline only</button>' +
+            '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-card-style" data-preset-val="accent" aria-label="Apply a brand accent edge" style="font-size:11px;padding:5px 8px;">Brand edge</button>' +
+            "</div></div>"
+          : "") +
+        '<div class="fi-row"><label class="fi-label">Background colour</label>' +
         '<div class="fi-color-row">' +
         '<input type="text" class="fi-control" data-fi-action="background-color" value="' +
         escapeHtml(isTrans ? "" : bgColor) +
@@ -2155,28 +3194,33 @@
         '<div class="' +
         groupOpenClass("border") +
         '" data-fi-group="border"><h3 class="fi-group__title">' +
-        groupHead("border", "Border and Corners", "fa-border-all") +
+        groupHead(
+          "border",
+          "Corners and outline",
+          "fa-border-all",
+          bRadius > 0 ? bRadius + "px rounded" : "Square corners",
+        ) +
         '</h3><div class="fi-group__body">' +
         '<div class="fi-preset-group" style="margin-bottom:12px;">' +
-        '<label class="fi-label" style="display:block;margin-bottom:6px;font-size:11px;color:var(--bld-fg-mute);text-transform:uppercase;letter-spacing:0.5px;">Corner Presets</label>' +
+        '<label class="fi-label" style="display:block;margin-bottom:6px;font-size:11px;color:var(--bld-fg-mute);text-transform:uppercase;letter-spacing:0.5px;">Corner roundness</label>' +
         '<div class="fi-preset-pills" style="display:flex;gap:6px;margin-bottom:8px;">' +
         '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-corners" data-preset-val="square" style="flex:1;font-size:11px;padding:4px 8px;">Square</button>' +
         '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-corners" data-preset-val="soft" style="flex:1;font-size:11px;padding:4px 8px;">Soft</button>' +
         '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-corners" data-preset-val="round" style="flex:1;font-size:11px;padding:4px 8px;">Round</button>' +
         '</div></div>' +
-        '<div class="fi-row"><label class="fi-label">Border Style</label>' +
+        '<div class="fi-row"><label class="fi-label">Outline style</label>' +
         '<select class="fi-control" data-fi-action="border-style">' +
         '<option value="None"' +
         (bStyle === "None" ? " selected" : "") +
-        ">None</option>" +
+        ">No outline</option>" +
         '<option value="Solid"' +
         (bStyle === "Solid" ? " selected" : "") +
-        ">Solid</option>" +
+        ">Solid line</option>" +
         '<option value="Dashed"' +
         (bStyle === "Dashed" ? " selected" : "") +
-        ">Dashed</option>" +
+        ">Dashed line</option>" +
         "</select></div>" +
-        '<div class="fi-row fi-pro-only"><label class="fi-label">Border Width</label>' +
+        '<div class="fi-row fi-pro-only"><label class="fi-label">Outline thickness</label>' +
         '<div class="fi-slider-row fi-slider-row--no-label">' +
         '<input type="range" min="0" max="10" step="1" class="fi-control fi-range" data-fi-action="border-width" value="' +
         bWidth +
@@ -2185,7 +3229,7 @@
         bWidth +
         '">' +
         "</div></div>" +
-        '<div class="fi-row"><label class="fi-label">Border Color</label>' +
+        '<div class="fi-row"><label class="fi-label">Outline colour</label>' +
         '<div class="fi-color-row">' +
         '<input type="text" class="fi-control" data-fi-action="border-color" value="' +
         escapeHtml(bColor) +
@@ -2194,7 +3238,7 @@
         (bColor.match(/^#[0-9a-fA-F]{6}$/) ? bColor : "#334155") +
         '">' +
         "</div></div>" +
-        '<div class="fi-row fi-pro-only"><label class="fi-label">Corner Radius</label>' +
+        '<div class="fi-row fi-pro-only"><label class="fi-label">Fine-tune roundness</label>' +
         '<div class="fi-slider-row fi-slider-row--no-label">' +
         '<input type="range" min="0" max="100" step="1" class="fi-control fi-range" data-fi-action="border-radius" value="' +
         bRadius +
@@ -2225,16 +3269,21 @@
         '<div class="' +
         groupOpenClass("shadow") +
         '" data-fi-group="shadow"><h3 class="fi-group__title">' +
-        groupHead("shadow", "Shadow", "fa-clone") +
+        groupHead(
+          "shadow",
+          "Shadow and depth",
+          "fa-clone",
+          currentShadow === "none" ? "Flat" : currentShadow,
+        ) +
         '</h3><div class="fi-group__body">' +
         '<div class="fi-preset-group" style="margin-bottom:12px;">' +
-        '<label class="fi-label" style="display:block;margin-bottom:6px;font-size:11px;color:var(--bld-fg-mute);text-transform:uppercase;letter-spacing:0.5px;">Depth Presets</label>' +
+        '<label class="fi-label" style="display:block;margin-bottom:6px;font-size:11px;color:var(--bld-fg-mute);text-transform:uppercase;letter-spacing:0.5px;">Shadow strength</label>' +
         '<div class="fi-preset-pills" style="display:flex;gap:6px;margin-bottom:8px;">' +
         '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-depth" data-preset-val="flat" style="flex:1;font-size:11px;padding:4px 8px;">Flat</button>' +
         '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-depth" data-preset-val="soft" style="flex:1;font-size:11px;padding:4px 8px;">Soft</button>' +
         '<button type="button" class="fi-preset-pill tb-btn" data-fi-action="preset-depth" data-preset-val="raised" style="flex:1;font-size:11px;padding:4px 8px;">Raised</button>' +
         '</div></div>' +
-        '<div class="fi-row fi-pro-only"><label class="fi-label">Box Shadow</label>' +
+        '<div class="fi-row fi-pro-only"><label class="fi-label">Shadow</label>' +
         '<select class="fi-control" data-fi-action="box-shadow">' +
         '<option value="none"' +
         (currentShadow === "none" ? " selected" : "") +
@@ -2264,31 +3313,56 @@
         '<div class="' +
         groupOpenClass("visibility") +
         '" data-fi-group="visibility"><h3 class="fi-group__title">' +
-        groupHead("visibility", "Show on", "fa-eye") +
+        groupHead(
+          "visibility",
+          "Show on devices",
+          "fa-eye",
+          hideDesktop || hideTablet || hideMobile
+            ? "Hidden somewhere"
+            : "All devices",
+        ) +
         '</h3><div class="fi-group__body">' +
-        '<div class="fi-row"><label class="fi-label"></label>' +
-        '<label class="fi-label" style="display:flex;align-items:center;gap:4px">' +
+        '<p class="fi-group__intro">Choose where this item appears. Hidden versions stay safe in your draft.</p>' +
+        '<div class="fi-device-grid">' +
+        '<label class="fi-device-card">' +
         '<input type="checkbox" data-fi-action="visible-desktop"' +
         (!hideDesktop ? " checked" : "") +
-        "> Show on desktop" +
-        "</label></div>" +
-        '<div class="fi-row"><label class="fi-label"></label>' +
-        '<label class="fi-label" style="display:flex;align-items:center;gap:4px">' +
+        ">" +
+        '<i class="fa-solid fa-display" aria-hidden="true"></i>' +
+        "<span>Desktop<small>Laptops and large screens</small></span>" +
+        "</label>" +
+        '<label class="fi-device-card">' +
         '<input type="checkbox" data-fi-action="visible-tablet"' +
         (!hideTablet ? " checked" : "") +
-        "> Show on tablet" +
-        "</label></div>" +
-        '<div class="fi-row"><label class="fi-label"></label>' +
-        '<label class="fi-label" style="display:flex;align-items:center;gap:4px">' +
+        ">" +
+        '<i class="fa-solid fa-tablet-screen-button" aria-hidden="true"></i>' +
+        "<span>Tablet<small>Medium screens</small></span>" +
+        "</label>" +
+        '<label class="fi-device-card">' +
         '<input type="checkbox" data-fi-action="visible-mobile"' +
         (!hideMobile ? " checked" : "") +
-        "> Show on phone" +
-        "</label></div>" +
-        '<div class="fi-help">Items switched off keep a dashed ghost outline while you edit that device, so you can bring them back easily.</div>' +
+        ">" +
+        '<i class="fa-solid fa-mobile-screen-button" aria-hidden="true"></i>' +
+        "<span>Phone<small>Small screens</small></span>" +
+        "</label>" +
+        "</div>" +
+        '<div class="fi-help">Hidden items keep a dashed outline while you edit that device, so you can bring them back easily.</div>' +
         "</div></div>";
     }
 
-    // Reset button
+    // Reset button & More style options toggle (Simple mode)
+    if (!proMode) {
+      var moreExpanded = container.classList.contains("fi-show-more");
+      html +=
+        '<div class="fi-group">' +
+        '<button type="button" class="fi-more-options-btn" data-fi-action="toggle-more-options" aria-expanded="' +
+        (moreExpanded ? "true" : "false") +
+        '">' +
+        '<i class="fa-solid fa-sliders" aria-hidden="true"></i> ' +
+        "<span>" +
+        (moreExpanded ? "Hide extra sliders" : "More style options (exact sliders)") +
+        "</span></button></div>";
+    }
     html +=
       '<div class="fi-group">' +
       '<button type="button" class="fi-reset-button" data-fi-action="reset-design">' +
@@ -2301,6 +3375,7 @@
     var prevScrollTop = scrollHost ? scrollHost.scrollTop : 0;
 
     container.innerHTML = html;
+    labelInspectorControls(container);
 
     if (scrollHost) scrollHost.scrollTop = prevScrollTop;
 
@@ -2315,8 +3390,65 @@
 
     var textCommitTimers = new WeakMap();
     var lastCommittedValues = new WeakMap();
-    var composingControls = new WeakSet();
+    // Plain Set on purpose: the collection is scanned during every flush
+    // (WeakSet is not iterable, so Array.from() would always be empty).
+    // Entries are removed on compositionend and whenever a control is
+    // detached from the container.
+    var composingControls = new Set();
     var TEXT_COMMIT_DELAY_MS = 120;
+
+    var textControlOwners = new WeakMap();
+    var pendingTextControls = new Set();
+
+    function currentOwnerGeneration() {
+      return typeof options.getCurrentPageGeneration === "function"
+        ? options.getCurrentPageGeneration()
+        : null;
+    }
+
+    function captureOwner() {
+      return {
+        model: selectedContext(editor).component,
+        generation: currentOwnerGeneration(),
+      };
+    }
+
+    function rememberTextOwner(control) {
+      if (!textControlOwners.has(control)) {
+        textControlOwners.set(control, captureOwner());
+      }
+      pendingTextControls.add(control);
+    }
+
+    function componentStillAttached(component) {
+      var wrapper = editor.DomComponents.getWrapper();
+      var cursor = component;
+
+      while (cursor) {
+        if (cursor === wrapper) return true;
+        cursor = cursor.parent && cursor.parent();
+      }
+
+      return false;
+    }
+
+    function ownerIsStale(owner) {
+      if (!owner || !owner.model) return true;
+      if (!componentStillAttached(owner.model)) return true;
+      if (owner.generation === null || owner.generation === undefined) {
+        return false;
+      }
+      return owner.generation !== currentOwnerGeneration();
+    }
+
+    function ownerCanReceive(owner) {
+      if (!owner || !owner.model) return false;
+      if (!componentStillAttached(owner.model)) return false;
+      if (owner.generation === null || owner.generation === undefined) {
+        return true;
+      }
+      return owner.generation === currentOwnerGeneration();
+    }
 
     function isDeferredTextControl(control) {
       var action = control && control.getAttribute("data-fi-action");
@@ -2333,19 +3465,39 @@
 
     function commitTextControl(control) {
       if (!control) return;
+
       var pending = textCommitTimers.get(control);
       if (pending) {
         clearTimeout(pending);
         textCommitTimers.delete(control);
       }
 
+      if (composingControls.has(control)) return;
+
+      // A delayed commit always writes to the captured owner, never to
+      // whatever happens to be selected now.
+      var owner = textControlOwners.get(control) || captureOwner();
+
+      pendingTextControls.delete(control);
+      textControlOwners.delete(control);
+
+      if (ownerIsStale(owner)) return;
+
       var value = String(control.value || "");
       if (lastCommittedValues.get(control) === value) return;
+
+      applyControl(
+        editor,
+        control,
+        Object.assign({}, options, { editTarget: owner.model }),
+      );
+
       lastCommittedValues.set(control, value);
-      applyControl(editor, control, options);
     }
 
     function scheduleTextCommit(control) {
+      rememberTextOwner(control);
+
       var pending = textCommitTimers.get(control);
       if (pending) clearTimeout(pending);
       textCommitTimers.set(
@@ -2356,6 +3508,102 @@
           }
         }, TEXT_COMMIT_DELAY_MS),
       );
+    }
+
+    // After canvas undo/redo (Step 17): cancel pending delayed commits and
+    // drop committed-value caches so a stale control can never write back
+    // the value that undo just removed. Values re-render from the model.
+    function resetCommittedCache() {
+      Array.from(pendingTextControls).forEach(function (control) {
+        var timer = textCommitTimers.get(control);
+        if (timer) clearTimeout(timer);
+        textCommitTimers.delete(control);
+        pendingTextControls.delete(control);
+        textControlOwners.delete(control);
+        lastCommittedValues.delete(control);
+        var fresh = container.querySelector(
+          '[data-fi-action="' +
+            control.getAttribute("data-fi-action") +
+            '"]',
+        );
+        if (fresh) {
+          fresh.value = control.value;
+          lastCommittedValues.delete(fresh);
+        }
+      });
+      if (typeof render === "function") {
+        render();
+      }
+    }
+
+    function markControlComposing(control) {
+      composingControls.add(control);
+      var pending = textCommitTimers.get(control);
+      if (pending) {
+        clearTimeout(pending);
+        textCommitTimers.delete(control);
+      }
+    }
+
+    function clearControlComposing(control) {
+      composingControls.delete(control);
+      // Synchronously commit the final composed value to its captured owner.
+      commitTextControl(control);
+      pendingTextControls.delete(control);
+    }
+
+    function hasAttachedComposingControl() {
+      return Array.from(composingControls).some(function (control) {
+        return container.contains(control);
+      });
+    }
+
+    function controlIsComposing(control) {
+      return composingControls.has(control);
+    }
+
+    // flushPending (Step 16): inspectors, save flows and page switches use
+    // this to finish pending writes. Never throws; the caller decides.
+    function flushPending() {
+      // A composing control that was detached from the DOM (its inspector
+      // was re-rendered mid-composition) can no longer receive composition
+      // events. Treat its composition as finished so the captured owner
+      // still receives the final value (audit Step 27 IME ownership).
+      Array.from(composingControls).forEach(function (control) {
+        if (!container.contains(control)) {
+          composingControls.delete(control);
+        }
+      });
+      if (hasAttachedComposingControl()) {
+        return { ok: false, reason: "composing" };
+      }
+      Array.from(pendingTextControls).forEach(function (control) {
+        commitTextControl(control);
+      });
+      return { ok: true };
+    }
+
+    function flushTextControls(requireCompositionFinished) {
+      if (requireCompositionFinished) {
+        var result = flushPending();
+        if (!result.ok) {
+          throw new Error(
+            "Finish typing before saving or changing pages.",
+          );
+        }
+        return;
+      }
+
+      Array.from(pendingTextControls).forEach(function (control) {
+        commitTextControl(control);
+      });
+    }
+
+    // Expose the same flush for editor-app flows (Step 12 page switching).
+    if (options.exposeControls) {
+      options.exposeControls({
+        flushPending: flushPending,
+      });
     }
 
     function syncPairedControl(control) {
@@ -2487,15 +3735,16 @@
     container.addEventListener("compositionstart", function (event) {
       var control = event.target.closest("[data-fi-action]");
       if (control && isDeferredTextControl(control)) {
-        composingControls.add(control);
+        rememberTextOwner(control);
+        markControlComposing(control);
       }
     });
 
     container.addEventListener("compositionend", function (event) {
       var control = event.target.closest("[data-fi-action]");
       if (control && isDeferredTextControl(control)) {
-        composingControls.delete(control);
-        commitTextControl(control);
+        clearControlComposing(control);
+        scheduleDockRefresh();
       }
     });
 
@@ -2522,7 +3771,7 @@
       }
 
       if (isDeferredTextControl(control)) {
-        if (!composingControls.has(control)) {
+        if (!controlIsComposing(control)) {
           scheduleTextCommit(control);
         }
         return;
@@ -2568,9 +3817,49 @@
           uploadMsg.className = "fi-inline-msg";
           uploadMsg.textContent = "Uploading...";
         }
+
+        // Capture the target and page generation BEFORE awaiting the
+        // upload: the completion must write to that element only, never to
+        // whatever happens to be selected when the request resolves.
+        var uploadOwner = captureOwner();
+        var uploadAction = String(
+          uploadInput.getAttribute("data-fi-upload") || "image-src",
+        );
+
         window.builderUploadImage(chosenFile)
           .then(function (url) {
-            setImageSourceValue(container, url);
+            if (!ownerCanReceive(uploadOwner)) {
+              if (uploadMsg) {
+                uploadMsg.className = "fi-inline-msg";
+                uploadMsg.textContent = I18N.t(
+                  "upload.libraryOnly",
+                  "Picture uploaded. Select an element to use it.",
+                );
+              }
+              return;
+            }
+
+            var ownerModel = uploadOwner.model;
+            if (uploadAction === "section-bg-image") {
+              var escapedUrl = String(url).replace(/["'()\\\s]/g, function (ch) {
+                return "\\" + ch;
+              });
+              if (typeof ownerModel.addStyle === "function") {
+                ownerModel.addStyle({
+                  "background-image": "url('" + escapedUrl + "')",
+                });
+              }
+            } else if (typeof ownerModel.addAttributes === "function") {
+              ownerModel.addAttributes({ src: url });
+            }
+
+            // Write the fresh URL back into the visible field. editor-app
+            // never passes options.editTarget, so gating on it left the
+            // "Picture link" input showing the stale value even though the
+            // canvas had updated.
+            if (lastInspectorComponent === ownerModel) {
+              setImageSourceValue(container, url);
+            }
             if (uploadMsg) {
               uploadMsg.className = "fi-inline-msg is-good";
               uploadMsg.textContent = I18N.t(
@@ -2624,6 +3913,25 @@
       } else if (control.type !== "range") {
         renderInspector(editor, container, options);
       }
+    });
+
+    container.addEventListener("keydown", function (event) {
+      // The "Upload picture" control is a <label> wrapping a hidden file
+      // input. A native click opens the picker, but Enter/Space on a
+      // focusable label does nothing - keyboard users could never upload
+      // (WCAG 2.1.1). Forward those keys to the file input.
+      if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") {
+        return;
+      }
+      var uploadLabel =
+        event.target && event.target.closest
+          ? event.target.closest("label.fi-upload-btn")
+          : null;
+      if (!uploadLabel) return;
+      var fileInput = uploadLabel.querySelector("[data-fi-upload]");
+      if (!fileInput) return;
+      event.preventDefault();
+      fileInput.click();
     });
 
     container.addEventListener("click", function (event) {
@@ -2699,14 +4007,27 @@
       if (tabBtn) {
         ACTIVE_TAB = tabBtn.getAttribute("data-fi-tab-btn") || "content";
         OPEN_GROUPS = {};
-        OPEN_GROUPS[
-          ACTIVE_TAB === "content"
-            ? "content"
-            : ACTIVE_TAB === "showhide"
-              ? "visibility"
-              : "spacing"
-        ] = true;
+        if (ACTIVE_TAB === "content") {
+          OPEN_GROUPS.content = true;
+        } else if (ACTIVE_TAB === "showhide") {
+          OPEN_GROUPS.visibility = true;
+        } else {
+          // The Style tab lands on the two everyday choices: spacing first,
+          // then how the words look. Sections land on their background.
+          var styleSelection = editor.getSelected ? editor.getSelected() : null;
+          var styleAttrs =
+            styleSelection && styleSelection.getAttributes
+              ? styleSelection.getAttributes()
+              : {};
+          OPEN_GROUPS.spacing = true;
+          if (styleAttrs["data-bld-type"] === "section") {
+            OPEN_GROUPS.background = true;
+          } else {
+            OPEN_GROUPS.text = true;
+          }
+        }
         renderInspector(editor, container, options);
+        openFirstVisibleGroup();
         return;
       }
       var linkKindBtn = event.target.closest('[data-fi-action="link-kind"]');
@@ -2739,7 +4060,8 @@
                 : kind === "email"
                   ? "name@example.com"
                   : "https://example.com";
-            hrefInput.dispatchEvent(new Event("change", { bubbles: true }));
+            // Do not commit an empty value here: it would re-render the
+            // inspector and snap the link kind back before the owner types.
           }
         }
         if (kind === "page" && pageSelect) {
@@ -2758,6 +4080,38 @@
       }
       var control = event.target.closest("button[data-fi-action]");
       if (control) {
+        if (control.getAttribute("data-fi-action") === "toggle-more-options") {
+          var nowMore = container.classList.toggle("fi-show-more");
+          control.setAttribute("aria-expanded", nowMore ? "true" : "false");
+          var span = control.querySelector("span");
+          if (span) {
+            span.textContent = nowMore
+              ? "Hide extra sliders"
+              : "More style options (exact sliders)";
+          }
+          return;
+        }
+        if (control.getAttribute("data-fi-action") === "preset-card-style") {
+          _cardStylePreviewSnapshot = null;
+        }
+        if (control.getAttribute("data-fi-action") === "select-crumb") {
+          var targetCid = control.getAttribute("data-crumb-cid");
+          if (targetCid && editor) {
+            var allComps = editor.DomComponents.getWrapper().find("*");
+            allComps.unshift(editor.DomComponents.getWrapper());
+            for (var ci = 0; ci < allComps.length; ci++) {
+              if (allComps[ci].cid === targetCid) {
+                editor.select(allComps[ci]);
+                window.setTimeout(function () {
+                  renderInspector(editor, container, options);
+                  updateModalTarget();
+                }, 60);
+                break;
+              }
+            }
+          }
+          return;
+        }
         if (
           control.getAttribute("data-fi-action") === "open-section-styles"
         ) {
@@ -2767,9 +4121,6 @@
             window.setTimeout(function () {
               renderInspector(editor, container, options);
               updateModalTarget();
-              if (styleEditorOpen()) {
-                positionModalNearDrip();
-              }
             }, 80);
           }
           return;
@@ -2786,15 +4137,32 @@
             window.setTimeout(function () {
               renderInspector(editor, container, options);
               updateModalTarget();
-              if (styleEditorOpen()) {
-                positionModalNearDrip();
-              }
             }, 80);
           }
           return;
         }
         applyControl(editor, control, options);
         renderInspector(editor, container, options);
+        return;
+      }
+      var helpToggle = event.target.closest("[data-fi-help]");
+      if (helpToggle) {
+        var helpKey = helpToggle.getAttribute("data-fi-help");
+        var helpText = container.querySelector(
+          '[data-fi-help-text="' + helpKey + '"]',
+        );
+        if (helpText) {
+          var willShow = helpText.hidden;
+          helpText.hidden = !willShow;
+          if (willShow) {
+            helpText.textContent = GROUP_HELP_TEXT[helpKey] || "";
+          }
+          helpToggle.classList.toggle("is-open", willShow);
+          helpToggle.setAttribute(
+            "aria-expanded",
+            willShow ? "true" : "false",
+          );
+        }
         return;
       }
       var groupToggle = event.target.closest("[data-fi-group-toggle]");
@@ -2820,400 +4188,259 @@
       }
     });
 
-    // ── Water-drop style editor (floating modal) ──────────────
-    var modal = document.getElementById("styleEditorModal");
-    var modalTarget = document.getElementById("styleEditorTarget");
-    var openButton = document.getElementById("openStyleEditorButton");
-    var closeButton = document.getElementById("styleEditorClose");
-    var dripBadge = null;
-    var dripOwner = null;
-    var modalUserMoved = false;
-    var dragState = null;
-    var suppressDrip = false;
+    var _cardStylePreviewSnapshot = null;
 
-    function styleEditorOpen() {
-      return Boolean(modal && !modal.hidden);
-    }
-
-    function updateOpenButtonState() {
-      if (!openButton) return;
+    container.addEventListener("mouseover", function (event) {
+      var pill =
+        event.target && event.target.closest
+          ? event.target.closest('button[data-fi-action="preset-card-style"]')
+          : null;
+      if (!pill) return;
       var ctx = selectedContext(editor);
-      openButton.disabled = !ctx.component;
-    }
+      if (!ctx.component || ctx.mode === "base-node") return;
+      if (!_cardStylePreviewSnapshot || _cardStylePreviewSnapshot.component !== ctx.component) {
+        _cardStylePreviewSnapshot = {
+          component: ctx.component,
+          style: Object.assign({}, ctx.component.getStyle() || {}),
+        };
+      }
+      var csVal = pill.getAttribute("data-preset-val") || "surface";
+      var next = Object.assign({}, _cardStylePreviewSnapshot.style);
+      if (csVal === "gradient") {
+        next.background = "linear-gradient(135deg, #172554 0%, #312e81 55%, #4338ca 100%)";
+        next["background-color"] = "#1e1b4b";
+        next["border-style"] = "solid";
+        next["border-width"] = "1px";
+        next["border-color"] = "rgba(165, 180, 252, 0.35)";
+        next["box-shadow"] = SHADOWS.medium;
+      } else if (csVal === "minimal") {
+        next.background = "transparent";
+        next["background-color"] = "transparent";
+        next["border-style"] = "solid";
+        next["border-width"] = "1px";
+        next["border-color"] = "var(--border-color, var(--smm-border, #334155))";
+        next["box-shadow"] = "none";
+      } else if (csVal === "accent") {
+        next.background = "var(--card-bg, var(--smm-surface, #111827))";
+        next["background-color"] = "#111827";
+        next["border-style"] = "solid";
+        next["border-width"] = "2px";
+        next["border-color"] = "var(--primary-color, var(--smm-primary, #6366f1))";
+        next["box-shadow"] = SHADOWS.soft;
+      } else {
+        next.background = "var(--card-bg, var(--smm-surface, #111827))";
+        next["background-color"] = "#111827";
+        next["border-style"] = "solid";
+        next["border-width"] = "1px";
+        next["border-color"] = "var(--border-color, var(--smm-border, #334155))";
+        next["box-shadow"] = SHADOWS.soft;
+      }
+      ctx.component.setStyle(next);
+    });
+
+    container.addEventListener("mouseout", function (event) {
+      var pill =
+        event.target && event.target.closest
+          ? event.target.closest('button[data-fi-action="preset-card-style"]')
+          : null;
+      if (!pill || !_cardStylePreviewSnapshot) return;
+      var related = event.relatedTarget;
+      if (related && pill.contains(related)) return;
+      var snap = _cardStylePreviewSnapshot;
+      _cardStylePreviewSnapshot = null;
+      if (snap.component && typeof snap.component.setStyle === "function") {
+        snap.component.setStyle(Object.assign({}, snap.style));
+      }
+    });
+
+    var lastInspectorComponent = null;
+    var dockRefreshFrame = null;
 
     function updateModalTarget() {
-      if (!modalTarget) return;
-      var ctx = selectedContext(editor);
-      modalTarget.textContent = ctx.component
-        ? ctx.label || "Selected element"
-        : "No element selected";
-    }
+      var context = selectedContext(editor);
+      var title = document.getElementById("inspectorTitle");
+      var target = document.getElementById("inspectorTarget");
+      var help = document.getElementById("selectionHelp");
+      var description = document.getElementById("inspectorDescription");
+      var selected = context.component;
 
-    function openStyleEditor() {
-      if (!modal) return;
-      var ctx = selectedContext(editor);
-      if (!ctx.component) return;
-      modal.hidden = false;
-      modal.classList.add("is-open");
-      OPEN_GROUPS = {};
-      modalUserMoved = false;
-      updateModalTarget();
-      renderInspector(editor, container, options);
-      positionModalNearDrip();
-    }
-
-    function closeStyleEditor() {
-      if (!modal) return;
-      modal.hidden = true;
-      modal.classList.remove("is-open");
-    }
-
-    function clampToViewport(value, min, max) {
-      return Math.min(Math.max(value, min), Math.max(min, max));
-    }
-
-    function positionModalNearDrip() {
-      if (!modal || modal.hidden) return;
-      if (!dripBadge || !dripBadge.isConnected) return;
-      var dripRect = dripBadge.getBoundingClientRect();
-      if (dripBadge.ownerDocument !== document) {
-        var frameEl = document.querySelector("iframe.gjs-frame");
-        if (frameEl) {
-          var frameRect = frameEl.getBoundingClientRect();
-          var scaleX = frameRect.width / (frameEl.clientWidth || 1);
-          var scaleY = frameRect.height / (frameEl.clientHeight || 1);
-          dripRect = {
-            left: frameRect.left + dripRect.left * scaleX,
-            top: frameRect.top + dripRect.top * scaleY,
-            right: frameRect.left + dripRect.right * scaleX,
-            bottom: frameRect.top + dripRect.bottom * scaleY,
-          };
+      if (title) {
+        if (!selected) {
+          title.textContent = "Edit your page";
+        } else if (context.mode === "section") {
+          title.textContent = "Edit section";
+        } else {
+          var selectedTag = (selected.get("tagName") || "div").toLowerCase();
+          var selectedIsBase =
+            context.mode === "base-node" ||
+            context.mode === "base-unregistered";
+          var selectedKind = friendlyKindFor(
+            selected,
+            selectedTag,
+            selectedIsBase,
+          );
+          var selectedType =
+            FRIENDLY_TYPES[selectedKind] || FRIENDLY_TYPES.element;
+          title.textContent = "Edit " + selectedType.label.toLowerCase();
         }
       }
-      var modalRect = modal.getBoundingClientRect();
-      var width = modalRect.width || 360;
-      var left = clampToViewport(
-        dripRect.left,
-        8,
-        window.innerWidth - width - 8,
-      );
-      var top = dripRect.bottom + 8;
-      if (top + 120 > window.innerHeight) {
-        top = Math.max(8, dripRect.top - modalRect.height - 8);
+
+      if (target) {
+        target.textContent = selected ? "Selected" : "Nothing selected";
       }
-      modal.style.left = Math.round(left) + "px";
-      modal.style.top = Math.round(top) + "px";
-      modal.style.right = "auto";
+
+      if (description) {
+        description.textContent = selected
+          ? "Changes appear on the page as you type. Nothing is public until you save and go live."
+          : "Pick something on the page and its friendly edit tools appear here.";
+      }
+
+      if (help) help.hidden = Boolean(selected);
     }
 
-    function setupModalDrag() {
-      if (!modal) return;
-      var head = modal.querySelector(".bld-style-modal__head");
-      if (!head || head.getAttribute("data-drag-ready") === "1") return;
-      head.setAttribute("data-drag-ready", "1");
-      head.addEventListener("pointerdown", function (event) {
-        if (event.target.closest("button")) return;
-        var rect = modal.getBoundingClientRect();
-        dragState = {
-          id: event.pointerId,
-          dx: event.clientX - rect.left,
-          dy: event.clientY - rect.top,
-        };
-        modalUserMoved = true;
-        modal.classList.add("is-dragging");
-        if (head.setPointerCapture) {
-          head.setPointerCapture(event.pointerId);
-        }
-        event.preventDefault();
+    function openFirstVisibleGroup() {
+      var groups = Array.from(
+        container.querySelectorAll(".fi-group[data-fi-group]"),
+      ).filter(function (group) {
+        return !group.classList.contains("is-tab-hidden");
       });
-      head.addEventListener("pointermove", function (event) {
-        if (!dragState || event.pointerId !== dragState.id) return;
-        var width = modal.getBoundingClientRect().width;
-        var left = clampToViewport(
-          event.clientX - dragState.dx,
-          8,
-          window.innerWidth - width - 8,
-        );
-        var top = clampToViewport(
-          event.clientY - dragState.dy,
-          8,
-          window.innerHeight - 48,
-        );
-        modal.style.left = Math.round(left) + "px";
-        modal.style.top = Math.round(top) + "px";
-        modal.style.right = "auto";
-      });
-      function endDrag(event) {
-        if (!dragState || (event && event.pointerId !== dragState.id)) {
-          return;
-        }
-        dragState = null;
-        modal.classList.remove("is-dragging");
-      }
-      head.addEventListener("pointerup", endDrag);
-      head.addEventListener("pointercancel", endDrag);
-    }
 
-    function removeDripBadge() {
-      if (dripBadge && dripBadge.parentNode) {
-        dripBadge.parentNode.removeChild(dripBadge);
+      if (groups.some(function (group) {
+        return group.classList.contains("is-open");
+      })) {
+        return;
       }
-      dripBadge = null;
-      dripOwner = null;
-    }
 
-    function dripHostElement(component) {
-      var view = component && component.view;
-      if (!view || !view.el) return null;
-      var el = view.el;
-      var voidTags = ["IMG", "INPUT", "BR", "HR", "SOURCE", "IFRAME"];
-      if (voidTags.indexOf(el.tagName) !== -1) {
-        return el.parentElement || null;
-      }
-      return el;
-    }
-
-    function toolbarItemsHost() {
-      var candidates = document.querySelectorAll(".gjs-toolbar-items");
-      for (var i = 0; i < candidates.length; i++) {
-        var toolbar = candidates[i].closest(".gjs-toolbar");
-        if (toolbar && toolbar.getBoundingClientRect().width > 0) {
-          return candidates[i];
-        }
-      }
-      return null;
-    }
-
-    function placeDripBadge(component) {
-      // Primary placement: first item of the GrapesJS selection toolbar,
-      // directly left of the move-up arrow.
-      var items = toolbarItemsHost();
-      if (items) {
-        var item = document.createElement("div");
-        item.className = "gjs-toolbar-item bld-style-drip";
-        item.setAttribute("role", "button");
-        item.setAttribute("tabindex", "0");
-        item.title = "Edit styles";
-        item.setAttribute("aria-label", "Edit styles");
-        item.innerHTML = DRIP_ICON_SVG;
-        item.style.color = "#7dd3fc";
-        item.addEventListener("pointerdown", function (event) {
-          event.stopPropagation();
-        });
-        item.addEventListener("click", function (event) {
-          event.stopPropagation();
-          event.preventDefault();
-          openStyleEditor();
-        });
-        item.addEventListener("keydown", function (event) {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            openStyleEditor();
+      // Land on the most useful group for the active tab instead of whichever
+      // technical group happens to be first in the DOM. Use the rendered
+      // active tab: renderInspector may have switched away from ACTIVE_TAB
+      // when the current element has no content controls.
+      var activeTabButton = container.querySelector(".fi-tab.is-active");
+      var effectiveTab = activeTabButton
+        ? activeTabButton.getAttribute("data-fi-tab-btn") || ACTIVE_TAB
+        : ACTIVE_TAB;
+      var selectedNow = editor.getSelected ? editor.getSelected() : null;
+      var selectedAttrs =
+        selectedNow && selectedNow.getAttributes
+          ? selectedNow.getAttributes()
+          : {};
+      var sectionSelected = selectedAttrs["data-bld-type"] === "section";
+      var preference =
+        effectiveTab === "content"
+          ? ["content", "spacing", "text"]
+          : effectiveTab === "showhide"
+            ? ["visibility"]
+            : sectionSelected
+              ? ["background", "spacing", "text"]
+              : ["spacing", "text", "size"];
+      var target = null;
+      preference.some(function (key) {
+        for (var i = 0; i < groups.length; i += 1) {
+          if (groups[i].getAttribute("data-fi-group") === key) {
+            target = groups[i];
+            return true;
           }
-        });
-        items.insertBefore(item, items.firstChild);
-        dripBadge = item;
-        return;
-      }
-      // Fallback: overlay button on the element itself.
-      var host = dripHostElement(component);
-      if (!host) return;
-      host.style.position = host.style.position || "relative";
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "bld-style-drip";
-      btn.title = "Edit styles";
-      btn.setAttribute("aria-label", "Edit styles");
-      btn.innerHTML = DRIP_ICON_SVG;
-      btn.style.cssText = [
-        "position:absolute",
-        "bottom:4px",
-        "right:4px",
-        "width:28px",
-        "height:28px",
-        "display:flex",
-        "align-items:center",
-        "justify-content:center",
-        "border:none",
-        "border-radius:999px",
-        "background:#0284c7",
-        "color:#ffffff",
-        "cursor:pointer",
-        "z-index:12",
-        "padding:0",
-        "line-height:1",
-        "box-shadow:0 4px 12px rgba(2,132,199,0.45)",
-        "transition:transform 0.15s ease, background 0.15s ease",
-      ].join(";");
-      btn.addEventListener("pointerdown", function (event) {
-        event.stopPropagation();
+        }
+        return false;
       });
-      btn.addEventListener("click", function (event) {
-        event.stopPropagation();
-        event.preventDefault();
-        openStyleEditor();
-      });
-      host.appendChild(btn);
-      dripBadge = btn;
+      if (!target) target = groups[0];
+      if (!target) return;
+
+      var key = target.getAttribute("data-fi-group");
+      OPEN_GROUPS[key] = true;
+      target.classList.add("is-open");
+
+      var toggle = target.querySelector("[data-fi-group-toggle]");
+      if (toggle) toggle.setAttribute("aria-expanded", "true");
     }
 
-    function ensureDripPlacement(selected, attempt) {
-      if (suppressDrip) {
-        removeDripBadge();
-        return;
+    function syncDockedInspector(forceRender) {
+      flushTextControls(false);
+
+      var context = selectedContext(editor);
+      var changed = context.component !== lastInspectorComponent;
+
+      if (changed) {
+        ACTIVE_TAB = "content";
+        OPEN_GROUPS = {};
+        lastInspectorComponent = context.component;
       }
-      if (editor.getSelected() !== selected) return;
-      var items = toolbarItemsHost();
-      if (items) {
-        var current = items.querySelector(".bld-style-drip");
-        if (!current || current !== dripBadge) {
-          removeDripBadge();
-          dripOwner = selected;
-          placeDripBadge(selected);
-        }
-        if (styleEditorOpen() && !modalUserMoved) {
-          positionModalNearDrip();
-        }
-        return;
+
+      updateModalTarget();
+
+      if (forceRender || changed) {
+        renderInspector(editor, container, options);
+        openFirstVisibleGroup();
+      } else {
+        render();
       }
-      // GrapesJS builds its selection toolbar asynchronously; keep trying
-      // until it appears, then fall back to the on-element overlay.
-      if (attempt < 10) {
-        setTimeout(function () {
-          ensureDripPlacement(selected, attempt + 1);
-        }, 90);
-        return;
-      }
-      removeDripBadge();
-      dripOwner = selected;
-      placeDripBadge(selected);
     }
 
-    function syncDripBadge() {
-      if (suppressDrip) {
-        removeDripBadge();
-        return;
-      }
-      var selected = editor.getSelected();
-      if (!selected) {
-        removeDripBadge();
-        return;
-      }
-      var ctx = selectedContext(editor);
-      if (!ctx.component) {
-        removeDripBadge();
-        return;
-      }
-      if (dripOwner === selected && dripBadge && dripBadge.isConnected) {
-        return;
-      }
-      removeDripBadge();
-      dripOwner = selected;
-      ensureDripPlacement(selected, 0);
+    function scheduleDockRefresh() {
+      if (dockRefreshFrame !== null) return;
+
+      dockRefreshFrame = requestAnimationFrame(function () {
+        dockRefreshFrame = null;
+        syncDockedInspector(false);
+      });
     }
 
     editor.on("component:selected", function () {
-      syncDripBadge();
-      updateOpenButtonState();
-      updateModalTarget();
-      if (styleEditorOpen()) {
-        var ctxForModal = selectedContext(editor);
-        if (!ctxForModal.component) {
-          closeStyleEditor();
-        } else if (!modalUserMoved) {
-          setTimeout(positionModalNearDrip, 30);
-        }
-      }
-      renderInspector(editor, container, options);
+      syncDockedInspector(true);
     });
 
-    editor.on("component:deselected", function () {
-      removeDripBadge();
-      updateOpenButtonState();
-      updateModalTarget();
-      renderInspector(editor, container, options);
-      // GrapesJS fires deselect before selecting the next element; only close
-      // the floating editor when nothing is selected afterwards.
-      setTimeout(function () {
-        if (!editor.getSelected() && styleEditorOpen()) {
-          closeStyleEditor();
-        }
-      }, 0);
+    editor.on("component:deselected component:remove", function () {
+      scheduleDockRefresh();
     });
 
-    editor.on("component:remove", function () {
-      syncDripBadge();
+    editor.on("component:update style:update undo redo", function () {
+      scheduleDockRefresh();
     });
 
-    editor.on("component:update style:update", function () {
-      syncDripBadge();
-      render();
+    editor.on("smm:commit-inspector", function () {
+      flushTextControls(true);
     });
 
-    if (closeButton) {
-      closeButton.addEventListener("click", closeStyleEditor);
-    }
-    if (openButton) {
-      openButton.addEventListener("click", openStyleEditor);
-    }
-    setupModalDrag();
+    editor.on("smm:canvas-history", function () {
+      resetCommittedCache();
+    });
 
-    // Self-healing guard: GrapesJS rebuilds its selection toolbar on
-    // operations such as moving the element, which removes the injected
-    // button. Re-add it whenever it disappears while an element is selected.
-    setInterval(function () {
-      var selected = editor.getSelected();
-      if (!selected) return;
-      var ctx = selectedContext(editor);
-      if (!ctx.component) return;
-      if (dripOwner !== selected || !dripBadge || !dripBadge.isConnected) {
-        syncDripBadge();
-        return;
-      }
-      var items = toolbarItemsHost();
-      if (items && items.querySelector(".bld-style-drip") !== dripBadge) {
-        ensureDripPlacement(selected, 0);
-      }
-    }, 350);
-
-    // Page switches rebuild the canvas without firing component:deselected.
-    // Suppress drip placement until the new page has finished loading, then
-    // clear everything derived from the old selection.
     editor.on("smm:page-changed", function () {
-      suppressDrip = true;
-      removeDripBadge();
-      closeStyleEditor();
-      // Failsafe: never let a failed load suppress the drip permanently.
-      setTimeout(function () {
-        suppressDrip = false;
-      }, 15000);
+      flushTextControls(false);
+      lastInspectorComponent = null;
     });
 
     editor.on("smm:page-loaded", function () {
-      suppressDrip = false;
-      removeDripBadge();
-      updateOpenButtonState();
-      updateModalTarget();
-      renderInspector(editor, container, options);
-      // GrapesJS can clear the old selection slightly after the load
-      // completes; refresh the derived state once more to be safe.
-      setTimeout(function () {
-        removeDripBadge();
-        updateOpenButtonState();
-        updateModalTarget();
-        renderInspector(editor, container, options);
-      }, 400);
-    });
-    document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && styleEditorOpen()) {
-        closeStyleEditor();
-      }
+      lastInspectorComponent = null;
+      syncDockedInspector(true);
     });
 
-    updateOpenButtonState();
-    updateModalTarget();
-    syncDripBadge();
-    renderInspector(editor, container, options);
-    window.refreshFriendlyInspector = render;
+    editor.on("smm:focus-edit-panel", function () {
+      syncDockedInspector(true);
+      var firstControl = container.querySelector(
+        ".fi-group.is-open:not(.is-tab-hidden) " +
+        "input:not([type='hidden']), " +
+        ".fi-group.is-open:not(.is-tab-hidden) textarea, " +
+        ".fi-group.is-open:not(.is-tab-hidden) select",
+      );
+      if (firstControl) firstControl.focus();
+    });
+
+    syncDockedInspector(true);
+
+    window.refreshFriendlyInspector = function () {
+      syncDockedInspector(false);
+    };
+
+    editor.on("destroy", function () {
+      if (dockRefreshFrame !== null) {
+        cancelAnimationFrame(dockRefreshFrame);
+      }
+      pendingTextControls.forEach(function (control) {
+        var timer = textCommitTimers.get(control);
+        if (timer) clearTimeout(timer);
+      });
+      pendingTextControls.clear();
+    });
   };
 })();

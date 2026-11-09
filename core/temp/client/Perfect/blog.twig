@@ -172,7 +172,7 @@
                     {% if post['blog_image'] %}
                       <div class="post-image-container">
                         <img
-                          src="{{ post['blog_image'] }}"
+                          src="{{ post['blog_image'] }}" onerror="this.onerror=null;this.style.visibility='hidden';"
                           alt="{{ post['blog_title']|e }}"
                           loading="lazy"
                           decoding="async"
@@ -373,7 +373,7 @@
             <div class="featured-media">
               {% if featured['blog_image'] %}
                 <img
-                  src="{{ featured['blog_image'] }}"
+                  src="{{ featured['blog_image'] }}" onerror="this.onerror=null;this.style.visibility='hidden';"
                   alt="{{ featured['blog_title']|e }}"
                   loading="lazy"
                   decoding="async"

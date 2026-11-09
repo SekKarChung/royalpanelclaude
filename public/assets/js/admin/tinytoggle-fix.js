@@ -97,6 +97,15 @@
                     return false; // Prevent immediate visual change
                 }
             });
+
+            // The plugin only binds the inner <i>; make the whole icon area clickable.
+            var $icon = $toggle.parent(".tt").find(".tt-icon");
+            $icon.off("click.secretToggle").on("click.secretToggle", function (e) {
+                if ($(e.target).closest("i").length) return;
+                e.preventDefault();
+                e.stopPropagation();
+                $toggle.tinyToggle("toggle");
+            });
         });
     };
 

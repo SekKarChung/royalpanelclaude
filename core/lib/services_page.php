@@ -20,6 +20,18 @@ function servicesPageLocalizedText(
     return trim($fallback);
 }
 
+function servicesPageSearchFold(string $text): string
+{
+    if (class_exists('Normalizer')) {
+        $normalized = Normalizer::normalize($text, Normalizer::FORM_KC);
+        if (is_string($normalized)) {
+            $text = $normalized;
+        }
+    }
+    // Twig 2.5 html_attr turns 4-byte characters into invalid &#xDC..; references: drop them.
+    return (string) preg_replace('/[\x{10000}-\x{10FFFF}]/u', '', $text);
+}
+
 function servicesPageFormatRate(float $rate): string
 {
     if (function_exists("rateFormat")) {
@@ -224,7 +236,7 @@ function servicesPageFetchCatalog(
                 : "",
             "platform" => $platform,
             "search_text" => mb_strtolower(
-                $serviceId . " " . $row["category_name"] . " " . $name,
+                servicesPageSearchFold($serviceId . " " . $row["category_name"] . " " . $name),
                 "UTF-8"
             ),
         ];

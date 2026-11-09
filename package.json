@@ -52,7 +52,7 @@
     "test:settings:general": "php tests/settings/general_settings_test.php",
     "test:settings:currency": "php tests/settings/currency_settings_test.php",
     "test:handler-audit": "php tests/payment_handlers/handler_audit_test.php",
-    "test:frontend": "php tests/frontend/frontend_contract_test.php",
+    "test:frontend": "php tests/frontend/frontend_contract_test.php && node tests/frontend/round2_contract_test.js && node tests/frontend/round3_contract_test.js",
     "test:frontend:round2": "node tests/frontend/round2_contract_test.js",
     "sync:assets": "php copy_theme_assets.php",
     "test:all-features": "npm run test:auth && npm run test:massorder:php && npm run test:affiliates && npm run test:subscriptions && npm run test:cron:timeout && npm run test:performance:nplus1 && npm run test:neworder:php && npm run test:orders:php && npm run test:services:php && npm run test:tickets:php && npm run test:child-panels:php && npm run test:addfunds:php && npm run test:frontend",

@@ -2,7 +2,7 @@
 // Production: suppress error display
 ini_set('display_errors', 0);
 ini_set('display_startup_errors', 0);
-error_reporting(0);
+error_reporting(E_ALL & ~E_DEPRECATED); ini_set('display_errors', '0'); // log, never display
 
 
 $title = '';

@@ -1201,8 +1201,12 @@ function updateRate() {
 function priceFormat(val) {
   const num = Number(val);
   if (isNaN(num)) return "";
-  let fixedStr = num.toFixed(9);
-  return fixedStr.replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
+  const page = document.getElementById("neworder-page");
+  const configured = page ? Number(page.dataset.ratePrecision) : 4;
+  const precision = Number.isInteger(configured) && configured >= 0 && configured <= 4
+    ? configured
+    : 4;
+  return num.toFixed(precision);
 }
 
 // -------------------------
@@ -1510,6 +1514,13 @@ $(document).ready(function () {
       if ($("#dripfeedcheckbox").prop("checked")) {
         var runsVal = ($("#dripfeed-runs").val() || "").trim();
         var intervalVal = ($("#dripfeed-interval").val() || "").trim();
+        var pageMinimumInterval = parseInt(
+          $("#neworder-page").attr("data-minimum-dripfeed-interval") || "1",
+          10,
+        );
+        if (isNaN(pageMinimumInterval) || pageMinimumInterval < 1) {
+          pageMinimumInterval = 1;
+        }
         if (
           !runsVal ||
           isNaN(parseInt(runsVal, 10)) ||
@@ -1523,11 +1534,14 @@ $(document).ready(function () {
         if (
           !intervalVal ||
           isNaN(parseInt(intervalVal, 10)) ||
-          parseInt(intervalVal, 10) < 1
+          parseInt(intervalVal, 10) < pageMinimumInterval
         ) {
           validationErrors.push({
             field: "#dripfeed-interval",
-            message: "Drip-feed interval must be at least 1 minute.",
+            message:
+              "Drip-feed interval must be at least " +
+              pageMinimumInterval +
+              " minute(s).",
           });
         }
       }

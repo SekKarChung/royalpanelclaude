@@ -94,8 +94,14 @@
         add("drip-feed", "The selected service does not support drip-feed.");
       } else if (!Number.isInteger(runs) || runs < 1) {
         add("runs", "Drip-feed runs must be at least 1.");
-      } else if (!Number.isInteger(interval) || interval < 1) {
-        add("interval", "Drip-feed interval must be at least 1 minute.");
+      } else if (
+        !Number.isInteger(interval) ||
+        interval < Math.max(1, Number(config.minimumInterval) || 1)
+      ) {
+        add(
+          "interval",
+          `Drip-feed interval must be at least ${Math.max(1, Number(config.minimumInterval) || 1)} minute(s).`
+        );
       } else if (quantity * runs > max) {
         add("runs", `Maximum total quantity is ${max}.`);
       }
@@ -177,6 +183,10 @@
       searchTimer: null,
       submitted: false,
       termsRequired: page.dataset.termsRequired === "1",
+      minimumInterval: Math.max(
+        1,
+        parseInt(page.dataset.minimumDripfeedInterval || "1", 10) || 1
+      ),
       searchSequence: 0,
       categoryFilter: "",
     };
@@ -297,9 +307,16 @@
       const dropdown = document.getElementById("category-drop");
       if (!dropdown) return;
       dropdown.replaceChildren();
+      const activeFilter = (state.categoryFilter || "").trim().toLowerCase();
       for (let i = 0; i < categorySelect.options.length; i++) {
         const opt = categorySelect.options[i];
         if (!opt.value) continue;
+        if (
+          activeFilter !== "" &&
+          opt.textContent.trim().toLowerCase().indexOf(activeFilter) === -1
+        ) {
+          continue;
+        }
 
         const iconClass = opt.dataset.icon || "";
         const btn = element("button", {
@@ -501,7 +518,7 @@
           required: "required",
           min: service.min,
           max: service.max,
-          step: service.qty_increment > 0 ? service.qty_increment : 1,
+          step: 1,
           value: saved.quantity || "",
         });
         const qtyGroup = fieldGroup("Quantity", qty);
@@ -684,6 +701,7 @@
           min: "1",
           value: saved.interval || "",
         });
+        intervalInput.min = String(state.minimumInterval);
         dripOptions.append(fieldGroup("How many minutes interval? (60*24 = 1440 for daily shipping)", intervalInput));
 
         const totalQty = element("input", {
@@ -792,17 +810,13 @@
     }
 
     function loadFavoriteServices() {
-      console.log("[FAV-NEWORDER] loadFavoriteServices called");
-      console.log("[FAV-NEWORDER] window.favoriteServiceDetails =", window.favoriteServiceDetails);
-      console.log("[FAV-NEWORDER] window.favoriteServices =", window.favoriteServices);
-
+      state.serviceController?.abort();
+      state.serviceSequence += 1;
+      setBusy(false);
       const favDetails = window.favoriteServiceDetails || [];
-
-      console.log("[FAV-NEWORDER] favDetails.length =", favDetails.length);
 
       serviceSelect.replaceChildren();
       if (favDetails.length === 0) {
-        console.warn("[FAV-NEWORDER] No favorite services — window.favoriteServiceDetails is empty or undefined");
         state.services = [];
         state.service = null;
         fields.replaceChildren();
@@ -904,6 +918,18 @@
           [3, 4].includes(Number(state.service.package))
         ) {
           commentQuantity.value = payload.commentsCount;
+        }
+        const discountBox = document.getElementById("levelDiscountFeedback");
+        const discountText = document.getElementById("discountText");
+        if (discountBox && discountText) {
+          if (Number(payload.discountPercent) > 0 && payload.discountAmount) {
+            const levelLabel = payload.levelName || "Level";
+            discountText.textContent = `${levelLabel} discount (${payload.discountPercent}%): -${payload.discountAmount}`;
+            discountBox.style.display = "block";
+          } else {
+            discountText.textContent = "";
+            discountBox.style.display = "none";
+          }
         }
       } catch (error) {
         if (error.name !== "AbortError") {
@@ -1011,6 +1037,15 @@
       });
     }
 
+    document.addEventListener("click", function (event) {
+      const results = document.getElementById("serviceSearchResults");
+      const input = document.getElementById("serviceSearchInput");
+      if (!results || !input || results.hidden) return;
+      if (event.target === input || results.contains(event.target)) return;
+      results.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+    });
+
     // Event bindings
     categorySelect.addEventListener("change", function () {
       clearError();
@@ -1066,6 +1101,7 @@
       try {
         const errors = validateFields(state.service, readValues(), {
           termsRequired: state.termsRequired,
+          minimumInterval: state.minimumInterval,
         });
         if (errors.length > 0) {
           event.preventDefault();
@@ -1171,6 +1207,17 @@
           // No matching category: show message, don't dispatch change
           const title = document.getElementById("categoryTitle");
           if (title) title.textContent = "No categories available for this filter";
+          state.serviceController?.abort();
+          state.detailController?.abort();
+          state.serviceSequence += 1;
+          state.detailSequence += 1;
+          state.service = null;
+          fields.replaceChildren();
+          serviceSelect.replaceChildren();
+          serviceSelect.disabled = true;
+          submitButton?.setAttribute("disabled", "");
+          syncServiceDropdown();
+          setBusy(false);
         }
       });
     });

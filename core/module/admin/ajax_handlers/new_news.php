@@ -77,6 +77,7 @@ $return = '
 </style>
 
 <form class="form" action="' . site_url("admin/appearance/news/new") . '" method="post" enctype="multipart/form-data" data-xhr="true">
+<input type="hidden" name="_csrf" value="' . htmlspecialchars((string)($_SESSION["news_csrf_token"] ?? ""), ENT_QUOTES, "UTF-8") . '">
         <div class="modal-body">
 
      <div class="form-group d-flex align-items-center">

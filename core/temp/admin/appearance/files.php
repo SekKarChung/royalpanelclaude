@@ -17,6 +17,7 @@
     </div>
     <div class="panel-body">
       <form action="<?php echo site_url('admin/appearance/files'); ?>" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="<?php echo htmlspecialchars((string)($_SESSION['files_csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
         <div class="form-group">
           <label class="control-label">Image Name (Optional)</label>
           <input type="text" name="image_name" class="form-control" placeholder="Enter image name">
@@ -51,8 +52,11 @@
                   <?php endif; ?>
                   <p><small><?php echo date("Y-m-d H:i", strtotime($file['date'])); ?></small></p>
                   <p>
-                    <button class="btn btn-default btn-xs" onclick="copyToClipboard('<?php echo $file['link']; ?>', this)">Copy Link</button>
-                    <a href="<?php echo site_url('admin/appearance/files/delete/'.$file['id']); ?>" class="btn btn-danger btn-xs" onclick="return confirm('Are you sure you want to delete this file?');">Delete</a>
+                    <button class="btn btn-default btn-xs" onclick="copyToClipboard(<?php echo htmlspecialchars(json_encode((string)$file['link']), ENT_QUOTES, 'UTF-8'); ?>, this)">Copy Link</button>
+                    <form method="post" action="<?php echo site_url('admin/appearance/files/delete/' . (int)$file['id']); ?>" style="display:inline" onsubmit="return confirm('Are you sure you want to delete this file?');">
+                      <input type="hidden" name="_csrf" value="<?php echo htmlspecialchars((string)($_SESSION['files_csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+                      <button type="submit" class="btn btn-danger btn-xs">Delete</button>
+                    </form>
                   </p>
                 </div>
               </div>

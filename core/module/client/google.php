@@ -116,11 +116,13 @@ if(isset($_REQUEST['code'])):
             royalpanel_setcookie("u_login", 'ok', strtotime('+7 days'));
         }
 
-        header('Location:'.site_url(''));
+
         $insert = $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
         $insert->execute(array("c_id"=>$row["client_id"],"action"=>"Member logged in.","ip"=>GetIP(),"date"=>date("Y-m-d H:i:s") ));
         $update = $conn->prepare("UPDATE clients SET login_date=:date, login_ip=:ip WHERE client_id=:c_id ");
         $update->execute(array("c_id"=>$row["client_id"],"date"=>date("Y.m.d H:i:s"),"ip"=>GetIP() ));
+        header('Location:'.site_url(''));
+        exit;
 
     }else{
        $credentials = generateRandomUsernamePassword();
@@ -144,7 +146,7 @@ $pass = $credentials['password'];
   $referral       = $_SESSION['referral'];
 
         if( userdata_check("email",$email) ){
-          header('Location:'.site_url(''));
+          header('Location:'.site_url('')); exit;
 
 
      }else{
@@ -196,10 +198,10 @@ $insert = $insert->execute(array(
 
            $insert = $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
         $insert->execute(array("c_id"=>$client_id,"action"=>"Login with google.","ip"=>GetIP(),"date"=>date("Y-m-d H:i:s") ));
-               header('Location:'.site_url(''));
+               header('Location:'.site_url('')); exit;
 else:
             $conn->rollBack();
-               header('Location:'.site_url(''));
+               header('Location:'.site_url('')); exit;
 
           endif;
 
@@ -211,7 +213,7 @@ else:
 
             }
             else{
-        header('Location:'.site_url(''));
+        header('Location:'.site_url('')); exit;
  }
 
 
@@ -220,7 +222,7 @@ else:
 
                     $_SESSION["google_oauth_state"] = bin2hex(random_bytes(16));
                     $client->setState($_SESSION["google_oauth_state"]);
-                    header('location:'.$client->createAuthUrl());
+                    header('location:'.$client->createAuthUrl()); exit;
 
 
 

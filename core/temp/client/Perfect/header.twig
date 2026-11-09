@@ -687,8 +687,15 @@
           return;
         }
 
-        button.setAttribute('href', config.url);
-        button.innerHTML = (config.icon_class ? '<i class="' + config.icon_class + '" style="margin-right:6px;"></i>' : '') + config.name;
+        button.setAttribute('href', /^\s*(javascript|data|vbscript):/i.test(String(config.url || '')) ? '#' : String(config.url || '#'));
+        button.textContent = '';
+        if (config.icon_class) {
+          const guestIcon = document.createElement('i');
+          guestIcon.className = String(config.icon_class);
+          guestIcon.style.marginRight = '6px';
+          button.appendChild(guestIcon);
+        }
+        button.appendChild(document.createTextNode(String(config.name || '')));
       };
 
       applyButton(mobileActionButtons[0], guestActionConfig.login);
@@ -768,7 +775,7 @@
     // Handle dropdown toggle clicks
     function handleDropdownClick(e) {
       const toggle = e.target.closest('.dropdown-toggle');
-      if (!toggle || toggle.matches('[data-order-dropdown-toggle]')) return;
+      if (!toggle || toggle.matches('[data-order-dropdown-toggle]') || !toggle.closest('.dropdown')) return;
 
       e.preventDefault();
       e.stopPropagation();

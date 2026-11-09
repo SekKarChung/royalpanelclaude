@@ -114,7 +114,10 @@
     } else {
       confirmed = window.confirm(confirmText);
     }
-    if (!confirmed) return;
+    if (!confirmed) {
+      button.disabled = false;
+      return;
+    }
 
     var url = OrdersPage.buildActionUrl(config.siteUrl, action, orderId);
 

@@ -17,7 +17,7 @@ if (!function_exists('debug_subscription_log')) {
 
 // At the very top of your file
 ini_set('display_errors', 0);
-error_reporting(0);
+error_reporting(E_ALL & ~E_DEPRECATED); ini_set('display_errors', '0'); // log, never display
 ini_set('log_errors', 1);
 ini_set('error_log', 'php_errors.log');
 
@@ -2218,7 +2218,7 @@ endif;
 if ($action == "get-service-add"):
     // CRITICAL: Add basic error handling before anything else
     ini_set('display_errors', 1);
-    error_reporting(0);
+    error_reporting(E_ALL & ~E_DEPRECATED); ini_set('display_errors', '0'); // log, never display
 
     // DEBUG: Log the start of function execution
     error_log("[DEBUG] get_service_add function started - URL: " . $_SERVER['REQUEST_URI']);

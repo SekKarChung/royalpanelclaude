@@ -3,7 +3,7 @@
 include_once 'index.php';
 require_once __DIR__ . "/../../lib/neworder_page.php";
 // Include necessary files and initialize your environment (Twig, DB, etc.)
-error_reporting(0);
+error_reporting(E_ALL & ~E_DEPRECATED); ini_set('display_errors', '0'); // log, never display
 ini_set('display_errors', 0);
 // Route PHP errors to project root error_log.txt as requested
 if (!defined('MASSORDER_ERROR_LOG_PATH')) {

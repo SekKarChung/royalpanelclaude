@@ -45,6 +45,17 @@ $blockedExtensions = [
 $requestUri = rawurldecode(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
 $requestUri = '/' . ltrim($requestUri, '/');
 
+// Reject traversal and private/legacy receipt URLs before any static serving.
+$normalizedRequest = str_replace('\\', '/', $requestUri);
+if (strpos($normalizedRequest, "\0") !== false
+    || preg_match('~(?:^|/)\.\.(?:/|$)~', $normalizedRequest)
+    || preg_match('~^/(?:public/)?assets/images/bank_payments(?:/|$)~i', $normalizedRequest)
+    || preg_match('~^/(?:public/)?private(?:/|$)~i', $normalizedRequest)) {
+    http_response_code(403);
+    exit("403 Forbidden\n");
+}
+
+
 // Development: proxy /assets/ requests to public/assets/ then root assets/
 if (strpos($requestUri, '/assets/') === 0) {
     // Only allow static asset extensions (same policy as /core/temp/)
@@ -66,13 +77,27 @@ if (strpos($requestUri, '/assets/') === 0) {
     $publicAssetPath = __DIR__ . '/public' . $requestUri;
     // Fall back to root assets/ (shared vendor files like bootstrap, jquery)
     $rootAssetPath = __DIR__ . $requestUri;
-    $assetPath = is_file($publicAssetPath) ? $publicAssetPath : (is_file($rootAssetPath) ? $rootAssetPath : null);
+    $assetPath = null;
+    foreach ([[$publicAssetPath, __DIR__ . '/public/assets'], [$rootAssetPath, __DIR__ . '/assets']] as [$candidate, $root]) {
+        $realRoot = realpath($root);
+        $realFile = realpath($candidate);
+        if ($realRoot !== false && $realFile !== false && is_file($realFile)
+            && strncasecmp($realFile, $realRoot . DIRECTORY_SEPARATOR, strlen($realRoot . DIRECTORY_SEPARATOR)) === 0) {
+            $assetPath = $realFile;
+            break;
+        }
+    }
     if ($assetPath) {
         $ext = strtolower(pathinfo($assetPath, PATHINFO_EXTENSION));
         $mime = $mimeTypes[$ext] ?? 'application/octet-stream';
         header('Content-Type: ' . $mime);
         header('Content-Length: ' . filesize($assetPath));
         header('Cache-Control: public, max-age=86400');
+        // Sandboxed builder preview frames have an opaque origin; icon fonts
+        // need an explicit CORS allowance to render there.
+        if (in_array($ext, ['woff', 'woff2', 'ttf', 'eot'], true)) {
+            header('Access-Control-Allow-Origin: *');
+        }
         readfile($assetPath);
         exit;
     }

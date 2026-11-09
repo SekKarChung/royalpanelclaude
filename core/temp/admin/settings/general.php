@@ -407,17 +407,17 @@ On
 
            <div class="form-group">
           <label  class="control-label">Notifications message </label>
-          <input type="text" class="form-control" name="notifications_message" value="<?=$settings["notifications_message"]?>">
+          <input type="text" class="form-control" name="notifications_message" value="<?=htmlspecialchars((string)$settings["notifications_message"], ENT_QUOTES, 'UTF-8')?>">
         </div>
 
          <div class="form-group">
           <label  class="control-label">Notifications Url </label>
-          <input type="text" class="form-control" name="notifications_url" value="<?=$settings["notifications_url"]?>">
+          <input type="text" class="form-control" name="notifications_url" value="<?=htmlspecialchars((string)$settings["notifications_url"], ENT_QUOTES, 'UTF-8')?>">
         </div>
 
          <div class="form-group">
           <label  class="control-label">Notifications Url Text</label>
-          <input type="text" class="form-control" name="notifications_url_text" value="<?=$settings["notifications_url_text"]?>">
+          <input type="text" class="form-control" name="notifications_url_text" value="<?=htmlspecialchars((string)$settings["notifications_url_text"], ENT_QUOTES, 'UTF-8')?>">
         </div> -->
 
         <div class="form-group">

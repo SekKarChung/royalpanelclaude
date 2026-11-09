@@ -1,7 +1,7 @@
 <?php
 
       if ($_POST['ORDERID']) {
-          error_reporting(0);
+          error_reporting(E_ALL & ~E_DEPRECATED); ini_set('display_errors', '0'); // log, never display
           ini_set("display_errors", 0);
           require_once dirname(__DIR__, 3) . "/core/lib/paytm/encdec_paytm.php";
 

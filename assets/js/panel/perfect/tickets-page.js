@@ -81,6 +81,12 @@
     }
 
     subject.addEventListener("change", toggleOrderFields);
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted && submitButton) {
+        submitButton.disabled = false;
+        submitButton.removeAttribute("aria-busy");
+      }
+    });
     orderIds.addEventListener("input", function () {
       const original = orderIds.value;
       const cleaned = original.replace(/[^0-9,\s]/g, "");
@@ -101,7 +107,7 @@
     });
 
     form.addEventListener("submit", function (event) {
-      if (subject.value === orderSubjectId) {
+      if (orderSubjectId !== "0" && subject.value === orderSubjectId) {
         orderIds.value = sanitizeOrderIds(orderIds.value);
         if (!validateOrderIds(orderIds)) {
           event.preventDefault();

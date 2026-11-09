@@ -127,10 +127,12 @@ const App = {
     // Unbind any legacy immediate-submit handlers to avoid accidental submits
     this.$document.off("click", ".bulk-drip");
     this.$document.off("click", ".bulk-sort");
-    // Tickets page owns .bulkorder, #checkAll, .selectOrder via tickets-page.js
-    // Only bind .bulkorder if we are NOT on the admin tickets page
-    // (Logs and orders pages need the generic handler; tickets uses its own)
-    if (window.location.pathname.indexOf('/admin/tickets') === -1) {
+    // Tickets and Clients pages own .bulkorder, #checkAll, .selectOrder
+    // (Logs and orders pages need the generic handler; those pages use their own)
+    if (
+      window.location.pathname.indexOf('/admin/tickets') === -1 &&
+      window.location.pathname.indexOf('/admin/clients') === -1
+    ) {
       this.$document.off("click", ".bulkorder");
       this.$document.on("click", ".bulkorder", this.handleBulkOrder);
       this.$checkAll.on("click", this.handleCheckAll);
@@ -149,6 +151,40 @@ const App = {
     );
     // Removed direct AJAX handlers for .bulk-status and .bulk-cancel to enforce single POST via the form.
     this.$document.on("click", ".bulk-copy", this.handleBulkCopy.bind(this));
+
+    // === SUBMENU: hover-only submenus are unreachable without a mouse ===
+    this.$document.on(
+      "click",
+      "li.dropdown-submenu > a.dropdown_menu",
+      function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var $li = $(this).closest("li.dropdown-submenu");
+        var wasOpen = $li.hasClass("open");
+        $li
+          .parent()
+          .find("> li.dropdown-submenu.open")
+          .removeClass("open")
+          .find("> a.dropdown_menu")
+          .attr("aria-expanded", "false");
+        $li.toggleClass("open", !wasOpen);
+        $(this).attr("aria-expanded", wasOpen ? "false" : "true");
+      },
+    );
+    this.$document.on("click", function () {
+      $("li.dropdown-submenu.open")
+        .removeClass("open")
+        .find("> a.dropdown_menu")
+        .attr("aria-expanded", "false");
+    });
+    this.$document.on("keydown", function (e) {
+      if (e.key === "Escape") {
+        $("li.dropdown-submenu.open")
+          .removeClass("open")
+          .find("> a.dropdown_menu")
+          .attr("aria-expanded", "false");
+      }
+    });
 
     // === BULK: Assign Category ===
     this.$document.on("click", ".bulk-assign-category", function (e) {
@@ -1093,6 +1129,19 @@ const App = {
     } else if (type === "link") {
       // Keep as new lines
       text = rows.map((r) => r.link || "").join("\n");
+    } else if (type === "user") {
+      text = rows.map((r) => r.user).filter(Boolean).join("\n");
+    } else if (type === "service_id") {
+      text = rows
+        .map((r) => r.service_id)
+        .filter(Boolean)
+        .join(",");
+    } else if (type === "service_name") {
+      text = rows.map((r) => r.service_name).filter(Boolean).join("\n");
+    } else if (type === "charge") {
+      text = rows.map((r) => r.charge).filter(Boolean).join("\n");
+    } else if (type === "status") {
+      text = rows.map((r) => r.status).filter(Boolean).join("\n");
     } else {
       const colsBase = [
         "order_id",
@@ -1472,12 +1521,36 @@ $(document).ready(function () {
     return false;
   });
 
-  // Handle integration deactivate confirmation
+  // S-ADM-06: deactivate/delete links in AJAX modals must POST the CSRF token in the
+  // request body. Links carrying data-post-url are submitted as POST forms; legacy
+  // plain links (e.g. appearance/news delete) keep their GET navigation behaviour.
   $(document).on("click", ".deactivate-integration-btn", function (e) {
-    if (!confirm("Are you sure you want to deactivate this integration?")) {
-      e.preventDefault();
+    e.preventDefault();
+    var $btn = $(this);
+    var message =
+      $btn.attr("data-confirm-text") ||
+      "Are you sure you want to deactivate this integration?";
+    if (!window.confirm(message)) {
       return false;
     }
+    var url = $btn.attr("data-post-url");
+    if (!url) {
+      var href = $btn.attr("href");
+      if (href && href !== "#") {
+        window.location.href = href;
+      }
+      return false;
+    }
+    var token = $('meta[name="csrf-token"]').attr("content") || "";
+    var $form = $("<form>", {
+      method: "post",
+      action: url,
+      style: "display:none",
+    });
+    $form.append($("<input>", { type: "hidden", name: "csrf_token", value: token }));
+    $form.appendTo("body");
+    $form[0].submit();
+    return false;
   });
 
   // Handle integration activate with loading state

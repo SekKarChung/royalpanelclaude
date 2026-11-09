@@ -65,6 +65,7 @@
   }
 
   let searchFrame = 0;
+  let detailSequence = 0;
   searchInput.addEventListener("input", function () {
     state.query = normalize(searchInput.value);
     cancelAnimationFrame(searchFrame);
@@ -176,24 +177,7 @@
         event.preventDefault();
         event.stopPropagation();
 
-        var elog = function () {
-          var args = Array.prototype.slice.call(arguments);
-          var msg = args.join(" ");
-          console.log("[FAV]", msg);
-
-          fetch(root.dataset.endpoint || "/ajax_data", {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-            body: new URLSearchParams({
-              action: "log_favorite_client_debug",
-              message: msg
-            }).toString()
-          }).catch(function() {});
-        };
-
         if (starBtn.classList.contains("loading")) {
-          elog("SKIP: already loading");
           return;
         }
         starBtn.classList.add("loading");
@@ -201,14 +185,12 @@
         let serviceId = Number(starBtn.dataset.id);
         let icon = starBtn.querySelector("i");
         let wasFav = icon.classList.contains("fas");
-
-        elog("CLICK service=", serviceId, "wasFavorited=", wasFav, "csrfLen=", (window.csrfTokenVal || "").length, "endpoint=", root.dataset.endpoint || "/ajax_data");
+        const csrfToken = root.dataset.csrfToken || window.csrfTokenVal || "";
 
         // Optimistic UI
         icon.className = wasFav ? "far fa-star" : "fas fa-star text-neon-cyan";
 
-        let body = new URLSearchParams({ action: "toggle_favorite", service: serviceId, csrf_token: window.csrfTokenVal || "" });
-        elog("REQUEST body=", body.toString());
+        let body = new URLSearchParams({ action: "toggle_favorite", service: serviceId, csrf_token: csrfToken });
 
         fetch(root.dataset.endpoint || "/ajax_data", {
           method: "POST",
@@ -218,22 +200,17 @@
         })
           .then(function (r) {
             starBtn.classList.remove("loading");
-            elog("RESPONSE status=", r.status, "ok=", r.ok);
-            return r.text().then(function (txt) { elog("RESPONSE raw=", txt.substring(0, 300)); return JSON.parse(txt); });
+            return r.json();
           })
           .then(function (res) {
-            elog("PARSED ok=", res.ok, "favorited=", res.favorited, "error=", res.error || "none");
             if (res && res.ok) {
               icon.className = res.favorited ? "fas fa-star text-neon-cyan" : "far fa-star";
-              elog("SUCCESS: new state =", res.favorited ? "FAVORITED" : "UNFAVORITED");
             } else {
-              elog("FAIL: reverting UI to wasFavorited=", wasFav);
               icon.className = wasFav ? "fas fa-star text-neon-cyan" : "far fa-star";
             }
           })
-          .catch(function (err) {
+          .catch(function () {
             starBtn.classList.remove("loading");
-            elog("NETWORK ERROR:", err.message || err);
             icon.className = wasFav ? "fas fa-star text-neon-cyan" : "far fa-star";
           });
         return;
@@ -243,13 +220,21 @@
 
     const serviceId = String(detailsButton.dataset.serviceId || "");
     const serviceName = String(detailsButton.dataset.serviceName || "");
+    const categoryContainer = detailsButton.closest(
+      ".services-category[data-category-id]"
+    );
+    const categoryId = categoryContainer
+      ? String(categoryContainer.dataset.categoryId || "")
+      : "";
     modalTitle.textContent = serviceId + " - " + serviceName;
     modalDescription.textContent = "";
     modalError.hidden = true;
     modalLoading.hidden = false;
     if (orderLink) {
       orderLink.href =
-        "/neworder?select_service_id=" + encodeURIComponent(serviceId);
+        "/neworder?select_service_id=" +
+        encodeURIComponent(serviceId) +
+        (categoryId ? "&category_id=" + encodeURIComponent(categoryId) : "");
     }
 
     if (
@@ -263,12 +248,13 @@
     }
 
     window.jQuery(modal).modal("show");
+    const detailRun = ++detailSequence;
 
     try {
       const body = new URLSearchParams({
         action: "services_public_detail",
         service: serviceId,
-        csrf_token: root.dataset.csrfToken || "",
+        csrf_token: root.dataset.csrfToken || window.csrfTokenVal || "",
       });
       const endpoint = root.dataset.endpoint || "/ajax_data";
       const response = await fetch(endpoint, {
@@ -281,6 +267,7 @@
         body: body.toString(),
       });
       const payload = await response.json();
+      if (detailRun !== detailSequence) return;
       if (!response.ok || !payload.ok) {
         throw new Error(payload.error || "detail_request_failed");
       }
@@ -289,8 +276,9 @@
     } catch (error) {
       modalError.textContent =
         "Unable to load service details. Please try again.";
-      modalError.hidden = false;
+      modalError.hidden = detailRun !== detailSequence;
     } finally {
+      if (detailRun !== detailSequence) return;
       modalLoading.hidden = true;
     }
   });

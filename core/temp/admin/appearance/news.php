@@ -83,11 +83,12 @@ $(document).ready(function(){
       if (willDelete) {
         $.ajax({
           url:  action,
-          type: "GET",
+          type: "POST",
+          data: { _csrf: <?php echo json_encode((string)($_SESSION["news_csrf_token"] ?? "")); ?> },
           dataType: "json",
           cache: false,
-          contentType: false,
-          processData: false
+          contentType: "application/x-www-form-urlencoded; charset=UTF-8",
+          processData: true
         })
         .done(function(result){
           if( result.s == "error" ){

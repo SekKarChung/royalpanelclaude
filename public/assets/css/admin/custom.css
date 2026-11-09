@@ -921,17 +921,17 @@ th {
 }
 @font-face {
     font-family: "Glyphicons Halflings";
-    src: url(https://kurumedya.com/fonts/glyphicons-halflings-regular.eot);
+    src: url(../../../fonts/glyphicons-halflings-regular.eot);
     src:
-        url(https://kurumedya.com/fonts/glyphicons-halflings-regular.eot?#iefix)
+        url(../../../fonts/glyphicons-halflings-regular.eot?#iefix)
             format("embedded-opentype"),
-        url(https://kurumedya.com/fonts/glyphicons-halflings-regular.woff2)
+        url(../../../fonts/glyphicons-halflings-regular.woff2)
             format("woff2"),
-        url(https://kurumedya.com/fonts/glyphicons-halflings-regular.woff)
+        url(../../../fonts/glyphicons-halflings-regular.woff)
             format("woff"),
-        url(https://kurumedya.com/fonts/glyphicons-halflings-regular.ttf)
+        url(../../../fonts/glyphicons-halflings-regular.ttf)
             format("truetype"),
-        url(https://kurumedya.com/fonts/glyphicons-halflings-regular.svg#glyphicons_halflingsregular)
+        url(../../../fonts/glyphicons-halflings-regular.svg#glyphicons_halflingsregular)
             format("svg");
 }
 .glyphicon {
@@ -21032,14 +21032,14 @@ div.iconpicker.right .table-icons {
     font-style: normal;
     font-weight: 400;
     font-display: auto;
-    src: url(https://kurumedya.com/fonts/fa-brands-400.eot);
+    src: url(../../webfonts/fa-brands-400.eot);
     src:
-        url(https://kurumedya.com/fonts/fa-brands-400.eot?#iefix)
+        url(../../webfonts/fa-brands-400.eot?#iefix)
             format("embedded-opentype"),
-        url(https://kurumedya.com/fonts/fa-brands-400.woff2) format("woff2"),
-        url(https://kurumedya.com/fonts/fa-brands-400.woff) format("woff"),
-        url(https://kurumedya.com/fonts/fa-brands-400.ttf) format("truetype"),
-        url(https://kurumedya.com/fonts/fa-brands-400.svg#fontawesome)
+        url(../../webfonts/fa-brands-400.woff2) format("woff2"),
+        url(../../webfonts/fa-brands-400.woff) format("woff"),
+        url(../../webfonts/fa-brands-400.ttf) format("truetype"),
+        url(../../webfonts/fa-brands-400.svg#fontawesome)
             format("svg");
 }
 .fab {
@@ -26035,14 +26035,14 @@ div.iconpicker.right .table-icons {
     font-style: normal;
     font-weight: 400;
     font-display: auto;
-    src: url(https://kurumedya.com/fonts/fa-regular-400.eot);
+    src: url(../../webfonts/fa-regular-400.eot);
     src:
-        url(https://kurumedya.com/fonts/fa-regular-400.eot?#iefix)
+        url(../../webfonts/fa-regular-400.eot?#iefix)
             format("embedded-opentype"),
-        url(https://kurumedya.com/fonts/fa-regular-400.woff2) format("woff2"),
-        url(https://kurumedya.com/fonts/fa-regular-400.woff) format("woff"),
-        url(https://kurumedya.com/fonts/fa-regular-400.ttf) format("truetype"),
-        url(https://kurumedya.com/fonts/fa-regular-400.svg#fontawesome)
+        url(../../webfonts/fa-regular-400.woff2) format("woff2"),
+        url(../../webfonts/fa-regular-400.woff) format("woff"),
+        url(../../webfonts/fa-regular-400.ttf) format("truetype"),
+        url(../../webfonts/fa-regular-400.svg#fontawesome)
             format("svg");
 }
 .far {
@@ -26054,14 +26054,14 @@ div.iconpicker.right .table-icons {
     font-style: normal;
     font-weight: 900;
     font-display: auto;
-    src: url(https://kurumedya.com/fonts/fa-solid-900.eot);
+    src: url(../../webfonts/fa-solid-900.eot);
     src:
-        url(https://kurumedya.com/fonts/fa-solid-900.eot?#iefix)
+        url(../../webfonts/fa-solid-900.eot?#iefix)
             format("embedded-opentype"),
-        url(https://kurumedya.com/fonts/fa-solid-900.woff2) format("woff2"),
-        url(https://kurumedya.com/fonts/fa-solid-900.woff) format("woff"),
-        url(https://kurumedya.com/fonts/fa-solid-900.ttf) format("truetype"),
-        url(https://kurumedya.com/fonts/fa-solid-900.svg#fontawesome)
+        url(../../webfonts/fa-solid-900.woff2) format("woff2"),
+        url(../../webfonts/fa-solid-900.woff) format("woff"),
+        url(../../webfonts/fa-solid-900.ttf) format("truetype"),
+        url(../../webfonts/fa-solid-900.svg#fontawesome)
             format("svg");
 }
 .fa,

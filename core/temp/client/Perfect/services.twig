@@ -152,7 +152,7 @@ window.csrfTokenVal = "{{ csrf_token }}";
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {% for service in category['services'] %}
+                                    {% spaceless %}{% for service in category['services'] %}
                                     <tr
                                         class="service-row"
                                         data-service-id="{{ service['service_id'] }}"
@@ -203,7 +203,7 @@ window.csrfTokenVal = "{{ csrf_token }}";
                                                 data-bld-node="services.details-buttons"
                                                 class="details-button"
                                                 data-service-id="{{ service['service_id'] }}"
-                                                data-service-name="{{ service['service_name']|e('html_attr') }}"
+                                                data-service-name="{{ service['service_name']|e }}"
                                             >
                                                 <i class="fas fa-info-circle" aria-hidden="true"></i>
                                                 <span>{{ lang['neworder.description']|default('Details')|e }}</span>
@@ -211,7 +211,7 @@ window.csrfTokenVal = "{{ csrf_token }}";
                                         </td>
                                     </tr>
                                     {% endfor %}
-                                </tbody>
+                                {% endspaceless %}</tbody>
                             </table>
                         </div>
                     </div>

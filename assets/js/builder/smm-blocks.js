@@ -30,6 +30,49 @@ window.smmBlocksPlugin = function (editor, opts) {
     "template-child-panels-page": true,
   });
 
+  function normalizeBlockStyles(component) {
+    if (Array.isArray(component)) {
+      var arrayChanged = false;
+      var children = component.map(function (child) {
+        var normalized = normalizeBlockStyles(child);
+        if (normalized !== child) arrayChanged = true;
+        return normalized;
+      });
+      return arrayChanged ? children : component;
+    }
+    if (!component || typeof component !== "object") return component;
+    var result = component;
+    if (typeof component.style === "string") {
+      // GrapesJS component JSON expects a style map. Use the browser's CSS
+      // parser so gradients, URLs and semicolons inside values stay intact.
+      var declaration = document.createElement("span").style;
+      declaration.cssText = component.style;
+      var style = {};
+      for (var i = 0; i < declaration.length; i++) {
+        var property = declaration.item(i);
+        style[property] = declaration.getPropertyValue(property) +
+          (declaration.getPropertyPriority(property) ? " !important" : "");
+      }
+      result = Object.assign({}, component, { style: style });
+    }
+    if (component.components) {
+      var normalizedChildren = normalizeBlockStyles(component.components);
+      if (normalizedChildren !== component.components) {
+        if (result === component) result = Object.assign({}, component);
+        result.components = normalizedChildren;
+      }
+    }
+    if (result.style && typeof result.style === "object") {
+      var columns = result.style["grid-template-columns"];
+      if (/^repeat\([34],\s*1fr\)$/.test(columns || "")) {
+        result = Object.assign({}, result, { style: Object.assign({}, result.style, {
+          "grid-template-columns": "repeat(auto-fit, minmax(min(100%, 200px), 1fr))"
+        }) });
+      }
+    }
+    return result;
+  }
+
   function addBuilderBlock(blockId, definition) {
     if (DISABLED_TRANSACTION_BLOCKS[blockId]) {
       return null;
@@ -39,6 +82,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     definition.attributes = Object.assign({}, existingAttrs, {
       "data-id": blockId,
     });
+    definition.content = normalizeBlockStyles(definition.content);
     return bm.add(blockId, definition);
   }
 
@@ -49,6 +93,14 @@ window.smmBlocksPlugin = function (editor, opts) {
   // block element back to its block model.
   function stampBlockDataIds() {
     bm.getAll().each(function (block) {
+      var content = block.get("content");
+      var normalized = normalizeBlockStyles(content);
+      if (normalized && typeof normalized === "object" && !Array.isArray(normalized)) {
+        normalized = Object.assign({}, normalized, { attributes: Object.assign({}, normalized.attributes || {}, {
+          "data-bld-block-id": block.get("id")
+        }) });
+      }
+      if (normalized !== content) block.set("content", normalized);
       var blockAttributes = block.get("attributes") || {};
       if (blockAttributes["data-id"]) return;
       block.set(
@@ -56,6 +108,10 @@ window.smmBlocksPlugin = function (editor, opts) {
         Object.assign({}, blockAttributes, { "data-id": block.get("id") }),
       );
     });
+
+    if (window.ThemeBuilderSectionLibrary) {
+      window.ThemeBuilderSectionLibrary.decorate(editor);
+    }
   }
 
   /* =========================================================
@@ -134,19 +190,29 @@ window.smmBlocksPlugin = function (editor, opts) {
       droppable: true,
       style: {
         width: "100%",
-        "min-height": "100px",
-        padding: "20px",
+        "min-height": "120px",
+        padding: "clamp(24px, 4vw, 40px)",
         "box-sizing": "border-box",
-        border: "1px dashed rgba(14,165,233,0.3)",
-        "border-radius": "8px",
-        background: "rgba(14,165,233,0.02)",
+        border: "1px solid var(--border-color, var(--smm-border, #334155))",
+        "border-radius": "20px",
+        background: "var(--card-bg, var(--smm-surface, #111827))",
+        display: "flex",
+        "flex-direction": "column",
+        gap: "12px",
       },
       components: [
         {
-          tagName: "span",
+          tagName: "h3",
           style:
-            "font-size:12px;color:#93c5fd;display:block;text-align:center;padding:20px 0",
-          content: "Drop blocks here",
+            "font-size:20px;font-weight:700;color:var(--text-primary, var(--smm-text, #f1f5f9));margin:0;line-height:1.3",
+          content: "New section container",
+        },
+        {
+          tagName: "p",
+          style:
+            "font-size:15px;color:#94a3b8;margin:0;line-height:1.65;max-width:68ch",
+          content:
+            "Click to edit this heading and text, or drag more elements into this section.",
         },
       ],
     },
@@ -384,29 +450,29 @@ window.smmBlocksPlugin = function (editor, opts) {
         {
           tagName: "div",
           style:
-            "display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px",
+            "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;margin-bottom:20px",
           components: [
             {
               type: "balance-widget",
               attributes: { "data-gjs-type": "balance-widget" },
               style:
-                "background:#0a0a0a;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.08);padding:20px 24px",
+                "background:var(--card-bg, var(--smm-surface, #111827));border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:22px 24px",
               components: [
                 {
                   tagName: "p",
                   style:
-                    "font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;margin:0 0 6px",
+                    "font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px",
                   content: "YOUR BALANCE",
                 },
                 {
                   tagName: "p",
                   style:
-                    "font-size:32px;font-weight:700;color:#e2e8f0;margin:0",
+                    "font-size:30px;font-weight:750;color:#818cf8;margin:0;line-height:1.15",
                   content: "$0.00",
                 },
                 {
                   tagName: "p",
-                  style: "font-size:12px;color:#475569;margin:6px 0 0",
+                  style: "font-size:13px;color:#94a3b8;margin:8px 0 0",
                   content: "Available funds",
                 },
               ],
@@ -415,23 +481,23 @@ window.smmBlocksPlugin = function (editor, opts) {
               type: "total-spent-card",
               attributes: { "data-gjs-type": "total-spent-card" },
               style:
-                "background:#0a0a0a;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.08);padding:20px 24px",
+                "background:var(--card-bg, var(--smm-surface, #111827));border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:22px 24px",
               components: [
                 {
                   tagName: "p",
                   style:
-                    "font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;margin:0 0 6px",
+                    "font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px",
                   content: "TOTAL SPENT",
                 },
                 {
                   tagName: "p",
                   style:
-                    "font-size:32px;font-weight:700;color:#e2e8f0;margin:0",
+                    "font-size:30px;font-weight:750;color:#f472b6;margin:0;line-height:1.15",
                   content: "$0.00",
                 },
                 {
                   tagName: "p",
-                  style: "font-size:12px;color:#475569;margin:6px 0 0",
+                  style: "font-size:13px;color:#94a3b8;margin:8px 0 0",
                   content: "All time",
                 },
               ],
@@ -440,23 +506,23 @@ window.smmBlocksPlugin = function (editor, opts) {
               type: "active-orders-card",
               attributes: { "data-gjs-type": "active-orders-card" },
               style:
-                "background:#0a0a0a;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.08);padding:20px 24px",
+                "background:var(--card-bg, var(--smm-surface, #111827));border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:22px 24px",
               components: [
                 {
                   tagName: "p",
                   style:
-                    "font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;margin:0 0 6px",
+                    "font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px",
                   content: "ACTIVE ORDERS",
                 },
                 {
                   tagName: "p",
                   style:
-                    "font-size:32px;font-weight:700;color:#e2e8f0;margin:0",
+                    "font-size:30px;font-weight:750;color:#34d399;margin:0;line-height:1.15",
                   content: "0",
                 },
                 {
                   tagName: "p",
-                  style: "font-size:12px;color:#475569;margin:6px 0 0",
+                  style: "font-size:13px;color:#94a3b8;margin:8px 0 0",
                   content: "In progress",
                 },
               ],
@@ -465,23 +531,23 @@ window.smmBlocksPlugin = function (editor, opts) {
               type: "total-orders-card",
               attributes: { "data-gjs-type": "total-orders-card" },
               style:
-                "background:#0a0a0a;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.08);padding:20px 24px",
+                "background:var(--card-bg, var(--smm-surface, #111827));border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:16px;box-shadow:0 8px 24px rgba(0,0,0,.16);padding:22px 24px",
               components: [
                 {
                   tagName: "p",
                   style:
-                    "font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;margin:0 0 6px",
+                    "font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px",
                   content: "TOTAL ORDERS",
                 },
                 {
                   tagName: "p",
                   style:
-                    "font-size:32px;font-weight:700;color:#e2e8f0;margin:0",
+                    "font-size:30px;font-weight:750;color:#38bdf8;margin:0;line-height:1.15",
                   content: "0",
                 },
                 {
                   tagName: "p",
-                  style: "font-size:12px;color:#475569;margin:6px 0 0",
+                  style: "font-size:13px;color:#94a3b8;margin:8px 0 0",
                   content: "Lifetime",
                 },
               ],
@@ -492,26 +558,26 @@ window.smmBlocksPlugin = function (editor, opts) {
           type: "announcement-banner",
           attributes: { "data-gjs-type": "announcement-banner" },
           style:
-            "background:linear-gradient(135deg,#4f46e5,#7c3aed);border-radius:12px;padding:24px 28px;color:#fff;margin-bottom:20px",
+            "background:linear-gradient(135deg,#312e81 0%,#4f46e5 55%,#7c3aed 100%);border:1px solid rgba(165,180,252,0.3);border-radius:18px;padding:28px 32px;color:#fff;margin-bottom:20px",
           components: [
             {
               tagName: "h3",
-              style: "font-size:20px;font-weight:700;margin:0 0 8px;color:#fff",
-              content: "🎉 Welcome to Our SMM Panel!",
+              style: "font-size:22px;font-weight:750;margin:0 0 8px;color:#fff",
+              content: "Welcome back to your dashboard",
             },
             {
               tagName: "p",
               style:
-                "font-size:14px;color:rgba(255,255,255,.85);margin:0 0 16px",
+                "font-size:15px;color:rgba(255,255,255,.88);margin:0 0 18px;line-height:1.6",
               content:
-                "Get the best social media services with instant delivery.",
+                "Check your live balance, track active deliveries, or start a new order in seconds.",
             },
             {
               tagName: "a",
-              attributes: { href: "#" },
+              attributes: { href: "/services" },
               style:
-                "display:inline-block;background:#0a0a0a;color:#818cf8;padding:10px 24px;border-radius:8px;font-weight:600;font-size:14px;text-decoration:none",
-              content: "Get Started",
+                "display:inline-block;background:#ffffff;color:#1e1b4b;padding:11px 24px;border-radius:10px;font-weight:700;font-size:14px;text-decoration:none",
+              content: "Explore services",
             },
           ],
         },
@@ -995,23 +1061,29 @@ window.smmBlocksPlugin = function (editor, opts) {
         "data-bld-type": "section",
         "data-bld-label": "Contact Form",
       },
-      style: "max-width:500px;margin:0 auto",
+      style: "max-width:560px;margin:16px auto",
       components: [
         {
           tagName: "div",
           style:
-            "background:#0a0a0a;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.08);padding:28px",
+            "background:var(--card-bg, var(--smm-surface, #111827));border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:20px;box-shadow:0 12px 32px rgba(0,0,0,.22);padding:32px",
           components: [
+            {
+              tagName: "span",
+              style:
+                "display:inline-block;padding:4px 10px;border-radius:99px;background:rgba(99,102,241,0.14);border:1px solid rgba(129,140,248,0.32);color:#a5b4fc;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:0 0 12px",
+              content: "Support & Enquiries",
+            },
             {
               tagName: "h2",
               style:
-                "font-size:22px;font-weight:700;color:#e2e8f0;margin:0 0 4px",
+                "font-size:24px;font-weight:750;color:var(--text-primary, var(--smm-text, #f1f5f9));margin:0 0 6px",
               content: "Contact Us",
             },
             {
               tagName: "p",
-              style: "font-size:13px;color:#64748b;margin:0 0 20px",
-              content: "We'll get back to you within 24 hours.",
+              style: "font-size:14px;color:#94a3b8;margin:0 0 22px;line-height:1.6",
+              content: "Have a question about services or partnerships? We typically respond within 24 hours.",
             },
             {
               tagName: "label",
@@ -1023,7 +1095,7 @@ window.smmBlocksPlugin = function (editor, opts) {
               tagName: "input",
               attributes: { type: "text", placeholder: "Your name" },
               style:
-                "width:100%;padding:10px 12px;border:1px solid #334155;border-radius:8px;font-size:14px;margin-bottom:16px;box-sizing:border-box",
+                "width:100%;padding:11px 14px;background:rgba(15,23,42,0.75);color:#f1f5f9;border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:10px;font-size:14px;margin-bottom:16px;box-sizing:border-box",
             },
             {
               tagName: "label",
@@ -1035,7 +1107,7 @@ window.smmBlocksPlugin = function (editor, opts) {
               tagName: "input",
               attributes: { type: "email", placeholder: "you@example.com" },
               style:
-                "width:100%;padding:10px 12px;border:1px solid #334155;border-radius:8px;font-size:14px;margin-bottom:16px;box-sizing:border-box",
+                "width:100%;padding:11px 14px;background:rgba(15,23,42,0.75);color:#f1f5f9;border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:10px;font-size:14px;margin-bottom:16px;box-sizing:border-box",
             },
             {
               tagName: "label",
@@ -1047,12 +1119,12 @@ window.smmBlocksPlugin = function (editor, opts) {
               tagName: "textarea",
               attributes: { rows: "4", placeholder: "How can we help?" },
               style:
-                "width:100%;padding:10px 12px;border:1px solid #334155;border-radius:8px;font-size:14px;margin-bottom:20px;box-sizing:border-box;resize:vertical",
+                "width:100%;padding:11px 14px;background:rgba(15,23,42,0.75);color:#f1f5f9;border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:10px;font-size:14px;margin-bottom:20px;box-sizing:border-box;resize:vertical",
             },
             {
               tagName: "button",
               style:
-                "width:100%;padding:12px;background:#4f46e5;color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600",
+                "width:100%;padding:13px 20px;background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff;border:none;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer",
               content: "Send Message",
             },
           ],
@@ -1078,77 +1150,81 @@ window.smmBlocksPlugin = function (editor, opts) {
         {
           tagName: "div",
           style:
-            "display:grid;grid-template-columns:repeat(4,1fr);gap:20px;background:linear-gradient(135deg,#0f172a,#1e293b);border-radius:16px;padding:32px 28px",
+            "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:18px;background:linear-gradient(135deg,#0f172a,#1e1b4b);border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:20px;padding:28px",
           components: [
             {
               tagName: "div",
-              style: "text-align:center",
+              style:
+                "text-align:center;padding:20px 16px;background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.16);border-radius:14px",
               components: [
                 {
                   tagName: "p",
                   style:
-                    "font-size:36px;font-weight:700;color:#10b981;margin:0",
+                    "font-size:34px;font-weight:800;color:#34d399;margin:0;letter-spacing:-0.03em",
                   content: "50K+",
                 },
                 {
                   tagName: "p",
                   style:
-                    "font-size:13px;color:rgba(255,255,255,.6);margin:4px 0 0",
+                    "font-size:13px;font-weight:600;color:#cbd5e1;margin:6px 0 0",
                   content: "Orders Completed",
                 },
               ],
             },
             {
               tagName: "div",
-              style: "text-align:center",
+              style:
+                "text-align:center;padding:20px 16px;background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.16);border-radius:14px",
               components: [
                 {
                   tagName: "p",
                   style:
-                    "font-size:36px;font-weight:700;color:#3b82f6;margin:0",
+                    "font-size:34px;font-weight:800;color:#60a5fa;margin:0;letter-spacing:-0.03em",
                   content: "12K+",
                 },
                 {
                   tagName: "p",
                   style:
-                    "font-size:13px;color:rgba(255,255,255,.6);margin:4px 0 0",
-                  content: "Happy Clients",
+                    "font-size:13px;font-weight:600;color:#cbd5e1;margin:6px 0 0",
+                  content: "Active Clients",
                 },
               ],
             },
             {
               tagName: "div",
-              style: "text-align:center",
+              style:
+                "text-align:center;padding:20px 16px;background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.16);border-radius:14px",
               components: [
                 {
                   tagName: "p",
                   style:
-                    "font-size:36px;font-weight:700;color:#f59e0b;margin:0",
+                    "font-size:34px;font-weight:800;color:#fbbf24;margin:0;letter-spacing:-0.03em",
                   content: "99.9%",
                 },
                 {
                   tagName: "p",
                   style:
-                    "font-size:13px;color:rgba(255,255,255,.6);margin:4px 0 0",
-                  content: "Uptime",
+                    "font-size:13px;font-weight:600;color:#cbd5e1;margin:6px 0 0",
+                  content: "Platform Uptime",
                 },
               ],
             },
             {
               tagName: "div",
-              style: "text-align:center",
+              style:
+                "text-align:center;padding:20px 16px;background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.16);border-radius:14px",
               components: [
                 {
                   tagName: "p",
                   style:
-                    "font-size:36px;font-weight:700;color:#ec4899;margin:0",
+                    "font-size:34px;font-weight:800;color:#f472b6;margin:0;letter-spacing:-0.03em",
                   content: "24/7",
                 },
                 {
                   tagName: "p",
                   style:
-                    "font-size:13px;color:rgba(255,255,255,.6);margin:4px 0 0",
-                  content: "Support",
+                    "font-size:13px;font-weight:600;color:#cbd5e1;margin:6px 0 0",
+                  content: "Dedicated Support",
                 },
               ],
             },
@@ -2458,6 +2534,8 @@ window.smmBlocksPlugin = function (editor, opts) {
       var emptyEl = document.querySelector(".builder-empty-blocks");
       if (emptyEl) emptyEl.remove();
     }
+
+    editor.trigger("smm:library-policy-applied", pageSlug);
   }
 
   // Expose the restriction function so themes-builder.php can call it on page change
@@ -2474,19 +2552,43 @@ window.smmBlocksPlugin = function (editor, opts) {
   /* =========================================================
      HELPER: shared card wrapper style
   ========================================================= */
+  var surfaceVar = "var(--card-bg, var(--smm-surface, #111827))";
+  var borderVar = "var(--border-color, var(--smm-border, #334155))";
+  var textPrimaryVar = "var(--text-primary, var(--smm-text, #f1f5f9))";
+
   var cardStyle = [
-    "background:#0a0a0a",
-    "border-radius:10px",
-    "box-shadow:0 2px 12px rgba(0,0,0,.08)",
-    "padding:20px 24px",
+    "background:" + surfaceVar,
+    "border:1px solid " + borderVar,
+    "border-radius:16px",
+    "box-shadow:0 8px 24px rgba(0,0,0,.16)",
+    "padding:22px 24px",
     "font-family:inherit",
   ].join(";");
 
+  var headerBarStyle =
+    "padding:16px 20px;border-bottom:1px solid " +
+    borderVar +
+    ";display:flex;justify-content:space-between;align-items:center";
+  var h3CardTitleStyle =
+    "font-size:15px;font-weight:700;color:" + textPrimaryVar + ";margin:0";
+  var inputSurfaceStyle =
+    "flex:1;padding:9px 12px;border:1px solid " +
+    borderVar +
+    ";border-radius:8px;font-size:12px;color:" +
+    textPrimaryVar +
+    ";background:rgba(15,23,42,0.55);box-sizing:border-box";
+  var gridAuto200 =
+    "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;width:100%;box-sizing:border-box";
+  var gridAuto260 =
+    "display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;width:100%;box-sizing:border-box";
+
   var labelStyle =
-    "font-size:12px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.05em;margin:0 0 6px";
+    "font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px";
   var valueStyle =
-    "font-size:32px;font-weight:700;color:#e2e8f0;line-height:1.1;margin:0";
-  var subStyle = "font-size:12px;color:#475569;margin:6px 0 0";
+    "font-size:32px;font-weight:750;color:" +
+    textPrimaryVar +
+    ";line-height:1.15;margin:0";
+  var subStyle = "font-size:13px;color:#94a3b8;margin:8px 0 0";
 
   /* =========================================================
      SVG ICONS (media thumbnails for the Block Manager UI)
@@ -2744,11 +2846,11 @@ window.smmBlocksPlugin = function (editor, opts) {
             {
               tagName: "div",
               style:
-                "width:48px;height:48px;border-radius:50%;background:#d1fae5;display:flex;align-items:center;justify-content:center",
+                "width:48px;height:48px;border-radius:14px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);color:#34d399;display:flex;align-items:center;justify-content:center",
               components: [
                 {
                   tagName: "span",
-                  style: "font-size:22px",
+                  style: "font-size:20px;font-weight:700",
                   content: "&#9203;",
                 },
               ],
@@ -2861,11 +2963,11 @@ window.smmBlocksPlugin = function (editor, opts) {
   });
 
   var qofFieldStyle =
-    "width:100%;padding:9px 12px;border:1px solid #e5e7eb;border-radius:6px;font-size:14px;color:#cbd5e1;background:#0a0a0a;box-sizing:border-box;margin-bottom:12px;outline:none";
+    "width:100%;padding:10px 12px;border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:10px;font-size:14px;color:#cbd5e1;background:rgba(15,23,42,0.75);box-sizing:border-box;margin-bottom:12px;outline:none";
   var qofLabelStyle =
     "display:block;font-size:12px;font-weight:600;color:#cbd5e1;margin-bottom:4px";
   var qofBtnStyle =
-    "width:100%;padding:10px;background:#4f46e5;color:#fff;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer";
+    "width:100%;padding:11px;background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer";
 
   // bm.add('quick-order-form') deferred to setTimeout below
 
@@ -2944,47 +3046,52 @@ window.smmBlocksPlugin = function (editor, opts) {
   });
 
   var badgeBase =
-    "display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600";
+    "display:inline-block;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700;letter-spacing:.02em";
   var statusColors = {
-    Pending: "#fef3c7;color:#d97706",
-    Active: "#d1fae5;color:#065f46",
-    Completed: "#dbeafe;color:#1e40af",
-    Partial: "#ede9fe;color:#6d28d9",
-    Cancelled: "#fee2e2;color:#991b1b",
+    Pending: "rgba(245,158,11,0.16);color:#fbbf24;border:1px solid rgba(245,158,11,0.35)",
+    Active: "rgba(16,185,129,0.16);color:#34d399;border:1px solid rgba(16,185,129,0.35)",
+    Completed: "rgba(59,130,246,0.16);color:#60a5fa;border:1px solid rgba(59,130,246,0.35)",
+    Partial: "rgba(139,92,246,0.16);color:#c4b5fd;border:1px solid rgba(139,92,246,0.35)",
+    Cancelled: "rgba(239,68,68,0.16);color:#f87171;border:1px solid rgba(239,68,68,0.35)",
   };
+  var rowCellBorder = "border-bottom:1px solid rgba(148,163,184,0.14)";
 
   function sampleRow(id, service, status) {
-    var bg = statusColors[status] || "#f3f4f6;color:#cbd5e1";
+    var bg =
+      statusColors[status] ||
+      "rgba(148,163,184,0.16);color:#cbd5e1;border:1px solid rgba(148,163,184,0.3)";
     return {
       tagName: "tr",
       components: [
         {
           tagName: "td",
           style:
-            "padding:10px 12px;font-size:13px;color:#cbd5e1;border-bottom:1px solid #f3f4f6",
+            "padding:12px 16px;font-size:13px;font-weight:600;color:#e2e8f0;" +
+            rowCellBorder,
           content: "#" + id,
         },
         {
           tagName: "td",
           style:
-            "padding:10px 12px;font-size:13px;color:#cbd5e1;border-bottom:1px solid #f3f4f6",
+            "padding:12px 16px;font-size:13px;color:#cbd5e1;" + rowCellBorder,
           content: service,
         },
         {
           tagName: "td",
           style:
-            "padding:10px 12px;font-size:13px;color:#64748b;border-bottom:1px solid #f3f4f6",
+            "padding:12px 16px;font-size:13px;color:#94a3b8;" + rowCellBorder,
           content: "https://instagram.com/user",
         },
         {
           tagName: "td",
           style:
-            "padding:10px 12px;font-size:13px;color:#cbd5e1;border-bottom:1px solid #f3f4f6;text-align:center",
+            "padding:12px 16px;font-size:13px;color:#cbd5e1;text-align:center;" +
+            rowCellBorder,
           content: "1,000",
         },
         {
           tagName: "td",
-          style: "padding:10px 12px;border-bottom:1px solid #f3f4f6",
+          style: "padding:12px 16px;" + rowCellBorder,
           components: [
             {
               tagName: "span",
@@ -2996,7 +3103,7 @@ window.smmBlocksPlugin = function (editor, opts) {
         {
           tagName: "td",
           style:
-            "padding:10px 12px;font-size:12px;color:#475569;border-bottom:1px solid #f3f4f6",
+            "padding:12px 16px;font-size:12px;color:#94a3b8;" + rowCellBorder,
           content: "Today",
         },
       ],
@@ -3004,7 +3111,7 @@ window.smmBlocksPlugin = function (editor, opts) {
   }
 
   var thStyle =
-    "padding:10px 12px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.05em;background:#f9fafb;border-bottom:2px solid #e5e7eb;white-space:nowrap";
+    "padding:12px 16px;font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;background:rgba(15,23,42,0.55);border-bottom:1px solid var(--border-color, var(--smm-border, #334155));white-space:nowrap;text-align:left";
 
   // bm.add('recent-orders-table') deferred to setTimeout below
 
@@ -3043,16 +3150,19 @@ window.smmBlocksPlugin = function (editor, opts) {
         {
           tagName: "td",
           style:
-            "padding:10px 12px;font-size:13px;color:#cbd5e1;border-bottom:1px solid #f3f4f6",
+            "padding:12px 16px;font-size:13px;font-weight:600;color:#e2e8f0;" +
+            rowCellBorder,
           content: name,
         },
         {
           tagName: "td",
-          style: "padding:10px 12px;border-bottom:1px solid #f3f4f6",
+          style: "padding:12px 16px;" + rowCellBorder,
           components: [
             {
               tagName: "span",
-              style: badgeBase + ";background:#dbeafe;color:#1e40af",
+              style:
+                badgeBase +
+                ";background:rgba(99,102,241,0.16);color:#a5b4fc;border:1px solid rgba(129,140,248,0.35)",
               content: category,
             },
           ],
@@ -3060,14 +3170,15 @@ window.smmBlocksPlugin = function (editor, opts) {
         {
           tagName: "td",
           style:
-            "padding:10px 12px;font-size:13px;font-weight:600;color:#818cf8;border-bottom:1px solid #f3f4f6",
+            "padding:12px 16px;font-size:13px;font-weight:700;color:#818cf8;" +
+            rowCellBorder,
           content: "$" + price + "/1k",
         },
         {
           tagName: "td",
           style:
-            "padding:10px 12px;font-size:12px;color:#64748b;border-bottom:1px solid #f3f4f6",
-          content: minq + " – " + maxq,
+            "padding:12px 16px;font-size:12px;color:#94a3b8;" + rowCellBorder,
+          content: minq + " \u2013 " + maxq,
         },
       ],
     };
@@ -3195,18 +3306,18 @@ window.smmBlocksPlugin = function (editor, opts) {
           listContainer.components().add({
             tagName: "div",
             style:
-              "border:1px solid #e5e7eb;border-radius:8px;margin-bottom:8px;overflow:hidden",
+              "border:1px solid var(--border-color, var(--smm-border, #334155));background:rgba(15,23,42,0.45);border-radius:12px;margin-bottom:10px;overflow:hidden",
             components: [
               {
                 tagName: "div",
                 style:
-                  "padding:14px 16px;font-size:14px;font-weight:600;color:#e2e8f0;cursor:pointer;display:flex;justify-content:space-between;align-items:center;user-select:none",
+                  "padding:14px 18px;font-size:14px;font-weight:650;color:var(--text-primary, var(--smm-text, #f1f5f9));cursor:pointer;display:flex;justify-content:space-between;align-items:center;user-select:none",
                 content: "Question " + n + " <span>&#9660;</span>",
               },
               {
                 tagName: "div",
                 style:
-                  "padding:0 16px 14px;font-size:13px;color:#64748b;line-height:1.6",
+                  "padding:0 18px 16px;font-size:14px;color:#94a3b8;line-height:1.65",
                 content: "Answer " + n,
               },
             ],
@@ -3225,7 +3336,7 @@ window.smmBlocksPlugin = function (editor, opts) {
   var faqData = [
     {
       q: "How long does it take to deliver orders?",
-      a: "Most orders start within a few minutes and complete within 24–72 hours depending on the service.",
+      a: "Most orders start within a few minutes and complete within 24\u201372 hours depending on the service.",
     },
     {
       q: "What happens if my order doesn't complete?",
@@ -3238,11 +3349,11 @@ window.smmBlocksPlugin = function (editor, opts) {
   ];
 
   var faqItemStyle =
-    "border:1px solid #e5e7eb;border-radius:8px;margin-bottom:8px;overflow:hidden";
+    "border:1px solid var(--border-color, var(--smm-border, #334155));background:rgba(15,23,42,0.45);border-radius:12px;margin-bottom:10px;overflow:hidden";
   var faqQStyle =
-    "padding:14px 16px;font-size:14px;font-weight:600;color:#e2e8f0;cursor:pointer;display:flex;justify-content:space-between;align-items:center;user-select:none";
+    "padding:14px 18px;font-size:14px;font-weight:650;color:var(--text-primary, var(--smm-text, #f1f5f9));cursor:pointer;display:flex;justify-content:space-between;align-items:center;user-select:none";
   var faqAStyle =
-    "padding:0 16px 14px;font-size:13px;color:#64748b;line-height:1.6";
+    "padding:0 18px 16px;font-size:14px;color:#94a3b8;line-height:1.65";
 
   // bm.add('faq-accordion') deferred to setTimeout below
 
@@ -3334,14 +3445,14 @@ window.smmBlocksPlugin = function (editor, opts) {
       style: {
         display: "grid",
         "grid-template-columns": "repeat(12, 1fr)",
-        gap: "16px",
+        gap: "20px",
         width: "100%",
         "box-sizing": "border-box",
-        "min-height": "60px",
-        padding: "8px",
-        background: "rgba(59,130,246,0.03)",
-        border: "1px dashed rgba(59,130,246,0.25)",
-        "border-radius": "8px",
+        "min-height": "80px",
+        padding: "20px",
+        background: "var(--card-bg, var(--smm-surface, #111827))",
+        border: "1px solid var(--border-color, var(--smm-border, #334155))",
+        "border-radius": "18px",
       },
       components: [
         {
@@ -3351,19 +3462,28 @@ window.smmBlocksPlugin = function (editor, opts) {
           droppable: true,
           style: {
             "grid-column": "span 6",
-            "min-height": "60px",
-            background: "rgba(59,130,246,0.04)",
-            border: "1px dashed rgba(59,130,246,0.2)",
-            "border-radius": "6px",
+            "min-height": "96px",
+            padding: "20px",
+            background: "rgba(15, 23, 42, 0.45)",
+            border: "1px solid var(--border-color, var(--smm-border, #334155))",
+            "border-radius": "14px",
             display: "flex",
-            "align-items": "center",
-            "justify-content": "center",
+            "flex-direction": "column",
+            gap: "8px",
+            "box-sizing": "border-box",
           },
           components: [
             {
-              tagName: "span",
-              style: "font-size:12px;color:#93c5fd",
-              content: "Drop here (6 cols)",
+              tagName: "h4",
+              style:
+                "font-size:17px;font-weight:700;color:var(--text-primary, var(--smm-text, #f1f5f9));margin:0;line-height:1.35",
+              content: "Left column",
+            },
+            {
+              tagName: "p",
+              style: "font-size:14px;color:#94a3b8;margin:0;line-height:1.6",
+              content:
+                "Edit this text or drag any element into this column.",
             },
           ],
         },
@@ -3374,19 +3494,28 @@ window.smmBlocksPlugin = function (editor, opts) {
           droppable: true,
           style: {
             "grid-column": "span 6",
-            "min-height": "60px",
-            background: "rgba(59,130,246,0.04)",
-            border: "1px dashed rgba(59,130,246,0.2)",
-            "border-radius": "6px",
+            "min-height": "96px",
+            padding: "20px",
+            background: "rgba(15, 23, 42, 0.45)",
+            border: "1px solid var(--border-color, var(--smm-border, #334155))",
+            "border-radius": "14px",
             display: "flex",
-            "align-items": "center",
-            "justify-content": "center",
+            "flex-direction": "column",
+            gap: "8px",
+            "box-sizing": "border-box",
           },
           components: [
             {
-              tagName: "span",
-              style: "font-size:12px;color:#93c5fd",
-              content: "Drop here (6 cols)",
+              tagName: "h4",
+              style:
+                "font-size:17px;font-weight:700;color:var(--text-primary, var(--smm-text, #f1f5f9));margin:0;line-height:1.35",
+              content: "Right column",
+            },
+            {
+              tagName: "p",
+              style: "font-size:14px;color:#94a3b8;margin:0;line-height:1.6",
+              content:
+                "Place a second card, image, or button side-by-side here.",
             },
           ],
         },
@@ -3428,7 +3557,7 @@ window.smmBlocksPlugin = function (editor, opts) {
             type: "text",
             name: "padding",
             label: "Padding (CSS)",
-            default: "8px",
+            default: "20px",
             changeProp: 1,
           },
         ],
@@ -3455,7 +3584,20 @@ window.smmBlocksPlugin = function (editor, opts) {
       attributes: { "data-gjs-type": "column-block" },
       droppable: true,
       style:
-        "flex:0 0 calc(50% - 8px);min-height:80px;background:rgba(79,70,229,.04);border:1px dashed #c7d2fe;border-radius:6px;box-sizing:border-box;padding:8px",
+        "grid-column:span 6;min-height:100px;background:var(--card-bg, var(--smm-surface, #111827));border:1px solid var(--border-color, var(--smm-border, #334155));border-radius:14px;box-sizing:border-box;padding:20px;display:flex;flex-direction:column;gap:8px",
+      components: [
+        {
+          tagName: "h4",
+          style:
+            "font-size:17px;font-weight:700;color:var(--text-primary, var(--smm-text, #f1f5f9));margin:0;line-height:1.35",
+          content: "Column container",
+        },
+        {
+          tagName: "p",
+          style: "font-size:14px;color:#94a3b8;margin:0;line-height:1.6",
+          content: "Drag elements into this column or click to edit this text.",
+        },
+      ],
     },
   });
 
@@ -3701,6 +3843,463 @@ window.smmBlocksPlugin = function (editor, opts) {
     },
   });
 
+  // Curated editable layouts: native components, no scripts or duplicate forms.
+  // Styles travel with each component, including in saved reusable sections.
+  var design = {
+    ink: "var(--text-primary, var(--smm-text, #f1f5f9))",
+    muted: "var(--text-secondary, var(--smm-muted, #94a3b8))",
+    surface: "var(--card-bg, var(--smm-surface, #111827))",
+    subSurface: "rgba(15, 23, 42, 0.55)",
+    border: "var(--border-color, var(--smm-border, #334155))",
+    accent: "var(--primary-color, var(--smm-primary, #6366f1))"
+  };
+  function copyStyle(base, extra) { return Object.assign({}, base, extra || {}); }
+  function textNode(tag, content, extra) {
+    return { tagName: tag, content: content, style: copyStyle({
+      margin: "0", color: design.ink, "line-height": "1.65",
+      "overflow-wrap": "anywhere", "font-family": "inherit"
+    }, extra) };
+  }
+  function titleNode(content) {
+    return textNode("h2", content, { "font-size": "clamp(24px, 4vw, 36px)",
+      "font-weight": "750", "letter-spacing": "-0.03em", "line-height": "1.2" });
+  }
+  function actionNode(label, href) {
+    return { tagName: "a", content: label, attributes: { href: href }, style: {
+      display: "inline-flex", "align-items": "center", "justify-content": "center",
+      padding: "12px 22px", "min-height": "44px", "box-sizing": "border-box",
+      "max-width": "100%", "white-space": "normal", "text-align": "center",
+      background: "linear-gradient(135deg, #4f46e5, #6366f1)", color: "#ffffff",
+      "border-radius": "12px", "box-shadow": "0 6px 18px rgba(79, 70, 229, 0.28)",
+      "font-size": "14px", "font-weight": "700", "text-decoration": "none",
+      "line-height": "1.4", "overflow-wrap": "anywhere"
+    } };
+  }
+  function cardNode(title, description, number) {
+    var badgeLabel = number || "HIGHLIGHT";
+    return { tagName: "div", style: { padding: "24px", background: design.subSurface,
+      border: "1px solid " + design.border, "border-radius": "18px", "min-width": "0",
+      "box-shadow": "0 8px 24px rgba(0, 0, 0, 0.14)",
+      display: "flex", "flex-direction": "column", gap: "12px", "box-sizing": "border-box" },
+      components: [
+        textNode("span", badgeLabel, {
+          display: "inline-flex", "align-items": "center", "justify-content": "center",
+          "align-self": "flex-start", padding: "4px 10px", "border-radius": "99px",
+          background: "rgba(99, 102, 241, 0.15)", border: "1px solid rgba(129, 140, 248, 0.35)",
+          color: "#a5b4fc", "font-size": "11px", "font-weight": "700", "letter-spacing": "0.08em",
+          "text-transform": "uppercase", "line-height": "1.3"
+        }),
+        textNode("h3", title, { "font-size": "19px", "font-weight": "700", "line-height": "1.3" }),
+        textNode("p", description, { "font-size": "15px", color: design.muted })
+      ] };
+  }
+  function gridNode(cards) {
+    return { tagName: "div", style: { display: "grid", gap: "18px",
+      "grid-template-columns": "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
+      "min-width": "0" }, components: cards };
+  }
+  function sectionNode(label, eyebrow, title, description, children) {
+    return { type: "bld-section", tagName: "section", attributes: {
+      "data-bld-type": "section", "data-bld-label": label }, style: {
+      padding: "clamp(24px, 5vw, 52px)", margin: "16px 0", width: "100%",
+      "box-sizing": "border-box", "border-radius": "24px",
+      border: "1px solid " + design.border, background: design.surface,
+      "box-shadow": "0 12px 32px rgba(0, 0, 0, 0.18)",
+      display: "flex", "flex-direction": "column", gap: "24px", "min-width": "0"
+    }, components: [{ tagName: "div", style: { display: "flex", "flex-direction": "column",
+      gap: "12px", "max-width": "720px" }, components: [
+      textNode("p", eyebrow, {
+        display: "inline-flex", "align-self": "flex-start", padding: "5px 12px",
+        "border-radius": "99px", background: "rgba(99, 102, 241, 0.14)",
+        border: "1px solid rgba(129, 140, 248, 0.32)", color: "#a5b4fc",
+        "font-size": "11px", "font-weight": "700", "letter-spacing": "0.1em",
+        "text-transform": "uppercase", "line-height": "1.3"
+      }),
+      titleNode(title),
+      textNode("p", description, { "font-size": "16px", color: design.muted })
+    ] }].concat(children) };
+  }
+  function stepsSection(label, title, description, items) {
+    return sectionNode(label, "Step-by-step guide", title, description,
+      [gridNode(items.map(function (item, index) {
+        return cardNode(item[0], item[1], "STEP 0" + (index + 1));
+      }))]);
+  }
+  var curatedSections = [
+    ["section-getting-started", "Getting started", stepsSection("Getting started", "Your next steps, made simple",
+      "Everything you need to begin is right here.", [["Explore services", "Compare available services and read their descriptions before choosing."],
+      ["Add your balance", "Choose an available payment method on the Add funds page."],
+      ["Place your first order", "Enter the required link and quantity, then review the details before submitting."]])],
+    ["section-order-guide", "Order checklist", stepsSection("Order checklist", "A quick check before you order",
+      "A few small details can help your order go smoothly.", [["Read the description", "Check the service requirements, minimum quantity and delivery information."],
+      ["Use the correct link", "Paste the exact public profile or post link requested by the service."],
+      ["Review your details", "Confirm the selected service, link and quantity in the order form."]])],
+    ["section-order-status-guide", "Order status guide", stepsSection("Order status guide", "Understand your order progress",
+      "Use the order list to follow each order and find its latest status.", [["Pending or processing", "Your order is waiting to start or is being prepared."],
+      ["In progress", "Delivery has started. Check your order details for updates."],
+      ["Need a hand?", "If something looks wrong, include the order ID when you contact support."]])],
+    ["section-funds-guide", "Payment guidance", stepsSection("Payment guidance", "Add funds with confidence",
+      "Use the payment options provided in the form below.", [["Choose a method", "Read the instructions for the payment method you select."],
+      ["Check the amount", "Confirm the currency, amount and any displayed fees before paying."],
+      ["Keep your reference", "Save the transaction reference in case you need help with your payment."]])],
+    ["section-support-guide", "Better support requests", stepsSection("Better support requests", "Help us help you",
+      "A clear support request makes it easier to understand what happened.", [["Choose a clear subject", "Briefly describe the issue, such as an order question or a payment query."],
+      ["Include useful details", "Add the order ID or payment reference and explain what you expected."],
+      ["Follow the conversation", "Check your ticket for replies. Keep passwords and private payment details out of messages."]])],
+    ["section-account-help", "Account help", sectionNode("Account help", "Your account", "Welcome back. Pick up where you left off.",
+      "Sign in using the form on this page to manage your orders and account.",
+      [gridNode([cardNode("New here?", "Create an account to start exploring the panel.", "NEW ACCOUNT"),
+        cardNode("Forgot your password?", "Use the password reset option to recover access safely.", "RECOVERY")])])],
+    ["section-signup-intro", "Signup introduction", sectionNode("Signup introduction", "Get started", "One account. A simpler way to manage your orders.",
+      "Create your account using the signup form, then explore the services available to you.",
+      [gridNode([cardNode("Browse before ordering", "Read service descriptions and compare options.", "CATALOGUE"),
+        cardNode("Stay organised", "Follow your orders and manage your balance in one place.", "DASHBOARD"),
+        cardNode("Ask for help", "Use support tickets when you need assistance.", "SUPPORT")])])],
+    ["section-account-security", "Account security tips", sectionNode("Account security tips", "Account security", "Keep access to your account safe",
+      "A little care helps protect your account and personal information.",
+      [gridNode([cardNode("Use a unique password", "Choose a password you do not use on other websites.", "PASSWORD"),
+        cardNode("Keep credentials private", "Never share your password or verification code in a support ticket.", "PRIVACY"),
+        cardNode("Verify account alerts", "Check your account email regularly for sign-in or password notices.", "ALERTS")])])],
+    ["section-api-guide", "API getting started", stepsSection("API getting started", "Connect your workflow",
+      "Use the API documentation on this page for the supported endpoints and request formats.",
+      [["Read the documentation", "Check the authentication format and the available API actions."],
+       ["Protect your API key", "Store your key securely and keep it out of public code or screenshots."],
+       ["Start with a small request", "Review the response and error handling before scaling your integration."]])],
+    ["section-referral-guide", "Referral steps", stepsSection("Referral steps", "Share your invitation",
+      "Read the referral terms on this page before sharing your personal link.",
+      [["Find your link", "Copy your personal referral link from the referral tools."],
+       ["Share thoughtfully", "Send your link to people who may find the panel useful."],
+       ["Follow your activity", "Check the referral information shown in your account for updates."]])],
+    ["section-service-benefits", "Service discovery", sectionNode("Service discovery", "Explore the catalogue", "Find the right service for your next project",
+      "Compare options carefully and choose a service that matches your needs.",
+      [gridNode([cardNode("Clear descriptions", "Understand requirements and delivery details before ordering.", "CLARITY"),
+        cardNode("Flexible quantities", "Check each service's minimum and maximum order quantities.", "FLEXIBLE"),
+        cardNode("Easy tracking", "Return to your orders page to follow delivery progress.", "LIVE STATUS")])])],
+    ["section-help-intro", "Help centre introduction", sectionNode("Help centre introduction", "Help centre", "Answers for your next step",
+      "Start with the questions below. If you still need help, contact support with a clear description of your issue.",
+      [gridNode([cardNode("Ordering", "Learn how to choose a service and prepare your order details.", "ORDERS"),
+        cardNode("Payments", "Find information about balances and available payment methods.", "BALANCE"),
+        cardNode("Your account", "Get help with signing in and managing access.", "ACCESS")])])],
+    ["section-terms-intro", "Terms introduction", sectionNode("Terms introduction", "Before you begin", "Know what to expect",
+      "Read the terms below before using the panel. Contact support if any part is unclear.",
+      [gridNode([cardNode("Service requirements", "Review service descriptions and the terms that apply to your orders.", "GUIDELINES"),
+        cardNode("Account responsibility", "Keep your account details accurate and your login credentials secure.", "SAFETY")])])],
+    ["section-news-intro", "News introduction", sectionNode("News introduction", "From the panel", "Updates, guides and useful ideas",
+      "Explore the latest published articles, service releases, and practical campaign tips below.",
+      [gridNode([cardNode("Service updates", "New catalog additions, speed improvements, and category announcements.", "RELEASES"),
+        cardNode("Growth guides", "Practical tips for planning campaigns and choosing the right delivery speed.", "GUIDES"),
+        cardNode("Platform notices", "Important maintenance windows, billing updates, and account tips.", "NOTICES")])])],
+    ["section-article-callout", "Article callout", sectionNode("Article callout", "A useful reminder", "Put what you learned into practice",
+      "Explore the service catalogue and read the descriptions before planning your next order.", [actionNode("Explore services", "/services")])],
+    ["section-subscription-guide", "Scheduled orders guide", stepsSection("Scheduled orders guide", "Plan your recurring delivery",
+      "Review the available options in the form or list on this page.", [["Check the settings", "Read the quantity, interval and scheduling requirements."],
+      ["Review your schedule", "Confirm the timing and limits before starting."],
+      ["Monitor activity", "Check your recurring orders for progress and changes."]])],
+    ["section-reseller-guide", "Reseller introduction", stepsSection("Reseller introduction", "Plan your own panel",
+      "Review the child panel details and requirements on this page before proceeding.", [["Review the offer", "Understand what is included, the price and the panel requirements."],
+      ["Prepare your details", "Have your domain and the requested configuration ready."],
+      ["Follow the instructions", "Use the existing form and contact support if you need clarification."]])],
+    ["section-footer-help", "Footer support strip", sectionNode("Footer support strip", "Need a hand?", "We're here to help you find your next step",
+      "Browse common questions or open a support ticket from your account.", [actionNode("Read common questions", "/faq")])],
+    ["section-platform-showcase", "Social platforms showcase", sectionNode("Social platforms showcase", "Supported networks", "Campaigns across every major social platform",
+      "Browse dedicated categories for creators, brands, and agencies with clear delivery speeds on every service.",
+      [gridNode([
+        cardNode("Instagram", "Reels views, profile followers, story engagement, and post reach.", "IG"),
+        cardNode("TikTok", "Short-form video views, creator followers, shares, and live engagement.", "TT"),
+        cardNode("YouTube", "Channel subscribers, watch-time packages, video likes, and shorts reach.", "YT"),
+        cardNode("Telegram", "Channel members, post views, reactions, and community growth options.", "TG"),
+        cardNode("X / Twitter", "Post impressions, profile followers, reposts, and space listeners.", "X"),
+        cardNode("Spotify & Audio", "Track plays, playlist followers, artist listeners, and podcast reach.", "SP")
+      ])])],
+    ["section-how-it-works", "How ordering works", sectionNode("How ordering works", "Simple workflow", "Launch your campaign in three quick steps",
+      "No complicated setup required. Pick a service, paste your public link, and track progress live from your dashboard.",
+      [gridNode([
+        cardNode("Pick a service", "Filter by social network and read the service notes for speed and start time.", "STEP 01"),
+        cardNode("Paste your link", "Enter your public profile or post URL and choose the exact quantity you need.", "STEP 02"),
+        cardNode("Track live delivery", "Watch your order move from pending to completed right on your Orders page.", "STEP 03")
+      ]), actionNode("Place an order", "/neworder")])],
+    ["section-trust-guarantees", "Service guarantees & trust", sectionNode("Service guarantees & trust", "Why customers choose us", "Built for reliable delivery and peace of mind",
+      "Every order is backed by transparent status tracking, clear service notes, and responsive support.",
+      [gridNode([
+        cardNode("Fast automated start", "Orders are queued immediately so your campaigns begin without manual delays.", "INSTANT QUEUE"),
+        cardNode("Refill protection", "Eligible services include clearly marked refill coverage right on your orders list.", "REFILL READY"),
+        cardNode("No password needed", "We only ever ask for your public post or profile link — never your login credentials.", "100% SAFE"),
+        cardNode("Dedicated support team", "Open a ticket anytime with your order ID for fast, personal assistance.", "24/7 HELP")
+      ])])],
+    ["section-payment-methods", "Accepted payment methods", sectionNode("Accepted payment methods", "Instant balance top-ups", "Flexible ways to fund your account",
+      "Add balance anytime using our supported checkout gateways. Your funds are credited automatically once confirmed.",
+      [gridNode([
+        cardNode("Cards & digital wallets", "Fast checkout with major debit/credit cards and supported regional wallets.", "INSTANT"),
+        cardNode("Crypto & global transfers", "Top up with popular cryptocurrencies and international payment options.", "GLOBAL"),
+        cardNode("Automatic balance credit", "Your account balance updates automatically as soon as payment is confirmed.", "AUTO CREDIT")
+      ])])],
+    ["section-reseller-benefits", "Reseller & VIP perks", sectionNode("Reseller & VIP perks", "Scale your agency", "Everything you need to run a high-volume SMM business",
+      "Connect via API or launch a white-label child panel with automated order fulfilment.",
+      [gridNode([
+        cardNode("Wholesale reseller rates", "Access competitive per-1,000 pricing designed for agencies and bulk buyers.", "WHOLESALE"),
+        cardNode("Full API automation", "Sync services, submit orders, and check statuses automatically from your own site.", "REST API"),
+        cardNode("White-label child panel", "Use your own domain, branding, and custom pricing while we handle the infrastructure.", "WHITE LABEL")
+      ])])],
+    ["section-support-channels", "Support channels & response times", sectionNode("Support channels & response times", "Customer care", "How to get the fastest resolution for your request",
+      "Our support team reviews tickets in the order they arrive. Include your order ID or transaction reference for priority handling.",
+      [gridNode([
+        cardNode("Order delivery questions", "Share the Order ID from your Orders page so our team can inspect the delivery log.", "ORDER ID"),
+        cardNode("Balance & payment help", "Include your payment gateway name, amount, and transaction reference number.", "BILLING"),
+        cardNode("Service & API enquiries", "Ask about bulk volume, custom child panels, or API integration details.", "PARTNERS")
+      ])])],
+    ["section-api-examples", "API endpoints overview", sectionNode("API endpoints overview", "Developer reference", "Standard HTTP POST endpoints for your integration",
+      "Send requests to our API URL using your secret API key. All responses are returned in clean JSON format.",
+      [gridNode([
+        cardNode("action = services", "Fetch the complete list of active services, categories, rates, and min/max limits.", "GET CATALOGUE"),
+        cardNode("action = add", "Submit a new order by passing the service ID, target link, and desired quantity.", "CREATE ORDER"),
+        cardNode("action = status", "Query the live status, start count, and remaining quantity for one or more order IDs.", "CHECK STATUS"),
+        cardNode("action = balance", "Retrieve your current available account balance and currency code.", "GET BALANCE")
+      ])])],
+    ["section-coupon-guide", "Redeeming promo codes", stepsSection("Redeeming promo codes", "How to apply your voucher or promo code",
+      "Have a promotional code? Follow these three steps to credit the bonus directly to your account balance.",
+      [["Enter your code", "Type or paste your exact promo code into the coupon field on this page."],
+       ["Redeem instantly", "Submit the form to validate the code and apply the credit to your balance."],
+       ["Use on any service", "Your bonus funds are added to your main balance and ready for your next order."]])],
+    ["section-header-promo", "Top announcement strip", sectionNode("Top announcement strip", "Limited-time update", "New high-speed services and instant balance bonuses are live",
+      "Explore our updated catalogue or top up your account balance to get started right away.", [actionNode("View services", "/services")])],
+    ["section-footer-links", "Footer summary & quick links", sectionNode("Footer summary & quick links", "Stay connected", "Quick navigation and helpful resources",
+      "Bookmark your most-used pages or reach out to our support team whenever you need assistance.",
+      [gridNode([
+        cardNode("Popular pages", "Jump straight to New Order, Services Catalogue, Add Funds, or Order History.", "NAVIGATION"),
+        cardNode("Developer & Reseller", "Connect your store with our REST API or launch your own branded child panel.", "SOLUTIONS"),
+        cardNode("Help & Policies", "Read our FAQ, review the Terms of Service, or open a 24/7 support ticket.", "SUPPORT")
+      ])])]
+  ];
+  function styleTree(node, color) {
+    if (node.style && node.style.color) node.style.color = color;
+    if (Array.isArray(node.components)) node.components.forEach(function (child) { styleTree(child, color); });
+  }
+  function splitDesign(section, tinted) {
+    var intro = section.components[0];
+    var body = { tagName: "div", style: { flex: "1 1 340px", "min-width": "0",
+      display: "flex", "flex-direction": "column", gap: "16px" }, components: section.components.slice(1) };
+    intro.style = copyStyle(intro.style, { flex: "1 1 280px", "max-width": "none",
+      padding: "28px", "box-sizing": "border-box", "border-radius": "20px",
+      background: design.subSurface, border: "1px solid " + design.border });
+    if (tinted) {
+      intro.style.background = "linear-gradient(145deg, #1e1b4b, #312e81 60%, #4338ca)";
+      intro.style.border = "1px solid rgba(165, 180, 252, 0.3)";
+      styleTree(intro, "#ffffff");
+    }
+    section.style = copyStyle(section.style, { "flex-direction": "row", "flex-wrap": "wrap",
+      "align-items": "stretch", gap: "28px", padding: "clamp(20px, 4vw, 36px)" });
+    section.components = [intro, body];
+    return section;
+  }
+  function checklistDesign(section) {
+    var list = section.components[1];
+    if (!list || !Array.isArray(list.components)) return section;
+    list.style = { display: "flex", "flex-direction": "column", gap: "12px", "min-width": "0" };
+    list.components.forEach(function (card, index) {
+      card.style = { display: "grid", "grid-template-columns": "48px minmax(0, 1fr)",
+        "column-gap": "18px", "row-gap": "6px", padding: "20px 22px", "min-width": "0",
+        "border-radius": "16px", background: design.subSurface,
+        border: "1px solid " + design.border };
+      card.components[0].content = "0" + (index + 1);
+      card.components[0].style = { "grid-row": "span 2", width: "44px", height: "44px",
+        display: "flex", "align-items": "center", "justify-content": "center",
+        "border-radius": "14px", border: "1px solid rgba(129, 140, 248, 0.4)",
+        "font-size": "14px", "font-weight": "800", color: "#a5b4fc",
+        background: "rgba(99, 102, 241, 0.16)", padding: "0" };
+      card.components[1].style["font-size"] = "18px";
+      card.components[2].style["font-size"] = "15px";
+    });
+    return section;
+  }
+  function bannerDesign(section, compact) {
+    section.style = copyStyle(section.style, {
+      background: "linear-gradient(125deg, #172554 0%, #312e81 55%, #4338ca 100%)",
+      border: "1px solid rgba(165, 180, 252, 0.32)",
+      padding: compact ? "26px 30px" : "clamp(28px, 5vw, 52px)"
+    });
+    styleTree(section.components[0], "#ffffff");
+    if (compact) {
+      section.style["flex-direction"] = "row";
+      section.style["flex-wrap"] = "wrap";
+      section.style["align-items"] = "center";
+      section.style["justify-content"] = "space-between";
+      section.components[0].style.flex = "1 1 280px";
+      section.components[0].components[1].style["font-size"] = "clamp(20px, 3vw, 26px)";
+    }
+    return section;
+  }
+  var layoutFamilies = {
+    "section-getting-started": "cards", "section-order-guide": "checklist",
+    "section-order-status-guide": "checklist", "section-funds-guide": "split",
+    "section-support-guide": "checklist", "section-account-help": "split-tinted",
+    "section-signup-intro": "split-tinted", "section-account-security": "cards",
+    "section-api-guide": "checklist", "section-referral-guide": "split-tinted",
+    "section-service-benefits": "cards", "section-help-intro": "split",
+    "section-terms-intro": "split", "section-news-intro": "banner",
+    "section-article-callout": "compact", "section-subscription-guide": "checklist",
+    "section-reseller-guide": "split-tinted", "section-footer-help": "compact",
+    "section-platform-showcase": "cards", "section-how-it-works": "cards",
+    "section-trust-guarantees": "cards", "section-payment-methods": "split",
+    "section-reseller-benefits": "split-tinted", "section-support-channels": "cards",
+    "section-api-examples": "cards", "section-coupon-guide": "checklist",
+    "section-header-promo": "compact", "section-footer-links": "cards"
+  };
+  curatedSections.forEach(function (entry) {
+    var family = layoutFamilies[entry[0]];
+    var content = entry[2];
+    if (entry[0] === "section-platform-showcase" && content.components[1] && Array.isArray(content.components[1].components)) {
+      var platformColors = ["#db2777", "#0f172a", "#dc2626", "#0284c7", "#334155", "#16a34a"];
+      content.components[1].components.forEach(function (card, idx) {
+        card.components[0].style = {
+          display: "flex", width: "44px", height: "44px", "align-items": "center",
+          "justify-content": "center", "border-radius": "12px",
+          background: platformColors[idx] || "#4f46e5", color: "#ffffff",
+          border: "1px solid rgba(255,255,255,0.18)", "font-size": "14px", "font-weight": "800"
+        };
+      });
+    }
+    if (family === "checklist") content = checklistDesign(content);
+    if (family === "split" || family === "split-tinted") content = splitDesign(content, family === "split-tinted");
+    if (family === "banner" || family === "compact") content = bannerDesign(content, family === "compact");
+    addBuilderBlock(entry[0], { label: entry[1], category: "Page Templates",
+      bldStaticPreview: true, bldLayoutFamily: family, content: content });
+  });
+
+  // Refresh existing static templates while retaining their familiar IDs.
+  var refreshedTemplates = {
+    "template-services-grid": sectionNode("Services grid", "Our services", "Explore your next opportunity",
+      "Read each service description in the catalogue for pricing and delivery details.",
+      [gridNode([cardNode("Instagram", "Explore services for your Instagram content.", "IG"),
+        cardNode("TikTok", "Find options for your TikTok projects.", "TT"), cardNode("YouTube", "Discover services for your video content.", "YT")])]),
+    "template-faq-section": sectionNode("FAQ cards", "Common questions", "A little clarity goes a long way",
+      "Edit these answers to match the way your panel works.", [gridNode([
+        cardNode("How do I place an order?", "Choose a service, read its description and enter the required details in the order form.", "ORDERING"),
+        cardNode("Where can I track my order?", "Open the Orders page to view the latest status and order details.", "TRACKING"),
+        cardNode("How can I get help?", "Open a support ticket with your order ID or payment reference and a description of the issue.", "SUPPORT")])]),
+    "template-blog-page": sectionNode("Article layout", "Guides & ideas", "Your article title goes here",
+      "Add a short introduction that tells readers what they will learn.", [
+        textNode("h3", "Start with the essentials", { "font-size": "24px", "font-weight": "700" }),
+        textNode("p", "Share your main idea here. Keep each paragraph focused on one point and give readers practical details they can use.", { "font-size": "17px", "max-width": "720px" }),
+        cardNode("Key takeaway", "Add a concise summary or one useful action for your reader.", "SUMMARY")])
+  };
+  refreshedTemplates["template-services-grid"].components[1].components.forEach(function (card, index) {
+    card.components[0].content = ["IG", "TT", "YT"][index];
+    card.components[0].style = { display: "flex", width: "48px", height: "48px",
+      "align-items": "center", "justify-content": "center", "border-radius": "14px",
+      background: ["#be185d", "#334155", "#b91c1c"][index], color: "#ffffff",
+      "font-size": "15px", "font-weight": "750" };
+  });
+  refreshedTemplates["template-pricing-table"] = sectionNode("Pricing plans", "Compare your options",
+    "A plan for your next step", "Example plans: replace the prices and details with your own offers before publishing.",
+    [gridNode(["Starter", "Growth", "Scale"].map(function (name, index) {
+      var card = cardNode(name, ["For smaller projects and a simple starting point.",
+        "For an active schedule and growing projects.", "For larger projects with more demanding needs."][index], "PLAN 0" + (index + 1));
+      card.components.push(textNode("p", ["$10", "$30", "$60"][index], {
+        "font-size": "36px", "font-weight": "750", "letter-spacing": "-0.04em" }));
+      card.components.push(textNode("p", "Example price \u00b7 edit to match your offer", { "font-size": "13px", color: design.muted }));
+      card.components.push(actionNode("Browse services", "/services"));
+      if (index === 1) card.style.border = "2px solid " + design.accent;
+      return card;
+    }))]);
+  var featureContent = gridNode([cardNode("Clear service details", "Read requirements and delivery information before you order.", "01"),
+    cardNode("Easy order tracking", "Follow progress from your account's order list.", "02"),
+    cardNode("Help when you need it", "Send a support ticket with the details of your question.", "03")]);
+  featureContent.type = "feature-cards-row";
+  refreshedTemplates["feature-cards-row"] = featureContent;
+  var welcomeContent = sectionNode("Welcome banner", "Your next project starts here", "A simpler way to manage your social media orders",
+    "Explore services, compare options and track your progress from one account.", [actionNode("Explore services", "/services")]);
+  welcomeContent.type = "hero-section";
+  welcomeContent.style.background = "linear-gradient(135deg, #172554, #312e81)";
+  function welcomeInk(node) {
+    if (node.style && node.style.color) node.style.color = "#ffffff";
+    if (Array.isArray(node.components)) node.components.forEach(welcomeInk);
+  }
+  welcomeInk(welcomeContent);
+  refreshedTemplates["hero-section"] = welcomeContent;
+  Object.keys(refreshedTemplates).forEach(function (id) {
+    var block = bm.get(id);
+    if (block) block.set({ content: normalizeBlockStyles(refreshedTemplates[id]), bldStaticPreview: true });
+  });
+  // Typography follows the page palette; actions and spacing are useful immediately.
+  function improveBasic(id, style, content) {
+    var block = bm.get(id);
+    if (!block) return;
+    var value = normalizeBlockStyles(block.get("content"));
+    value = Object.assign({}, value, { style: copyStyle(value.style, style) });
+    if (content !== undefined) value.content = content;
+    block.set("content", value);
+  }
+  improveBasic("smm-text", { color: design.ink, "font-size": "16px", "line-height": "1.75",
+    padding: "0", margin: "0 0 16px", "max-width": "72ch", "overflow-wrap": "anywhere" },
+    "Share a short introduction, explain a benefit, or help your customers take their next step.");
+  improveBasic("smm-heading", { color: design.ink, "font-size": "clamp(24px, 4vw, 36px)",
+    "font-weight": "750", "letter-spacing": "-0.03em", "line-height": "1.2", "overflow-wrap": "anywhere" }, "Make your next step simple");
+  improveBasic("smm-button", actionNode("Get started", "#").style, "Get started");
+  improveBasic("smm-link", { color: "#818cf8", "font-size": "16px", "font-weight": "650",
+    "text-decoration": "underline", "text-underline-offset": "4px", "line-height": "1.6", "overflow-wrap": "anywhere" }, "Learn more \u2192");
+  improveBasic("smm-image", { width: "100%", "max-width": "640px", "border-radius": "18px",
+    "object-fit": "cover", border: "1px solid " + design.border, "box-shadow": "0 10px 28px rgba(0, 0, 0, 0.18)" });
+  var imageBlock = bm.get("smm-image");
+  if (imageBlock) {
+    var imageContent = Object.assign({}, imageBlock.get("content"));
+    imageContent.attributes = Object.assign({}, imageContent.attributes, {
+      src: "/assets/images/builder/image-placeholder.svg",
+      alt: "Landscape illustration placeholder", width: "960", height: "600"
+    });
+    imageBlock.set("content", imageContent);
+  }
+  improveBasic("row-container", { padding: "20px", gap: "20px", "border-radius": "18px",
+    background: design.surface, border: "1px solid " + design.border });
+  improveBasic("column-block", { padding: "20px", "min-height": "100px", "border-radius": "14px",
+    background: design.surface, border: "1px solid " + design.border, "min-width": "0" });
+  improveBasic("bld-section", { padding: "clamp(24px, 4vw, 40px)", background: design.surface,
+    border: "1px solid " + design.border, "border-radius": "20px" });
+
+  var basicCard = cardNode("A benefit worth sharing", "Explain one useful idea in a short, easy-to-read paragraph.", "FEATURE");
+  basicCard.style["max-width"] = "640px";
+  basicCard.style.background = design.surface;
+  var basicBadge = textNode("span", "Helpful tip", { display: "inline-flex", "align-items": "center",
+    padding: "6px 14px", "border-radius": "99px", "font-size": "12px", "font-weight": "700",
+    "letter-spacing": "0.06em", "text-transform": "uppercase",
+    background: "rgba(99, 102, 241, 0.16)", color: "#c7d2fe", border: "1px solid rgba(129, 140, 248, 0.4)" });
+  var basicList = { tagName: "ul", style: { margin: "0", padding: "20px 24px 20px 38px",
+    display: "flex", "flex-direction": "column", gap: "10px", color: design.ink,
+    background: design.surface, border: "1px solid " + design.border, "border-radius": "16px",
+    "line-height": "1.7", "font-size": "16px", "max-width": "72ch", "box-sizing": "border-box" }, components: [
+      textNode("li", "Explain a key benefit in a few clear words."),
+      textNode("li", "Share an important delivery or service detail."),
+      textNode("li", "Give your visitor a confident next step.") ] };
+  var basicQuote = { tagName: "blockquote", style: { margin: "0", padding: "24px 28px",
+    border: "1px solid " + design.border, "border-left": "4px solid " + design.accent,
+    "border-radius": "16px", background: design.surface, "max-width": "720px",
+    "box-shadow": "0 8px 24px rgba(0, 0, 0, 0.14)",
+    display: "flex", "flex-direction": "column", gap: "10px", "box-sizing": "border-box" },
+    components: [
+      textNode("p", "\u201cHighlight one clear idea or customer takeaway you want visitors to remember.\u201d", { "font-size": "20px", "font-weight": "650", "line-height": "1.5" }),
+      textNode("p", "Customer or team note \u00b7 Edit in the panel on the right", { "font-size": "13px", color: design.muted })
+    ] };
+  [["smm-card", "Card", basicCard], ["smm-badge", "Badge", basicBadge],
+    ["smm-list", "Bullet list", basicList], ["smm-quote", "Quote", basicQuote]].forEach(function (entry) {
+    addBuilderBlock(entry[0], { label: entry[1], category: "Layout", content: entry[2],
+      media: '<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><rect width="40" height="40" rx="8" fill="#e0e7ff"/>' + {
+        "smm-card": '<rect x="7" y="9" width="26" height="22" rx="5" fill="#4338ca"/><path d="M12 16h16M12 23h11" stroke="#fff" stroke-width="2" stroke-linecap="round"/>',
+        "smm-badge": '<rect x="4" y="13" width="32" height="14" rx="7" fill="#4338ca"/><circle cx="12" cy="20" r="2" fill="#fff"/><path d="M18 20h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/>',
+        "smm-list": '<g fill="#4338ca"><circle cx="9" cy="12" r="2"/><circle cx="9" cy="20" r="2"/><circle cx="9" cy="28" r="2"/></g><path d="M16 12h15M16 20h15M16 28h11" stroke="#4338ca" stroke-width="2" stroke-linecap="round"/>',
+        "smm-quote": '<path d="M7 13h11v10h-5l-3 5H7Zm15 0h11v10h-5l-3 5h-3Z" fill="#4338ca"/>'
+      }[entry[0]] + '</svg>' });
+  });
+
+  // Design packs may override existing block content and add new ready-made
+  // sections. They run after all synchronous base blocks exist and before the
+  // library is decorated/stamped, so new blocks inherit the standard data IDs
+  // and library categories.
+  if (
+    window.ThemeBuilderDesignCore &&
+    typeof window.ThemeBuilderDesignCore.install === "function"
+  ) {
+    window.ThemeBuilderDesignCore.install(editor);
+  }
+
   // Stamp the synchronously registered blocks before the BlockManager can
   // render any DOM for them (deferred blocks are stamped again at the end
   // of the deferred registration callback below).
@@ -3831,18 +4430,17 @@ window.smmBlocksPlugin = function (editor, opts) {
         components: [
           {
             tagName: "div",
-            style:
-              "padding:16px 20px;border-bottom:1px solid #f3f4f6;display:flex;justify-content:space-between;align-items:center",
+            style: headerBarStyle,
             components: [
               {
                 tagName: "h3",
-                style: "font-size:15px;font-weight:700;color:#e2e8f0;margin:0",
+                style: h3CardTitleStyle,
                 content: "Recent Orders",
               },
               {
                 tagName: "a",
                 style:
-                  "font-size:13px;color:#818cf8;text-decoration:none;font-weight:500",
+                  "font-size:13px;color:#818cf8;text-decoration:none;font-weight:600",
                 content: "View all &rarr;",
               },
             ],
@@ -3903,11 +4501,11 @@ window.smmBlocksPlugin = function (editor, opts) {
         components: [
           {
             tagName: "div",
-            style: "padding:16px 20px;border-bottom:1px solid #f3f4f6",
+            style: "padding:16px 20px;border-bottom:1px solid " + borderVar,
             components: [
               {
                 tagName: "h3",
-                style: "font-size:15px;font-weight:700;color:#e2e8f0;margin:0",
+                style: h3CardTitleStyle,
                 content: "Popular Services",
               },
             ],
@@ -3992,7 +4590,7 @@ window.smmBlocksPlugin = function (editor, opts) {
         type: "announcement-banner",
         attributes: { "data-gjs-type": "announcement-banner" },
         style:
-          "background:linear-gradient(135deg,#4f46e5 0%,#7c3aed 100%);border-radius:10px;padding:32px 36px;color:#fff;position:relative;overflow:hidden",
+          "background:linear-gradient(135deg,#312e81 0%,#4f46e5 55%,#7c3aed 100%);border:1px solid rgba(129,140,248,0.35);border-radius:16px;padding:32px 36px;color:#fff;position:relative;overflow:hidden;box-shadow:0 16px 36px rgba(15,23,42,0.35)",
         components: [
           {
             tagName: "div",
@@ -4002,22 +4600,22 @@ window.smmBlocksPlugin = function (editor, opts) {
           {
             tagName: "h2",
             classes: ["announce-heading"],
-            style: "font-size:22px;font-weight:800;margin:0 0 10px;color:#fff",
+            style: "font-size:22px;font-weight:800;margin:0 0 10px;color:#fff;letter-spacing:-0.01em",
             content: "&#127881; Welcome to Our SMM Panel!",
           },
           {
             tagName: "p",
             classes: ["announce-desc"],
             style:
-              "font-size:14px;color:rgba(255,255,255,.85);margin:0 0 20px;max-width:480px;line-height:1.6",
-            content: "Get the best social media services at the lowest prices.",
+              "font-size:14px;color:rgba(255,255,255,.9);margin:0 0 20px;max-width:520px;line-height:1.65",
+            content: "Get fast, reliable social media growth services at wholesale rates with 24/7 automated delivery.",
           },
           {
             tagName: "a",
             classes: ["announce-cta"],
             attributes: { href: "#" },
             style:
-              "display:inline-block;background:#0a0a0a;color:#818cf8;padding:10px 22px;border-radius:6px;font-size:14px;font-weight:700;text-decoration:none",
+              "display:inline-block;background:#0f172a;color:#e0e7ff;border:1px solid rgba(255,255,255,0.2);padding:11px 24px;border-radius:10px;font-size:14px;font-weight:700;text-decoration:none",
             content: "Get Started",
           },
         ],
@@ -4037,7 +4635,7 @@ window.smmBlocksPlugin = function (editor, opts) {
           {
             tagName: "h3",
             style:
-              "font-size:15px;font-weight:700;color:#e2e8f0;margin:0 0 16px",
+              "font-size:16px;font-weight:700;color:" + textPrimaryVar + ";margin:0 0 16px",
             content: "Frequently Asked Questions",
           },
           {
@@ -4083,20 +4681,20 @@ window.smmBlocksPlugin = function (editor, opts) {
                     tagName: "span",
                     style:
                       badgeBase +
-                      ";background:#dbeafe;color:#1e40af;margin-bottom:8px;display:inline-block",
+                      ";background:rgba(59,130,246,0.18);color:#93c5fd;margin-bottom:8px;display:inline-block",
                     content: "Update",
                   },
                   {
                     tagName: "h4",
                     style:
-                      "font-size:15px;font-weight:700;color:#e2e8f0;margin:8px 0 6px",
+                      "font-size:16px;font-weight:700;color:" + textPrimaryVar + ";margin:8px 0 6px",
                     content: "New services added: Telegram Channels & Groups",
                   },
                   {
                     tagName: "p",
-                    style: "font-size:13px;color:#64748b;margin:0",
+                    style: "font-size:13px;color:#94a3b8;margin:0;line-height:1.6",
                     content:
-                      "We have expanded our catalog with over 20 new Telegram services.",
+                      "We have expanded our catalog with over 20 new high-retention Telegram services.",
                   },
                 ],
               },
@@ -4108,18 +4706,18 @@ window.smmBlocksPlugin = function (editor, opts) {
                     tagName: "span",
                     style:
                       badgeBase +
-                      ";background:#d1fae5;color:#065f46;margin-bottom:8px;display:inline-block",
+                      ";background:rgba(16,185,129,0.18);color:#6ee7b7;margin-bottom:8px;display:inline-block",
                     content: "Promo",
                   },
                   {
                     tagName: "h4",
                     style:
-                      "font-size:15px;font-weight:700;color:#e2e8f0;margin:8px 0 6px",
+                      "font-size:16px;font-weight:700;color:" + textPrimaryVar + ";margin:8px 0 6px",
                     content: "20% off all Instagram services this weekend",
                   },
                   {
                     tagName: "p",
-                    style: "font-size:13px;color:#64748b;margin:0",
+                    style: "font-size:13px;color:#94a3b8;margin:0;line-height:1.6",
                     content:
                       "Limited time promotion \u2014 use code INSTA20 at checkout.",
                   },
@@ -4134,17 +4732,17 @@ window.smmBlocksPlugin = function (editor, opts) {
               {
                 tagName: "span",
                 style:
-                  "width:8px;height:8px;border-radius:50%;background:#4f46e5;display:inline-block",
+                  "width:8px;height:8px;border-radius:50%;background:#6366f1;display:inline-block",
               },
               {
                 tagName: "span",
                 style:
-                  "width:8px;height:8px;border-radius:50%;background:#e5e7eb;display:inline-block",
+                  "width:8px;height:8px;border-radius:50%;background:#334155;display:inline-block",
               },
               {
                 tagName: "span",
                 style:
-                  "width:8px;height:8px;border-radius:50%;background:#e5e7eb;display:inline-block",
+                  "width:8px;height:8px;border-radius:50%;background:#334155;display:inline-block",
               },
             ],
           },
@@ -4166,7 +4764,7 @@ window.smmBlocksPlugin = function (editor, opts) {
           "data-bld-origin": "custom",
           "data-bld-block-id": "divider",
         },
-        style: "border:none;border-top:1px solid #334155;margin:20px 0;",
+        style: "border:none;border-top:1px solid rgba(148,163,184,0.22);margin:24px 0;",
       },
     });
 
@@ -4178,7 +4776,7 @@ window.smmBlocksPlugin = function (editor, opts) {
       content: {
         type: "spacer",
         attributes: { "data-gjs-type": "spacer" },
-        style: "height:30px;width:100%;display:block",
+        style: "height:32px;width:100%;display:block",
       },
     });
 
@@ -4196,8 +4794,7 @@ window.smmBlocksPlugin = function (editor, opts) {
           "data-gjs-type": "stats-row-preset",
           "data-bld-block-id": "stats-row-preset",
         },
-        style:
-          "display:grid;grid-template-columns:repeat(4,1fr);gap:16px;width:100%;box-sizing:border-box",
+        style: gridAuto200,
         components: [
           { type: "balance-widget", style: cardStyle },
           { type: "total-spent-card", style: cardStyle },
@@ -4222,13 +4819,15 @@ window.smmBlocksPlugin = function (editor, opts) {
           "data-bld-block-id": "full-dashboard-preset",
         },
         style:
-          "display:flex;flex-direction:column;gap:20px;padding:20px;box-sizing:border-box;background:#f9fafb;min-height:100vh",
+          "display:flex;flex-direction:column;gap:20px;padding:24px;box-sizing:border-box;background:rgba(15,23,42,0.55);border:1px solid " +
+          borderVar +
+          ";border-radius:16px",
         components: [
           // Stats row
           {
             tagName: "div",
             droppable: true,
-            style: "display:grid;grid-template-columns:repeat(4,1fr);gap:16px",
+            style: gridAuto200,
             components: [
               { type: "balance-widget", style: cardStyle },
               { type: "total-spent-card", style: cardStyle },
@@ -4236,19 +4835,36 @@ window.smmBlocksPlugin = function (editor, opts) {
               { type: "total-orders-card", style: cardStyle },
             ],
           },
-          // Middle row: order form + recent orders
+          // Middle row: order guidance + recent orders
           {
             tagName: "div",
             droppable: true,
-            style: "display:grid;grid-template-columns:1fr 2fr;gap:16px",
+            style: gridAuto260,
             components: [
               {
                 tagName: "div",
                 style:
                   cardStyle +
-                  ";display:flex;align-items:center;justify-content:center;min-height:120px;color:#64748b;font-size:14px",
-                content:
-                  "Order form placeholder — use the New Order page to configure.",
+                  ";display:flex;flex-direction:column;justify-content:center;gap:10px;min-height:140px",
+                components: [
+                  {
+                    tagName: "span",
+                    style:
+                      "display:inline-block;align-self:flex-start;padding:4px 10px;border-radius:999px;background:rgba(99,102,241,0.16);color:#a5b4fc;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em",
+                    content: "Quick Start",
+                  },
+                  {
+                    tagName: "h4",
+                    style: "font-size:16px;font-weight:700;color:" + textPrimaryVar + ";margin:0",
+                    content: "Ready to launch a new campaign?",
+                  },
+                  {
+                    tagName: "p",
+                    style: "font-size:13px;color:#94a3b8;margin:0;line-height:1.6",
+                    content:
+                      "Verify your target link is public, check service start times, and submit from the New Order page.",
+                  },
+                ],
               },
               {
                 type: "recent-orders-table",
@@ -4260,7 +4876,7 @@ window.smmBlocksPlugin = function (editor, opts) {
           {
             tagName: "div",
             droppable: true,
-            style: "display:grid;grid-template-columns:2fr 1fr;gap:16px",
+            style: gridAuto260,
             components: [
               {
                 type: "services-preview",
@@ -4310,7 +4926,7 @@ window.smmBlocksPlugin = function (editor, opts) {
           { tagName: "p", style: labelStyle, content: "YOUR REFERRAL LINK" },
           {
             tagName: "div",
-            style: "display:flex;align-items:center;gap:8px;margin:10px 0",
+            style: "display:flex;align-items:center;gap:8px;margin:10px 0;flex-wrap:wrap",
             components: [
               {
                 tagName: "input",
@@ -4319,13 +4935,12 @@ window.smmBlocksPlugin = function (editor, opts) {
                   value: "https://yoursite.com/r/username",
                   readonly: true,
                 },
-                style:
-                  "flex:1;padding:8px 10px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;color:#cbd5e1;background:#f9fafb;box-sizing:border-box",
+                style: inputSurfaceStyle,
               },
               {
                 tagName: "button",
                 style:
-                  "padding:8px 12px;background:#4f46e5;color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;white-space:nowrap",
+                  "padding:9px 14px;background:linear-gradient(135deg,#6366f1 0%,#4f46e5 100%);color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap",
                 content: "Copy",
               },
             ],
@@ -4376,7 +4991,7 @@ window.smmBlocksPlugin = function (editor, opts) {
           { tagName: "p", style: labelStyle, content: "SUPPORT TICKETS" },
           {
             tagName: "div",
-            style: "display:flex;gap:16px;margin:8px 0",
+            style: "display:flex;gap:20px;margin:10px 0",
             components: [
               {
                 tagName: "div",
@@ -4385,7 +5000,7 @@ window.smmBlocksPlugin = function (editor, opts) {
                   {
                     tagName: "p",
                     style:
-                      "font-size:24px;font-weight:700;color:#ea580c;margin:0",
+                      "font-size:24px;font-weight:800;color:#fb923c;margin:0",
                     content: "0",
                   },
                   { tagName: "p", style: subStyle, content: "Open" },
@@ -4398,7 +5013,7 @@ window.smmBlocksPlugin = function (editor, opts) {
                   {
                     tagName: "p",
                     style:
-                      "font-size:24px;font-weight:700;color:#10b981;margin:0",
+                      "font-size:24px;font-weight:800;color:#34d399;margin:0",
                     content: "0",
                   },
                   { tagName: "p", style: subStyle, content: "Resolved" },
@@ -4453,25 +5068,30 @@ window.smmBlocksPlugin = function (editor, opts) {
           { tagName: "p", style: labelStyle, content: "API KEY" },
           {
             tagName: "div",
-            style: "display:flex;align-items:center;gap:8px;margin:8px 0",
+            style: "display:flex;align-items:center;gap:8px;margin:10px 0;flex-wrap:wrap",
             components: [
               {
                 tagName: "code",
                 style:
-                  "flex:1;padding:8px 10px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;font-size:11px;font-family:monospace;color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",
+                  inputSurfaceStyle +
+                  ";font-size:11px;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap",
                 content: "sk-xxxxxxxxxxxxxxxxxxxx",
               },
               {
                 tagName: "button",
                 style:
-                  "padding:8px 12px;background:#1e293b;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;cursor:pointer",
+                  "padding:9px 12px;background:rgba(15,23,42,0.55);border:1px solid " +
+                  borderVar +
+                  ";border-radius:8px;font-size:12px;color:" +
+                  textPrimaryVar +
+                  ";font-weight:600;cursor:pointer",
                 content: "&#128065; Show",
               },
             ],
           },
           {
             tagName: "a",
-            style: "font-size:12px;color:#818cf8;text-decoration:none",
+            style: "font-size:12px;color:#818cf8;text-decoration:none;font-weight:600",
             content: "View API Documentation →",
           },
         ],
@@ -4487,19 +5107,23 @@ window.smmBlocksPlugin = function (editor, opts) {
       content: {
         tagName: "div",
         style:
-          "background:#111827;border-radius:12px;padding:36px 40px;display:grid;grid-template-columns:repeat(4,1fr);gap:24px;text-align:center",
+          "background:" +
+          surfaceVar +
+          ";border:1px solid " +
+          borderVar +
+          ";border-radius:16px;padding:36px 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:24px;text-align:center;box-shadow:0 12px 30px rgba(2,6,23,0.3)",
         components: [
           {
             tagName: "div",
             components: [
               {
                 tagName: "p",
-                style: "font-size:32px;font-weight:800;color:#fff;margin:0",
+                style: "font-size:32px;font-weight:800;color:#818cf8;margin:0;letter-spacing:-0.02em",
                 content: "10K+",
               },
               {
                 tagName: "p",
-                style: "font-size:13px;color:#475569;margin:4px 0 0",
+                style: "font-size:13px;color:#94a3b8;font-weight:500;margin:6px 0 0",
                 content: "Happy Clients",
               },
             ],
@@ -4509,12 +5133,12 @@ window.smmBlocksPlugin = function (editor, opts) {
             components: [
               {
                 tagName: "p",
-                style: "font-size:32px;font-weight:800;color:#fff;margin:0",
+                style: "font-size:32px;font-weight:800;color:#34d399;margin:0;letter-spacing:-0.02em",
                 content: "500+",
               },
               {
                 tagName: "p",
-                style: "font-size:13px;color:#475569;margin:4px 0 0",
+                style: "font-size:13px;color:#94a3b8;font-weight:500;margin:6px 0 0",
                 content: "Services Available",
               },
             ],
@@ -4524,12 +5148,12 @@ window.smmBlocksPlugin = function (editor, opts) {
             components: [
               {
                 tagName: "p",
-                style: "font-size:32px;font-weight:800;color:#fff;margin:0",
+                style: "font-size:32px;font-weight:800;color:#fbbf24;margin:0;letter-spacing:-0.02em",
                 content: "99.9%",
               },
               {
                 tagName: "p",
-                style: "font-size:13px;color:#475569;margin:4px 0 0",
+                style: "font-size:13px;color:#94a3b8;font-weight:500;margin:6px 0 0",
                 content: "Uptime",
               },
             ],
@@ -4539,12 +5163,12 @@ window.smmBlocksPlugin = function (editor, opts) {
             components: [
               {
                 tagName: "p",
-                style: "font-size:32px;font-weight:800;color:#fff;margin:0",
+                style: "font-size:32px;font-weight:800;color:#c084fc;margin:0;letter-spacing:-0.02em",
                 content: "24/7",
               },
               {
                 tagName: "p",
-                style: "font-size:13px;color:#475569;margin:4px 0 0",
+                style: "font-size:13px;color:#94a3b8;font-weight:500;margin:6px 0 0",
                 content: "Support",
               },
             ],
@@ -4618,7 +5242,10 @@ window.smmBlocksPlugin = function (editor, opts) {
   editor.on("component:mount", function (model) {
     var origin = model.getAttributes()["data-bld-origin"];
     var mountedAttrs = model.getAttributes();
-    if (mountedAttrs["data-bld-type"] === "section") {
+    if (
+      mountedAttrs["data-bld-type"] === "section" &&
+      mountedAttrs["data-bld-key"]
+    ) {
       model.set({
         draggable: false,
         copyable: false,
@@ -4626,6 +5253,18 @@ window.smmBlocksPlugin = function (editor, opts) {
         droppable: true,
       });
       return;
+    }
+
+    if (
+      mountedAttrs["data-bld-type"] === "section" &&
+      origin !== "base"
+    ) {
+      model.set({
+        draggable: true,
+        copyable: true,
+        removable: true,
+        droppable: true,
+      });
     }
     if (origin === "base") {
       var attrs = model.getAttributes();
@@ -4645,7 +5284,8 @@ window.smmBlocksPlugin = function (editor, opts) {
     }
 
     var type = model.get("type");
-    if (SMM_KNOWN_TYPES.indexOf(type) === -1) {
+    var isLibraryRoot = Boolean(mountedAttrs["data-bld-block-id"]);
+    if (SMM_KNOWN_TYPES.indexOf(type) === -1 && !isLibraryRoot) {
       // Layers/canvas dragging is reserved for whole custom blocks; inner
       // parts and unmarked elements must stay fixed (GrapesJS defaults
       // draggable to true, which would render a layer move handle).
@@ -4657,6 +5297,9 @@ window.smmBlocksPlugin = function (editor, opts) {
     if (!view || !view.el) return;
     var el = view.el;
 
+    model.set({ draggable: true, copyable: true, removable: true });
+    // Void elements use the floating toolbar; they cannot contain handles.
+    if (/^(IMG|BR|HR|INPUT)$/.test(el.tagName)) return;
     el.style.position = el.style.position || "relative";
 
     // ── Drag handle ─────────────────────────────────────────
@@ -4907,6 +5550,68 @@ window.smmBlocksPlugin = function (editor, opts) {
     view.el.appendChild(message);
   }
 
+  // Newly hydrated descendants (for example Recent Orders rows) are created
+  // after the dropped tree was stamped, so they need stable instance IDs
+  // before the next save payload is built. Existing valid IDs are preserved.
+  function stampHydratedTree(node) {
+    if (!node) return;
+    if (typeof opts.ensureStableInstance === "function") {
+      opts.ensureStableInstance(node, false);
+    }
+    if (node.components && typeof node.components === "function") {
+      node.components().each(stampHydratedTree);
+    }
+  }
+
+  // Late block-data responses must not mutate a different page or a model
+  // that was removed from the canvas while the request was in flight.
+  function componentInsideCurrentWrapper(model) {
+    var cursor = model;
+    while (cursor) {
+      if (typeof cursor.get === "function") {
+        var tagName = String(cursor.get("tagName") || "").toLowerCase();
+        if (tagName === "body") return true;
+      }
+      cursor = cursor.parent && cursor.parent();
+    }
+    return false;
+  }
+
+  function hydrationOwnershipLost(ownerPage, ownerGeneration, model) {
+    if (typeof opts.getCurrentPage === "function") {
+      if (opts.getCurrentPage() !== ownerPage) return true;
+    }
+    if (typeof opts.getLoadGeneration === "function") {
+      if (opts.getLoadGeneration() !== ownerGeneration) return true;
+    }
+    return !componentInsideCurrentWrapper(model);
+  }
+
+  // A drop slot must be a REGISTERED section of the active page; an
+  // arbitrary nested node that merely carries data-bld-type="section"
+  // is not a valid destination.
+  function isRegisteredSectionKey(pageSlug, sectionKey) {
+    var sectionsByPage = opts.sectionsByPage;
+    if (!sectionsByPage || typeof sectionsByPage !== "object") {
+      return true;
+    }
+    var registry = sectionsByPage[pageSlug];
+    if (!registry || typeof registry !== "object") {
+      return false;
+    }
+    return Object.prototype.hasOwnProperty.call(registry, sectionKey);
+  }
+
+  function currentDropPageSlug() {
+    var pageSelect = document.getElementById("tbPageSelect");
+    var pageSlug =
+      pageSelect && pageSelect.value ? pageSelect.value : "dashboard";
+    if (typeof normalizePageSlug === "function") {
+      pageSlug = normalizePageSlug(pageSlug);
+    }
+    return pageSlug;
+  }
+
   editor.on("component:mount", function (model) {
     var type = model.get("type");
     if (DB_BLOCKS.indexOf(type) === -1) return;
@@ -4915,9 +5620,23 @@ window.smmBlocksPlugin = function (editor, opts) {
     if (model.get("bldHydrated")) return;
     model.set("bldHydrated", true, { silent: true });
 
+    // Capture request ownership so a late response cannot hydrate a
+    // different page or a model that was removed while the request ran.
+    var ownerPage =
+      typeof opts.getCurrentPage === "function"
+        ? opts.getCurrentPage()
+        : null;
+    var ownerGeneration =
+      typeof opts.getLoadGeneration === "function"
+        ? opts.getLoadGeneration()
+        : null;
+
     getCachedBlockData(type, model)
       .then(function (payload) {
         var res = payload ? { success: true, data: payload } : null;
+        if (hydrationOwnershipLost(ownerPage, ownerGeneration, model)) {
+          return;
+        }
         if (!res || !res.success || !res.data) {
           withPreviewMutation(function () {
             var undo = editor.UndoManager;
@@ -4995,48 +5714,48 @@ window.smmBlocksPlugin = function (editor, opts) {
                   blockData.items.forEach(function (order) {
                     var statusColor =
                       {
-                        active: "#d1fae5;color:#065f46",
-                        completed: "#dbeafe;color:#1e40af",
-                        pending: "#fef3c7;color:#d97706",
-                        partial: "#ede9fe;color:#6d28d9",
-                        cancelled: "#fee2e2;color:#991b1b",
-                      }[order.status] || "#f3f4f6;color:#cbd5e1";
+                        active: "rgba(16,185,129,0.18);color:#6ee7b7",
+                        completed: "rgba(59,130,246,0.18);color:#93c5fd",
+                        pending: "rgba(245,158,11,0.18);color:#fcd34d",
+                        partial: "rgba(139,92,246,0.18);color:#c4b5fd",
+                        cancelled: "rgba(239,68,68,0.18);color:#fca5a5",
+                      }[order.status] || "rgba(148,163,184,0.16);color:#cbd5e1";
                     tbody.components().add({
                       tagName: "tr",
                       components: [
                         {
                           tagName: "td",
                           style:
-                            "padding:10px 12px;font-size:13px;color:#cbd5e1;border-bottom:1px solid #f3f4f6",
+                            "padding:12px 14px;font-size:13px;color:#e2e8f0;border-bottom:1px solid #1e293b",
                           content: "#" + order.order_id,
                         },
                         {
                           tagName: "td",
                           style:
-                            "padding:10px 12px;font-size:13px;color:#cbd5e1;border-bottom:1px solid #f3f4f6",
+                            "padding:12px 14px;font-size:13px;color:#e2e8f0;border-bottom:1px solid #1e293b",
                           content: order.service_name || "Service",
                         },
                         {
                           tagName: "td",
                           style:
-                            "padding:10px 12px;font-size:13px;color:#64748b;border-bottom:1px solid #f3f4f6",
+                            "padding:12px 14px;font-size:13px;color:#94a3b8;border-bottom:1px solid #1e293b",
                           content: (order.link || "").substring(0, 40),
                         },
                         {
                           tagName: "td",
                           style:
-                            "padding:10px 12px;font-size:13px;text-align:center;border-bottom:1px solid #f3f4f6",
+                            "padding:12px 14px;font-size:13px;color:#e2e8f0;text-align:center;border-bottom:1px solid #1e293b",
                           content: String(order.quantity),
                         },
                         {
                           tagName: "td",
                           style:
-                            "padding:10px 12px;border-bottom:1px solid #f3f4f6",
+                            "padding:12px 14px;border-bottom:1px solid #1e293b",
                           components: [
                             {
                               tagName: "span",
                               style:
-                                "display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600;background:" +
+                                "display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;background:" +
                                 statusColor,
                               content: order.status,
                             },
@@ -5045,12 +5764,16 @@ window.smmBlocksPlugin = function (editor, opts) {
                         {
                           tagName: "td",
                           style:
-                            "padding:10px 12px;font-size:12px;color:#475569;border-bottom:1px solid #f3f4f6",
+                            "padding:12px 14px;font-size:12px;color:#94a3b8;border-bottom:1px solid #1e293b",
                           content: (order.created_at || "").substring(0, 10),
                         },
                       ],
                     });
                   });
+                  // Hydrated rows are created after the dropped tree was
+                  // stamped; give them stable instance IDs before leaving
+                  // the undo-suppressed mutation scope.
+                  stampHydratedTree(model);
                 } catch (e) {
                   console.warn(
                     "[SMM] recent-orders-table data inject error",
@@ -5078,18 +5801,18 @@ window.smmBlocksPlugin = function (editor, opts) {
                         {
                           tagName: "td",
                           style:
-                            "padding:10px 12px;font-size:13px;color:#cbd5e1;border-bottom:1px solid #f3f4f6",
+                            "padding:12px 14px;font-size:13px;color:#e2e8f0;font-weight:500;border-bottom:1px solid #1e293b",
                           content: svc.service_name || "Service",
                         },
                         {
                           tagName: "td",
                           style:
-                            "padding:10px 12px;border-bottom:1px solid #f3f4f6",
+                            "padding:12px 14px;border-bottom:1px solid #1e293b",
                           components: [
                             {
                               tagName: "span",
                               style:
-                                "display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;background:#dbeafe;color:#1e40af",
+                                "display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;background:rgba(99,102,241,0.18);color:#a5b4fc",
                               content: svc.category_name || "General",
                             },
                           ],
@@ -5097,13 +5820,13 @@ window.smmBlocksPlugin = function (editor, opts) {
                         {
                           tagName: "td",
                           style:
-                            "padding:10px 12px;font-size:13px;font-weight:600;color:#818cf8;border-bottom:1px solid #f3f4f6",
+                            "padding:12px 14px;font-size:13px;font-weight:700;color:#818cf8;border-bottom:1px solid #1e293b",
                           content: "$" + svc.service_price + "/1k",
                         },
                         {
                           tagName: "td",
                           style:
-                            "padding:10px 12px;font-size:12px;color:#64748b;border-bottom:1px solid #f3f4f6",
+                            "padding:12px 14px;font-size:12px;color:#94a3b8;border-bottom:1px solid #1e293b",
                           content:
                             (svc.service_min || "-") +
                             " \u2013 " +
@@ -5112,6 +5835,7 @@ window.smmBlocksPlugin = function (editor, opts) {
                       ],
                     });
                   });
+                  stampHydratedTree(model);
                 } catch (e) {
                   console.warn("[SMM] services-preview data inject error", e);
                 }
@@ -5151,23 +5875,24 @@ window.smmBlocksPlugin = function (editor, opts) {
                     faqContainer.components().add({
                       tagName: "div",
                       style:
-                        "border:1px solid #e5e7eb;border-radius:8px;margin-bottom:8px;overflow:hidden",
+                        "border:1px solid #1e293b;background:#0f172a;border-radius:10px;margin-bottom:10px;overflow:hidden",
                       components: [
                         {
                           tagName: "div",
                           style:
-                            "padding:14px 16px;font-size:14px;font-weight:600;color:#e2e8f0;display:flex;justify-content:space-between",
+                            "padding:14px 16px;font-size:14px;font-weight:600;color:#f8fafc;display:flex;justify-content:space-between",
                           content: item.question + " <span>&#9660;</span>",
                         },
                         {
                           tagName: "div",
                           style:
-                            "padding:0 16px 14px;font-size:13px;color:#64748b;line-height:1.6",
+                            "padding:0 16px 14px;font-size:13px;color:#94a3b8;line-height:1.65",
                           content: item.answer,
                         },
                       ],
                     });
                   });
+                  stampHydratedTree(model);
                 } catch (e) {
                   console.warn("[SMM] faq data inject error", e);
                 }
@@ -5205,6 +5930,7 @@ window.smmBlocksPlugin = function (editor, opts) {
                       ],
                     });
                   });
+                  stampHydratedTree(model);
                 } catch (e) {
                   console.warn("[SMM] news-slider data inject error", e);
                 }
@@ -5219,6 +5945,9 @@ window.smmBlocksPlugin = function (editor, opts) {
       })
       .catch(function (err) {
         console.warn("[SMM] block-data cache fetch failed for", type, err);
+        if (hydrationOwnershipLost(ownerPage, ownerGeneration, model)) {
+          return;
+        }
         showHydrationError(model);
       });
   });
@@ -5288,11 +6017,15 @@ window.smmBlocksPlugin = function (editor, opts) {
     return false;
   }
 
-  function findSectionAncestor(component) {
+  function findSectionAncestor(component, pageSlug) {
     var cursor = component;
     while (cursor) {
       var attrs = cursor.getAttributes ? cursor.getAttributes() : {};
-      if (attrs["data-bld-type"] === "section" && attrs["data-bld-key"]) {
+      if (
+        attrs["data-bld-type"] === "section" &&
+        attrs["data-bld-key"] &&
+        isRegisteredSectionKey(pageSlug, attrs["data-bld-key"])
+      ) {
         return cursor;
       }
       cursor = cursor.parent && cursor.parent();
@@ -5356,8 +6089,11 @@ window.smmBlocksPlugin = function (editor, opts) {
       return;
     }
 
-    // Require a registered section ancestor
-    if (!findSectionAncestor(component)) {
+    // Require a registered section ancestor: the destination must be a
+    // data-bld-key slot registered for the ACTIVE page, not an arbitrary
+    // nested node that merely carries data-bld-type="section".
+    var dropPageSlug = currentDropPageSlug();
+    if (!findSectionAncestor(component, dropPageSlug)) {
       component.remove();
       if (typeof opts.notify === "function") {
         opts.notify("Drop it inside a highlighted area of the page.");

@@ -17,7 +17,6 @@ $(document).ready(function () {
 
     // Prevent double submission
     if ($form.data("submitting")) {
-      console.log("[DEBUG] Form submission prevented - already submitting");
       return false;
     }
     $form.data("submitting", true);
@@ -27,54 +26,17 @@ $(document).ready(function () {
       $form.hasClass("import-form") ||
       $form.attr("id") === "importWithCategoriesForm_unique"
     ) {
-      console.log("[DEBUG] Import form detected, triggering prepareImportData");
-      var prepareResult = $form.triggerHandler("prepareImportData");
-      console.log("[DEBUG] prepareImportData result:", prepareResult);
+      $form.triggerHandler("prepareImportData");
     }
 
-    // Log form data for debugging
     var formData = new FormData($form[0]);
-    console.log("[DEBUG] Form submission to:", $form.attr("action"));
-    console.log("[DEBUG] Form method:", $form.attr("method"));
-    // Log each form field for detailed debugging
-    var formEntries = [];
-    for (var pair of formData.entries()) {
-      formEntries.push(pair);
+    // S-ADM-03: forms loaded from AJAX modals may omit the hidden CSRF input
+    // (module_balance/module_cache/module_child/module_ref). Fall back to the
+    // page meta tag so those saves are not rejected with "Invalid security token".
+    if (!formData.has("csrf_token")) {
+      var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+      if (csrfMeta) formData.append("csrf_token", csrfMeta.getAttribute("content") || "");
     }
-    console.log("[DEBUG] Form data entries count:", formEntries.length);
-    formEntries.forEach(function (pair, index) {
-      var key = pair[0];
-      var value = pair[1];
-      // Truncate long values (e.g., JSON) for readability
-      var displayValue =
-        typeof value === "string" && value.length > 200
-          ? value.substring(0, 200) + "..."
-          : value;
-      console.log(
-        "[DEBUG] Form field [" + index + "]:",
-        key,
-        "=",
-        displayValue,
-      );
-    });
-
-    // Log specific fields for import services debugging
-    if ($form.attr("id") === "importWithCategoriesForm_unique") {
-      var servicesJson = $form.find('input[name="services_data_json"]').val();
-      var providerId = $form
-        .find('input[name="provider"], select[name="provider"]')
-        .val();
-      console.log("[DEBUG] Import services - provider:", providerId);
-      console.log(
-        "[DEBUG] Import services - services_data_json length:",
-        servicesJson ? servicesJson.length : 0,
-      );
-      console.log(
-        "[DEBUG] Import services - services_data_json preview:",
-        servicesJson ? servicesJson.substring(0, 200) + "..." : "null",
-      );
-    }
-
     var $modalContent = $("#modalContent");
     $modalContent.css("position", "relative");
     var $overlay = $(
