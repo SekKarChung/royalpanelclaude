@@ -109,8 +109,25 @@ if ($_POST && $_POST["username"]) {
                         || ((int) $settings['sms_verify'] === 2 && (int) $freshSender['sms_verify'] !== 2)
                         || ((int) $settings['mail_verify'] === 2 && (int) $freshSender['mail_verify'] !== 2)
                         || bccomp($afterFees, '0', 2) <= 0
-                        || bccomp((string) $freshSender['balance'], $amount, 8) < 0) {
+                        || bccomp(number_format((float) $freshSender['balance'], 8, '.', ''), $amount, 8) < 0) {
                         throw new RuntimeException('Transfer is unavailable.');
+                    }
+
+                    // Reject an identical transfer repeated within 15 seconds (double click or retry).
+                    $recent = $conn->prepare(
+                        "SELECT 1 FROM payments
+                          WHERE client_id = :cid AND payment_method = 17 AND payment_amount = :neg
+                            AND payment_note = :note AND payment_create_date > :since
+                          LIMIT 1",
+                    );
+                    $recent->execute([
+                        "cid" => (int) $client["client_id"],
+                        "neg" => "-" . $amount,
+                        "note" => "Transfer funds to " . $receiver_username,
+                        "since" => date("Y-m-d H:i:s", time() - 15),
+                    ]);
+                    if ($recent->fetchColumn()) {
+                        throw new RuntimeException("Duplicate transfer.");
                     }
 
                     // Deduct from sender
@@ -219,9 +236,16 @@ if ($_POST && $_POST["username"]) {
                         $conn->rollBack();
                     }
                     $error = 1;
-                    $errorText =
-                        $languageArray["transferfunds.bank.enoughBalance"] ??
-                        "Transaction failed. Please try again.";
+                    if ($e instanceof RuntimeException && $e->getMessage() === "Duplicate transfer.") {
+                        $errorText = "This transfer was already submitted. Check your payment history before trying again.";
+                    } elseif ($e instanceof RuntimeException && $e->getMessage() === "Transfer is unavailable.") {
+                        $errorText =
+                            $languageArray["transferfunds.bank.enoughBalance"] ??
+                            "Transaction failed. Please try again.";
+                    } else {
+                        error_log("[transferfunds] unexpected failure: " . $e->getMessage());
+                        $errorText = "Transaction failed. Please try again later.";
+                    }
                 }
                 }
             }
