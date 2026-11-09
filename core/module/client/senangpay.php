@@ -17,7 +17,7 @@ if (empty($orderId)) {
     exit();
 }
 
-$statement = $conn->prepare('SELECT payments.*, clients.balance AS client_balance_current, payment_methods.method_extras FROM payments INNER JOIN clients ON clients.client_id = payments.client_id INNER JOIN payment_methods ON payment_methods.id = payments.payment_method WHERE payments.payment_extra = :extra LIMIT 1');
+$statement = $conn->prepare('SELECT payments.*, clients.balance AS client_balance_current, payment_methods.method_extras FROM payments INNER JOIN clients ON clients.client_id = payments.client_id INNER JOIN payment_methods ON payment_methods.id = payments.payment_method WHERE payments.payment_method = 43 AND payments.payment_extra = :extra LIMIT 1');
 $statement->execute(['extra' => $orderId]);
 $payment = $statement->fetch(PDO::FETCH_ASSOC);
 
@@ -57,6 +57,9 @@ try {
         $conn,
         (int) $payment['payment_id'],
         $transactionId,
+        // The return URL carries no amount; the amount was fixed by the signed request at initiation.
+        // Replace with the amount from SenangPay's order-status API once that endpoint is confirmed
+        // in the SenangPay documentation and a sandbox fixture exists.
         (float) $payment['payment_gateway_amount'],
         'MYR',
         [

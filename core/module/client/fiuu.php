@@ -18,7 +18,7 @@ if (empty($refNo)) {
     exit();
 }
 
-$statement = $conn->prepare('SELECT payments.*, clients.balance AS client_balance_current, payment_methods.method_extras FROM payments INNER JOIN clients ON clients.client_id = payments.client_id INNER JOIN payment_methods ON payment_methods.id = payments.payment_method WHERE payments.payment_extra = :extra LIMIT 1');
+$statement = $conn->prepare('SELECT payments.*, clients.balance AS client_balance_current, payment_methods.method_extras FROM payments INNER JOIN clients ON clients.client_id = payments.client_id INNER JOIN payment_methods ON payment_methods.id = payments.payment_method WHERE payments.payment_method = 46 AND payments.payment_extra = :extra LIMIT 1');
 $statement->execute(['extra' => $refNo]);
 $payment = $statement->fetch(PDO::FETCH_ASSOC);
 

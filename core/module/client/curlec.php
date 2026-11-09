@@ -18,7 +18,7 @@ if ($referenceId === '' || $linkId === '') {
 }
 $ref = $referenceId;
 
-$statement = $conn->prepare('SELECT payments.*, clients.balance AS client_balance_current, payment_methods.method_extras FROM payments INNER JOIN clients ON clients.client_id = payments.client_id INNER JOIN payment_methods ON payment_methods.id = payments.payment_method WHERE payments.payment_extra = :extra LIMIT 1');
+$statement = $conn->prepare('SELECT payments.*, clients.balance AS client_balance_current, payment_methods.method_extras FROM payments INNER JOIN clients ON clients.client_id = payments.client_id INNER JOIN payment_methods ON payment_methods.id = payments.payment_method WHERE payments.payment_method = 45 AND payments.payment_extra = :extra LIMIT 1');
 $statement->execute(['extra' => $ref]);
 $payment = $statement->fetch(PDO::FETCH_ASSOC);
 
@@ -36,15 +36,17 @@ if ((int)$payment['payment_status'] === 3) {
 $extras  = json_decode($payment['method_extras'], true);
 $keySecret = $extras['secret'] ?? '';
 
-// Verify the Razorpay payment-link signature when the redirect supplies one.
-if ($razorpayPaymentId !== '' && $razorpaySignature !== '') {
-    $data = $linkId . '|' . $referenceId . '|' . $linkStatus . '|' . $razorpayPaymentId;
-    $computed = hash_hmac('sha256', $data, $keySecret);
-    if (!hash_equals($computed, $razorpaySignature)) {
-        error_log(date('[Y-m-d H:i:s]') . " Curlec Signature Mismatch for ref=" . $ref . "\n", 3, $log_file);
-        http_response_code(403);
-        exit('Invalid signature');
-    }
+// The payment-link callback always carries a signature; a request without one is never settled.
+if ($razorpayPaymentId === '' || $razorpaySignature === '') {
+    header('location:' . site_url('addfunds'));
+    exit();
+}
+$data = $linkId . '|' . $referenceId . '|' . $linkStatus . '|' . $razorpayPaymentId;
+$computed = hash_hmac('sha256', $data, $keySecret);
+if (!hash_equals($computed, $razorpaySignature)) {
+    error_log(date('[Y-m-d H:i:s]') . " Curlec Signature Mismatch for ref=" . $ref . "\n", 3, $log_file);
+    http_response_code(403);
+    exit('Invalid signature');
 }
 
 // Only a paid payment link may credit balance.
@@ -61,7 +63,7 @@ if (empty($apiKey) || empty($keySecret)) {
     exit();
 }
 
-$ch = curl_init('https://api.razorpay.com/v1/payments/' . urlencode($razorpayPaymentId ?: $ref));
+$ch = curl_init('https://api.razorpay.com/v1/payments/' . urlencode($razorpayPaymentId));
 curl_setopt($ch, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
 curl_setopt($ch, CURLOPT_USERPWD, $apiKey . ':' . $keySecret);
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
