@@ -95,7 +95,8 @@ try {
     // genuine gateway success (paymentFail() no longer blocks a later success via
     // payment_delivery=2, so an expired row can still be paid out-of-band).
     $candidates = $conn->prepare(
-        "SELECT payment_id, payment_method, payment_gateway_txn_id, payment_amount
+        "SELECT payment_id, payment_method, payment_gateway_txn_id, payment_amount,
+                payment_extra, payment_note, payment_gateway_object_id, payment_create_date
            FROM payments
           WHERE payment_status = 1
             AND payment_delivery = 1
@@ -105,21 +106,42 @@ try {
     $candidates->execute(["now2" => $now, "hours" => $expireHours]);
     $expiringPayments = $candidates->fetchAll(PDO::FETCH_ASSOC);
 
-    $stmt = $conn->prepare(
+    // Ask the gateway first: a customer may have paid while the browser never returned.
+    // 'completed' => credited now, never expire. 'error' => gateway unreachable, retry next run
+    // (but expire anyway once the row is older than 7 days). 'unpaid'/'unsupported' => expire.
+    require_once __DIR__ . "/../../../lib/payment_reconcile.php";
+    $expireOne = $conn->prepare(
         "UPDATE payments
          SET payment_status = 4,
              payment_delivery = 2,
              payment_update_date = :now
-         WHERE payment_status = 1
-           AND payment_delivery = 1
-           AND payment_create_date < DATE_SUB(:now2, INTERVAL :hours HOUR)",
+         WHERE payment_id = :id
+           AND payment_status = 1
+           AND payment_delivery = 1",
     );
-    $stmt->execute([
-        "now" => $now,
-        "now2" => $now,
-        "hours" => $expireHours,
-    ]);
-    $count = $stmt->rowCount();
+    $count = 0;
+    $deferred = 0;
+    $credited = 0;
+    $expiredRows = [];
+    foreach ($expiringPayments as $candidate) {
+        $outcome = paymentReconcile($conn, $candidate, is_array($settings ?? null) ? $settings : []);
+        if ($outcome === "completed") {
+            $credited++;
+            continue;
+        }
+        $olderThanSevenDays = strtotime((string) $candidate["payment_create_date"]) < time() - 7 * 86400;
+        if ($outcome === "error" && !$olderThanSevenDays) {
+            $deferred++;
+            continue;
+        }
+        $expireOne->execute(["now" => $now, "id" => (int) $candidate["payment_id"]]);
+        if ($expireOne->rowCount() === 1) {
+            $count++;
+            $expiredRows[] = $candidate;
+        }
+    }
+    $expiringPayments = $expiredRows;
+    expire_payments_log("Reconcile: credited={$credited} deferred={$deferred}");
 
     expire_payments_log("Expired {$count} pending payment(s)");
 
