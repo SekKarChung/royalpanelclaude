@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: royalpanel_ci
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping" --health-interval=5s
+          --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: curl, mbstring, openssl, pdo_mysql, xml, zip, fileinfo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: PHP syntax lint (first-party code)
+        run: |
+          find core/module core/lib int index.php public -name '*.php' \
+            -not -path '*/stripe*/*' -not -path '*/coinbase*/*' -not -path '*/mollie/*' \
+            -not -path '*/paypal/*' -not -path '*/symfony/*' -not -path '*/psr/*' \
+            -print0 | xargs -0 -n1 -P4 php -l > /dev/null
+
+      - name: Base schema imports cleanly
+        run: mysql -h127.0.0.1 -uroot royalpanel_ci < db/schema.sql
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:all-features
+
+      - name: Database-backed gates
+        env:
+          APP_ENV: production
+          APP_DEBUG: "false"
+          APP_TIMEZONE: UTC
+          ALLOWED_HOSTS: localhost
+          DB_HOST: 127.0.0.1
+          DB_NAME: royalpanel_ci
+          DB_USER: root
+          DB_PASS: ""
+          CRON_SECRET_KEY: ci-only-secret-key-0123456789abcdef
+        run: |
+          php core/module/admin/migrations/run_migration_cli.php
+          php tests/infrastructure_test.php
+          php tests/deployment_rollback_test.php
+          php tests/financial_race_conditions_test.php

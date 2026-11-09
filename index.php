@@ -1,17 +1,20 @@
 <?php
 
-// Security headers
-$isHttps = (isset($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] === "on") ||
-           (isset($_SERVER["HTTP_X_FORWARDED_PROTO"]) && $_SERVER["HTTP_X_FORWARDED_PROTO"] === "https");
-
-if ($isHttps && !headers_sent()) {
-    header("Strict-Transport-Security: max-age=31536000; includeSubDomains; preload");
+// Theme builder preview snapshots must respond byte-exact. The bootstrap
+// includes may emit stray whitespace, so the preview branch below runs
+// inside an output buffer that is discarded before the snapshot is echoed.
+if (isset($_GET["bld_preview"]) && !ob_get_level()) {
+    ob_start();
 }
 
 if (!headers_sent()) {
     // CSP: Enforcing (no longer Report-Only). unsafe-eval removed.
     // TODO: Phase out unsafe-inline by migrating inline scripts to nonce-based or external files.
-    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com https://code.jquery.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://kit.fontawesome.com https://cdnjs.cloudflare.com https://gitcdn.github.io https://unpkg.com https://cdn.datatables.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://cdnjs.cloudflare.com https://netdna.bootstrapcdn.com https://cdn.datatables.net https://gitcdn.github.io; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://cdnjs.cloudflare.com https://kurumedya.com https://ka-f.fontawesome.com; img-src 'self' data: *; connect-src 'self' https://kit.fontawesome.com https://ka-f.fontawesome.com; frame-src 'self' https://www.google.com;");
+    // Language widget hosts (translate.google.com / translate.googleapis.com /
+    // translate-pa.googleapis.com, plus www.gstatic.com for its stylesheet and the
+    // translate.googleapis.com XHR) and static.getbutton.io for the enabled GetButton
+    // integration. Each host was added only after the browser reported it blocked.
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com https://static.getbutton.io https://code.jquery.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://kit.fontawesome.com https://cdnjs.cloudflare.com https://gitcdn.github.io https://unpkg.com https://cdn.datatables.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://cdnjs.cloudflare.com https://netdna.bootstrapcdn.com https://cdn.datatables.net https://gitcdn.github.io; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://cdnjs.cloudflare.com https://kurumedya.com https://ka-f.fontawesome.com; img-src 'self' data: *; connect-src 'self' https://kit.fontawesome.com https://ka-f.fontawesome.com https://translate.googleapis.com; frame-src 'self' https://www.google.com;");
 }
 
 // ------------------------------------------------------------------
@@ -63,8 +66,95 @@ if (
 // Required files and autoloaders
 require_once __DIR__ . "/core/lib/autoload.php";
 require_once __DIR__ . "/int/int.php";
+
+// HSTS: only trust X-Forwarded-Proto from configured proxies (see int/int.php).
+if (!empty($isHttps) && !headers_sent()) {
+    header("Strict-Transport-Security: max-age=31536000; includeSubDomains; preload");
+}
 require_once __DIR__ . "/core/google/vendor/autoload.php";
 require_once __DIR__ . "/core/lib/menu_registry.php";
+
+// Theme builder preview snapshots (F05): a preview token resolves to an
+// immutable inert document and exits BEFORE client controllers, request
+// logging or session-driven draft branches run. Tokens are not client login
+// credentials and never activate draft rendering on any other route.
+if (array_key_exists("bld_preview", $_GET)) {
+    $previewMethod = $_SERVER["REQUEST_METHOD"] ?? "GET";
+    $previewStatus = 200;
+    $previewBody = "";
+
+    if (!is_string($_GET["bld_preview"])) {
+        $previewStatus = 404;
+        $previewBody =
+            "<!DOCTYPE html><html><head><title>Not Found</title></head><body><h1>Not Found</h1></body></html>";
+    } elseif ($previewMethod !== "GET" && $previewMethod !== "HEAD") {
+        $previewStatus = 405;
+        $previewBody =
+            "<!DOCTYPE html><html><head><title>Method Not Allowed</title></head><body><h1>Method Not Allowed</h1></body></html>";
+        if (!headers_sent()) {
+            header("Allow: GET, HEAD");
+        }
+    } else {
+        $previewSnapshot = null;
+        try {
+            require_once __DIR__ . "/core/lib/theme_builder_preview_link.php";
+            // $conn is PDO or the app's LoggedPDO wrapper; both expose prepare().
+            if (is_object($conn ?? null)) {
+                $previewSnapshot = themeBuilderPreviewSnapshotFind(
+                    $conn,
+                    (string) $_GET["bld_preview"],
+                );
+            }
+        } catch (Throwable $previewError) {
+            $previewStatus = 503;
+            $previewBody =
+                "<!DOCTYPE html><html><head><title>Preview Unavailable</title></head><body><h1>Preview Unavailable</h1></body></html>";
+        }
+        if ($previewStatus === 200 && $previewSnapshot === null) {
+            $previewStatus = 404;
+            $previewBody =
+                "<!DOCTYPE html><html><head><title>Preview Expired</title></head><body><h1>Preview expired or unavailable</h1></body></html>";
+        }
+        if ($previewStatus === 200) {
+            $previewBody = (string) ($previewSnapshot["document_html"] ?? "");
+        }
+    }
+
+    if ($previewStatus === 200) {
+        if (ob_get_level() > 0) {
+            // Drop bootstrap whitespace so the snapshot is byte-identical.
+            ob_end_clean();
+        }
+        if (!headers_sent()) {
+            header("Content-Type: text/html; charset=utf-8");
+            header("Cache-Control: no-store, private");
+            header("X-Robots-Tag: noindex, nofollow");
+            header("Referrer-Policy: no-referrer");
+            // Strict CSP only for snapshot documents; the theme cannot
+            // override it because this branch exits before theme rendering.
+            header(
+                "Content-Security-Policy: default-src 'none'; script-src 'none'; connect-src 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; frame-ancestors 'self'",
+            );
+        }
+        http_response_code(200);
+        if ($previewMethod === "GET") {
+            echo $previewBody;
+        }
+        exit();
+    }
+
+    if (!headers_sent()) {
+        header("Content-Type: text/html; charset=utf-8");
+        header("Cache-Control: no-store, private");
+        header("X-Robots-Tag: noindex, nofollow");
+        header("Referrer-Policy: no-referrer");
+    }
+    http_response_code($previewStatus);
+    if ($previewMethod !== "HEAD") {
+        echo $previewBody;
+    }
+    exit();
+}
 
 // ------------------------------------------------------------------
 // Request-level logging for frontend entry point
@@ -95,17 +185,10 @@ $user = $user ?? [];
 $conn = $conn ?? null;
 $twig = $twig ?? null; // Twig instance (assumed to be created earlier)
 
-// Start session and define defaults for session variables
+// The session is started and configured once in int/int.php (cookie lifetime,
+// SameSite, Secure). Do not reconfigure it here: a second config would be
+// silently ignored or contradict the first.
 if (session_status() !== PHP_SESSION_ACTIVE) {
-    // Set session cookie lifetime to 2 hours (7200 seconds)
-    session_set_cookie_params([
-        'lifetime' => 7200,         // 2 hours
-        'path' => '/',
-        'domain' => '',
-        'secure' => true,
-        'httponly' => true,
-        'samesite' => 'Strict',
-    ]);
     session_start();
 }
 
@@ -362,8 +445,7 @@ if (
     function_exists("route") &&
     route(0) != "admin" &&
     route(0) != "otp" &&
-    ($settings["site_maintenance"] ?? 0) == 1 &&
-    ($user["username"] ?? "") != "medyabenim"
+    ($settings["site_maintenance"] ?? 0) == 1
 ) {
     Logger::warn(
         "Maintenance mode active - blocking request",
@@ -392,7 +474,9 @@ require controller($route[0]);
 // -------------------------------
 // Set recaptcha flag if available
 // -------------------------------
-$captcha = isset($_SESSION["recaptcha"]) ? true : false;
+$captcha = (string) ($route[0] ?? '') === 'resetpassword'
+    ? ((int) ($settings['recaptcha'] ?? 1) === 2 && !empty($settings['recaptcha_key']))
+    : isset($_SESSION["recaptcha"]);
 
 // -------------------------------
 // Menu and module availability
@@ -675,6 +759,7 @@ if (
         $currency,
         $categories,
         $newsList,
+        $requestedRouteSlug,
     ): array {
         $themeName = defined("THEME")
             ? THEME
@@ -688,13 +773,15 @@ if (
             $themeName,
         ): ?array {
             $pageSlug = themeBuilderNormalizePageSlug($pageSlug);
+            $layoutStatusSql = "status = 'published'";
+            $layoutOrderSql = "updated_at DESC, id DESC";
             $stmt = $conn->prepare(
                 "SELECT layout_json
                  FROM theme_layouts
                  WHERE theme_name = :theme_name
                    AND page_slug = :page_slug
-                   AND status = 'published'
-                 ORDER BY updated_at DESC, id DESC
+                   AND " . $layoutStatusSql . "
+                 ORDER BY " . $layoutOrderSql . "
                  LIMIT 1",
             );
             $stmt->execute([
@@ -748,7 +835,7 @@ if (
             "total_orders" => $finalData["total_orders"] ?? 0,
             "_recent_orders" => $finalData["orders"] ?? [],
             "_services" => $builderServices,
-            "_faq_items" => $finalData["faqList"] ?? [],
+            "_faq_items" => $finalData["faqList"] ?? themeBuilderFallbackFaqItems(),
             "_news_items" => $newsList ?? [],
             "categories" => $categories ?? [],
         ];
@@ -757,10 +844,10 @@ if (
         try {
             $themeSettingsStmt = $conn->prepare(
                 "SELECT color_vars_json
-                                 FROM theme_builder_theme_settings
-                                 WHERE theme_name=:theme
-                                   AND status = 'published'
-                                 LIMIT 1",
+                             FROM theme_builder_theme_settings
+                             WHERE theme_name=:theme
+                               AND status = 'published'
+                             LIMIT 1",
             );
             $themeSettingsStmt->execute(["theme" => $themeName]);
             $themeSettingsJson = $themeSettingsStmt->fetchColumn();
@@ -777,9 +864,13 @@ if (
         }
 
         if (!$builderThemeColors) {
-            $legacyLayout = $fetchPublishedLayout(
-                $templateToPageSlug[$templateDir] ?? $templateDir,
-            );
+            $legacySlug =
+                $route[0] === "custom"
+                    ? themeBuilderResolvePageSlug($requestedRouteSlug)
+                    : themeBuilderResolvePageSlug($templateDir);
+            $legacyLayout = $legacySlug !== null
+                ? $fetchPublishedLayout($legacySlug)
+                : null;
             $legacyColorVars = is_array($legacyLayout)
                 ? $legacyLayout["bld-color-vars"] ?? []
                 : [];
@@ -811,11 +902,20 @@ if (
                 );
             }
 
-            $pageSlug = $templateToPageSlug[$templateDir] ?? $templateDir;
-            if ($templateDir === "custom" || $pageSlug === "custom") {
-                $pageSlug = themeBuilderResolvePageSlug(route(0)) ?? route(0);
+            $pageSlug =
+                $route[0] === "custom"
+                    ? themeBuilderResolvePageSlug($requestedRouteSlug)
+                    : themeBuilderResolvePageSlug($templateDir);
+            if ($pageSlug === null && $templateDir !== "custom") {
+                // Keep any legacy non-builder render path; never silently
+                // fall back to the dashboard (F02).
+                $pageSlug = null;
             }
-            $contentLayout = $fetchPublishedLayout($pageSlug);
+            if ($pageSlug !== null) {
+                $contentLayout = $fetchPublishedLayout($pageSlug);
+            } else {
+                $contentLayout = null;
+            }
             if ($contentLayout !== null) {
                 $finalData["builder_sections"] = renderBuilderSectionFragments(
                     $contentLayout,
@@ -1114,6 +1214,12 @@ if (
             "keywords" => $settings["site_keywords"] ?? "",
             "description" => $settings["site_description"] ?? "",
             "user" => $user,
+            "impersonation" => is_array($_SESSION["admin_impersonation"] ?? null)
+                ? array_merge(
+                    $_SESSION["admin_impersonation"],
+                    ["exit_url" => site_url("admin/clients/exit_impersonation")]
+                )
+                : null,
             "data" => $_SESSION["data"] ?? [],
             "newsList" => $newsList,
             "ordersCount" => $ordersCount,

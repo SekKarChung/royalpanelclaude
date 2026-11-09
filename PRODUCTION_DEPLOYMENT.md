@@ -18,6 +18,36 @@ Windows/XAMPP development scripts or PHP's built-in development server.
 2. Set the web-server document root to the repository's `public/` directory.
    No `core/`, `int/`, `logs/`, `tests/`, or root-level PHP source may be in
    the web root.
+2a. Admin uploads are written outside `public/` (`images/` for logo, favicon, blog and news
+   images; `img/files/` for the admin Files page). Expose exactly these two directories
+   through the web server and make sure PHP never executes there:
+
+   Apache (inside the VirtualHost):
+
+   ```apache
+   Alias /images/ "/var/www/RoyalPanel/images/"
+   Alias /img/files/ "/var/www/RoyalPanel/img/files/"
+   <Directory "/var/www/RoyalPanel/images">
+       Require all granted
+       Options -Indexes -ExecCGI
+       php_admin_flag engine off
+   </Directory>
+   <Directory "/var/www/RoyalPanel/img/files">
+       Require all granted
+       Options -Indexes -ExecCGI
+       php_admin_flag engine off
+   </Directory>
+   ```
+
+   Nginx:
+
+   ```nginx
+   location ^~ /images/    { alias /var/www/RoyalPanel/images/;    location ~ \.php$ { return 403; } }
+   location ^~ /img/files/ { alias /var/www/RoyalPanel/img/files/; location ~ \.php$ { return 403; } }
+   ```
+
+   Without this, every uploaded logo, blog image, news image and Files-page image returns 404.
+
 3. Create a server-owned environment file outside the repository and configure
    these environment variables for PHP-FPM/Apache and CLI cron jobs:
 
@@ -41,7 +71,9 @@ Windows/XAMPP development scripts or PHP's built-in development server.
 4. Give the web-service account write access only to `logs/`, `uploads/`,
    `.cron_locks/`, and the explicitly required Twig cache directory. Database
    credentials must not be used by the shell user or stored in this repository.
-5. Back up the database, then run the migration runner with the same
+5. On a brand-new server, create an empty `utf8mb4` database and import the base
+   schema first: `mysql royalpanel < db/schema.sql`. On an existing server skip this.
+   Then back up the database and run the migration runner with the same
    environment used in production:
 
    ```bash

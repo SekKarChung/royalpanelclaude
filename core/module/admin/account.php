@@ -23,12 +23,8 @@ if( $_POST ){
   $new_again= $_POST["confirm_password"];
 
   // Verify current password (bcrypt-first with legacy MD5 fallback)
-  $currentPwOk = false;
-  if (strpos($user["password"] ?? '', '$2y$') === 0) {
-    $currentPwOk = password_verify($pass, $user["password"]);
-  } else {
-    $currentPwOk = ($user["password"] === md5(sha1(md5($pass))));
-  }
+  // Shared helper: constant-time compare and transparent upgrade of legacy hashes.
+  $currentPwOk = royalpanel_verify_password($conn, $user, (string) $pass);
 
 if(empty($pass) || empty($new_pass) || empty($new_again)){
          $error    = 1;
