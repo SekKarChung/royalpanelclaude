@@ -1,5 +1,12 @@
 <?php
 require_once __DIR__ . '/currency.php';
+require_once __DIR__ . '/referral.php';
+
+/** Client IP for audit rows; cron scripts do not load the web helper GetIP(). */
+function paymentClientIp(): string
+{
+    return function_exists('GetIP') ? (string) GetIP() : 'cron';
+}
 
 function paymentNormalizeAmount($raw): ?string
 {
@@ -93,7 +100,7 @@ function paymentCreatePending(
         'payment_method' => (int) $method['id'],
         'created_at' => $now,
         'updated_at' => $now,
-        'payment_ip' => GetIP(),
+        'payment_ip' => paymentClientIp(),
         'gateway_reference' => $gatewayReference,
         'payment_note' => json_encode($metadata, JSON_UNESCAPED_SLASHES),
     ]);
@@ -141,7 +148,7 @@ function paymentComplete(
 
     try {
         $stmt = $conn->prepare(
-            'SELECT payments.*, clients.balance, payment_methods.method_name
+            'SELECT payments.*, clients.balance, clients.referral, payment_methods.method_name
              FROM payments
              INNER JOIN clients ON clients.client_id=payments.client_id
              INNER JOIN payment_methods ON payment_methods.id=payments.payment_method
@@ -195,7 +202,7 @@ function paymentComplete(
             'UPDATE payments SET
              client_balance=:client_balance,
              payment_amount=:payment_amount,
-            payment_bonus_amount=0.00,
+            payment_bonus_amount=:bonus_amount,
              payment_status=3,
              payment_delivery=2,
              payment_gateway_txn_id=:gateway_txn_id,
@@ -207,6 +214,7 @@ function paymentComplete(
             'client_balance' => $balanceBefore,
             'payment_amount' => $requested,
             'gateway_txn_id' => $gatewayTransactionId,
+            'bonus_amount' => number_format((float) $bonus['amount'], 2, '.', ''),
             'payment_note' => json_encode($callbackData, JSON_UNESCAPED_SLASHES),
             'updated_at' => date('Y-m-d H:i:s'),
             'payment_id' => $paymentId,
@@ -229,14 +237,18 @@ function paymentComplete(
                 $payment['method_name'],
                 $bonus['amount']
             ),
-            'ip' => GetIP(),
+            'ip' => paymentClientIp(),
             'date' => date('Y-m-d H:i:s'),
         ]);
 
         $conn->commit();
 
         $payment['balance'] = $balanceBefore;
-        referralCommission($payment, $creditAmount, (int) $payment['payment_method']);
+        try {
+            referralAward($conn, $settings, $payment, $creditAmount, $paymentId);
+        } catch (Throwable $referralError) {
+            error_log('[referral] payment ' . $paymentId . ' not awarded: ' . $referralError->getMessage());
+        }
 
         return [
             'completed' => true,

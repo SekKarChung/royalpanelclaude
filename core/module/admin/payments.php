@@ -260,7 +260,7 @@ if ($_POST):
                     }
                     $conn->commit();
                     if ((float) $payment["payment_amount"] > 0) {
-                        referralCommission($payment, $payment["payment_amount"], 7);
+                        referralCommission($payment, $payment["payment_amount"], 7, (int) $payment["payment_id"]);
                     }
                     $error = 1;
                     $errorText =
@@ -618,7 +618,7 @@ if ($_POST):
         else:
             $conn->beginTransaction();
             $payStmt = $conn->prepare(
-                "SELECT payments.*, clients.balance AS current_balance, payment_methods.method_name
+                "SELECT payments.*, clients.balance AS current_balance, clients.referral, payment_methods.method_name
                  FROM payments
                  INNER JOIN clients ON clients.client_id = payments.client_id
                  LEFT JOIN payment_methods ON payment_methods.id = payments.payment_method
@@ -730,6 +730,7 @@ if ($_POST):
                         $payment,
                         $amountToCredit,
                         (int) $payment["payment_method"],
+                        (int) $payment["payment_id"],
                     );
                     $error = 1;
                     $errorText =

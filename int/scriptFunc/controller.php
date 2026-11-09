@@ -1070,112 +1070,15 @@ function diff_day($start = "", $end = "")
 }
 
 // Encrypt or decrypt a string with AES-256-CBC.
-function crypt_chip($action, $string, $salt = "")
-{
-    if (
-        $salt !=
-        "RjBZOXhxL3dOc3Fqc2k1SjE3RUgxdzdlR2ZCNjVESno1V0JBa1J4TStwaDV3ZTc0Q012NSsySVczbjMrUzhSaA=="
-    ) {
-        return false;
-    }
-    $key =
-        "0|.%J.MF4AMT\$(.VU1J" .
-        $salt .
-        "O1SbFd\$|N83JG" .
-        str_replace("www.", "", $_SERVER["SERVER_NAME"]) .
-        ".~&/-_f?fge&";
-    $output = false;
-    $encrypt_method = "AES-256-CBC";
-    $secret_key = $key === null ? "NULL" : $key;
-    $secret_iv = "dOc3Fqc2k1SjE3RU";
-    $key = hash("sha256", $secret_key);
-    $iv = substr(hash("sha256", $secret_iv), 0, 16);
-    if ($action === "encrypt") {
-        $output = openssl_encrypt($string, $encrypt_method, $key, 0, $iv);
-        $output = base64_encode($output);
-    } elseif ($action === "decrypt") {
-        $output = openssl_decrypt(
-            base64_decode($string),
-            $encrypt_method,
-            $key,
-            0,
-            $iv,
-        );
-    }
-    return $output;
-}
-
-// referralCommission: Grant commission to the referrer if applicable.
-function referralCommission($current_client, $amount, $payment_method_id = 0)
+/**
+ * Backwards-compatible wrapper. New code calls referralAward() from core/lib/referral.php.
+ * Pass the source payment id (4th argument) to make the award idempotent per payment.
+ */
+function referralCommission($current_client, $amount, $payment_method_id = 0, $source_payment_id = 0)
 {
     global $conn, $settings;
-    if (
-        $current_client["referral"] &&
-        !empty($current_client["referral"]) &&
-        isset($settings["referral"]) &&
-        $settings["referral"] == 2
-    ) {
-        try {
-            $clientStmt = $conn->prepare(
-                "SELECT * FROM clients WHERE referral_code = :referral_code",
-            );
-            $clientStmt->execute([
-                "referral_code" => $current_client["referral"],
-            ]);
-            $client = $clientStmt->fetch(PDO::FETCH_ASSOC);
-            if ($client && $client["client_id"]) {
-                $commission = $amount * ($settings["ref_bonus"] / 100);
-                $insertStmt = $conn->prepare("INSERT INTO payments SET client_id = :client_id, client_balance = :client_balance,
-                    payment_amount = :payment_amount, payment_method = :payment_method,
-                    payment_status = :payment_status, payment_delivery = :payment_delivery, payment_note = :payment_note,
-                    payment_create_date = :payment_create_date,
-                    payment_update_date = :payment_update_date, payment_ip = :payment_ip,
-                    payment_extra = :payment_extra");
-                $insertStmt->execute([
-                    "client_id" => $client["client_id"],
-                    "client_balance" => $client["balance"] + $commission,
-                    "payment_amount" => $commission,
-                    "payment_method" => $payment_method_id,
-                    "payment_status" => 3,
-                    "payment_delivery" => 2,
-                    "payment_note" =>
-                        "Referral Amount of Referred Client id : " .
-                        $current_client["client_id"],
-                    "payment_create_date" => date("Y-m-d H:i:s"),
-                    "payment_update_date" => date("Y-m-d H:i:s"),
-                    "payment_ip" => GetIP(),
-                    "payment_extra" =>
-                        "Referral Amount of Referred Client id : " .
-                        $current_client["client_id"],
-                ]);
-                $updateStmt = $conn->prepare(
-                    "UPDATE clients SET balance = :balance WHERE client_id = :id",
-                );
-                $updateStmt->execute([
-                    "id" => $client["client_id"],
-                    "balance" => $client["balance"] + $commission,
-                ]);
-                Logger::info(
-                    "Referral commission granted",
-                    [
-                        "referrer_id" => $client["client_id"],
-                        "referred_id" => $current_client["client_id"],
-                        "amount" => $commission,
-                    ],
-                    "app",
-                );
-            }
-        } catch (Exception $e) {
-            Logger::error(
-                "Referral commission failed",
-                [
-                    "error" => $e->getMessage(),
-                    "referred" => $current_client["client_id"] ?? 0,
-                ],
-                "app",
-            );
-        }
-    }
+    require_once PATH . '/core/lib/referral.php';
+    return referralAward($conn, is_array($settings) ? $settings : [], (array) $current_client, $amount, (int) $source_payment_id);
 }
 
 // Send an email containing the OTP code.
