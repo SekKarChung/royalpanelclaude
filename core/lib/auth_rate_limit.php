@@ -3,6 +3,14 @@
 function auth_rate_limit(string $scope, string $identity, int $maximum = 5, int $window = 60): bool
 {
     if ($maximum < 1 || $window < 1) throw new InvalidArgumentException('Invalid rate limit.');
+    // Remove stale bucket files (about 1 in 200 calls). Buckets older than one hour can no longer matter.
+    if (random_int(1, 200) === 1) {
+        foreach (glob(sys_get_temp_dir() . '/royalpanel_auth_*.json') ?: [] as $stale) {
+            if (@filemtime($stale) < time() - 3600) {
+                @unlink($stale);
+            }
+        }
+    }
     $path = sys_get_temp_dir() . '/royalpanel_auth_' . hash('sha256', $scope . "\0" . $identity) . '.json';
     $handle = @fopen($path, 'c+');
     if ($handle === false) throw new RuntimeException('Authentication temporarily unavailable.');

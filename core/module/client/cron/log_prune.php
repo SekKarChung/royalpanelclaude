@@ -121,4 +121,11 @@ try {
     }
 }
 
+// Bound rate_limits growth: rows idle for a day no longer affect any decision.
+try {
+    $alertConn->exec("DELETE FROM rate_limits WHERE last_request < DATE_SUB(NOW(), INTERVAL 1 DAY) LIMIT 50000");
+} catch (Throwable $e) {
+    fwrite(STDERR, "log_prune: rate_limits prune failed: " . $e->getMessage() . "\n");
+}
+
 echo "OK\n";

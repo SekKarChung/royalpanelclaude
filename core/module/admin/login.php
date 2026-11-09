@@ -31,7 +31,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         require_once PATH . '/core/lib/auth_rate_limit.php';
         try {
             $allowed = auth_rate_limit('admin:ip', (string) GetIP())
-                && auth_rate_limit('admin:account', strtolower(trim((string) ($_POST['username'] ?? ''))));
+                && auth_rate_limit('admin:account', strtolower(trim((string) ($_POST['username'] ?? ''))) . '|' . (string) GetIP());
         } catch (RuntimeException $exception) {
             $allowed = false;
             $errorText = "Authentication temporarily unavailable. Please try again later.";

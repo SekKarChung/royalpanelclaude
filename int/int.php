@@ -317,7 +317,11 @@ $isAdmin = ($user !== false && !empty($user["access"]["admin_access"]));
 $clientIp = royalpanel_get_client_ip();
 $driver = getenv('RATE_LIMIT_DRIVER') ?: ($config['rate_limit_driver'] ?? 'database');
 
-if (!$isAdmin && $clientIp !== "unknown" && $driver !== 'none' && $driver !== 'proxy') {
+$rateLimitPath = trim((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), '/');
+$rateLimitSegment = strtolower((string) strtok($rateLimitPath, '/'));
+$rateLimitExempt = in_array($rateLimitSegment, ['payment', 'toyyib', 'billplz', 'senangpay', 'curlec', 'fiuu'], true);
+$rateLimitBurst = $rateLimitSegment === 'api' ? 600 : 60;
+if (!$isAdmin && !$rateLimitExempt && $clientIp !== "unknown" && $driver !== 'none' && $driver !== 'proxy') {
     if ($driver === 'redis' && class_exists('Redis')) {
         try {
             $redis = new Redis();
@@ -328,7 +332,7 @@ if (!$isAdmin && $clientIp !== "unknown" && $driver !== 'none' && $driver !== 'p
                 $redis->set($key, 1, 60); // TTL 60s
             } else {
                 $newCount = (int)$current + 1;
-                if ($newCount > 60) {
+                if ($newCount > $rateLimitBurst) {
                     @file_put_contents(__DIR__ . "/../logs/rate_limit_debug.log", date('[Y-m-d H:i:s]') . " RATE-LIMIT (REDIS): BLOCKED ip={$clientIp} count={$newCount}\n", FILE_APPEND);
                     http_response_code(429);
                     die("Too many requests. Please slow down.");
@@ -355,7 +359,7 @@ if (!$isAdmin && $clientIp !== "unknown" && $driver !== 'none' && $driver !== 'p
                     $newCount = max(0, (int)$rl["request_count"] - ($secs * 2)); // Regenerate 2 tokens/sec
                     $newCount += 1;
 
-                    if ($newCount > 60) { // Limit burst capacity to 60 requests
+                    if ($newCount > $rateLimitBurst) { // Burst capacity: 60 (600 for /api)
                         @file_put_contents(__DIR__ . "/../logs/rate_limit_debug.log", date('[Y-m-d H:i:s]') . " RATE-LIMIT (DB): BLOCKED ip={$clientIp} count={$newCount}\n", FILE_APPEND);
                         http_response_code(429);
                         die("Too many requests. Please slow down.");
