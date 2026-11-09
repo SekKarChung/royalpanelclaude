@@ -89,7 +89,7 @@ if (route(1) == "v2"):
             return null;
         }
         $stmt = $conn->prepare(
-            "SELECT order_id, order_status FROM orders
+            "SELECT order_id, order_status, order_create FROM orders
               WHERE client_id = :cid AND order_request_key = :rkey
               ORDER BY order_id DESC LIMIT 1",
         );
@@ -827,7 +827,9 @@ if (route(1) == "v2"):
                     $existingApiOrderId = 0;
                     $existingApiOrder = apiExistingOrderRow($conn, $clientDetail["client_id"], $apiRequestKeyBase);
                     if ($existingApiOrder !== null):
-                        if (in_array((string) $existingApiOrder["order_status"], ["pending", "processing", "inprogress"], true)):
+                        $existingAgeSeconds = time() - (int) strtotime((string) ($existingApiOrder["order_create"] ?? ""));
+                        if (in_array((string) $existingApiOrder["order_status"], ["pending", "processing", "inprogress"], true)
+                            && $existingAgeSeconds >= 0 && $existingAgeSeconds <= 120):
                             $existingApiOrderId = (int) $existingApiOrder["order_id"];
                         else:
                             // A finished identical order must not block a genuine re-order.
