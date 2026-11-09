@@ -17,7 +17,7 @@ if (!defined('ADMIN_URL')) {
 
 ini_set('display_errors', 0);
 error_reporting(E_ALL);
-date_default_timezone_set('Asia/Kuala_Lumpur');
+// Timezone comes from APP_TIMEZONE via int/config.php (single source of truth for web and cron).
 
 // Create the Data Source Name (DSN)
 $dsn = "mysql:host={$config['db']['host']};dbname={$config['db']['name']};charset={$config['db']['charset']}";
