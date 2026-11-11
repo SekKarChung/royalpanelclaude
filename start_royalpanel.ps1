@@ -5,7 +5,9 @@
     Kills old processes, verifies DB, starts app and cron jobs
 
 .DESCRIPTION
-    - Stops any existing PHP/Apache/MySQL processes
+    - Stops only what this launcher owns: the listener on port 8080 and
+      the cron manager started from this project folder (other PHP apps
+      and Apache are left running)
     - Checks for port conflicts on 8080
     - Verifies PHP and MySQL availability
     - Tests database connection
@@ -38,31 +40,45 @@ Write-Host ""
 
 $processesKilled = 0
 
-# Kill PHP processes
-$phpProcs = Get-Process -Name "php" -ErrorAction SilentlyContinue
-if ($phpProcs) {
-    foreach ($proc in $phpProcs) {
-        Write-Info "Killing PHP process (PID: $($proc.Id))..."
-        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-        $processesKilled++
+# Only processes that belong to this launcher are stopped. Other PHP apps
+# on this machine (other ports, other folders) are left running.
+
+# 1) The PHP web server this script starts: whatever listens on $ServerPort.
+$portOwnerIds = @(Get-NetTCPConnection -LocalPort $ServerPort -State Listen -ErrorAction SilentlyContinue |
+    Select-Object -ExpandProperty OwningProcess -Unique)
+if ($portOwnerIds.Count -gt 0) {
+    foreach ($ownerId in $portOwnerIds) {
+        $owner = Get-Process -Id $ownerId -ErrorAction SilentlyContinue
+        if ($owner) {
+            Write-Info "Stopping the process on port $ServerPort ($($owner.ProcessName), PID: $ownerId)..."
+            Stop-Process -Id $ownerId -Force -ErrorAction SilentlyContinue
+            $processesKilled++
+        }
     }
-    Write-Success "Killed $($phpProcs.Count) PHP process(es)"
 } else {
-    Write-Success "No PHP processes running"
+    Write-Success "Port $ServerPort has no listener"
 }
 
-# Kill Apache/httpd processes
+# 2) The cron manager this project started earlier (matched by this folder's path).
+$cronScriptPath = Join-Path $ProjectRoot "core\module\client\cron\cron_manager.php"
+# Matches the absolute path, or the relative path used when PHP runs from the project folder.
+$cronPattern = "(?i)(" + [regex]::Escape($cronScriptPath) + '|(^|\s)"?core[\\/]module[\\/]client[\\/]cron[\\/]cron_manager\.php"?(\s|$))'
+$ownCronProcs = @(Get-CimInstance Win32_Process -Filter "Name='php.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -and $_.CommandLine -match $cronPattern })
+foreach ($cronProc in $ownCronProcs) {
+    Write-Info "Stopping the cron manager for this project (PID: $($cronProc.ProcessId))..."
+    Stop-Process -Id $cronProc.ProcessId -Force -ErrorAction SilentlyContinue
+    $processesKilled++
+}
+if ($ownCronProcs.Count -eq 0) {
+    Write-Success "No cron manager from this project is running"
+}
+
+# 3) Apache and XAMPP/WAMP are not stopped here; report them only.
 $apacheProcs = Get-Process -Name "httpd", "apache" -ErrorAction SilentlyContinue
 if ($apacheProcs) {
-    foreach ($proc in $apacheProcs) {
-        Write-Info "Killing Apache process (PID: $($proc.Id))..."
-        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-        $processesKilled++
-    }
-    Write-Success "Killed $($apacheProcs.Count) Apache process(es)"
+    Write-Warn "Apache is running ($($apacheProcs.Count) process(es)). This launcher leaves it alone; stop it from XAMPP if it blocks the app."
 }
-
-# Kill XAMPP/WAMP controllers (optional)
 $xamppProcs = Get-Process -Name "xampp-control", "wampmanager" -ErrorAction SilentlyContinue
 if ($xamppProcs) {
     Write-Warn "Found XAMPP/WAMP controller running. You may want to stop services from there."
@@ -78,28 +94,15 @@ Write-Host ""
 
 $portInUse = netstat -ano | Select-String ":$ServerPort.*LISTENING"
 if ($portInUse) {
-    Write-Error "Port $ServerPort is already in use!"
+    # Step 1 already stopped this launcher's own listener. Anything still
+    # listening belongs to another program, so it is reported, not killed.
+    Write-Error "Port $ServerPort is still in use by another program. RoyalPanel was not started."
     Write-Host ""
     Write-Host "Conflicting process:" -ForegroundColor Red
     $portInUse | ForEach-Object { Write-Host "  $_" }
     Write-Host ""
-
-    # Extract PID and try to kill it
-    $pid = ($portInUse -split '\s+')[-1]
-    if ($pid -and $pid -match '^\d+$') {
-        Write-Info "Attempting to kill process $pid..."
-        Stop-Process -Id $pid -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Seconds 2
-
-        # Check again
-        $portInUse2 = netstat -ano | Select-String ":$ServerPort.*LISTENING"
-        if ($portInUse2) {
-            Write-Error "Failed to free port $ServerPort. Please manually stop the process."
-            exit 1
-        } else {
-            Write-Success "Successfully freed port $ServerPort"
-        }
-    }
+    Write-Host "Stop that program yourself, or change `$ServerPort at the top of this script." -ForegroundColor Yellow
+    exit 1
 } else {
     Write-Success "Port $ServerPort is available"
 }
@@ -113,11 +116,26 @@ Write-Host "=== Step 3: Locating PHP ===" -ForegroundColor Yellow
 Write-Host ""
 
 $PhpPath = $null
-$phpCandidates = @(
+# RoyalPanel needs PHP 8.2+ (composer.json). ROYALPANEL_PHP overrides the search.
+$phpCandidates = @()
+if ($env:ROYALPANEL_PHP) {
+    $phpCandidates += $env:ROYALPANEL_PHP
+}
+$phpCandidates += @(
     "C:\xampp\php\php.exe",
     "C:\wamp64\bin\php\php.exe",
     (Join-Path $env:LOCALAPPDATA "Programs\Php\php.exe")
 )
+
+function Test-PhpMinVersion {
+    param([string]$Exe)
+    try {
+        $id = (& $Exe -r "echo PHP_VERSION_ID;") 2>$null
+        return ([int]("$id".Trim()) -ge 80200)
+    } catch {
+        return $false
+    }
+}
 
 # Check WAMP subdirectories
 if (Test-Path "C:\wamp64\bin\php") {
@@ -129,25 +147,27 @@ if (Test-Path "C:\wamp64\bin\php") {
 
 foreach ($candidate in $phpCandidates) {
     if (Test-Path $candidate) {
-        $PhpPath = $candidate
-        break
+        if (Test-PhpMinVersion $candidate) {
+            $PhpPath = $candidate
+            break
+        }
+        Write-Warn "Skipping $candidate (older than PHP 8.2)"
     }
 }
 
 # Fallback to PATH
 if (-not $PhpPath) {
     $phpInPath = Get-Command php -ErrorAction SilentlyContinue
-    if ($phpInPath) {
+    if ($phpInPath -and (Test-PhpMinVersion $phpInPath.Source)) {
         $PhpPath = $phpInPath.Source
     }
 }
 
 if (-not $PhpPath) {
-    Write-Error "PHP not found!"
-    Write-Host "Please install XAMPP/WAMP or add PHP to PATH." -ForegroundColor Yellow
+    Write-Error "No PHP 8.2+ found!"
+    Write-Host "Install PHP 8.2 or newer, or set ROYALPANEL_PHP to its php.exe." -ForegroundColor Yellow
     exit 1
 }
-
 Write-Success "PHP found: $PhpPath"
 $phpVersion = & $PhpPath -v | Select-Object -First 1
 Write-Host "  Version: $phpVersion" -ForegroundColor Gray
@@ -252,12 +272,12 @@ $process = Start-Process powershell -ArgumentList "-NoExit", "-Command", $startC
 Write-Success "PHP Web Server started (PID: $($process.Id))"
 Write-Host "  URL: $serverUrl" -ForegroundColor White
 Write-Host ""
-Write-Host "  ╔══════════════════════════════════════════════════════════════╗" -ForegroundColor Red
-Write-Host "  ║  WARNING: PHP built-in server is for DEVELOPMENT ONLY.     ║" -ForegroundColor Red
-Write-Host "  ║  Do NOT use this in production. Use Apache/Nginx instead.  ║" -ForegroundColor Red
-Write-Host "  ║  The built-in server is single-threaded, has no .htaccess  ║" -ForegroundColor Red
-Write-Host "  ║  support, and lacks essential security features.           ║" -ForegroundColor Red
-Write-Host "  ╚══════════════════════════════════════════════════════════════╝" -ForegroundColor Red
+Write-Host "  +==============================================================+" -ForegroundColor Red
+Write-Host "  |  WARNING: PHP built-in server is for DEVELOPMENT ONLY.     |" -ForegroundColor Red
+Write-Host "  |  Do NOT use this in production. Use Apache/Nginx instead.  |" -ForegroundColor Red
+Write-Host "  |  The built-in server is single-threaded, has no .htaccess  |" -ForegroundColor Red
+Write-Host "  |  support, and lacks essential security features.           |" -ForegroundColor Red
+Write-Host "  +==============================================================+" -ForegroundColor Red
 Write-Host ""
 
 # Wait for server to start

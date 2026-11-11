@@ -5,7 +5,7 @@ if( $settings["sms_provider"] == "bizimsms" ):
       $ch = curl_init();
       curl_setopt($ch, CURLOPT_URL,$PostAddress);
       curl_setopt($ch, CURLOPT_SSL_VERIFYHOST,2);
-      curl_setopt($ch, CURLOPT_SSL_VERIFYPEER,0);
+      curl_setopt($ch, CURLOPT_SSL_VERIFYPEER,true);
       curl_setopt($ch, CURLOPT_RETURNTRANSFER,1);
       curl_setopt($ch, CURLOPT_HTTPHEADER, Array("Content-Type: text/xml; charset=UTF-8"));
       curl_setopt($ch, CURLOPT_TIMEOUT, 30);
@@ -70,7 +70,7 @@ elseif( $settings["sms_provider"] == "netgsm" ):
       $ch = curl_init();
       curl_setopt($ch, CURLOPT_URL,$PostAddress);
       curl_setopt($ch, CURLOPT_SSL_VERIFYHOST,2);
-      curl_setopt($ch, CURLOPT_SSL_VERIFYPEER,0);
+      curl_setopt($ch, CURLOPT_SSL_VERIFYPEER,true);
       curl_setopt($ch, CURLOPT_RETURNTRANSFER,1);
       curl_setopt($ch, CURLOPT_HTTPHEADER, Array("Content-Type: text/xml; charset=UTF-8"));
       curl_setopt($ch, CURLOPT_TIMEOUT, 30);

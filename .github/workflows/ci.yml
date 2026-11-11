@@ -22,10 +22,10 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: curl, mbstring, openssl, pdo_mysql, xml, zip, fileinfo
+          extensions: curl, mbstring, openssl, pdo_mysql, sodium, xml, zip, fileinfo
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
 
       - name: PHP syntax lint (first-party code)
@@ -38,7 +38,26 @@ jobs:
       - name: Base schema imports cleanly
         run: mysql -h127.0.0.1 -uroot royalpanel_ci < db/schema.sql
 
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer analyse
+      - run: composer audit
       - run: npm ci
+      - run: npm audit
+      - run: node build_builder_assets.cjs --check
+      - run: node tools/vendor-admin-assets.cjs --check
+      - run: npm run lint:pages
+      - run: php copy_theme_assets.php --check
+      - run: php tools/migration_inventory.php --check
+      - run: php tests/backend/migration_inventory_test.php
+      - run: php tests/backend/logger_count_test.php
+      - run: php tests/payment_handlers/handler_audit_test.php
+      - run: php tests/backend/managed_sdk_test.php
+      - run: php tests/backend/provider_transport_test.php
+      - run: node tests/load_testing/helpers_test.cjs
+      - run: python3 tests/cron/scraper_config_test.py
+      - run: node tests/frontend/upload_routing_test.cjs
+      - run: node tests/deployment/docker_context_test.cjs
+      - run: php tests/frontend/broadcast_form_test.php
       - run: npm test
       - run: npm run test:all-features
 
@@ -54,7 +73,69 @@ jobs:
           DB_PASS: ""
           CRON_SECRET_KEY: ci-only-secret-key-0123456789abcdef
         run: |
-          php core/module/admin/migrations/run_migration_cli.php
+          php core/module/admin/migrations/run_migration_cli.php --apply
+          php core/module/admin/migrations/run_migration_cli.php --check
+          php tools/schema_check.php
+          php tests/backend/run_behavior_tests.php
+          php tests/backend/child_panel_preflight_test.php
           php tests/infrastructure_test.php
           php tests/deployment_rollback_test.php
           php tests/financial_race_conditions_test.php
+
+      - name: Authenticated builder release gate (disposable database)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_USER: root
+          DB_PASS: ""
+        run: |
+          npx playwright install --with-deps chromium
+          node tests/services/detail_race_test.cjs
+          node tests/frontend/admin_vendor_offline_test.cjs
+          node tests/frontend/broadcast_preview_test.cjs
+          node tests/frontend/order_handler_ownership_test.cjs
+          python3 tests/theme_builder/run_release_fixture.py
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    env:
+      APP_TIMEZONE: UTC
+      ALLOWED_HOSTS: 127.0.0.1,127.0.0.1:18080,localhost
+      DB_NAME: royalpanel_ci
+      DB_USER: royalpanel_ci
+      DB_PASSWORD: ci-only-app-password
+      DB_ROOT_PASSWORD: ci-only-root-password
+      CRON_SECRET_KEY: ci-only-cron-secret-0123456789abcdef
+      CHILD_PANEL_CREDENTIAL_KEY: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+      WEB_PORT: '18080'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and exercise disposable container stack
+        run: |
+          docker compose config --quiet
+          docker compose build
+          docker compose up -d --wait db
+          docker compose exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"' < db/schema.sql
+          docker compose run --rm --no-deps app php core/module/admin/migrations/run_migration_cli.php --apply
+          docker compose run --rm --no-deps -e INSTALL_ADMIN_EMAIL=fixture@example.invalid -e INSTALL_ADMIN_USERNAME=fixtureadmin -e INSTALL_ADMIN_PASSWORD=fixture-password-1234 -e INSTALL_CURRENCY=USD app php tools/install.php
+          docker compose up -d --wait app web
+          docker compose exec -T web wget -q -O /dev/null http://127.0.0.1:8080/container-health
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/container-health)" = 403
+          curl -fsS http://127.0.0.1:18080/health
+          curl -fsS http://127.0.0.1:18080/assets/third-party/admin/jquery.min.js > /dev/null
+          docker compose exec -T app sh -c 'mkdir -p /app/uploads/tickets /app/uploads/builder && printf private > /app/uploads/tickets/fixture.png && printf public > /app/uploads/builder/fixture.png'
+          test "$(curl -fsS http://127.0.0.1:18080/uploads/builder/fixture.png)" = public
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/uploads/tickets/fixture.png)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/core/module/client/payment.php)" = 404
+          docker compose exec -T web sh -c 'printf private > /app/public/fixture.txt && printf private > /app/public/fixture.pem && printf private > /app/public/fixture.phps'
+          for file in fixture.txt fixture.pem fixture.phps; do test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18080/$file")" = 404; done
+          docker compose run --rm --no-deps cron php -r '$c=require "core/lib/cron_schedule.php"; $s=[]; foreach ($c["jobs"] as $j) $s[$j["file"]]=["last_run"=>time(),"last_status"=>200,"last_success"=>true]; file_put_contents(getenv("CRON_RUNTIME_DIR")."/.cron_manager_state.json",json_encode($s));'
+          docker compose run --rm --no-deps cron php tools/cron_health.php
+          docker compose stop db
+          docker compose exec -T web sh -c 'if wget -q -O /dev/null http://127.0.0.1:8080/container-health; then exit 1; fi'
+          docker compose start db
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Remove disposable stack
+        if: always()
+        run: docker compose down --volumes --remove-orphans

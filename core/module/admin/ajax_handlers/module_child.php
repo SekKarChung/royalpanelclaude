@@ -9,9 +9,7 @@ if (!isset($settings) && isset($conn)) {
 
 if (!function_exists('sm_modal_log')) {
     function sm_modal_log($event, $payload = []){
-        $file = __DIR__ . '/../../../error_log.txt';
-        $line = date('Y-m-d H:i:s') . " [modules-modal] " . $event . ' ' . json_encode($payload, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) . PHP_EOL;
-        @file_put_contents($file, $line, FILE_APPEND);
+        Logger::debug('Module settings modal', ['event' => $event], 'ajax');
     }
 }
 sm_modal_log('open_child_panel_modal', ['panel_selling'=>isset($settings['panel_selling'])?$settings['panel_selling']:null]);

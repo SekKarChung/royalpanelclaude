@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS `child_panels` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `client_id` int(11) NOT NULL,
   `panel_domain` varchar(253) NOT NULL,
-  `panel_domain_claim` varchar(191) DEFAULT NULL,
+  `panel_domain_claim` varchar(253) DEFAULT NULL,
   `panel_currency` varchar(16) NOT NULL,
   `panel_status` varchar(20) NOT NULL DEFAULT 'pending',
   `panel_price` decimal(15,4) NOT NULL DEFAULT 0.0000,
@@ -147,10 +147,10 @@ CREATE TABLE IF NOT EXISTS `clients` (
   `username` varchar(225) NOT NULL,
   `password` text NOT NULL,
   `telephone` varchar(225) DEFAULT NULL,
-  `balance` double NOT NULL DEFAULT 0,
+  `balance` decimal(20,8) NOT NULL DEFAULT 0,
   `balance_type` enum('1','2') NOT NULL DEFAULT '2',
-  `debit_limit` double NOT NULL,
-  `spent` double NOT NULL DEFAULT 0,
+  `debit_limit` decimal(20,8) NOT NULL,
+  `spent` decimal(20,8) NOT NULL DEFAULT 0,
   `register_date` datetime NOT NULL,
   `login_date` datetime DEFAULT NULL,
   `login_ip` varchar(225) NOT NULL,
@@ -177,7 +177,7 @@ CREATE TABLE IF NOT EXISTS `clients` (
   PRIMARY KEY (`client_id`),
   UNIQUE KEY `email` (`email`),
   UNIQUE KEY `username` (`username`),
-  CONSTRAINT `clients_balance_non_negative` CHECK (`balance` >= 0)
+  CONSTRAINT `clients_balance_credit_guard` CHECK (`debit_limit` >= 0 AND ((`balance_type` = '2' AND `balance` >= 0) OR (`balance_type` = '1' AND `balance` >= -`debit_limit`)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -196,7 +196,7 @@ CREATE TABLE IF NOT EXISTS `clients_price` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `client_id` int(11) NOT NULL,
   `service_id` int(11) NOT NULL,
-  `service_price` double NOT NULL,
+  `service_price` decimal(20,8) NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_clients_price_client_service` (`client_id`,`service_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
@@ -504,36 +504,36 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `order_retry` tinyint(3) unsigned NOT NULL DEFAULT 0,
   `order_api` int(11) NOT NULL DEFAULT 0,
   `api_serviceid` int(11) NOT NULL DEFAULT 0,
-  `api_charge` double DEFAULT NULL,
-  `api_currencycharge` double NOT NULL DEFAULT 1,
-  `order_profit` double NOT NULL,
-  `order_quantity` double NOT NULL,
+  `api_charge` decimal(20,8) DEFAULT NULL,
+  `api_currencycharge` decimal(20,8) NOT NULL DEFAULT 1,
+  `order_profit` decimal(20,8) NOT NULL,
+  `order_quantity` bigint(20) NOT NULL,
   `order_extras` text NOT NULL,
-  `order_charge` double DEFAULT NULL,
+  `order_charge` decimal(20,8) DEFAULT NULL,
   `dripfeed` enum('1','2','3') DEFAULT '1' COMMENT '2 -> ON, 1 -> OFF',
-  `dripfeed_id` double NOT NULL DEFAULT 0,
-  `subscriptions_id` double NOT NULL DEFAULT 0,
+  `dripfeed_id` bigint(20) NOT NULL DEFAULT 0,
+  `subscriptions_id` bigint(20) NOT NULL DEFAULT 0,
   `subscriptions_type` enum('1','2') NOT NULL DEFAULT '1' COMMENT '2 -> ON, 1 -> OFF',
-  `dripfeed_totalcharges` double DEFAULT NULL,
-  `dripfeed_runs` double DEFAULT NULL,
-  `dripfeed_delivery` double NOT NULL DEFAULT 0,
-  `dripfeed_interval` double DEFAULT NULL,
-  `dripfeed_totalquantity` double DEFAULT NULL,
+  `dripfeed_totalcharges` decimal(20,8) DEFAULT NULL,
+  `dripfeed_runs` bigint(20) DEFAULT NULL,
+  `dripfeed_delivery` bigint(20) NOT NULL DEFAULT 0,
+  `dripfeed_interval` bigint(20) DEFAULT NULL,
+  `dripfeed_totalquantity` bigint(20) DEFAULT NULL,
   `dripfeed_status` enum('active','completed','canceled') NOT NULL DEFAULT 'active',
   `order_url` text NOT NULL,
-  `order_start` double NOT NULL DEFAULT 0,
-  `order_finish` double NOT NULL DEFAULT 0,
-  `order_remains` double NOT NULL DEFAULT 0,
+  `order_start` bigint(20) NOT NULL DEFAULT 0,
+  `order_finish` bigint(20) NOT NULL DEFAULT 0,
+  `order_remains` bigint(20) NOT NULL DEFAULT 0,
   `order_create` datetime NOT NULL,
   `order_completed_at` datetime DEFAULT NULL,
   `order_status` enum('pending','inprogress','completed','partial','processing','canceled') NOT NULL DEFAULT 'pending',
   `subscriptions_status` enum('active','paused','completed','canceled','expired','limit') NOT NULL DEFAULT 'active',
   `subscriptions_username` text DEFAULT NULL,
-  `subscriptions_posts` double DEFAULT NULL,
-  `subscriptions_delivery` double NOT NULL DEFAULT 0,
-  `subscriptions_delay` double DEFAULT NULL,
-  `subscriptions_min` double DEFAULT NULL,
-  `subscriptions_max` double DEFAULT NULL,
+  `subscriptions_posts` bigint(20) DEFAULT NULL,
+  `subscriptions_delivery` bigint(20) NOT NULL DEFAULT 0,
+  `subscriptions_delay` bigint(20) DEFAULT NULL,
+  `subscriptions_min` bigint(20) DEFAULT NULL,
+  `subscriptions_max` bigint(20) DEFAULT NULL,
   `subscriptions_expiry` date DEFAULT NULL,
   `subscriptions_parentid` int(11) DEFAULT NULL,
   `last_check` datetime NOT NULL,
@@ -554,7 +554,6 @@ CREATE TABLE IF NOT EXISTS `orders` (
   KEY `idx_orders_status_created` (`order_status`,`order_create`),
   KEY `idx_orders_created` (`order_create`),
   KEY `idx_orders_service` (`service_id`,`dripfeed`,`subscriptions_type`,`order_create`),
-  KEY `idx_orders_api_orderid` (`api_orderid`),
   KEY `idx_orders_flags` (`dripfeed`,`subscriptions_type`),
   KEY `idx_orders_urlnorm_status` (`order_url_norm`,`order_status`,`service_id`),
   KEY `idx_orders_status_lastcheck` (`order_status`,`order_error`(8),`last_check`),
@@ -565,18 +564,13 @@ CREATE TABLE IF NOT EXISTS `orders` (
   KEY `idx_subs_parentid` (`subscriptions_parentid`),
   KEY `idx_orders_client_status_id` (`client_id`,`order_status`,`order_id`),
   KEY `idx_orders_service_status_id` (`service_id`,`order_status`,`order_id`),
-  KEY `idx_orders_create` (`order_create`),
-  KEY `idx_orders_client` (`client_id`),
-  KEY `idx_orders_dripfeed_substype` (`dripfeed`,`subscriptions_type`),
   KEY `idx_orders_service_dripfeed_sub` (`service_id`,`dripfeed`,`subscriptions_type`),
   KEY `idx_orders_create_status` (`order_create`,`order_status`),
   KEY `idx_orders_create_client` (`order_create`,`client_id`),
   KEY `idx_orders_detail_error_status` (`order_detail`(50),`last_error`,`order_status`),
   KEY `idx_orders_client_status` (`client_id`,`order_status`),
-  KEY `idx_subscriptions_parentid` (`subscriptions_parentid`),
   KEY `idx_subscriptions_type_status` (`subscriptions_type`,`subscriptions_status`),
-  KEY `idx_orders_client_active` (`client_id`,`order_status`,`dripfeed_status`),
-  KEY `idx_orders_status_create` (`order_status`,`order_create`)
+  KEY `idx_orders_client_active` (`client_id`,`order_status`,`dripfeed_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -677,8 +671,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
   KEY `payment_method` (`payment_method`),
   KEY `payment_status` (`payment_status`),
   KEY `idx_payment_pending_lookup` (`payment_method`,`payment_status`,`payment_delivery`,`payment_extra`(64)),
-  KEY `idx_payments_create_date` (`payment_create_date`),
-  KEY `idx_payments_client` (`client_id`)
+  KEY `idx_payments_create_date` (`payment_create_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -883,7 +876,7 @@ CREATE TABLE IF NOT EXISTS `services` (
   `service_package` enum('1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','18','19') NOT NULL,
   `service_name` text NOT NULL,
   `service_description` longtext DEFAULT NULL,
-  `service_price` double NOT NULL,
+  `service_price` decimal(20,8) NOT NULL,
   `sync_price` int(11) NOT NULL,
   `sync_rate` int(11) NOT NULL,
   `service_min` double NOT NULL,
@@ -1048,10 +1041,7 @@ CREATE TABLE IF NOT EXISTS `subscription_logs` (
   KEY `post_url` (`post_url`),
   KEY `idx_sub_id_type` (`subscription_id`,`post_type`),
   KEY `idx_sub_id_url` (`subscription_id`,`post_url`(191)),
-  KEY `idx_sublog_subscription_id` (`subscription_id`),
-  KEY `idx_sublog_created` (`created_at`),
-  KEY `idx_subscription_id` (`subscription_id`),
-  KEY `idx_subscription_post` (`subscription_id`,`post_url`(191))
+  KEY `idx_sublog_created` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;

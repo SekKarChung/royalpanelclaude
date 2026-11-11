@@ -40,12 +40,15 @@ $checks = [
     'TRACE/TRACK block' => '(TRACE|TRACK)',
     'GZIP compression' => 'mod_deflate',
     'Browser caching' => 'mod_expires',
-    'Cron path bypass' => 'IS_CRON',
+    'Internal directory block' => 'RewriteRule ^core(/.*)?$',
 ];
 
 foreach ($checks as $name => $pattern) {
     assertTrue(strpos($c, $pattern) !== false, ".htaccess: {$name}");
 }
+assertTrue(strpos($c, 'IS_CRON') === false, '.htaccess: cron cannot bypass security rules');
+assertTrue(strpos($c, '^(private|backups|') !== false && strpos($c, '^assets/images/bank_payments') !== false, '.htaccess: private and legacy receipt paths blocked');
+assertTrue(strpos($c, 'node_modules|tools|db|docs|') !== false && strpos($c, '^(?!index\.php$|public/index\.php$).*\.php$') !== false, '.htaccess: deployment tools and direct PHP blocked');
 echo "  All 9 critical .htaccess rules present\n";
 
 // ---------------------------------------------------------------------------
@@ -163,7 +166,19 @@ if (file_exists($packageJson)) {
 // ---------------------------------------------------------------------------
 echo "\n--- 5. Deployment Documentation ---\n";
 
+$quickStartCandidates = [
+    $root . '/docs/deployment/QUICK_START.md',
+    $root . '/../docs/deployment/QUICK_START.md',
+    $root . '/QUICK_START.md',
+    $root . '/../QUICK_START.md',
+];
 $quickStart = $root . '/QUICK_START.md';
+foreach ($quickStartCandidates as $candidate) {
+    if (file_exists($candidate)) {
+        $quickStart = $candidate;
+        break;
+    }
+}
 assertTrue(file_exists($quickStart), "QUICK_START.md exists");
 
 $startScript = $root . '/START_ROYALPANEL.bat';

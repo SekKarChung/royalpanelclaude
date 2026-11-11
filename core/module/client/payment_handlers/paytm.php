@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . "/../../lib/paytm/encdec_paytm.php";
+require_once __DIR__ . "/../../../lib/paytm/encdec_paytm.php";
 
 try {
     $checkSum = "";

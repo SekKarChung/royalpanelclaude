@@ -1831,7 +1831,8 @@ label.has-depends {
     backdrop-filter: blur(20px);
 }
 
-.neworder #serviceSearchResults[hidden] {
+.neworder #serviceSearchResults[hidden],
+.neworder #serviceSearchResults:empty {
     display: none;
 }
 

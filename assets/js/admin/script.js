@@ -442,12 +442,19 @@ const App = {
   },
 
   handleModalShow: function (e) {
+    const $trigger = $(e.relatedTarget);
+    if (!$trigger || !$trigger.length) {
+      return;
+    }
+    const action = $trigger.data("action");
+    if (!action) {
+      return;
+    }
+
     // Clean up any existing content first
     this.$modalContent.empty();
     this.$modalContent.html(this.loadingHtml);
 
-    const $trigger = $(e.relatedTarget);
-    const action = $trigger.data("action");
     const id = $trigger.data("id");
 
     // Remove any existing event handlers to prevent conflicts

@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
+
 $mode = $argv[1] ?? "--check";
 if (!in_array($mode, ["--check", "--apply"], true)) {
     fwrite(STDERR, "Usage: php neworder_integrity_003_orphaned_subscriptions.php [--check|--apply]\n");
@@ -19,6 +21,14 @@ $conn = new PDO(
         PDO::ATTR_EMULATE_PREPARES => false,
     ],
 );
+
+// This repair credits real balances. Refuse legacy floating-point or lower
+// precision schemas instead of silently rounding during the refund.
+$moneySchema = (int) $conn->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND DATA_TYPE='decimal' AND NUMERIC_PRECISION=20 AND NUMERIC_SCALE=8 AND ((TABLE_NAME='orders' AND COLUMN_NAME='order_charge') OR (TABLE_NAME='clients' AND COLUMN_NAME IN ('balance','spent')))")->fetchColumn();
+if ($moneySchema !== 3) {
+    fwrite(STDERR, "Apply the DECIMAL(20,8) money migrations before reviewing refunds.\n");
+    exit(1);
+}
 
 /**
  * These are child-dispatch-shaped rows that cannot run: their subscription
@@ -46,9 +56,9 @@ $orphanSql = "
 
 $find = $conn->query($orphanSql);
 $rows = $find->fetchAll();
-$total = array_sum(array_map(static fn(array $row): float => (float) $row["order_charge"], $rows));
+$total = (string) $conn->query("SELECT CAST(COALESCE(SUM(order_charge), 0) AS CHAR) FROM ({$orphanSql}) AS eligible_orders")->fetchColumn();
 echo "Verified orphaned subscription child orders: " . count($rows) . "\n";
-echo "Refund total: " . number_format($total, 6, ".", "") . "\n";
+echo "Refund total: {$total}\n";
 
 if ($mode === "--check") {
     exit($rows === [] ? 0 : 1);
@@ -64,7 +74,7 @@ try {
     // Lock and re-read inside the transaction so a concurrently changed order
     // cannot be canceled or refunded by this maintenance operation.
     $lockedRows = $conn->query($orphanSql . " FOR UPDATE")->fetchAll();
-    if (count($lockedRows) !== count($rows)) {
+    if ($lockedRows !== $rows) {
         throw new RuntimeException("Eligible orphan order set changed; no changes were made.");
     }
 
@@ -83,38 +93,47 @@ try {
            AND COALESCE(api_orderid, 0) = 0
            AND COALESCE(subscriptions_delivery, 0) = 0"
     );
-    $refundsByClient = [];
-    $orderIds = [];
+    $ordersByClient = [];
     foreach ($lockedRows as $row) {
         $cancel->execute(["order_id" => (int) $row["order_id"]]);
         if ($cancel->rowCount() !== 1) {
             throw new RuntimeException("Order #{$row["order_id"]} changed during cancellation.");
         }
         $clientId = (int) $row["client_id"];
-        $refundsByClient[$clientId] = ($refundsByClient[$clientId] ?? 0.0) + (float) $row["order_charge"];
-        $orderIds[] = (int) $row["order_id"];
+        if ($row['order_charge'] === null || !preg_match('/\A\d+(?:\.\d{1,8})?\z/', (string) $row['order_charge'])) {
+            throw new RuntimeException("Order #{$row['order_id']} has an invalid refund amount.");
+        }
+        $ordersByClient[$clientId][] = (int) $row["order_id"];
     }
+    ksort($ordersByClient, SORT_NUMERIC);
 
     $refundClient = $conn->prepare(
         "UPDATE clients
-         SET balance = balance + :balance_refund,
-             spent = GREATEST(0, spent - :spent_refund)
+         SET balance = balance + CAST(:balance_refund AS DECIMAL(20,8)),
+             spent = GREATEST(0, spent - CAST(:spent_refund AS DECIMAL(20,8)))
          WHERE client_id = :client_id"
     );
     $audit = $conn->prepare(
         "INSERT INTO client_report (client_id, action, report_ip, report_date)
          VALUES (:client_id, :action, '127.0.0.1', NOW())"
     );
-    foreach ($refundsByClient as $clientId => $refund) {
-        $amount = number_format($refund, 6, ".", "");
+    foreach ($ordersByClient as $clientId => $orderIds) {
+        $clientLock = $conn->prepare('SELECT client_id FROM clients WHERE client_id = :client_id FOR UPDATE');
+        $clientLock->execute(['client_id' => $clientId]);
+        if (!$clientLock->fetchColumn()) throw new RuntimeException("Refund client #{$clientId} does not exist.");
+        // Sum exact DECIMAL values in the database, never through PHP floats.
+        $sum = $conn->prepare('SELECT CAST(SUM(order_charge) AS CHAR) FROM orders WHERE client_id = :client_id AND order_id IN (' . implode(',', $orderIds) . ')');
+        $sum->execute(['client_id' => $clientId]);
+        $amount = (string) $sum->fetchColumn();
+        if (!preg_match('/\A\d{1,12}(?:\.\d{1,8})?\z/', $amount)) throw new RuntimeException("Refund total for client #{$clientId} exceeds supported precision.");
+        $overflow = $conn->prepare("SELECT balance + CAST(:amount AS DECIMAL(20,8)) > CAST('999999999999.99999999' AS DECIMAL(20,8)) FROM clients WHERE client_id = :client_id");
+        $overflow->execute(['amount' => $amount, 'client_id' => $clientId]);
+        if ((int) $overflow->fetchColumn() === 1) throw new RuntimeException("Refund would exceed client #{$clientId}'s balance limit.");
         $refundClient->execute([
             "balance_refund" => $amount,
             "spent_refund" => $amount,
             "client_id" => $clientId,
         ]);
-        if ($refundClient->rowCount() !== 1) {
-            throw new RuntimeException("Refund update failed for client #{$clientId}.");
-        }
         $audit->execute([
             "client_id" => $clientId,
             "action" => "Canceled orphaned subscription child orders #" . implode(",", $orderIds) . "; refunded {$amount}.",
@@ -125,7 +144,7 @@ try {
     }
 
     $conn->commit();
-    echo "Canceled " . count($lockedRows) . " orphaned orders and refunded " . number_format($total, 6, ".", "") . ".\n";
+    echo "Canceled " . count($lockedRows) . " orphaned orders and refunded {$total}.\n";
 } catch (Throwable $e) {
     if ($conn->inTransaction()) {
         $conn->rollBack();

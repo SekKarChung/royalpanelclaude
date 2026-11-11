@@ -55,7 +55,9 @@ $apiSubsCode    = file_get_contents(__DIR__ . "/../core/module/client/cron/api_s
 $cronLockCode   = file_get_contents(__DIR__ . "/../core/module/client/cron/cron_lock.php");
 $cronManagerCode= file_get_contents(__DIR__ . "/../core/module/client/cron/cron_manager.php");
 $cronSmmapi     = file_get_contents(__DIR__ . "/../core/module/client/cron/smmapi.php");
+$cronSmmapi .= file_get_contents(__DIR__ . '/../core/lib/provider_transport.php');
 $mainSmmapi     = file_get_contents(__DIR__ . "/../int/classes/smmapi.php");
+$mainSmmapi .= file_get_contents(__DIR__ . '/../core/lib/provider_transport.php');
 $orderPartialCode = file_get_contents(__DIR__ . "/../core/module/admin/ajax_handlers/order_partial.php");
 
 // ============================================================================

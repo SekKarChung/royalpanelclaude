@@ -51,9 +51,13 @@ if (!function_exists("assert_test")) {
 echo "\n--- Test 2A: SMMApi HTTP status code handling (code review) ---\n";
 
 $mainSmmApi = file_get_contents(__DIR__ . "/../int/classes/smmapi.php");
+$mainSmmApi .= file_get_contents(__DIR__ . '/../core/lib/provider_transport.php');
 $cronSmmApi = file_get_contents(
     __DIR__ . "/../core/module/client/cron/smmapi.php",
 );
+$cronSmmApi .= file_get_contents(__DIR__ . '/../core/lib/provider_transport.php');
+
+
 
 assert_test(
     "FIX: Main SMMApi now captures HTTP status code via curl_getinfo",

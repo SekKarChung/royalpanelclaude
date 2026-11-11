@@ -345,7 +345,7 @@ if ( typeof Object.create !== 'function' ) {
             },
 
             close: function( ) {
-                toast.close( );
+            	toast.close( );
             }
         }
     };

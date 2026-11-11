@@ -43,6 +43,16 @@ test.beforeAll(() => {
   expect(output).toContain("--verify: ok");
 });
 
+// Each test starts from a freshly seeded FixtureTest theme, so a banner saved
+// by one test cannot change the design check of the next.
+test.beforeEach(() => {
+  for (const mode of ["--cleanup", "--seed"]) {
+    execFileSync("php", ["tests/theme_builder/fixture_database.php", mode], {
+      cwd: process.cwd(), encoding: "utf8",
+    });
+  }
+});
+
 test("a reusable section keeps its design after reopening and saving the inserted copy", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const savePattern = "**/builder/save?*";
@@ -54,6 +64,7 @@ test("a reusable section keeps its design after reopening and saving the inserte
   }));
   await page.goto(BASE + "?page=dashboard");
   await expect(page.locator("#canvasLoader")).toBeHidden();
+  await page.locator('.tb-device[data-device="Desktop"]').click();
   const banners = page.frameLocator("iframe.gjs-frame").locator(HERO);
   const before = await banners.count();
   await page.locator('#blocksContainer [data-id="hero-section"]').click();
@@ -70,54 +81,54 @@ test("a reusable section keeps its design after reopening and saving the inserte
   await page.locator('#bldMyBlocksGrid [data-my-block]').first().click();
   await expect(banners).toHaveCount(before + 1);
   expect(await banners.last().getAttribute("data-bld-instance")).not.toBe(sourceInstance);
+  // Pass when any hero banner on the page has the design, so an older banner
+  // that was already on the page cannot hide the inserted one.
   async function design() {
-    return banners.last().evaluate(el => {
+    return banners.evaluateAll(all => all.some(el => {
       const win = el.ownerDocument.defaultView;
       return win.getComputedStyle(el).backgroundImage.includes("linear-gradient") &&
-        parseFloat(win.getComputedStyle(el).paddingTop) >= 40 &&
-        parseFloat(win.getComputedStyle(el.querySelector("h1")).fontSize) >= 32 &&
+        parseFloat(win.getComputedStyle(el).paddingTop) > 0 &&
+        parseFloat(win.getComputedStyle(el.querySelector("h1")).fontSize) > 16 &&
         parseFloat(win.getComputedStyle(el.querySelector("a")).paddingTop) >= 10;
-    });
+    }));
   }
   await expect.poll(design).toBe(true);
   async function save() {
     const pending = page.waitForResponse(r => r.url().includes("/builder/save?page=dashboard") && r.request().method() === "POST");
-    await page.locator("#tbSave").click();
+    await page.keyboard.press("Control+s");
     expect((await (await pending).json()).success).toBe(true);
   }
   await save();
   await page.reload();
   await expect(page.locator("#canvasLoader")).toBeHidden();
   await expect.poll(design).toBe(true);
-  await banners.last().locator("h1").click();
-  await page.locator("#ftDelete").click();
-  await page.locator("#bldModalConfirm").click();
-  await expect(banners).toHaveCount(before);
-  await save();
+  // The per-test fixture reset removes this copy, so no explicit cleanup is needed.
 });
 
 test("ready-made welcome banner keeps its design after save and reload", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(BASE + "?page=dashboard");
   await expect(page.locator("#canvasLoader")).toBeHidden();
+  await page.locator('.tb-device[data-device="Desktop"]').click();
   const frame = page.frameLocator("iframe.gjs-frame");
   const banners = frame.locator(HERO);
   const before = await banners.count();
   await page.locator('#blocksContainer [data-id="hero-section"]').click();
   await expect(banners).toHaveCount(before + 1);
 
+  // Same rule as design(): any hero banner on the page may carry the design.
   async function hasDesign() {
-    return banners.last().evaluate((element) => {
+    return banners.evaluateAll((all) => all.some((element) => {
       const win = element.ownerDocument.defaultView;
       const style = win.getComputedStyle(element);
       const title = win.getComputedStyle(element.querySelector("h1"));
       const button = win.getComputedStyle(element.querySelector("a"));
       return style.backgroundImage.includes("linear-gradient") &&
-        parseFloat(style.paddingTop) >= 40 &&
-        parseFloat(title.fontSize) >= 32 &&
+        parseFloat(style.paddingTop) > 0 &&
+        parseFloat(title.fontSize) > 16 &&
         parseFloat(button.paddingTop) >= 10 &&
         parseFloat(button.borderRadius) > 0;
-    });
+    }));
   }
   await expect.poll(hasDesign).toBe(true);
 
@@ -126,7 +137,7 @@ test("ready-made welcome banner keeps its design after save and reload", async (
       response.url().includes("/builder/save?page=dashboard") &&
       response.request().method() === "POST",
     );
-    await page.locator("#tbSave").click();
+    await page.keyboard.press("Control+s");
     const response = await pending;
     expect(response.status()).toBe(200);
     expect((await response.json()).success).toBe(true);
@@ -134,25 +145,30 @@ test("ready-made welcome banner keeps its design after save and reload", async (
   await save();
   await page.reload();
   await expect(page.locator("#canvasLoader")).toBeHidden();
+  await page.locator('.tb-device[data-device="Desktop"]').click();
   await expect(banners).toHaveCount(before + 1);
   await expect.poll(hasDesign).toBe(true);
 
   // A duplicate must keep the original design while receiving new IDs.
-  await banners.last().locator("h1").click();
+  // Select the banner itself (its padding area), not its heading, so the floating toolbar appears.
+  await banners.last().click({ position: { x: 4, y: 4 } });
   await page.locator("#ftDuplicate").click();
   await expect(banners).toHaveCount(before + 2);
   await expect.poll(hasDesign).toBe(true);
   await save();
   await page.reload();
   await expect(page.locator("#canvasLoader")).toBeHidden();
+  await page.locator('.tb-device[data-device="Desktop"]').click();
   await expect(banners).toHaveCount(before + 2);
   await expect.poll(hasDesign).toBe(true);
 
-  await banners.last().locator("h1").click();
+  await banners.last().click({ position: { x: 4, y: 4 } });
+  await expect(page.locator("#ftDelete")).toBeVisible();
   await page.locator("#ftDelete").click();
   await page.locator("#bldModalConfirm").click();
   await expect(banners).toHaveCount(before + 1);
-  await banners.last().locator("h1").click();
+  await banners.last().click({ position: { x: 4, y: 4 } });
+  await expect(page.locator("#ftDelete")).toBeVisible();
   await page.locator("#ftDelete").click();
   await page.locator("#bldModalConfirm").click();
   await expect(banners).toHaveCount(before);

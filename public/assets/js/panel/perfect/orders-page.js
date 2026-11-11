@@ -102,8 +102,8 @@
 
     // Confirmation
     var confirmed = false;
-    if (typeof Swal !== 'undefined' && Swal.fire) {
-      var result = await Swal.fire({
+    if (window.Swal && window.Swal.fire) {
+      var result = await window.Swal.fire({
         icon: 'warning',
         title: config[action === 'cancel' ? 'confirmCancel' : 'confirmRefill'],
         showCancelButton: true,
@@ -119,7 +119,7 @@
       return;
     }
 
-    var url = OrdersPage.buildActionUrl(config.siteUrl, action, orderId);
+    var url = window.OrdersPage.buildActionUrl(config.siteUrl, action, orderId);
 
     try {
       var response = await fetch(url, {
@@ -140,20 +140,20 @@
       }
 
       // Success: replace only matching buttons for this action/order
-      var selector = OrdersPage.actionSelector(action, orderId);
+      var selector = window.OrdersPage.actionSelector(action, orderId);
       document.querySelectorAll(selector).forEach(function (matchingBtn) {
         swapToText(matchingBtn, labelText);
       });
       updateLiveRegion(labelText);
     } catch (err) {
       // Re-enable matching buttons
-      var selector = OrdersPage.actionSelector(action, orderId);
+      selector = window.OrdersPage.actionSelector(action, orderId);
       document.querySelectorAll(selector).forEach(function (matchingBtn) {
         matchingBtn.disabled = false;
       });
       updateLiveRegion(err.message || config.networkError);
-      if (typeof Swal !== 'undefined' && Swal.fire) {
-        Swal.fire({ icon: 'error', title: 'Error', text: err.message || config.networkError });
+      if (window.Swal && window.Swal.fire) {
+        window.Swal.fire({ icon: 'error', title: 'Error', text: err.message || config.networkError });
       }
     }
   }
@@ -193,7 +193,6 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    var config = getConfig();
 
     // Restore scroll position
     try {
@@ -201,7 +200,7 @@
       var scrollParam = params.get('scroll');
       if (scrollParam) {
         window.scrollTo(0, parseInt(scrollParam));
-        var cleanUrl = OrdersPage.cleanScrollParameter(window.location.href);
+        var cleanUrl = window.OrdersPage.cleanScrollParameter(window.location.href);
         window.history.replaceState({}, document.title, cleanUrl);
       }
     } catch (e) {}

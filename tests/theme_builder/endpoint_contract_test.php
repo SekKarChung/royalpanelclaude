@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Static contract test — verifies that forbidden patterns are absent
 // and required patterns are present in the builder router.
 $sourceFile = __DIR__ . "/../../core/module/admin/appearance.php";
-$source = file_get_contents($sourceFile);
+$source = file_get_contents($sourceFile) . file_get_contents(__DIR__ . '/../../core/module/admin/appearance_builder.php');
 
 $passCount = 0;
 $failCount = 0;

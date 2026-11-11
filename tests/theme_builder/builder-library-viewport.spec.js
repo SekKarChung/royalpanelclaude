@@ -250,6 +250,7 @@ test.describe.serial("Library policy and saved sections (audit Step 30)", () => 
       select.appendChild(option);
       select.value = "fixture-incompatible-template";
     });
+    await page.locator('[data-easy-step-goto="4"]').click();
     await page.locator("#bldMakeoverApply").click();
 
     // Rejected: warn toast, no replacement happened.
@@ -280,7 +281,9 @@ test.describe.serial("Library policy and saved sections (audit Step 30)", () => 
       "aria-hidden",
       "false",
     );
+    await page.locator('[data-easy-step-goto="4"]').click();
     await page.selectOption("#bldMakeoverTemplate", "template-dashboard-hero");
+    await page.locator('[data-easy-step-goto="4"]').click();
     await page.locator("#bldMakeoverApply").click();
 
     // Replace mode confirms first.
@@ -339,7 +342,9 @@ test.describe.serial("Library policy and saved sections (audit Step 30)", () => 
       "aria-hidden",
       "false",
     );
+    await page.locator('[data-easy-step-goto="2"]').click();
     await page.locator('.bld-palette-card:has(input[value="cyan"])').click();
+    await page.locator('[data-easy-step-goto="4"]').click();
     await page.locator("#bldMakeoverApply").click();
     await expect(page.locator("#bldMakeoverModal")).toHaveAttribute(
       "aria-hidden",

@@ -274,12 +274,13 @@
       modalDescription.textContent =
         payload.service.description || "No description is available.";
     } catch (error) {
-      modalError.textContent =
-        "Unable to load service details. Please try again.";
-      modalError.hidden = detailRun !== detailSequence;
+      if (detailRun === detailSequence) {
+        modalError.textContent =
+          "Unable to load service details. Please try again.";
+        modalError.hidden = false;
+      }
     } finally {
-      if (detailRun !== detailSequence) return;
-      modalLoading.hidden = true;
+      if (detailRun === detailSequence) modalLoading.hidden = true;
     }
   });
 

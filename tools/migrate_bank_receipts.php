@@ -10,7 +10,8 @@ try {
     $host = getenv('DB_HOST'); $name = getenv('DB_NAME');
     if (strpbrk($host . $name, ";\r\n") !== false) throw new RuntimeException('Invalid configuration');
     $conn = new PDO("mysql:host={$host};dbname={$name};charset=utf8mb4", getenv('DB_USER'), getenv('DB_PASS'), [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES=>false]);
-    $project = dirname(__DIR__); $legacy = realpath($project . '/assets/images/bank_payments');
+    require_once __DIR__ . '/project_paths.php';
+    $project = royalpanelApplicationRoot(); $legacy = realpath($project . '/assets/images/bank_payments');
     $rows = $conn->query('SELECT payment_id, payment_note, payment_extra FROM payments ORDER BY payment_id')->fetchAll();
     foreach ($rows as $row) foreach (['payment_note', 'payment_extra'] as $column) {
         $meta = json_decode((string) $row[$column], true);

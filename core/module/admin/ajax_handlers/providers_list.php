@@ -118,18 +118,7 @@ $smmapi = new SMMApi();
                 if (!$providerError) {
                     $providerServices = $normalizedServices;
 
-                    // DEBUG LOGGING
-                    $logData = [];
-                    foreach($providerServices as $svc) {
-                        $logData[] = [
-                            'service' => $svc->service ?? '',
-                            'name' => $svc->name ?? '',
-                            'type' => $svc->type ?? 'missing'
-                        ];
-                    }
-                    $logFile = 'debug_Subscription.log';
-                    $entry = date('Y-m-d H:i:s') . " - [PROVIDERS_LIST] API Response Services Types:\n" . print_r($logData, true) . "\n--------------------------------------------------\n";
-                    file_put_contents($logFile, $entry, FILE_APPEND);
+                    Logger::debug('Provider service list loaded', ['count' => count($providerServices)], 'ajax');
 
                     echo "<div class=\"service-mode__block\">\r\n\r\n          <div class=\"form-group\">\r\n\r\n          <label>Service</label>\r\n\r\n            <select class=\"form-control\" name=\"service\">";
                     foreach ($providerServices as $service) {

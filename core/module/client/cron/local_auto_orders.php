@@ -68,209 +68,14 @@ try {
     date_default_timezone_set("Asia/Kolkata");
 }
 
-// --- SINGLE-INSTANCE LOCK (prevents concurrent cron runs) ---
-// Stale-lock takeover: if a previous cron hung with the lock, detect it via
-// (a) owner PID no longer alive, or (b) lock file older than LOCK_STALE_AFTER.
-// If stale, forcibly kill the owning process tree and reclaim the lock so a
-// new cron tick can proceed. Prevents the entire subscription pipeline from
-// stalling when proc_close() blocks on AdsPower/Chromium grandchildren.
-$lockFile = __DIR__ . "/../../../../.local_auto_orders.lock";
-$LOCK_STALE_AFTER = 270; // seconds (~3x HARD_RUNTIME)
-
-if (!function_exists("_loc_is_pid_alive")) {
-    function _loc_is_pid_alive($pid)
-    {
-        $pid = (int) $pid;
-        if ($pid <= 0) {
-            return false;
-        }
-        if (stripos(PHP_OS, "WIN") === 0) {
-            $out = @shell_exec("tasklist /FI \"PID eq {$pid}\" /NH 2>NUL");
-            return is_string($out) && strpos($out, (string) $pid) !== false;
-        }
-        return @posix_kill($pid, 0) === true;
-    }
-}
-if (!function_exists("_loc_kill_tree")) {
-    function _loc_kill_tree($pid)
-    {
-        $pid = (int) $pid;
-        if ($pid <= 0) {
-            return;
-        }
-        if (stripos(PHP_OS, "WIN") === 0) {
-            @shell_exec("taskkill /F /T /PID {$pid} 2>NUL");
-        } else {
-            @shell_exec("kill -9 {$pid} 2>/dev/null");
-        }
-    }
-}
-
-$lockFp = null;
-for ($lockAttempt = 0; $lockAttempt < 2; $lockAttempt++) {
-    $lockFp = @fopen($lockFile, "c+");
-    if (!$lockFp) {
-        break;
-    }
-    if (@flock($lockFp, LOCK_EX | LOCK_NB)) {
-        // Acquired. Record our own PID for future takeover checks.
-        @ftruncate($lockFp, 0);
-        @rewind($lockFp);
-        @fwrite($lockFp, (string) getmypid());
-        @fflush($lockFp);
-        break;
-    }
-    // Lock is held by someone else. Check if they are stale.
-    $holderPid = 0;
-    $raw = @file_get_contents($lockFile);
-    if ($raw !== false) {
-        $holderPid = (int) trim($raw);
-    }
-    $lockAge = 0;
-    $lockMtime = @filemtime($lockFile);
-    if ($lockMtime !== false) {
-        $lockAge = time() - $lockMtime;
-    }
-    $holderAlive = $holderPid > 0 ? _loc_is_pid_alive($holderPid) : false;
-    $isStale = !$holderAlive || $lockAge > $LOCK_STALE_AFTER;
-    if (!$isStale) {
-        @fclose($lockFp);
-        exit("Another cron instance is already running.");
-    }
-    // Stale. Kill the owning process tree (if still alive) and retry.
-    if ($holderAlive && $holderPid > 0) {
-        _loc_kill_tree($holderPid);
-        // Give the OS a moment to release file handles.
-        usleep(500 * 1000);
-    }
-    @fclose($lockFp);
-    $lockFp = null;
-    // Loop will reopen and retry flock once.
-}
-if (!$lockFp) {
-    exit("Another cron instance is already running.");
-}
-// Lock is held in $lockFp; it will auto-release when script ends
-
-// --- F6: STARTUP SWEEPER FOR STALE SCRAPER PROCESSES ---
-// Goal: before starting a fresh tick, detect and kill any leftover
-// python/php processes from a previously-hung run that may still be holding
-// onto AdsPower CDP sockets, network handles, or DB connections.
-//
-// Strategy (Windows): enumerate PIDs whose command line references one of
-// our known scraper entry points (_batch_scraper.py, ig_browser_scraper.py,
-// local_auto_orders.php) AND whose start time is older than
-// HARD_RUNTIME * 3 seconds. Anything that old can only be a zombie since
-// the per-tick deadline is HARD_RUNTIME. Then taskkill /F /T that PID.
-//
-// Our own PID is always excluded.
-if (!function_exists("_loc_startup_sweeper")) {
-    function _loc_startup_sweeper($my_pid, $stale_after_seconds)
-    {
-        $my_pid = (int) $my_pid;
-        $killed = [];
-        if (stripos(PHP_OS, "WIN") !== 0) {
-            // POSIX path: best-effort via pgrep -f; skip if pgrep not present.
-            $patterns = [
-                "_batch_scraper.py",
-                "ig_browser_scraper.py",
-                "local_auto_orders.php",
-            ];
-            foreach ($patterns as $pat) {
-                $out = @shell_exec(
-                    "pgrep -f " . escapeshellarg($pat) . " 2>/dev/null",
-                );
-                if (!$out) {
-                    continue;
-                }
-                foreach (preg_split("/\r?\n/", trim($out)) as $pidLine) {
-                    $pid = (int) trim($pidLine);
-                    if ($pid <= 0 || $pid === $my_pid) {
-                        continue;
-                    }
-                    // Check age via ps -o etimes= (seconds since start).
-                    $age_raw = @shell_exec(
-                        "ps -o etimes= -p {$pid} 2>/dev/null",
-                    );
-                    $age = (int) trim((string) $age_raw);
-                    if ($age > $stale_after_seconds) {
-                        @shell_exec("kill -9 {$pid} 2>/dev/null");
-                        $killed[] = $pid;
-                    }
-                }
-            }
-            return $killed;
-        }
-        // Windows: use WMIC to get PID + CommandLine + CreationDate for
-        // python.exe and php.exe, filter by substring, compare age.
-        // WMIC CreationDate format: YYYYMMDDhhmmss.ffffff+TZ
-        $now_ts = time();
-        foreach (["python.exe", "php.exe", "pythonw.exe"] as $imageName) {
-            $cmd = "wmic process where \"name='{$imageName}'\" get ProcessId,CommandLine,CreationDate /format:csv 2>NUL";
-            $out = @shell_exec($cmd);
-            if (!$out) {
-                continue;
-            }
-            foreach (preg_split("/\r?\n/", $out) as $line) {
-                $line = trim($line);
-                if ($line === "" || stripos($line, "Node") === 0) {
-                    continue;
-                }
-                // CSV: Node,CommandLine,CreationDate,ProcessId
-                $parts = str_getcsv($line);
-                if (count($parts) < 4) {
-                    continue;
-                }
-                $cmdline = (string) $parts[1];
-                $created = (string) $parts[2];
-                $pid = (int) $parts[3];
-                if ($pid <= 0 || $pid === $my_pid) {
-                    continue;
-                }
-                // Filter to scraper-related processes only.
-                $is_ours =
-                    stripos($cmdline, "_batch_scraper.py") !== false ||
-                    stripos($cmdline, "ig_browser_scraper.py") !== false ||
-                    stripos($cmdline, "local_auto_orders.php") !== false ||
-                    stripos($cmdline, "scrape_insta") !== false;
-                if (!$is_ours) {
-                    continue;
-                }
-                // Parse CreationDate (first 14 chars = YmdHis local).
-                $age = 999999;
-                if (strlen($created) >= 14) {
-                    $y = (int) substr($created, 0, 4);
-                    $mo = (int) substr($created, 4, 2);
-                    $d = (int) substr($created, 6, 2);
-                    $h = (int) substr($created, 8, 2);
-                    $mi = (int) substr($created, 10, 2);
-                    $s = (int) substr($created, 12, 2);
-                    $ts = @mktime($h, $mi, $s, $mo, $d, $y);
-                    if ($ts !== false) {
-                        $age = $now_ts - $ts;
-                    }
-                }
-                if ($age > $stale_after_seconds) {
-                    @shell_exec("taskkill /F /T /PID {$pid} 2>NUL");
-                    $killed[] = $pid;
-                }
-            }
-        }
-        return $killed;
-    }
-}
-// Stale threshold = 3x HARD_RUNTIME (set below to 90). Use literal 270 here
-// since $HARD_RUNTIME is declared after the ACK section.
-$__swept = _loc_startup_sweeper(getmypid(), 270);
-if (!empty($__swept)) {
-    @file_put_contents(
-        __DIR__ . "/../../../../logs/debug_cron_local_subs.log",
-        date("Y-m-d H:i:s") .
-            " - [LOCAL_SUBS] F6 startup sweeper killed stale PIDs: " .
-            implode(",", $__swept) .
-            "\n",
-        FILE_APPEND,
-    );
+// Keep the existing lock path so old and new releases cannot overlap.
+// A lock belongs to the open file descriptor; age or a recorded PID never
+// authorizes killing another process. The OS releases it when the owner exits.
+require_once __DIR__ . '/local_orders_lock.php';
+require_once __DIR__ . '/../../../lib/cron_runtime.php';
+$lockFp = acquireLocalOrdersLock(cronRuntimeDirectory(realpath(__DIR__ . '/../../../../')) . '/.local_auto_orders.lock');
+if ($lockFp === false) {
+    exit("Another cron instance is already running or the lock is unavailable.");
 }
 
 // --- F5: EMPTY-SCRAPE BACKOFF HELPERS ---
@@ -448,8 +253,8 @@ function fetch_url($url, $extra_headers = [])
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
     curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
     curl_setopt($ch, CURLOPT_TIMEOUT, 30);
     curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 15);
     curl_setopt($ch, CURLOPT_ENCODING, "");
@@ -1755,13 +1560,8 @@ function scrape_posts_parallel(array $jobs_spec, int $wall_clock_budget = 75)
             1 => ["pipe", "w"], // stdout: result lines
             2 => ["pipe", "w"], // stderr: diagnostics
         ];
-        $cmd =
-            escapeshellarg($pythonPath) .
-            " " .
-            escapeshellarg($batch_script) .
-            " " .
-            escapeshellarg($bucket);
-        $proc = @proc_open($cmd, $descriptor, $pipes);
+        // Array form bypasses the shell, so the proc handle owns the Python child.
+        $proc = @proc_open([$pythonPath, $batch_script, $bucket], $descriptor, $pipes);
         if (!is_resource($proc)) {
             debug_cron_log(
                 "Parallel scraper: proc_open failed for bucket=$bucket",
@@ -1905,32 +1705,13 @@ function scrape_posts_parallel(array $jobs_spec, int $wall_clock_budget = 75)
         }
     }
 
-    // Force-close anything still running (budget exceeded).
-    // CRITICAL: on Windows, proc_terminate() only kills the direct Python
-    // child — any spawned Chromium/AdsPower grandchildren keep the pipes open
-    // and make proc_close() block indefinitely, which caused the entire cron
-    // to hang and stall the subscription pipeline. We therefore:
-    //   1. Kill the ENTIRE process tree via taskkill /F /T (POSIX: kill -9),
-    //      so grandchildren are reaped and pipes close.
-    //   2. Set pipes to non-blocking and drain briefly.
-    //   3. Close handles. proc_close() should now return immediately since
-    //      the process is truly dead.
+    // Terminate only children started by this invocation. Descendant lifecycle
+    // belongs to the worker supervisor; never kill processes by recycled PID.
     foreach ($procs as $bucket => $info) {
-        $pid = 0;
         $status = @proc_get_status($info["proc"]);
-        if (is_array($status) && !empty($status["pid"])) {
-            $pid = (int) $status["pid"];
+        if (is_array($status) && !empty($status["running"])) {
+            @proc_terminate($info["proc"], 9);
         }
-        if ($pid > 0) {
-            if (stripos(PHP_OS, "WIN") === 0) {
-                @shell_exec("taskkill /F /T /PID {$pid} 2>NUL");
-            } else {
-                // Try to kill the process group first, then the PID.
-                @shell_exec("kill -9 -{$pid} 2>/dev/null");
-                @shell_exec("kill -9 {$pid} 2>/dev/null");
-            }
-        }
-        @proc_terminate($info["proc"]);
         // Non-blocking drain of any remaining stderr so we can log it.
         @stream_set_blocking($info["stderr"], false);
         $tail_err = @stream_get_contents($info["stderr"]);

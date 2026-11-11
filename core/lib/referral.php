@@ -91,6 +91,7 @@ function referralAward($conn, array $settings, array $client, $amount, int $sour
         if ($ownTransaction && $conn->inTransaction()) {
             $conn->rollBack();
         }
+        if (!$ownTransaction) { throw $e; }
         error_log('[referral] award failed for referred client ' . $referredId . ': ' . $e->getMessage());
         return false;
     }

@@ -13,7 +13,7 @@ if (!isset($_SESSION["csrf_token"])) {
 
 if( $_POST ){
     // Validate CSRF token
-    if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || $_SESSION["csrf_token"] !== $_POST["csrf_token"]) {
+    if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || (!is_string($_SESSION["csrf_token"] ?? null) || !is_string($_POST["csrf_token"] ?? null) || !hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"]))) {
         $error = 1;
         $errorText = "Invalid security token. Please refresh the page and try again.";
     } else {

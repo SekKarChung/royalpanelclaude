@@ -1,5 +1,13 @@
 <?php
 
+// RoyalPanel requires PHP 8.2+ (composer.json). Fail with a readable message
+// instead of the Composer platform fatal on older runtimes.
+if (PHP_VERSION_ID < 80200) {
+    http_response_code(503);
+    header("Content-Type: text/plain; charset=utf-8");
+    exit("RoyalPanel requires PHP 8.2 or newer. This server runs PHP " . PHP_VERSION . ".");
+}
+
 // Theme builder preview snapshots must respond byte-exact. The bootstrap
 // includes may emit stray whitespace, so the preview branch below runs
 // inside an output buffer that is discarded before the snapshot is echoed.
@@ -14,7 +22,7 @@ if (!headers_sent()) {
     // translate-pa.googleapis.com, plus www.gstatic.com for its stylesheet and the
     // translate.googleapis.com XHR) and static.getbutton.io for the enabled GetButton
     // integration. Each host was added only after the browser reported it blocked.
-    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com https://static.getbutton.io https://code.jquery.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://kit.fontawesome.com https://cdnjs.cloudflare.com https://gitcdn.github.io https://unpkg.com https://cdn.datatables.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://cdnjs.cloudflare.com https://netdna.bootstrapcdn.com https://cdn.datatables.net https://gitcdn.github.io; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://cdnjs.cloudflare.com https://kurumedya.com https://ka-f.fontawesome.com; img-src 'self' data: *; connect-src 'self' https://kit.fontawesome.com https://ka-f.fontawesome.com https://translate.googleapis.com; frame-src 'self' https://www.google.com;");
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com https://translate.google.com https://translate.googleapis.com https://translate-pa.googleapis.com https://static.getbutton.io https://code.jquery.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://kit.fontawesome.com https://cdnjs.cloudflare.com https://gitcdn.github.io https://unpkg.com https://cdn.datatables.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://cdnjs.cloudflare.com https://netdna.bootstrapcdn.com https://cdn.datatables.net https://gitcdn.github.io; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net https://maxcdn.bootstrapcdn.com https://cdnjs.cloudflare.com https://kurumedya.com https://ka-f.fontawesome.com; img-src 'self' data: *; connect-src 'self' https://kit.fontawesome.com https://ka-f.fontawesome.com https://translate.googleapis.com https://www.google.com; frame-src 'self' https://www.google.com;");
 }
 
 // ------------------------------------------------------------------
@@ -71,7 +79,7 @@ require_once __DIR__ . "/int/int.php";
 if (!empty($isHttps) && !headers_sent()) {
     header("Strict-Transport-Security: max-age=31536000; includeSubDomains; preload");
 }
-require_once __DIR__ . "/core/google/vendor/autoload.php";
+// Google dependencies are provided by the root managed autoloader.
 require_once __DIR__ . "/core/lib/menu_registry.php";
 
 // Theme builder preview snapshots (F05): a preview token resolves to an
@@ -481,6 +489,9 @@ $captcha = (string) ($route[0] ?? '') === 'resetpassword'
 // -------------------------------
 // Menu and module availability
 // -------------------------------
+// Make sure every system menu row exists and locked rows are forced visible
+// (sync is otherwise only triggered from the admin pages).
+royalpanel_menu_sync_system_rows($conn);
 $menuRowsStmt = $conn->query("SELECT * FROM menu WHERE edit = 0 ORDER BY menu_order ASC");
 $menuRowsRaw = $menuRowsStmt ? $menuRowsStmt->fetchAll(PDO::FETCH_ASSOC) : [];
 $menuRowsByTag = [];
@@ -1139,22 +1150,23 @@ if (
             "services" => true,
             "orders" => true,
             "refill" => true,
-            "dripfeeds" => $dripfeedcount == 1,
-            "subscriptions" => $subscriptionscount == 1,
+            // All sidebar items are "Always enabled" for logged-in users.
+            "dripfeeds" => true,
+            "subscriptions" => true,
             "addfunds" => true,
             "kupon" => true,
-            "transferfunds" => (int) ($settings["enable_transfer_funds"] ?? 0) === 1,
-            "affiliates" => $referral,
-            "child-panels" => $panelSelling,
-            "api" => $apiPage,
-            "tickets" => $ticketPage == 1,
-            "blog" => $blogPage,
-            "faq" => $faqPage,
-            "terms" => $termsPage,
-            "updates" => $updatesPage,
-            "completed-orders" => $completedOrdersPage,
-            "scheduled-orders" => $scheduledOrdersPage,
-            "mass-order-formatter" => $massOrderFormatterPage,
+            "transferfunds" => true,
+            "affiliates" => true,
+            "child-panels" => true,
+            "api" => true,
+            "tickets" => true,
+            "blog" => true,
+            "faq" => true,
+            "terms" => true,
+            "updates" => true,
+            "completed-orders" => true,
+            "scheduled-orders" => true,
+            "mass-order-formatter" => true,
         ];
         $authNavigationMenus = royalpanel_menu_build_navigation(
             $menuRows,

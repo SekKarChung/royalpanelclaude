@@ -8,12 +8,12 @@ RewriteEngine On
 <FilesMatch "^\.|\~$">
     Require all denied
 </FilesMatch>
-<FilesMatch "\.(bak|backup|old|orig|dist|sql|log|env|md|lock|phps|phtml|pht|inc)$">
+<FilesMatch "(?i)\.(bak|backup|old|orig|dist|sql|log|txt|env|md|lock|phps|phtml|pht|phar|inc|pem|key)$">
     Require all denied
 </FilesMatch>
 
 # 2. SECURITY: Deny all PHP files except the front controller
-<FilesMatch "\.php$">
+<FilesMatch "(?i)\.php$">
     Require all denied
 </FilesMatch>
 <Files "index.php">

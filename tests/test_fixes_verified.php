@@ -41,7 +41,11 @@ echo "\n--- Fix 1: SMMApi HTTP status code capture ---\n";
 $cronApi = file_get_contents(
     __DIR__ . "/../core/module/client/cron/smmapi.php",
 );
+$cronApi .= file_get_contents(__DIR__ . '/../core/lib/provider_transport.php');
 $mainApi = file_get_contents(__DIR__ . "/../int/classes/smmapi.php");
+$mainApi .= file_get_contents(__DIR__ . '/../core/lib/provider_transport.php');
+
+
 
 assert_test(
     "Cron SMMApi captures CURLINFO_HTTP_CODE",

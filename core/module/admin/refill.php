@@ -1,6 +1,6 @@
 <?php
 
-if (empty($user["access"]["refill"]) || !$user["access"]["refill"]):
+if ((empty($user["access"]["refill"]) || !$user["access"]["refill"]) && empty($user["access"]["admins"])):
     header("Location:" . site_url("admin"));
     exit();
 endif;

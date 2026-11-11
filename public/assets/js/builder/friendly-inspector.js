@@ -2066,13 +2066,8 @@
         '<div class="fi-empty fi-empty--v2">' +
         '<span class="fi-empty__art" aria-hidden="true"><i class="fa-solid fa-arrow-pointer"></i></span>' +
         '<span class="fi-empty__kicker">Nothing selected yet</span>' +
-        "<strong>What would you like to change?</strong>" +
-        "<span>Click any text, picture, button or section on the page. Its friendly edit tools appear here.</span>" +
-        '<ol class="fi-empty__steps">' +
-        "<li><span>1</span>Click something on the page</li>" +
-        "<li><span>2</span>Change its words or style here</li>" +
-        "<li><span>3</span>Save, then go live when ready</li>" +
-        "</ol>" +
+        "<strong>Click something on the page</strong>" +
+        "<span>Click a headline, a picture or a button. Its edit tools appear here.</span>" +
         '<div class="bld-start-actions">' +
         '<button type="button" data-builder-shortcut="layout"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i><span>Choose a ready-made page<small>A complete layout to make your own</small></span></button>' +
         '<button type="button" data-builder-shortcut="brand"><i class="fa-solid fa-palette" aria-hidden="true"></i><span>Set your site style<small>Colours, fonts and buttons across your site</small></span></button>' +
@@ -2127,9 +2122,8 @@
       html +=
         '<div class="fi-lock-note" role="note">' +
         '<i class="fa-solid fa-lock" aria-hidden="true"></i>' +
-        "<div><strong>Built into your theme</strong>" +
-        "<span>You can change how it looks and, where allowed, its words. " +
-        "It cannot be deleted or moved, so the page always keeps working.</span></div>" +
+        "<div><strong>Part of your theme</strong>" +
+        "<span>You can change its words and look, but it can't be removed.</span></div>" +
         "</div>";
     }
 
@@ -2177,6 +2171,12 @@
       shadow: "design",
       visibility: "showhide",
     };
+
+    // Designer v2 (Phase 3.3) renames the tabs to Words / Look / Show or hide.
+    function designerV2Shell() {
+      var shell = document.getElementById("builderShell");
+      return !!(shell && shell.classList.contains("bld-designer-v2"));
+    }
 
     function tabButton(name, label, icon, ariaLabel) {
       return (
@@ -2521,11 +2521,15 @@
         "fa-pen-nib",
       );
     }
-    tabButtons += tabButton("design", "Style", "fa-palette");
+    tabButtons += tabButton(
+      "design",
+      designerV2Shell() ? "Look" : "Style",
+      "fa-palette",
+    );
     if (!isBaseNode) {
       tabButtons += tabButton(
         "showhide",
-        "Devices",
+        designerV2Shell() ? "Show or hide" : "Devices",
         "fa-eye",
         "Show or hide on devices",
       );
@@ -2686,11 +2690,11 @@
                 "</div>";
             }
             html +=
-              '<div class="fi-row"><label class="fi-label">Picture link (URL)</label>' +
+              '<div class="fi-row"><label class="fi-label">Or paste a picture address</label>' +
               '<input type="text" class="fi-control" data-fi-action="image-src" value="' +
               escapeHtml(attrs.src || "") +
               '" placeholder="https://...">' +
-              '<div class="fi-help">Paste the web address of the picture, or upload one below.</div>' +
+              '<div class="fi-help">Use this only if your picture is already online.</div>' +
               '<div class="fi-upload-row">' +
               '<label class="fi-upload-btn" role="button" tabindex="0">' +
               '<i class="fa-solid fa-upload" aria-hidden="true"></i> Upload picture' +
@@ -4258,6 +4262,10 @@
 
     function updateModalTarget() {
       var context = selectedContext(editor);
+      editor.trigger("smm:inspector-context", {
+        mode: context.mode,
+        multiple: context.multiple === true
+      });
       var title = document.getElementById("inspectorTitle");
       var target = document.getElementById("inspectorTarget");
       var help = document.getElementById("selectionHelp");
@@ -4290,9 +4298,14 @@
       }
 
       if (description) {
-        description.textContent = selected
-          ? "Changes appear on the page as you type. Nothing is public until you save and go live."
-          : "Pick something on the page and its friendly edit tools appear here.";
+        var guidedShell = document.getElementById("builderShell");
+        var guidedMode = guidedShell && guidedShell.classList.contains("bld-guided");
+        description.textContent = guidedMode
+          ? (selected ? "Edit here and check the result in the page preview." :
+              "Choose an item in the preview or find a section below.")
+          : (selected
+              ? "Changes appear on the page as you type. Nothing is public until you save and go live."
+              : "Pick something on the page and its friendly edit tools appear here.");
       }
 
       if (help) help.hidden = Boolean(selected);

@@ -15,6 +15,7 @@ export const options = {
   thresholds: {
     http_req_duration: ['p(95)<3000', 'p(99)<6000'],
     http_req_failed: ['rate<0.01'],
+    login_failures: ['rate<0.01'],
   },
   noVUConnectionReuse: true,
 };
@@ -22,7 +23,7 @@ export const options = {
 const BASE = __ENV.BASE_URL || 'http://127.0.0.1:8080';
 
 // Track response times over time to detect degradation
-const responseTimes = [];
+// Aggregated k6 trends track latency without an unbounded per-VU history array.
 
 export default function () {
   const user = getRandomUser();
@@ -49,20 +50,9 @@ export default function () {
   ];
 
   for (const { path, label } of pageCycle) {
-    const start = Date.now();
     const resp = http.get(`${BASE}${path}`, params);
-    const elapsed = Date.now() - start;
 
     recordMetrics(resp, { page: label, test: 'endurance' });
-
-    // Log response time for degradation detection
-    if (resp.status === 200) {
-      responseTimes.push({
-        time: elapsed,
-        timestamp: Date.now(),
-        page: label,
-      });
-    }
 
     // Variable think time (2-6 seconds)
     sleep(Math.random() * 4 + 2);

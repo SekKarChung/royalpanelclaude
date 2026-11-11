@@ -52,6 +52,22 @@ if exist "C:\xampp\php\php.exe" (
     )
 )
 
+:: ROYALPANEL_PHP overrides the search above (set it to a PHP 8.2+ php.exe).
+if defined ROYALPANEL_PHP if exist "%ROYALPANEL_PHP%" set "PHP_PATH=%ROYALPANEL_PHP%"
+
+if "%PHP_PATH%"=="" (
+    echo [ERROR] PHP was not found. Set ROYALPANEL_PHP to a PHP 8.2+ php.exe.
+    pause
+    exit /b 1
+)
+"%PHP_PATH%" -r "exit(PHP_VERSION_ID>=80200?0:1);"
+if errorlevel 1 (
+    echo [ERROR] RoyalPanel needs PHP 8.2 or newer. %PHP_PATH% is older.
+    echo         Set ROYALPANEL_PHP to a newer php.exe and run this again.
+    pause
+    exit /b 1
+)
+
 if "%PHP_PATH%"=="" (
     echo [ERROR] PHP not found! Please install PHP or add it to PATH.
     pause

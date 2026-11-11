@@ -1,9 +1,7 @@
 <?php
 if (!function_exists('sm_modal_log')) {
     function sm_modal_log($event, $payload = []){
-        $file = __DIR__ . '/../../../error_log.txt';
-        $line = date('Y-m-d H:i:s') . " [modules-modal] " . $event . ' ' . json_encode($payload, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) . PHP_EOL;
-        @file_put_contents($file, $line, FILE_APPEND);
+        Logger::debug('Module settings modal', ['event' => $event], 'ajax');
     }
 }
 sm_modal_log('open_cache_modal', ['cache'=>isset($settings['cache'])?$settings['cache']:null]);

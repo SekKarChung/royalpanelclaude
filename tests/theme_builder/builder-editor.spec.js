@@ -3,12 +3,29 @@ import { test, expect } from "@playwright/test";
 const storageState = process.env.THEME_BUILDER_STORAGE_STATE || "";
 test.skip(!storageState, "Set THEME_BUILDER_STORAGE_STATE");
 
+// Discard any unsaved draft of the dashboard page before each test, so one test
+// cannot leave changes that change the next test. Uses the builder's own
+// "Revert to published version" action; does nothing when there is no draft.
+test.beforeEach(async ({ page }) => {
+  await page.goto("/admin/appearance/themes/Perfect/builder?page=dashboard&debug=1");
+  await expect(page.locator("#canvasLoader")).toBeHidden();
+  await page.locator("#tbMoreToggle").click();
+  const revert = page.locator("#tbRevert");
+  if (await revert.isEnabled().catch(() => false)) {
+    await revert.click();
+    await page.locator("#bldModalConfirm").click();
+    await expect(page.locator("#canvasLoader")).toBeHidden();
+  }
+});
+
 test.describe.serial("Perfect theme builder editor", () => {
   test("beginner workspace controls stay usable", async ({ page }) => {
     await page.goto(
       "/admin/appearance/themes/Perfect/builder?page=dashboard&debug=1",
     );
     await expect(page.locator("#canvasLoader")).toBeHidden();
+    const addRail = page.locator('#builderRail [data-rail-tab="add"]');
+    if (!(await page.locator("#blockSearch").isVisible())) await addRail.click();
     const welcomeCard = page.locator(
       '#blocksContainer .gjs-block[data-id="hero-section"]',
     );
@@ -28,6 +45,9 @@ test.describe.serial("Perfect theme builder editor", () => {
     await expect(page.locator("body")).not.toHaveClass(/is-preview-mode/);
 
     // The command palette is a Pro-mode tool; enable it first.
+    // The command palette trigger is hidden in the guided layout; use the classic route for this step.
+    await page.goto("/admin/appearance/themes/Perfect/builder?page=dashboard&debug=1&designer=classic");
+    await expect(page.locator("#canvasLoader")).toBeHidden();
     await page.locator("#tbModeToggle").click();
     await expect(page.locator("#tbModeLabel")).toHaveText("Pro tools");
     await page.locator("#tbCommandPalette").click();
@@ -229,12 +249,23 @@ test.describe.serial("Perfect theme builder editor", () => {
       "/admin/appearance/themes/Perfect/builder?page=dashboard&debug=1",
     );
     await expect(page.locator("#canvasLoader")).toBeHidden();
+    await page.locator('.tb-device[data-device="Desktop"]').click();
     const frame = page.frameLocator("iframe.gjs-frame");
-    const field = frame
-      .locator('input[data-bld-node="dashboard.fields"]')
-      .nth(2);
+    const fields = frame.locator('input[data-bld-node="dashboard.fields"]');
+    const fieldCount = await fields.count();
+    expect(fieldCount).toBeGreaterThan(0);
+    const field = fields.nth(Math.min(2, fieldCount - 1));
     await field.scrollIntoViewIfNeeded();
     await field.hover();
+
+    // GrapesJS marks the hovered field and shows its chip asynchronously; wait for that state.
+    await expect.poll(() =>
+      page.evaluate(() => {
+        const frameEl = document.querySelector("iframe.gjs-frame");
+        const doc = frameEl && frameEl.contentDocument;
+        return Boolean(doc && doc.querySelector('input[data-bld-node="dashboard.fields"].gjs-hovered') && doc.getElementById("bld-hover-chip"));
+      }),
+    ).toBe(true);
 
     // The builder's own hover chip lives inside the canvas iframe, so it
     // scales with the field; it must sit just above the field's top-left.

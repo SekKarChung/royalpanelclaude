@@ -2,6 +2,8 @@
 require_once __DIR__ . '/currency.php';
 require_once __DIR__ . '/referral.php';
 
+require_once __DIR__ . '/payment_contract.php';
+
 /** Client IP for audit rows; cron scripts do not load the web helper GetIP(). */
 function paymentClientIp(): string
 {
@@ -32,6 +34,27 @@ function paymentGenerateCode(): string
     return bin2hex(random_bytes(16));
 }
 
+/** Bind the gateway object once; a conflicting object must never replace it. */
+function paymentBindGatewayObject($conn, int $paymentId, string $objectId): void
+{
+    if ($paymentId <= 0 || $objectId === '' || strlen($objectId) > 255) throw new InvalidArgumentException('Invalid gateway object.');
+    $stmt = $conn->prepare('UPDATE payments SET payment_gateway_object_id=:object WHERE payment_id=:id AND payment_gateway_object_id IS NULL AND payment_status=1');
+    $stmt->execute(['object' => $objectId, 'id' => $paymentId]);
+    if ($stmt->rowCount() !== 1) throw new RuntimeException('Gateway object could not be bound to pending payment.');
+}
+
+/** Resolve a gateway conversion without silently charging at an invented rate. */
+function paymentGatewayExchangeRate($conn, string $from, string $to, $override = null): float
+{
+    if ($override !== null && $override !== '' && !(is_numeric($override) && (float) $override === 0.0)) {
+        if (!currencyValidRate($override)) throw new InvalidArgumentException('Invalid gateway exchange rate.');
+        return (float) $override;
+    }
+    $rate = currencyConvertCodes($conn, 1.0, $from, $to);
+    if (!currencyValidRate($rate)) throw new RuntimeException('Gateway exchange rate is unavailable.');
+    return $rate;
+}
+
 function paymentCalculateAmounts(string $requestedAmount, float $feePercent): array
 {
     $requested = (float) $requestedAmount;
@@ -56,11 +79,23 @@ function paymentCreatePending(
     string $gatewayReference,
     array $metadata = []
 ): array {
+    if (!currencyValidRate($exchangeRate)) throw new InvalidArgumentException('Invalid gateway exchange rate.');
     $paymentCode = paymentGenerateCode();
     $gatewayAmount = round((float) $amounts['charged'] * $exchangeRate, 4);
+    $minorAmount = (int) ($method['id'] ?? 0) === 26 ? paymentStripeMinorUnits($gatewayAmount, $gatewayCurrency) : paymentMinorUnits($gatewayAmount, $gatewayCurrency);
+    if (!is_finite($gatewayAmount) || $minorAmount <= 0) {
+        throw new InvalidArgumentException('Gateway amount must be positive in minor units.');
+    }
 
+    $baseCode = paymentBaseCurrency($conn);
+    $creditBase = round(currencyConvertCodes($conn, $amounts['requested'], $panelCurrency, $baseCode), 8);
+    $bonusBase = paymentResolveBonus($conn, (int) $method['id'], $creditBase)['amount'];
     $stmt = $conn->prepare(
         'INSERT INTO payments SET
+         payment_credit_base=:credit_base,
+         payment_bonus_base=:bonus_base,
+         payment_base_currency=:base_currency,
+         payment_expected_minor=:expected_minor,
          client_id=:client_id,
          client_balance=:client_balance,
          payment_amount=:payment_amount,
@@ -86,6 +121,10 @@ function paymentCreatePending(
 
     $now = date('Y-m-d H:i:s');
     $stmt->execute([
+        'credit_base' => $creditBase,
+        'bonus_base' => $bonusBase,
+        'base_currency' => $baseCode,
+        'expected_minor' => $minorAmount,
         'client_id' => (int) $user['client_id'],
         'client_balance' => (float) $user['balance'],
         'payment_amount' => $amounts['requested'],
@@ -144,6 +183,9 @@ function paymentComplete(
     array $callbackData,
     array $settings
 ): array {
+    if ($gatewayTransactionId === '' || trim($gatewayTransactionId) !== $gatewayTransactionId || strlen($gatewayTransactionId) > 255) {
+        throw new InvalidArgumentException('A valid gateway transaction ID is required.');
+    }
     $conn->beginTransaction();
 
     try {
@@ -162,7 +204,10 @@ function paymentComplete(
             throw new RuntimeException('Payment not found.');
         }
 
-        if ((int) $payment['payment_status'] === 3 || (int) $payment['payment_delivery'] === 2) {
+        // Expiry marks delivery as processed without crediting the wallet.
+        // An authenticated late success may settle that row under this lock.
+        $status = (int) $payment['payment_status'];
+        if ($status === 3 || ((int) $payment['payment_delivery'] === 2 && $status !== 4)) {
             $conn->commit();
             return ['completed' => false, 'duplicate' => true];
         }
@@ -173,7 +218,11 @@ function paymentComplete(
         }
 
         $expectedGatewayAmount = (float) $payment['payment_gateway_amount'];
-        if (abs($verifiedGatewayAmount - $expectedGatewayAmount) > 0.01) {
+        $expectedMinor = $payment['payment_expected_minor'] ?? null;
+        $minorConverter = (int) $payment['payment_method'] === 26 ? 'paymentStripeMinorUnits' : 'paymentMinorUnits';
+        if (!is_finite($verifiedGatewayAmount) || $verifiedGatewayAmount <= 0 ||
+            $minorConverter($verifiedGatewayAmount, $verifiedGatewayCurrency) !==
+                ($expectedMinor !== null ? (int) $expectedMinor : $minorConverter($expectedGatewayAmount, $verifiedGatewayCurrency))) {
             throw new RuntimeException('Gateway amount mismatch.');
         }
 
@@ -182,12 +231,17 @@ function paymentComplete(
         }
 
         $requested = (float) $payment['payment_requested_amount'];
-        $baseCode = function_exists('siteCurrencyCode')
-            ? siteCurrencyCode()
-            : currencyNormaliseCode($settings['currency'] ?? 'USD');
-        $paymentCode = currencyNormaliseCode($payment['payment_currency'] ?? $baseCode) ?: $baseCode;
-        $creditAmount = round(currencyConvertCodes($conn, $requested, $paymentCode, $baseCode), 8);
-        $bonus = paymentResolveBonus($conn, (int) $payment['payment_method'], $creditAmount);
+        $baseCode = paymentBaseCurrency($conn);
+        if ($payment['payment_credit_base'] !== null && $payment['payment_bonus_base'] !== null) {
+            $snapshotCode = (string) $payment['payment_base_currency'];
+            $creditAmount = round(currencyConvertCodes($conn, $payment['payment_credit_base'], $snapshotCode, $baseCode), 8);
+            $bonus = ['amount' => round(currencyConvertCodes($conn, $payment['payment_bonus_base'], $snapshotCode, $baseCode), 8)];
+        } else {
+            // Historical pending rows have no snapshot; preserve their existing contract.
+            $paymentCode = currencyNormaliseCode($payment['payment_currency'] ?? $baseCode) ?: $baseCode;
+            $creditAmount = round(currencyConvertCodes($conn, $requested, $paymentCode, $baseCode), 8);
+            $bonus = paymentResolveBonus($conn, (int) $payment['payment_method'], $creditAmount);
+        }
         $balanceBefore = (float) $payment['balance'];
 
         $updateClient = $conn->prepare(
@@ -241,14 +295,9 @@ function paymentComplete(
             'date' => date('Y-m-d H:i:s'),
         ]);
 
+        // Deposit, bonus and referral are one atomic accounting operation.
+        referralAward($conn, $settings, $payment, $creditAmount, $paymentId);
         $conn->commit();
-
-        $payment['balance'] = $balanceBefore;
-        try {
-            referralAward($conn, $settings, $payment, $creditAmount, $paymentId);
-        } catch (Throwable $referralError) {
-            error_log('[referral] payment ' . $paymentId . ' not awarded: ' . $referralError->getMessage());
-        }
 
         return [
             'completed' => true,

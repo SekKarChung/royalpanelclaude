@@ -11,4 +11,13 @@ require_once __DIR__ . '/debug.php';
 // Load shared payment flow service
 require_once __DIR__ . '/payment_flow.php';
 
-return ComposerAutoloaderInit263d57e2dc5b8da8ff83c473a8fd43ba::getLoader();
+$legacyLoader = ComposerAutoloaderInit263d57e2dc5b8da8ff83c473a8fd43ba::getLoader();
+$managedAutoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
+if (!is_file($managedAutoload)) {
+    throw new RuntimeException('Managed dependencies missing. Run composer install before starting the panel.');
+}
+// Register maintained packages after the legacy loader, at the front of the stack.
+$managedLoader = require $managedAutoload;
+$managedLoader->unregister();
+$managedLoader->register(true);
+return $managedLoader;

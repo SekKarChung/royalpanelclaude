@@ -181,50 +181,13 @@ function health_check(bool $quick = false, bool $returnArray = false): array
         ? ["status" => "PASS", "message" => "Logger class loaded"]
         : ["status" => "FAIL", "message" => "Logger class not found"];
 
-    // 4. Cron State File
-    $stateFile = $root . "/.cron_manager_state.json";
-    if (file_exists($stateFile)) {
-        $state = json_decode(file_get_contents($stateFile), true);
-        if ($state && is_array($state)) {
-            $healthy = 0;
-            $failing = 0;
-            foreach ($state as $name => $info) {
-                ($info["last_status"] ?? 200) < 400 ? $healthy++ : $failing++;
-            }
-            if ($failing === 0) {
-                $results["Cron Health"] = [
-                    "status" => "PASS",
-                    "message" => $healthy . " jobs healthy, 0 failing",
-                ];
-            } else {
-                $results["Cron Health"] = [
-                    "status" => "WARN",
-                    "message" =>
-                        $healthy . " healthy, " . $failing . " failing",
-                ];
-                $failingNames = [];
-                foreach ($state as $name => $info) {
-                    if (($info["last_status"] ?? 200) >= 400) {
-                        $failingNames[] =
-                            $name . " (HTTP " . $info["last_status"] . ")";
-                    }
-                }
-                $results["Cron Failing Jobs"] = [
-                    "status" => "WARN",
-                    "message" => implode(", ", $failingNames),
-                ];
-            }
-        } else {
-            $results["Cron State"] = [
-                "status" => "WARN",
-                "message" => "State file is invalid JSON",
-            ];
-        }
-    } else {
-        $results["Cron State"] = [
-            "status" => "WARN",
-            "message" => "State file not yet created",
-        ];
+    // 4. Cron state and freshness (the high-frequency jobs run every minute).
+    require_once $root . '/core/lib/cron_health.php';
+    require_once $root . '/core/lib/cron_runtime.php';
+    try {
+        $results = array_merge($results, cronStateHealth(cronRuntimeDirectory($root) . '/.cron_manager_state.json', time()));
+    } catch (RuntimeException $e) {
+        $results['Cron State'] = ['status' => 'FAIL', 'message' => $e->getMessage()];
     }
 
     // 5. Database

@@ -33,29 +33,31 @@ $clientId = (int) $user['client_id'];
 $message = (string) ($_SESSION['scheduled_orders_success'] ?? '');
 $messageType = $message !== '' ? 'success' : '';
 if ($message !== '') {
-    error_log('[SCHEDULED-PAGE] Session success message present: ' . substr($message, 0, 120));
+    error_log('[SCHEDULED-PAGE] Session success message present');
 }
 unset($_SESSION['scheduled_orders_success']);
 if (!empty($_SESSION['data']['neworder_error'])) {
     $message = (string) $_SESSION['data']['neworder_error'];
     $messageType = 'error';
-    error_log('[SCHEDULED-PAGE] Session neworder_error present: ' . substr($message, 0, 120));
+    error_log('[SCHEDULED-PAGE] Session error message present');
     unset($_SESSION['data']['neworder_error']);
 }
 
 if (route(1) === 'cancel') {
-    error_log('[SCHEDULED-PAGE] Cancel route triggered — schedule_id_raw=' . (route(2) ?: 'none') . ' method=' . ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    error_log('[SCHEDULED-PAGE] Cancel route triggered');
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
         error_log('[SCHEDULED-PAGE] Cancel rejected — not POST (got ' . ($_SERVER['REQUEST_METHOD'] ?? '?') . ')');
         http_response_code(405);
         exit('Method not allowed');
     }
-    if (!hash_equals((string) ($_SESSION['csrf_token'] ?? ''), (string) ($_POST['csrf_token'] ?? ''))) {
-        error_log('[SCHEDULED-PAGE] Cancel rejected — CSRF token mismatch. session_token_len=' . strlen((string) ($_SESSION['csrf_token'] ?? '')) . ' post_token_len=' . strlen((string) ($_POST['csrf_token'] ?? '')));
+    $sessionToken = $_SESSION['csrf_token'] ?? null;
+    $submittedToken = $_POST['csrf_token'] ?? null;
+    if (!is_string($sessionToken) || $sessionToken === '' || !is_string($submittedToken) || $submittedToken === '' || !hash_equals($sessionToken, $submittedToken)) {
+        error_log('[SCHEDULED-PAGE] Cancel rejected — CSRF token mismatch. session_token_len=' . (is_string($sessionToken) ? strlen($sessionToken) : 0) . ' post_token_len=' . (is_string($submittedToken) ? strlen($submittedToken) : 0));
         $message = 'Your session expired. Please try again.';
         $messageType = 'error';
     } elseif (!preg_match('/^[1-9]\d*$/', (string) route(2))) {
-        error_log('[SCHEDULED-PAGE] Cancel rejected — invalid schedule_id pattern: ' . (route(2) ?: 'empty'));
+        error_log('[SCHEDULED-PAGE] Invalid schedule ID');
         $message = 'Invalid scheduled order.';
         $messageType = 'error';
     } else {
@@ -76,6 +78,10 @@ if (route(1) === 'cancel') {
             }
             error_log('[SCHEDULED-PAGE] Cancel — order found: charge=' . (float) $scheduledOrder['expected_charge'] . ' payload_len=' . strlen((string) $scheduledOrder['payload']));
 
+            $payload = json_decode((string) $scheduledOrder['payload'], true);
+            if (!is_array($payload)) throw new RuntimeException('This scheduled order requires manual review before it can be cancelled.');
+            $isSubscription = scheduledOrdersIsSubscription($payload);
+
             $cancel = $conn->prepare(
                 "UPDATE scheduled_orders SET status = 'canceled', canceled_at = NOW(), refunded_at = NOW(), updated_at = NOW()
                  WHERE schedule_id = :id AND status = 'scheduled'",
@@ -87,9 +93,7 @@ if (route(1) === 'cancel') {
             }
             error_log('[SCHEDULED-PAGE] Cancel — status updated to canceled');
 
-            $charge = (float) $scheduledOrder['expected_charge'];
-            $payload = json_decode((string) $scheduledOrder['payload'], true);
-            $isSubscription = is_array($payload) && !empty($payload['is_subscription']);
+            $charge = (string) $scheduledOrder['expected_charge'];
             if ($charge > 0 && !$isSubscription) {
                 error_log('[SCHEDULED-PAGE] Cancel — refunding charge=' . $charge . ' to client_id=' . $clientId);
                 // Native prepared statements reject duplicate named params; use unique names.
@@ -98,7 +102,7 @@ if (route(1) === 'cancel') {
                 );
                 $refund->execute(['charge_bal' => $charge, 'charge_spent' => $charge, 'client_id' => $clientId]);
                 if ($refund->rowCount() !== 1) {
-                    error_log('[SCHEDULED-PAGE] Cancel — WARNING: balance refund rowCount=' . $refund->rowCount() . ' (expected 1)');
+                    throw new RuntimeException('Scheduled order refund account unavailable.');
                 }
                 $report = $conn->prepare(
                     'INSERT INTO client_report SET client_id = :client_id, action = :action, report_ip = :ip, report_date = NOW()',
@@ -161,7 +165,7 @@ foreach ($scheduledOrders as &$scheduledOrder) {
                 ->format('M j, Y g:i A');
         } catch (Throwable $exception) {
             $timezoneFallbacks++;
-            error_log('[SCHEDULED-PAGE] Timezone conversion failed for schedule_id=' . $scheduledOrder['schedule_id'] . ' tz=' . $payload['schedule_timezone'] . ' — ' . $exception->getMessage());
+            error_log('[SCHEDULED-PAGE] Timezone conversion failed for schedule_id=' . (int) $scheduledOrder['schedule_id']);
         }
     }
     $scheduledOrder['charge_display'] = rateFormat((float) $scheduledOrder['expected_charge'] * (float) ($currency['value'] ?? 1));

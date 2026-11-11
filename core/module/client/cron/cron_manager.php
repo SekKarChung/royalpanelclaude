@@ -14,14 +14,15 @@ $isCli = PHP_SAPI === "cli" || PHP_SAPI === "phpdbg";
 $BASE_URL = null; // Auto-detected below
 $CRON_DIR = __DIR__;
 $PROJECT_ROOT = realpath($CRON_DIR . "/../../../../");
+require_once $PROJECT_ROOT . '/core/lib/cron_runtime.php';
+$CRON_RUNTIME_DIR = cronRuntimeDirectory($PROJECT_ROOT);
 
-// Load main config to get cron_secret_key
+// Load the runtime configuration.
 $configPath = $PROJECT_ROOT . "/int/config.php";
 if (!is_file($configPath)) {
     die("Config not found at: $configPath\n");
 }
 $mainConfig = require $configPath;
-$secretKey = $mainConfig["cron_secret_key"] ?? "";
 
 // Auto-detect base URL from config or request
 if (!empty($mainConfig["site_url"] ?? "")) {
@@ -37,116 +38,11 @@ if (!empty($mainConfig["site_url"] ?? "")) {
 }
 
 // Define all cron jobs with their intervals (in seconds)
-$CRON_JOBS = [
-    // High frequency - orders
-    [
-        "name" => "Scheduled Orders",
-        "file" => "scheduled_orders.php",
-        "interval" => 60,
-        "priority" => 1,
-    ],
-    [
-        "name" => "API Orders",
-        "file" => "api_orders.php",
-        "interval" => 60,
-        "priority" => 2,
-    ],
-    [
-        "name" => "Site Orders",
-        "file" => "site_orders.php",
-        "interval" => 60,
-        "priority" => 3,
-    ],
-    [
-        "name" => "Dripfeed",
-        "file" => "dripfeed.php",
-        "interval" => 60,
-        "priority" => 4,
-    ],
-
-    // Subscriptions (the critical ones)
-    [
-        "name" => "Local Auto Orders",
-        "file" => "local_auto_orders.php",
-        "interval" => 120,
-        "priority" => 5,
-    ],
-    [
-        "name" => "Check Subs Status",
-        "file" => "check_subs_status.php",
-        "interval" => 300,
-        "priority" => 6,
-    ],
-    [
-        "name" => "Site Subscriptions",
-        "file" => "site_subscriptions.php",
-        "interval" => 300,
-        "priority" => 7,
-    ],
-    [
-        "name" => "API Subscriptions",
-        "file" => "api_subscriptions.php",
-        "interval" => 300,
-        "priority" => 8,
-    ],
-
-    // Maintenance
-    [
-        "name" => "Refill",
-        "file" => "refill.php",
-        "interval" => 300,
-        "priority" => 9,
-    ],
-    [
-        "name" => "Cancel Orders",
-        "file" => "cancelOrders_cron.php",
-        "interval" => 300,
-        "priority" => 10,
-    ],
-    [
-        "name" => "Balance Alert",
-        "file" => "balance_alert.php",
-        "interval" => 600,
-        "priority" => 11,
-    ],
-    [
-        "name" => "Expire Payments",
-        "file" => "expire_payments.php",
-        "interval" => 1800,
-        "priority" => 12,
-    ],
-
-    // Low frequency - sync
-    [
-        "name" => "Providers",
-        "file" => "providers.php",
-        "interval" => 1800,
-        "priority" => 13,
-    ],
-    [
-        "name" => "Sync",
-        "file" => "sync.php",
-        "interval" => 1800,
-        "priority" => 14,
-    ],
-    [
-        "name" => "Currency Update",
-        "file" => "currency_update.php",
-        "interval" => 3600,
-        "priority" => 15,
-    ],
-
-    // Maintenance - log pruning
-    [
-        "name" => "Log Prune",
-        "file" => "log_prune.php",
-        "interval" => 86400, // Once per day
-        "priority" => 20,
-    ],
-];
+$cronSchedule = require $PROJECT_ROOT . '/core/lib/cron_schedule.php';
+$CRON_JOBS = $cronSchedule['jobs'];
 
 $LOG_FILE = $PROJECT_ROOT . "/logs/cron_manager.log";
-$STATE_FILE = $PROJECT_ROOT . "/.cron_manager_state.json";
+$STATE_FILE = $CRON_RUNTIME_DIR . "/.cron_manager_state.json";
 
 // --- LOGGING ---
 function cm_log(string $msg): void
@@ -183,14 +79,15 @@ function save_state(array $state): void
 {
     global $STATE_FILE;
     $tmp = $STATE_FILE . ".tmp";
-    file_put_contents($tmp, json_encode($state, JSON_PRETTY_PRINT));
-    rename($tmp, $STATE_FILE);
+    $json = json_encode($state, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+    if (file_put_contents($tmp, $json, LOCK_EX) !== strlen($json)) throw new RuntimeException('Could not write complete cron state');
+    if (!rename($tmp, $STATE_FILE)) throw new RuntimeException('Could not replace cron state');
 }
 
 // --- CRON EXECUTION ---
 function call_cron(string $file, int $timeout = 120): array
 {
-    global $CRON_DIR, $secretKey;
+    global $CRON_DIR;
 
     $filePath = $CRON_DIR . "/" . $file;
     if (!is_file($filePath)) {
@@ -204,25 +101,9 @@ function call_cron(string $file, int $timeout = 120): array
 
     $start = microtime(true);
 
-    // Use the PROJECT_ROOT/.cron_locks to avoid Windows long-path issues
-    $injectDir = $CRON_DIR . "/../../../../.cron_locks";
-    $injectDir = realpath($injectDir) ?: __DIR__ . "/../../../../.cron_locks";
-    if (!is_dir($injectDir)) {
-        @mkdir($injectDir, 0777, true);
-    }
-    $injectFile = $injectDir . "/cron_key_" . getmypid() . ".php";
-    file_put_contents(
-        $injectFile,
-        "<?php \$_GET['key'] = '" . addslashes($secretKey) . "'; ?>",
-    );
-
-    $phpBinary = PHP_BINARY;
-    $cmd =
-        escapeshellarg($phpBinary) .
-        " -d auto_prepend_file=" .
-        escapeshellarg($injectFile) .
-        " " .
-        escapeshellarg($filePath);
+    // Each CLI job loads config, which supplies its own CLI authorization.
+    // An argument array bypasses the shell and avoids writing secrets to disk.
+    $cmd = [PHP_BINARY, $filePath];
 
     // Use proc_open to capture exit code (shell_exec cannot).
     // Windows proc_open pipes ignore stream_set_blocking(), so redirect stdout/stderr
@@ -245,9 +126,12 @@ function call_cron(string $file, int $timeout = 120): array
         fclose($pipes[0]);
         $deadline = microtime(true) + $timeout;
         $running = true;
+        $observedExitCode = null;
         while ($running && microtime(true) < $deadline) {
             usleep(100000);
-            $running = proc_get_status($process)["running"];
+            $processStatus = proc_get_status($process);
+            $running = $processStatus["running"];
+            if (!$running) $observedExitCode = $processStatus["exitcode"];
         }
         if ($running) {
             @proc_terminate($process, 9);
@@ -257,7 +141,6 @@ function call_cron(string $file, int $timeout = 120): array
             @proc_close($process);
             @unlink($stdoutFile);
             @unlink($stderrFile);
-            @unlink($injectFile);
             return [
                 "success" => false,
                 "status" => 500,
@@ -265,7 +148,9 @@ function call_cron(string $file, int $timeout = 120): array
                 "response" => "Timed out after {$timeout}s (killed)",
             ];
         }
-        $exitCode = proc_close($process);
+        $closedExitCode = proc_close($process);
+        // PHP 8.2 may return -1 after proc_get_status has reaped the child.
+        $exitCode = $observedExitCode !== null && $observedExitCode >= 0 ? $observedExitCode : $closedExitCode;
         $stdout = (string) @file_get_contents($stdoutFile);
         $stderr = (string) @file_get_contents($stderrFile);
         @unlink($stdoutFile);
@@ -273,7 +158,6 @@ function call_cron(string $file, int $timeout = 120): array
     } else {
         @unlink($stdoutFile);
         @unlink($stderrFile);
-        @unlink($injectFile);
         return [
             "success" => false,
             "status" => 500,
@@ -282,7 +166,6 @@ function call_cron(string $file, int $timeout = 120): array
         ];
     }
 
-    @unlink($injectFile);
 
     $duration = round(microtime(true) - $start, 3);
     $output = trim($stdout);
@@ -302,8 +185,8 @@ function call_cron(string $file, int $timeout = 120): array
     $responseText = substr($output, 0, 500);
 
     if ($jsonResult !== null) {
-        // Structured JSON: trust the declared status
-        $isSuccess = ($jsonResult["status"] === "ok");
+        // Structured status cannot override an unsuccessful process exit.
+        $isSuccess = ($exitCode === 0 && $jsonResult["status"] === "ok");
         $status = $isSuccess ? 200 : 500;
         $responseText = substr(json_encode($jsonResult), 0, 500);
     } elseif ($exitCode === 0 && strlen($output) > 0) {
@@ -333,6 +216,9 @@ function call_cron(string $file, int $timeout = 120): array
         "response" => $responseText,
     ];
 }
+
+// The test harness imports the scheduler functions without starting the loop.
+if (PHP_SAPI === 'cli' && defined('CRON_MANAGER_TESTING') && CRON_MANAGER_TESTING === true) return;
 
 // --- CLI MODE: Continuous Runner ---
 if ($isCli) {
@@ -376,10 +262,12 @@ if ($isCli) {
                 if ($now >= $nextRun) {
                     cm_log("[RUN] $name (every {$interval}s)");
 
-                    $result = call_cron($file, 180);
+                    $startedAt = time();
+                    $result = call_cron($file, $cronSchedule['timeout']);
 
                     $state[$key] = [
-                        "last_run" => $now,
+                        "last_run" => $startedAt,
+                        "last_finished" => time(),
                         "last_status" => $result["status"],
                         "last_success" => $result["success"],
                         "last_duration" => $result["duration"],
@@ -428,7 +316,7 @@ if ($isCli) {
                     $ranAny = true;
 
                     // Small delay between cron jobs to not overwhelm the server
-                    sleep(2);
+                    sleep($cronSchedule['job_delay']);
                 }
             }
 

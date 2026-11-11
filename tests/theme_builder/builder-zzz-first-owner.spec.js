@@ -13,13 +13,18 @@ test.skip(
   "Set authenticated state and the dedicated mutation fixture",
 );
 
-test.afterAll(() => {
+function resetPerfectFixture() {
   if (!storageState || !fixtureDsn || !mutationTests) return;
   execFileSync("php", ["tests/theme_builder/reset_perfect_fixture.php"], {
     cwd: process.cwd(),
     stdio: "inherit",
   });
-});
+}
+
+// Earlier specs may save or publish Perfect layouts. Start the journey from
+// the same clean fixture it leaves behind, even when the full suite runs.
+test.beforeAll(resetPerfectFixture);
+test.afterAll(resetPerfectFixture);
 
 test("first-time owner customizes, previews, saves, and publishes a page", async ({
   page,
@@ -29,15 +34,16 @@ test("first-time owner customizes, previews, saves, and publishes a page", async
     "/admin/appearance/themes/Perfect/builder?page=dashboard&debug=1",
   );
   await expect(page.locator("#canvasLoader")).toBeHidden();
+  await page.locator('.tb-device[data-device="Desktop"]').click();
   await page.evaluate(() => {
     localStorage.removeItem("royalpanel.builder.welcome.v1");
   });
   await page.reload();
 
-  const welcome = page.locator("#bldWelcomeModal");
-  await expect(welcome).toHaveAttribute("aria-hidden", "false");
-  await page.locator("#bldWelcomeStart").click();
-  await expect(welcome).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("#builderShell")).toHaveClass(/bld-guided/);
+  await expect(page.locator("#bldWelcomeModal")).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("#tbSave")).toHaveText("Save");
+  await expect(page.locator("#tbPublish")).toContainText("Review & publish");
 
   const frame = page.frameLocator("iframe.gjs-frame");
   const profileTitle = frame.locator(
@@ -52,6 +58,9 @@ test("first-time owner customizes, previews, saves, and publishes a page", async
   await expect(profileTitle).toContainText("Your account at a glance");
 
   // Add a ready-made section by clicking its named card in the Add drawer.
+  const addRail = page.locator('#builderRail [data-rail-tab="add"]');
+  if (!(await page.locator("#blockSearch").isVisible())) await addRail.click();
+  await page.locator('#bldGoalChips [data-goal="all"]').click();
   const heroCard = page.locator(
     '#blocksContainer .gjs-block[data-id="hero-section"]',
   );
@@ -118,6 +127,9 @@ test("first-time owner customizes, previews, saves, and publishes a page", async
   );
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  // Guided review stays closed while a site-style change is unsaved; save it privately first.
+  await page.locator("#bldColorApply").click();
+  await expect(page.locator("#bldSummaryStyle")).toBeHidden();
   const saveResponsePromise = page.waitForResponse(
     (response) =>
       response.url().includes("/builder/save?page=dashboard") &&

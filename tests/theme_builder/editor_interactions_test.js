@@ -286,3 +286,10 @@ assert.throws(
 );
 
 console.log("editor_interactions_test: PASS");
+
+const editableOwner = { getAttributes: () => ({ "data-bld-node": "header.login-button", "data-bld-can-content": "1" }), parent: () => null };
+const icon = { getAttributes: () => ({}), parent: () => editableOwner };
+assert.equal(interactions.editableBaseOwner(icon), editableOwner, "nested icon selects its editable button owner");
+assert.equal(interactions.editableBaseOwner(editableOwner), editableOwner, "registered nodes keep their selection");
+const customIcon = { getAttributes: () => ({ "data-bld-origin": "custom" }), parent: () => editableOwner };
+assert.equal(interactions.editableBaseOwner(customIcon), customIcon, "custom children retain independent selection");

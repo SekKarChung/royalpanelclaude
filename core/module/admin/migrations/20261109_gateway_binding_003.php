@@ -1,6 +1,8 @@
 <?php
+require_once __DIR__ . '/index_cleanup_helpers.php';
 function migration_20261109_gateway_binding_003(PDO $conn): void
 {
+    if (!gatewaySnapshotColumnsReady($conn, true)) throw new RuntimeException('Gateway snapshot columns have unexpected definitions; inspect them before retrying.');
     $definitions = [
         'payment_gateway_object_id' => 'VARCHAR(255) NULL',
         'payment_credit_base' => 'DECIMAL(20,8) NULL',
@@ -18,5 +20,8 @@ function migration_20261109_gateway_binding_003(PDO $conn): void
         $duplicates = $conn->query('SELECT COUNT(*) FROM (SELECT payment_method, payment_gateway_object_id FROM payments WHERE payment_gateway_object_id IS NOT NULL GROUP BY payment_method, payment_gateway_object_id HAVING COUNT(*)>1) duplicates')->fetchColumn();
         if ((int) $duplicates) throw new RuntimeException('Duplicate gateway bindings require reconciliation.');
         $conn->exec('CREATE UNIQUE INDEX uq_payment_gateway_object ON payments(payment_method, payment_gateway_object_id)');
+    }
+    if (!indexMatches($conn, 'payments', 'uq_payment_gateway_object', ['payment_method', 'payment_gateway_object_id'], true)) {
+        throw new RuntimeException('Gateway binding index has an unexpected definition; inspect and repair it before retrying.');
     }
 }

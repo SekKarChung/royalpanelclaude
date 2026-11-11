@@ -23,12 +23,18 @@ const header = r('core/temp/client/Perfect/header.twig');
 t('header: guest buttons not built with innerHTML', !header.includes('button.innerHTML = (config.icon_class'));
 t('header: dropdown handler guards missing .dropdown', header.includes("!toggle.closest('.dropdown')"));
 
-t('services.twig uses spaceless around rows', /\{% spaceless %\}\{% for service in category/.test(r('core/temp/client/Perfect/services.twig')) && r('core/temp/client/Perfect/services.twig').includes('{% endspaceless %}</tbody>'));
+t('services.twig trims row whitespace with supported Twig syntax', r('core/temp/client/Perfect/services.twig').includes("{%- for service in category['services'] -%}") && r('core/temp/client/Perfect/services.twig').includes('{%- endfor -%}'));
 t('services_page.php folds search text', r('core/lib/services_page.php').includes('servicesPageSearchFold('));
 t('blog.twig images have onerror fallback', (r('core/temp/client/Perfect/blog.twig').match(/onerror=/g) || []).length >= 2);
 t('admin general.php escapes notification fields', !/value="<\?=\$settings\["notifications_message"\]\?>"/.test(r('core/temp/admin/settings/general.php')));
 t('admin login.php escapes title', /<title><\?= htmlspecialchars/.test(r('core/temp/admin/login.php')));
-t('deployment doc maps upload dirs', r('PRODUCTION_DEPLOYMENT.md').includes('Alias /images/'));
+const depDocPath = [
+  'docs/deployment/PRODUCTION_DEPLOYMENT.md',
+  '../docs/deployment/PRODUCTION_DEPLOYMENT.md',
+  'PRODUCTION_DEPLOYMENT.md',
+  '../PRODUCTION_DEPLOYMENT.md',
+].find((p) => fs.existsSync(p)) || 'PRODUCTION_DEPLOYMENT.md';
+t('deployment doc maps upload dirs', r(depDocPath).includes('Alias /images/'));
 
 console.log('round3_contract_test: ' + pass + ' passed' + (fail ? ', ' + fail + ' FAILED' : ''));
 process.exit(fail ? 1 : 0);

@@ -31,5 +31,22 @@ export default [
         }
       ]
     }
+  },
+  {
+    // First-party page modules. Third-party bundled libraries are excluded.
+    files: [
+      'assets/js/panel/perfect/{neworder,orders,services,tickets,child-panels}-page.js',
+      'assets/js/admin/{child-panels,tickets-page,broadcast-form}.js'
+    ],
+    languageOptions: {
+      ecmaVersion: 2021,
+      sourceType: 'script',
+      globals: { ...globals.browser, ...globals.node }
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }]
+    }
   }
 ];

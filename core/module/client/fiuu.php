@@ -1,77 +1,29 @@
 <?php
-
-$title = "";
-$title .= $languageArray["addfunds.title"];
-
-$log_file = __DIR__ . '/../../error_log.txt';
-
-$params = $_POST + $_GET;
-$refNo     = $params['RefNo'] ?? '';
-$amountStr = $params['Amount'] ?? '';
-$currency  = $params['Currency'] ?? '';
-$transId   = $params['TransId'] ?? '';
-$signature = $params['Signature'] ?? '';
-$remark    = $params['Remark'] ?? '';
-
-if (empty($refNo)) {
-    header('location:' . site_url('addfunds'));
-    exit();
+// Disabled unless explicitly configured after merchant sandbox acceptance.
+$mode = getenv('FIUU_NOTIFICATION_MODE');
+if (!in_array($mode, ['sandbox', 'production'], true)) {
+    http_response_code(503);
+    header('Retry-After: 3600');
+    exit('Payment callback temporarily unavailable');
 }
-
-$statement = $conn->prepare('SELECT payments.*, clients.balance AS client_balance_current, payment_methods.method_extras FROM payments INNER JOIN clients ON clients.client_id = payments.client_id INNER JOIN payment_methods ON payment_methods.id = payments.payment_method WHERE payments.payment_method = 46 AND payments.payment_extra = :extra LIMIT 1');
-$statement->execute(['extra' => $refNo]);
-$payment = $statement->fetch(PDO::FETCH_ASSOC);
-
-if (!$payment) {
-    error_log(date('[Y-m-d H:i:s]') . " Fiuu Callback Error: Payment not found for ref=" . $refNo . "\n", 3, $log_file);
-    header('location:' . site_url('addfunds'));
-    exit();
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    http_response_code(405);
+    header('Allow: POST');
+    exit('Method not allowed');
 }
-
-if ((int)$payment['payment_status'] === 3) {
-    header('location:' . site_url('addfunds'));
-    exit();
+if (!isset($_POST['nbcb']) || !is_string($_POST['nbcb']) || !in_array($_POST['nbcb'], ['1', '2'], true)) {
+    http_response_code(400);
+    exit('Invalid notification type');
 }
-
-$extras = json_decode($payment['method_extras'], true);
-$merchantKey = $extras['merchant_key'] ?? '';
-$merchantCode = $extras['merchant_code'] ?? '';
-
-// Verify signature: base64(sha256(MerchantKey + MerchantCode + PaymentId + RefNo + Amount + Currency + Status))
-$paymentId = $params['PaymentId'] ?? '';
-$status    = $params['Status'] ?? '';
-$signSource = $merchantKey . $merchantCode . $paymentId . $refNo . $amountStr . $currency . $status;
-$computed = base64_encode(hash('sha256', $signSource, true));
-if (!hash_equals($computed, (string)$signature)) {
-    error_log(date('[Y-m-d H:i:s]') . " Fiuu Signature Mismatch for ref=" . $refNo . "\n", 3, $log_file);
-    header('location:' . site_url('addfunds'));
-    exit();
-}
-
-if ((string)$status !== '1') {
-    paymentFail($conn, (int) $payment['payment_id'], 'gateway_failed', $params);
-    header('location:' . site_url('addfunds'));
-    exit();
-}
-
+require_once __DIR__ . '/../../lib/payment_gateway_verify.php';
 try {
-    paymentComplete(
-        $conn,
-        (int) $payment['payment_id'],
-        $transId,
-        (float) $amountStr,
-        $currency,
-        [
-            'gateway' => 'fiuu',
-            'reference' => $refNo,
-            'transaction_id' => $transId,
-            'status' => $status,
-        ],
-        $settings
-    );
+    $outcome = paymentSettleFiuu($conn, $_POST, is_array($settings ?? null) ? $settings : [], $mode === 'sandbox');
+    $reply = fiuuNotificationResponse($outcome, $_POST);
 } catch (Throwable $e) {
-    error_log('Fiuu completion failed for ' . $refNo . ': ' . $e->getMessage());
+    $reply = ['status' => 503, 'body' => 'Notification temporarily unavailable'];
 }
-
-header('location:' . site_url('addfunds'));
+http_response_code($reply['status']);
+header('Content-Type: text/plain; charset=UTF-8');
+if ($reply['status'] === 503) header('Retry-After: 300');
+echo $reply['body'];
 exit();

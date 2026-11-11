@@ -9,7 +9,7 @@ const editor = read("assets/js/builder/editor-app.js");
 const inspector = read("assets/js/builder/friendly-inspector.js");
 const css = read("assets/css/admin/builder.css");
 const template = read("core/temp/admin/appearance/themes-builder.php");
-const appearance = read("core/module/admin/appearance.php");
+const appearance = read("core/module/admin/appearance.php") + fs.readFileSync(path.join(__dirname, "..", "..", "core", "module", "admin", "appearance_builder.php"), "utf8");
 const indexPhp = read("index.php");
 const lib = read("core/lib/theme_builder_preview_link.php");
 

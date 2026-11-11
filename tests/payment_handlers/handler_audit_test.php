@@ -48,6 +48,14 @@ echo "\n=== Payment Handler Security Audit ===\n\n";
 // Collect all handler files
 $handlerFiles = glob($handlerDir . "/*.php");
 sort($handlerFiles);
+assertTrue(count($handlerFiles) > 0, 'Payment handlers discovered');
+foreach ($handlerFiles as $handlerFile) {
+    $source = file_get_contents($handlerFile);
+    preg_match_all('~__DIR__\\s*\\.\\s*[\"\']([^\"\']+)[\"\']~', $source, $matches);
+    foreach ($matches[1] as $relative) {
+        if (str_contains($relative, '/lib/')) assertTrue(is_file(dirname($handlerFile).$relative), basename($handlerFile).': SDK include exists');
+    }
+}
 
 echo "Found " . count($handlerFiles) . " handler files\n\n";
 

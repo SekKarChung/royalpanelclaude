@@ -12,6 +12,10 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli' || !preg_match('/\Aroyalpanel_(?:backend_test|load_test)_[a-z0-9_]+\z/', (string)getenv('DB_NAME'))) {
+    fwrite(STDERR, "Load fixtures require an explicitly named disposable royalpanel_load_test_* or royalpanel_backend_test_* database.\n");
+    exit(1);
+}
 $root = dirname(__DIR__, 2);
 $config = require $root . "/int/config.php";
 
@@ -82,7 +86,7 @@ $stmtCat = $conn->prepare(
 for ($i = 0; $i < $count; $i++) {
     $uid = "perf_load_" . bin2hex(random_bytes(4));
     $password = "LoadTest123!";
-    $hashedPw = md5(sha1(md5($password)));
+    $hashedPw = password_hash($password, PASSWORD_BCRYPT);
     $apiKey = bin2hex(random_bytes(16));
     $balance = rand(100, 10000) / 10;
 
@@ -179,6 +183,7 @@ file_put_contents(
 
 echo "\n=== Seed Complete ===\n";
 echo "  Users created: " . count($users) . "\n";
+chmod($outputFile, 0600);
 echo "  Output file: {$outputFile}\n";
 echo "  Password for all users: LoadTest123!\n";
 echo "\nTo cleanup, run: php tests/load_testing/seed_data.php --cleanup\n";

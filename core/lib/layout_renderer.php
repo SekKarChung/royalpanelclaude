@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . "/theme_builder_pages.php";
 require_once __DIR__ . "/theme_builder_base_nodes.php";
+// Storefront sections call the URL checks in the validator (themeBuilderIsValidUrl).
+require_once __DIR__ . "/theme_builder_validator.php";
 require_once __DIR__ . "/theme_builder_html_sanitizer.php";
 
 // Polyfill for PHP < 8.1
@@ -151,6 +153,21 @@ if (!function_exists("renderBuilderComponent")) {
             return renderBuilderCleanContent($component);
         }
 
+        // Phase 5.5: a component with show_from / show_until (YYYY-MM-DD) renders
+        // only inside that window. Plain date strings are compared, so no
+        // timezone arithmetic is involved. Components without dates are unchanged.
+        if (is_array($component) && is_array($component["props"] ?? null)) {
+            $scheduleToday = date("Y-m-d");
+            $scheduleFrom = (string) ($component["props"]["show_from"] ?? "");
+            $scheduleUntil = (string) ($component["props"]["show_until"] ?? "");
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $scheduleFrom) === 1 && $scheduleToday < $scheduleFrom) {
+                return "";
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $scheduleUntil) === 1 && $scheduleToday > $scheduleUntil) {
+                return "";
+            }
+        }
+
         if (!is_array($component)) {
             return "";
         }
@@ -254,6 +271,21 @@ if (!function_exists("renderBuilderComponent")) {
                     ? escapeBuilderProps($component["props"])
                     : [];
                 $maxItems = max(1, min(50, (int) ($props["max_items"] ?? 8)));
+                // Phase 5.1: an optional list of service numbers narrows the showcase.
+                // Empty means every service, exactly as before.
+                $chosenServiceIds = array_values(array_filter(
+                    array_map("trim", explode(",", (string) ($props["service_ids"] ?? ""))),
+                    "strlen",
+                ));
+                if ($chosenServiceIds !== []) {
+                    $services = array_values(array_filter(
+                        is_array($services) ? $services : [],
+                        static function ($service) use ($chosenServiceIds): bool {
+                            return is_array($service) &&
+                                in_array((string) ($service["service_id"] ?? ""), $chosenServiceIds, true);
+                        },
+                    ));
+                }
 
                 $templateChildren = in_array(
                     $type,
@@ -290,6 +322,10 @@ if (!function_exists("renderBuilderComponent")) {
                             1,
                             min(4, (int) ($props["columns"] ?? 3)),
                         ),
+                        "display_style" => ($props["display_style"] ?? "cards") === "table" ? "table" : "cards",
+                        "price_style" => in_array($props["price_style"] ?? "", ["starting-from", "plain"], true)
+                            ? (string) $props["price_style"]
+                            : "per-1000",
                     ]),
                 );
 

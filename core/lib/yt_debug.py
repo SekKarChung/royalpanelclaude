@@ -5,15 +5,16 @@ import json
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 import websocket
 
-ADSPOWER_API_URL = "http://local.adspower.net:50325"
-ADSPOWER_API_KEY = "REDACTED-ROTATED-SECRET"
-ADSPOWER_PROFILE_ID = "k1cnqvop"
+ADSPOWER_API_URL = os.environ.get("ADSPOWER_API_URL", "http://local.adspower.net:50325").rstrip("/")
+ADSPOWER_API_KEY = os.environ.get("ADSPOWER_API_KEY", "").strip()
+ADSPOWER_PROFILE_ID = os.environ.get("ADSPOWER_PROFILE_YOUTUBE", "").strip()
 LOG_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "youtube_scraper.log"
+    os.environ.get("SCRAPER_LOG_DIR") or os.path.dirname(os.path.abspath(__file__)), "youtube_scraper.log"
 )
 
 
@@ -26,10 +27,12 @@ def dlog(msg):
 
 
 def get_ws():
+    if not ADSPOWER_API_KEY or not ADSPOWER_PROFILE_ID:
+        return None
     import socket
 
     try:
-        active = f"{ADSPOWER_API_URL}/api/v1/browser/active?user_id={ADSPOWER_PROFILE_ID}&apikey={ADSPOWER_API_KEY}"
+        active = f"{ADSPOWER_API_URL}/api/v1/browser/active?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}&apikey={urllib.parse.quote(ADSPOWER_API_KEY, safe='')}"
         with urllib.request.urlopen(active, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         ws_url = data.get("data", {}).get("ws", {}).get("puppeteer", "")
@@ -44,7 +47,7 @@ def get_ws():
     except:
         pass
     try:
-        start = f"{ADSPOWER_API_URL}/api/v1/browser/start?user_id={ADSPOWER_PROFILE_ID}&apikey={ADSPOWER_API_KEY}&open_tabs=1"
+        start = f"{ADSPOWER_API_URL}/api/v1/browser/start?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}&apikey={urllib.parse.quote(ADSPOWER_API_KEY, safe='')}&open_tabs=1"
         with urllib.request.urlopen(start, timeout=30) as resp:
             result = json.loads(resp.read().decode("utf-8"))
         if result.get("code") == 0 and not result.get("data", {}).get("ws", {}).get(

@@ -14,17 +14,17 @@ import urllib.parse
 import urllib.request
 
 # --- Configuration ---
-ADSPOWER_API_URL = "http://local.adspower.net:50325"
-ADSPOWER_API_KEY = "REDACTED-ROTATED-SECRET"
-ADSPOWER_PROFILE_ID = "k1cnqvop"
+ADSPOWER_API_URL = os.environ.get("ADSPOWER_API_URL", "http://local.adspower.net:50325").rstrip("/")
+ADSPOWER_API_KEY = os.environ.get("ADSPOWER_API_KEY", "").strip()
+ADSPOWER_PROFILE_ID = os.environ.get("ADSPOWER_PROFILE_YOUTUBE", "").strip()
 RATE_LIMIT_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), ".youtube_rate_limit.json"
+    os.environ.get("CRON_RUNTIME_DIR") or os.path.dirname(os.path.abspath(__file__)), ".youtube_rate_limit.json"
 )
 RATE_LIMIT_MAX = 120
 RATE_LIMIT_WINDOW = 60
 HARD_DEADLINE = 420  # Absolute max seconds for the entire scrape
 LOG_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "youtube_scraper.log"
+    os.environ.get("SCRAPER_LOG_DIR") or os.path.dirname(os.path.abspath(__file__)), "youtube_scraper.log"
 )
 
 _script_start = time.time()
@@ -114,11 +114,13 @@ def rate_limiter():
 
 
 def get_browser_ws_url():
+    if not ADSPOWER_API_KEY or not ADSPOWER_PROFILE_ID:
+        return None
     """Get CDP WebSocket URL from AdsPower (active->start)."""
     import socket
 
     try:
-        active_url = f"{ADSPOWER_API_URL}/api/v1/browser/active?user_id={ADSPOWER_PROFILE_ID}&apikey={ADSPOWER_API_KEY}"
+        active_url = f"{ADSPOWER_API_URL}/api/v1/browser/active?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}&apikey={urllib.parse.quote(ADSPOWER_API_KEY, safe='')}"
         rate_limiter()
         with urllib.request.urlopen(active_url, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8"))
@@ -135,7 +137,7 @@ def get_browser_ws_url():
         pass
 
     try:
-        start_url = f"{ADSPOWER_API_URL}/api/v1/browser/start?user_id={ADSPOWER_PROFILE_ID}&apikey={ADSPOWER_API_KEY}&open_tabs=1"
+        start_url = f"{ADSPOWER_API_URL}/api/v1/browser/start?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}&apikey={urllib.parse.quote(ADSPOWER_API_KEY, safe='')}&open_tabs=1"
         rate_limiter()
         with urllib.request.urlopen(start_url, timeout=30) as resp:
             result = json.loads(resp.read().decode("utf-8"))

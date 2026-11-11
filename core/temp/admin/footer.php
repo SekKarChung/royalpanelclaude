@@ -73,20 +73,18 @@ $('.providers').html(result);
 <!-- The Font Awesome kit used to be requested here; it answered 403 and added
      nothing. header.php loads Font Awesome 4.7 and 6.5.2 from cdnjs, which is
      what actually renders the admin icons. -->
-<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.20.1/moment.min.js"></script>
-<script type="text/javascript" src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js"></script>
-<script src="https://unpkg.com/sweetalert/dist/sweetalert.min.js"></script>
-<link href="https://gitcdn.github.io/bootstrap-toggle/2.2.2/css/bootstrap-toggle.min.css" rel="stylesheet">
-<script src="https://gitcdn.github.io/bootstrap-toggle/2.2.2/js/bootstrap-toggle.min.js"></script>
+<script type="text/javascript" src="/assets/js/admin/bootstrap.js"></script>
+<script src="/assets/third-party/admin/sweetalert.min.js"></script>
+<link href="/assets/third-party/admin/bootstrap-toggle.min.css" rel="stylesheet">
+<script src="/assets/third-party/admin/bootstrap-toggle.min.js"></script>
 
-  <link href="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote.min.css" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote.min.js"></script>
+  <script src="/assets/third-party/admin/summernote.min.js"></script>
 <script src="/assets/js/admin/bootstrap-select.js"></script>
 <script type="text/javascript" src="/assets/js/datepicker/js/bootstrap-datepicker.min.js"></script>
 <script src="/assets/js/admin/toastDemo.js"></script>
 <script src="/assets/js/admin/script.js"></script>
 <script src="/assets/js/admin/script-2.js"></script>
-<script src="https://code.jquery.com/ui/1.12.1/jquery-ui.min.js"></script>
+<script src="/assets/third-party/admin/jquery-ui.min.js"></script>
 <script src="/assets/js/admin/jquery.tinytoggle.min.js"></script>
 <script type="text/javascript">
 
@@ -365,5 +363,7 @@ toggleFullscreenEditing();
 </script>
 
 
+<?php if (empty($deferAdminDocumentClose)): ?>
 </body>
 </html>
+<?php endif; ?>

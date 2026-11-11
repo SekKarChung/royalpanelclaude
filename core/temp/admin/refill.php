@@ -1,5 +1,6 @@
 <?php include 'header.php'; ?>
 
+<link rel="stylesheet" href="/assets/css/admin/tables.css?v=20261112">
 <style>
 /* Fix dropdown overlap for submenus */
 .service-block__action .dropdown-menu > li.dropdown-submenu {
@@ -33,36 +34,11 @@
    ORDERS TABLE — CLEAN BASE
    ========================= */
 
-.table.order-table {
-  table-layout: fixed;
-  width: 100%;
-  font-size: 13px;
-  border-collapse: collapse;
-  color: #212529;
-  word-wrap: break-word;
-  overflow-wrap: break-word;
-}
 
-.table.order-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background: #f8f9fa;
-  padding: 10px 10px;
-  border-bottom: 2px solid #dee2e6;
-  text-align: left;
-  vertical-align: middle;
-}
 
-.table.order-table th,
-.table.order-table td {
-  padding: 8px 10px;
-  vertical-align: top;
-  line-height: 1.35;
-  word-wrap: break-word;
-  overflow-wrap: break-word;
-  white-space: normal;
-}
+
+
+
 
 @media (max-width: 1200px){
   .table.order-table { font-size: 12.5px; }

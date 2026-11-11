@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Comfort Kit mockups</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9edf3; font: 14px/1.45 "Segoe UI", system-ui, sans-serif; color: #182230; }
+  .shot { position: relative; width: 1440px; height: 900px; margin: 0 0 40px; background: #f7f8fa; overflow: hidden; }
+  .top { position: absolute; inset: 0 0 auto 0; height: 64px; background: #fff; border-bottom: 1px solid #d4dbe5; display: flex; align-items: center; gap: 10px; padding: 0 16px; }
+  .btn { height: 40px; padding: 0 14px; border: 1px solid #d4dbe5; border-radius: 8px; background: #fff; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+  .btn.sq { width: 40px; padding: 0; justify-content: center; }
+  .btn.gold { background: #f5b83d; border-color: #c48a15; }
+  .seg { display: inline-flex; border: 1px solid #d4dbe5; border-radius: 8px; padding: 3px; gap: 2px; background: #f1f3f7; }
+  .seg span { padding: 6px 12px; border-radius: 6px; font-weight: 600; color: #526176; }
+  .seg .on { background: #fff; color: #182230; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .grow { flex: 1; }
+  .muted { color: #526176; }
+  .rail { position: absolute; top: 64px; bottom: 0; left: 0; width: 76px; background: #fff; border-right: 1px solid #d4dbe5; padding-top: 14px; }
+  .rail div { margin: 0 8px 8px; padding: 10px 0; text-align: center; border-radius: 10px; font-size: 12px; font-weight: 600; color: #526176; }
+  .rail div b { display: block; font-size: 20px; line-height: 1.1; }
+  .rail .on { background: #fdf1d4; color: #182230; }
+  .left { position: absolute; top: 64px; bottom: 0; left: 76px; width: 280px; background: #fff; border-right: 1px solid #d4dbe5; padding: 18px 16px; }
+  .right { position: absolute; top: 64px; bottom: 0; right: 0; width: 330px; background: #fff; border-left: 1px solid #d4dbe5; padding: 18px 16px; }
+  h2 { margin: 0 0 4px; font-size: 20px; }
+  h3 { margin: 18px 0 6px; font-size: 14px; }
+  .canvas { position: absolute; top: 80px; bottom: 44px; left: 372px; right: 346px; background: #111827; border-radius: 12px; padding: 22px; color: #e8ecf4; overflow: hidden; }
+  .foot { position: absolute; bottom: 0; left: 356px; right: 330px; height: 44px; display: flex; align-items: center; padding: 0 16px; color: #526176; font-size: 13px; }
+  .hero { border: 2px solid #3b82f6; border-radius: 12px; padding: 26px 28px; background: #172033; }
+  .hero h1 { margin: 0 0 8px; font-size: 30px; color: #fff; }
+  .hero p { margin: 0; color: #b8c2d6; font-size: 16px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 14px 0; }
+  .stats div { background: #1a2437; border-radius: 10px; padding: 14px; color: #b8c2d6; font-size: 13px; }
+  .stats b { display: block; color: #f5b83d; font-size: 20px; }
+  .card { background: #1a2437; border-radius: 12px; padding: 18px; }
+  .card i { display: block; border: 1px solid #2c3a55; border-radius: 8px; padding: 11px 12px; margin-top: 10px; font-style: normal; color: #b8c2d6; }
+  .card .go { background: #f5b83d; color: #182230; text-align: center; font-weight: 700; border: 0; }
+  .pagecard { border: 1px solid #d4dbe5; border-radius: 10px; padding: 10px 12px; margin-top: 8px; display: flex; justify-content: space-between; font-weight: 600; }
+  .pagecard.on { border-color: #2563eb; background: #eff5ff; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #f1f3f7; border: 1px solid #d4dbe5; border-radius: 10px; padding: 4px; margin: 14px 0; }
+  .tabs span { text-align: center; padding: 8px 0; border-radius: 7px; font-weight: 600; color: #526176; }
+  .tabs .on { background: #fff; color: #182230; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .field { border: 1px solid #d4dbe5; border-radius: 8px; padding: 10px 12px; min-height: 44px; background: #fff; }
+  .field.focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.2); }
+  .sel { background: #bfd7ff; }
+  .chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: #e6efff; color: #1d4ed8; font-size: 12px; font-weight: 700; }
+  /* numbered callouts */
+  .n { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #dc2626; color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; box-shadow: 0 0 0 3px #fff; z-index: 9; }
+  /* context menu */
+  .menu { position: absolute; width: 268px; background: #fff; color: #182230; border: 1px solid #d4dbe5; border-radius: 12px; box-shadow: 0 18px 44px rgba(16,24,40,.28); padding: 6px; z-index: 5; }
+  .menu .ttl { padding: 8px 10px 6px; font-size: 12px; color: #526176; font-weight: 700; }
+  .menu div.it { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 8px; font-weight: 600; }
+  .menu .it small { margin-left: auto; color: #7a8699; font-weight: 500; }
+  .menu .it.hover { background: #eff5ff; }
+  .menu .it.off { color: #a3adbd; }
+  .menu .it.red { color: #c2261d; }
+  .menu hr { border: 0; border-top: 1px solid #e6eaf0; margin: 6px 4px; }
+  .menu .note { padding: 6px 10px 8px; font-size: 12px; color: #526176; }
+  .ico { width: 18px; text-align: center; }
+  /* explain bubble */
+  .tip { position: absolute; width: 250px; background: #182230; color: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 12px 30px rgba(16,24,40,.3); z-index: 6; }
+  .tip b { display: block; font-size: 14px; }
+  .tip span { display: block; font-size: 13px; color: #cfd6e4; margin-top: 2px; }
+  .tip kbd { display: inline-block; margin-top: 6px; padding: 1px 6px; border-radius: 5px; background: #33415a; font: 12px "Segoe UI", sans-serif; }
+  .tip::before { content: ""; position: absolute; top: -6px; left: 28px; width: 12px; height: 12px; background: #182230; transform: rotate(45deg); }
+  /* meter */
+  .meter { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: #526176; }
+  .meter .bar { flex: 0 0 90px; height: 6px; border-radius: 3px; background: #e6eaf0; overflow: hidden; }
+  .meter .bar i { display: block; height: 100%; background: #16a34a; }
+  .meter.warn { color: #9a5b00; }
+  .meter.warn .bar i { background: #f59e0b; }
+  /* drop zone */
+  .drop { border: 2px dashed #2563eb; background: #eff5ff; border-radius: 12px; padding: 22px 12px; text-align: center; color: #1d4ed8; font-weight: 700; }
+  .drop small { display: block; font-weight: 500; color: #526176; margin-top: 4px; }
+  .ghost { position: absolute; width: 150px; height: 104px; border-radius: 10px; background: linear-gradient(135deg, #f5b83d, #e2572b); box-shadow: 0 16px 34px rgba(16,24,40,.35); transform: rotate(-5deg); z-index: 7; display: grid; place-items: end start; padding: 8px; color: #fff; font-size: 12px; font-weight: 700; }
+  .toast { position: absolute; left: 50%; bottom: 56px; transform: translateX(-50%); background: #182230; color: #fff; padding: 12px 16px; border-radius: 10px; box-shadow: 0 12px 30px rgba(16,24,40,.3); z-index: 8; font-weight: 600; white-space: nowrap; }
+  .legend { position: absolute; left: 372px; right: 346px; bottom: 60px; background: rgba(255,255,255,.96); color: #182230; border-radius: 10px; padding: 10px 14px; font-size: 13px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; z-index: 4; }
+  .legend b { color: #dc2626; }
+  .pulse { outline: 3px solid #f5b83d; outline-offset: 3px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<!-- shared chrome is repeated per shot so each can be captured alone -->
+
+<!-- ============ SHOT 1: right-click menu + explain bubble ============ -->
+<section class="shot" id="shot1">
+  <div class="top">
+    <span class="btn">&larr; Exit</span>
+    <span class="btn">Editing page &nbsp;<b>New order</b> &nbsp;<span style="color:#f5b83d">&#9679;</span></span>
+    <span class="grow"></span>
+    <span class="seg"><span class="on">Desktop</span><span>Tablet</span><span>Phone</span></span>
+    <span class="grow"></span>
+    <span class="muted">Saved privately</span>
+    <span class="btn sq">&#8630;</span><span class="btn sq">&#8631;</span>
+    <span class="btn">Preview</span><span class="btn">Save</span>
+    <span class="btn gold">Review &amp; publish</span><span class="btn sq">&#8943;</span>
+  </div>
+  <div class="rail"><div><b>&#8962;</b>Home</div><div class="on"><b>&#9776;</b>Pages</div><div><b>+</b>Add</div><div><b>&#9673;</b>Site style</div></div>
+  <div class="left"><h2>Pages</h2><div class="muted">Choose a page to edit</div>
+    <div class="pagecard on">New order <span class="muted">Saved privately</span></div>
+    <div class="pagecard">Dashboard</div><div class="pagecard">Services</div><div class="pagecard">Add funds</div>
+    <h3>On this page</h3><div class="pagecard on">Welcome banner</div><div class="pagecard">Quick stats</div><div class="pagecard">Order form</div>
+  </div>
+  <div class="canvas">
+    <div class="hero"><h1>Place your next order</h1><p>Choose a service, add your link and get started in seconds.</p></div>
+    <div class="stats"><div><b>1,250+</b>Services available</div><div><b>24/7</b>Order processing</div><div><b>99.9%</b>Delivery rate</div></div>
+    <div class="card"><b>Order details</b><i>Category: Instagram</i><i>Service: Instagram followers</i><i class="go">Place order</i></div>
+  </div>
+  <div class="menu" style="left: 690px; top: 190px;">
+    <div class="ttl">Welcome banner</div>
+    <div class="it hover"><span class="ico">&#9998;</span>Edit words and look</div>
+    <div class="it"><span class="ico">&#10697;</span>Make a copy<small>Ctrl D</small></div>
+    <div class="it"><span class="ico">&#8635;</span>Swap design</div>
+    <div class="it off"><span class="ico">&uarr;</span>Move up</div>
+    <div class="it"><span class="ico">&darr;</span>Move down</div>
+    <div class="it"><span class="ico">&#9680;</span>Hide on this device</div>
+    <hr>
+    <div class="it red"><span class="ico">&#128465;</span>Delete<small>Del</small></div>
+    <hr>
+    <div class="it"><span class="ico">&#8630;</span>Undo last change<small>Ctrl Z</small></div>
+    <div class="note">Greyed-out actions are not available for this part.</div>
+  </div>
+  <div class="tip" style="left: 1166px; top: 72px;"><b>Save</b><span>Keeps your changes private. Customers do not see them until you publish.</span><kbd>Ctrl S</kbd></div>
+  <div class="right"><h2>Welcome banner <span class="chip">This section</span></h2><div class="muted">Changes affect this section on this page.</div>
+    <div class="tabs"><span class="on">Words</span><span>Look</span><span>Show or hide</span></div>
+    <h3>Headline</h3><div class="field">Place your next order</div>
+    <h3>Description</h3><div class="field">Choose a service, add your link and get started in seconds.</div>
+  </div>
+  <div class="foot">New order &rsaquo; <b>&nbsp;Welcome banner</b></div>
+  <span class="n" style="left: 676px; top: 178px;">1</span>
+  <span class="n" style="left: 1404px; top: 62px;">2</span>
+  <div class="legend"><span><b>1</b> Right-click anything on the page: the same actions as the toolbar, in words, where the mouse already is.</span><span><b>2</b> Rest the mouse on any button for half a second: a plain-language bubble says what it does.</span></div>
+</section>
+
+<!-- ============ SHOT 2: double-click to type + text length guide ============ -->
+<section class="shot" id="shot2">
+  <div class="top">
+    <span class="btn">&larr; Exit</span>
+    <span class="btn">Editing page &nbsp;<b>New order</b> &nbsp;<span style="color:#f5b83d">&#9679;</span></span>
+    <span class="grow"></span>
+    <span class="seg"><span class="on">Desktop</span><span>Tablet</span><span>Phone</span></span>
+    <span class="grow"></span>
+    <span class="muted">Changes not saved yet</span>
+    <span class="btn sq">&#8630;</span><span class="btn sq">&#8631;</span>
+    <span class="btn">Preview</span><span class="btn">Save</span>
+    <span class="btn gold">Review &amp; publish</span><span class="btn sq">&#8943;</span>
+  </div>
+  <div class="rail"><div><b>&#8962;</b>Home</div><div class="on"><b>&#9776;</b>Pages</div><div><b>+</b>Add</div><div><b>&#9673;</b>Site style</div></div>
+  <div class="left"><h2>Pages</h2><div class="muted">Choose a page to edit</div>
+    <div class="pagecard on">New order <span class="muted">Not saved yet</span></div>
+    <div class="pagecard">Dashboard</div><div class="pagecard">Services</div><div class="pagecard">Add funds</div>
+  </div>
+  <div class="canvas">
+    <div class="hero"><h1><span class="pulse">Place your next order and grow every social account you manage today</span></h1><p>Choose a service, add your link and get started in seconds.</p></div>
+    <div class="stats"><div><b>1,250+</b>Services available</div><div><b>24/7</b>Order processing</div><div><b>99.9%</b>Delivery rate</div></div>
+    <div class="card"><b>Order details</b><i>Category: Instagram</i><i class="go">Place order</i></div>
+  </div>
+  <div class="right"><h2>Big headline <span class="chip">This item only</span></h2><div class="muted">This edit affects the selected item on this page.</div>
+    <div class="tabs"><span class="on">Words</span><span>Look</span><span>Show or hide</span></div>
+    <h3>Text</h3>
+    <div class="field focus"><span class="sel">Place your next order and grow every social account you manage today</span></div>
+    <div class="meter warn"><span class="bar"><i style="width:100%"></i></span>71 characters. Long for a headline: it may take 3 lines on a phone.</div>
+    <h3 style="margin-top:26px">Button label <span class="muted" style="font-weight:400">(another example)</span></h3>
+    <div class="field">Place order</div>
+    <div class="meter"><span class="bar"><i style="width:44%"></i></span>11 characters. Good length for a button.</div>
+  </div>
+  <div class="foot">New order &rsaquo; Welcome banner &rsaquo; <b>&nbsp;Big headline</b></div>
+  <span class="n" style="left: 392px; top: 96px;">1</span>
+  <span class="n" style="left: 1096px; top: 232px;">2</span>
+  <span class="n" style="left: 1096px; top: 300px;">3</span>
+  <div class="legend"><span><b>1</b> Double-click words on the page.</span><span><b>2</b> The Edit panel opens on Words, the text is already selected: just type.</span><span><b>3</b> A length guide under the box says when text is too long for a phone, before it is published.</span><span>&nbsp;</span></div>
+</section>
+
+<!-- ============ SHOT 3: drop or paste a picture ============ -->
+<section class="shot" id="shot3">
+  <div class="top">
+    <span class="btn">&larr; Exit</span>
+    <span class="btn">Editing page &nbsp;<b>Dashboard</b> &nbsp;<span style="color:#16a34a">&#9679;</span></span>
+    <span class="grow"></span>
+    <span class="seg"><span class="on">Desktop</span><span>Tablet</span><span>Phone</span></span>
+    <span class="grow"></span>
+    <span class="muted">No unpublished changes</span>
+    <span class="btn sq">&#8630;</span><span class="btn sq">&#8631;</span>
+    <span class="btn">Preview</span><span class="btn">Save</span>
+    <span class="btn gold">Review &amp; publish</span><span class="btn sq">&#8943;</span>
+  </div>
+  <div class="rail"><div><b>&#8962;</b>Home</div><div><b>&#9776;</b>Pages</div><div><b>+</b>Add</div><div class="on"><b>&#9673;</b>Site style</div></div>
+  <div class="left"><h2>Site style</h2><div class="muted">Across your website</div>
+    <h3>Logo</h3>
+    <div class="drop" style="padding:16px 10px; border-color:#b6c2d6; background:#fff; color:#182230">Upload logo<small>or drop a picture file here</small></div>
+    <h3>Ready-made looks</h3><div class="pagecard">Gold dark</div><div class="pagecard">Clean white</div><div class="pagecard">Ocean</div>
+  </div>
+  <div class="canvas">
+    <div class="hero" style="border-color:#2c3a55"><h1>Welcome back</h1><p>Everything about your account in one place.</p></div>
+    <div class="card" style="margin-top:14px; border:2px solid #3b82f6"><b>Promo picture</b><i style="height:150px; background:#223049"></i></div>
+  </div>
+  <div class="ghost" style="left: 1010px; top: 330px;">summer-sale.png</div>
+  <div class="right"><h2>Picture <span class="chip">This item only</span></h2><div class="muted">This edit affects the selected item on this page.</div>
+    <div class="tabs"><span class="on">Words</span><span>Look</span><span>Show or hide</span></div>
+    <h3>Picture</h3>
+    <div class="drop">Drop the picture to use it<small>PNG, JPG, GIF or WebP</small></div>
+    <div style="display:flex; gap:8px; margin-top:10px"><span class="btn">Upload picture</span><span class="btn">My uploads</span></div>
+    <div class="muted" style="margin-top:10px; font-size:13px">Tip: you can also copy a picture and press Ctrl V here.</div>
+    <h3>Describe the picture</h3><div class="field">Summer sale banner</div>
+  </div>
+  <div class="foot">Dashboard &rsaquo; <b>&nbsp;Promo picture</b></div>
+  <div class="toast">Select a picture on the page first, then drop your file on the Edit panel.</div>
+  <span class="n" style="left: 1096px; top: 222px;">1</span>
+  <span class="n" style="left: 348px; top: 148px;">2</span>
+  <span class="n" style="left: 462px; top: 810px;">3</span>
+  <div class="legend" style="bottom:110px"><span><b>1</b> Drag a picture file from the computer onto the Edit panel. The panel shows where to let go.</span><span><b>2</b> The logo box accepts a dropped file too.</span><span><b>3</b> A file dropped in the wrong place no longer replaces the builder with the picture. A notice says where to drop it.</span><span>&nbsp;</span></div>
+</section>
+
+</body>
+</html>

@@ -77,6 +77,22 @@
     "leave.saveAndLeave": "Save & leave",
     "leave.withoutSaving": "Leave without saving",
     "leave.stay": "Stay here",
+    // Designer v2 (Studio Home, banner, cards)
+    "designer.home.title": "Website designer",
+    "designer.home.searchLabel": "Search for what you want to do",
+    "designer.home.searchPlaceholder": "For example: change my logo, publish, phone, undo",
+    "designer.home.nextLabel": "Recommended next step",
+    "designer.home.viewSite": "View my website",
+    "designer.home.question": "What would you like to do?",
+    "designer.banner.private": "You are editing private changes. Customers cannot see them until you Publish.",
+    "designer.card.look": "Change my colours and logo",
+    "designer.card.pages": "Edit a page",
+    "designer.card.add": "Add an announcement or section",
+    "designer.card.phone": "See it on my phone",
+    "designer.card.makeover": "Start from a ready-made page",
+    "designer.card.history": "Go back to an earlier version",
+    "designer.card.help": "Get help",
+    "designer.card.pro": "Pro tools (optional)",
   };
 
   // Round 3 / F4: plain-language search synonyms for Ctrl+K search.

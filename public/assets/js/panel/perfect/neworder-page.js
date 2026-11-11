@@ -943,6 +943,9 @@
     const searchInput = document.getElementById("serviceSearchInput");
     if (searchInput) {
       const resultsEl = document.getElementById("serviceSearchResults");
+      if (resultsEl) {
+        resultsEl.hidden = true;
+      }
 
       searchInput.addEventListener("input", function () {
         clearTimeout(state.searchTimer);

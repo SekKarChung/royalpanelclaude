@@ -38,6 +38,7 @@ if ((int) $moduleStatus !== 2) {
 error_log('[SCHEDULED-CRON] Module enabled');
 
 require_once __DIR__ . '/cron_lock.php';
+require_once __DIR__ . '/../../../lib/scheduled_orders.php';
 $lock = new CronLock('scheduled_orders');
 if (!$lock->acquire()) {
     echo json_encode(['status' => 'ok', 'processed' => 0, 'message' => 'Already running']);
@@ -49,7 +50,7 @@ function scheduledOrdersInsertOrder(PDO $conn, array $scheduled, array $payload)
 {
     $now = date('Y.m.d H:i:s');
     $price = (float) ($payload['price'] ?? $scheduled['expected_charge']);
-    $isSubscription = !empty($payload['is_subscription']);
+    $isSubscription = scheduledOrdersIsSubscription($payload);
     $isApi = !empty($payload['is_api']);
     $dripfeed = (int) ($payload['dripfeed'] ?? 1);
     $runs = max(1, (int) ($payload['runs'] ?? 1));
@@ -121,15 +122,17 @@ function scheduledOrdersFailAndRefund(PDO $conn, int $scheduleId, string $reason
             $conn->rollBack();
             return;
         }
-        $charge = (float) $scheduled['expected_charge'];
+        $charge = (string) $scheduled['expected_charge'];
         $payload = json_decode((string) $scheduled['payload'], true);
-        $isSubscription = is_array($payload) && !empty($payload['is_subscription']);
+        if (!is_array($payload)) throw new RuntimeException('Cannot determine reservation type from invalid scheduled order payload; manual review required.');
+        $isSubscription = scheduledOrdersIsSubscription($payload);
         error_log('[SCHEDULED-CRON] FailAndRefund — charge=' . $charge . ' is_subscription=' . ($isSubscription ? 'true' : 'false') . ' client_id=' . (int) $scheduled['client_id']);
         if ($charge > 0 && !$isSubscription) {
             error_log('[SCHEDULED-CRON] FailAndRefund — refunding charge=' . $charge . ' to client_id=' . (int) $scheduled['client_id']);
             // Native prepared statements reject duplicate named params; use unique names.
             $refund = $conn->prepare('UPDATE clients SET balance = balance + :charge_bal, spent = spent - :charge_spent WHERE client_id = :client_id');
             $refund->execute(['charge_bal' => $charge, 'charge_spent' => $charge, 'client_id' => (int) $scheduled['client_id']]);
+            if ($refund->rowCount() !== 1) throw new RuntimeException('Scheduled order refund account unavailable.');
             $report = $conn->prepare('INSERT INTO client_report SET client_id = :client_id, action = :action, report_ip = \'\', report_date = NOW()');
             $report->execute(['client_id' => (int) $scheduled['client_id'], 'action' => $charge . ' balance refunded for failed scheduled order #' . $scheduleId . '.']);
             error_log('[SCHEDULED-CRON] FailAndRefund — refund complete');
@@ -199,7 +202,7 @@ foreach ($due as $id) {
         error_log('[SCHEDULED-CRON] Service check — OK: service_id=' . (int) $scheduled['service_id']);
 
         if (!empty($payload['deny_duplicates'])) {
-            error_log('[SCHEDULED-CRON] Duplicate check — starting for url=' . (string) $scheduled['order_url_norm']);
+            error_log('[SCHEDULED-CRON] Duplicate check schedule_id=' . $id);
             $duplicate = $conn->prepare(
                 "SELECT 1 FROM orders
                   WHERE client_id = :dup_client_a AND service_id = :dup_service_a
@@ -209,6 +212,7 @@ foreach ($due as $id) {
                  SELECT 1 FROM scheduled_orders
                   WHERE client_id = :dup_client_b AND service_id = :dup_service_b
                     AND order_url_norm = :dup_url_b AND status IN ('scheduled','processing')
+                    AND schedule_id <> :current_schedule_id
                  LIMIT 1",
             );
             $duplicate->execute([
@@ -218,6 +222,7 @@ foreach ($due as $id) {
                 'dup_client_b' => (int) $scheduled['client_id'],
                 'dup_service_b' => (int) $scheduled['service_id'],
                 'dup_url_b' => (string) $scheduled['order_url_norm'],
+                'current_schedule_id' => (int) $scheduled['schedule_id'],
             ]);
             if ($duplicate->fetchColumn()) {
                 error_log('[SCHEDULED-CRON] Duplicate check — DUPLICATE DETECTED for schedule_id=' . $id);
@@ -248,4 +253,13 @@ foreach ($due as $id) {
 }
 
 error_log('[SCHEDULED-CRON] ====== Processing run END ====== due=' . count($due) . ' processed=' . $processed . ' failed=' . $failed . ' skipped=' . $skipped);
+// A refund failure leaves a processing row for reconciliation. Keep the job
+// unhealthy on subsequent runs too, until that row is safely resolved.
+$unresolved = (int) $conn->query("SELECT COUNT(*) FROM scheduled_orders WHERE status = 'processing'")->fetchColumn();
+if ($unresolved > 0) {
+    error_log('[SCHEDULED-CRON] Unresolved processing orders require attention: ' . $unresolved);
+    http_response_code(503);
+    echo json_encode(['status' => 'error', 'processed' => $processed, 'unresolved' => $unresolved]);
+    exit(1);
+}
 echo json_encode(['status' => 'ok', 'processed' => $processed]);

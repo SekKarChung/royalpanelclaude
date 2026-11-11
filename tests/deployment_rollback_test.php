@@ -57,8 +57,21 @@ echo "  All 8 deployment scripts present\n";
 
 // --- 1.2 Quick Start Guide ---
 echo "\n--- 1.2 Quick Start Guide ---\n";
-assertFile("$root/QUICK_START.md", "QUICK_START.md exists");
-$qs = file_get_contents("$root/QUICK_START.md");
+$quickStartCandidates = [
+    $root . '/docs/deployment/QUICK_START.md',
+    $root . '/../docs/deployment/QUICK_START.md',
+    $root . '/QUICK_START.md',
+    $root . '/../QUICK_START.md',
+];
+$quickStartPath = $root . '/QUICK_START.md';
+foreach ($quickStartCandidates as $candidate) {
+    if (file_exists($candidate)) {
+        $quickStartPath = $candidate;
+        break;
+    }
+}
+assertFile($quickStartPath, "QUICK_START.md exists");
+$qs = file_get_contents($quickStartPath);
 assertTrue(strlen($qs) > 100, "QUICK_START.md: Has meaningful content");
 echo "  Quick start guide: " . strlen($qs) . " bytes\n";
 

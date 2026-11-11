@@ -5,7 +5,7 @@ ini_set('display_startup_errors', '1');
 error_reporting(E_ALL);*/
 
 try {
-    require_once __DIR__ . "/../../lib/mollie/vendor/autoload.php";
+    require_once __DIR__ . "/../../../lib/mollie/vendor/autoload.php";
 
     $api_key = $extra["api_key"];
 

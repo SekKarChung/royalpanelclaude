@@ -1,16 +1,97 @@
 <?php
 /** Explicit, isolated-process migration runner. No migration executes in --check. */
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
-$registry = [
-    '20261109_auth_token_expiry_001.php' => ['mode' => 'function', 'columns' => ['reset_log.created_at', 'verify_log.created_at']],
-    '20261109_remember_tokens_002.php' => ['mode' => 'function', 'columns' => ['clients.remember_token_hash', 'clients.remember_token_expires', 'clients.auth_version']],
-    '20261109_cron_sync_request_001.php' => ['mode' => 'function', 'columns' => ['settings.ser_sync_request']],
-    '20261109_gateway_binding_003.php' => ['mode' => 'function', 'columns' => ['payments.payment_gateway_object_id', 'payments.payment_credit_base', 'payments.payment_bonus_base', 'payments.payment_base_currency', 'payments.payment_expected_minor']],
-    '20261109_backend_outbox_007.php' => ['mode' => 'function', 'columns' => ['backend_outbox.id', 'referral_awards.source_payment_id']],
-    '20261109_disable_2checkout_004.php' => ['mode' => 'function', 'columns' => []],
-    '20261110_money_decimal_008.php' => ['mode' => 'function', 'columns' => []],
-    '20261110_clients_apikey_index_009.php' => ['mode' => 'function', 'columns' => []],
-];
+require_once __DIR__ . '/index_cleanup_helpers.php';
+require_once __DIR__ . '/20260713_rounding_and_dripfeed_settings_001.php';
+function orderMoneyColumnsReady(PDO $conn): bool
+{
+    $query = $conn->query("SELECT COLUMN_NAME, DATA_TYPE, NUMERIC_PRECISION, NUMERIC_SCALE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='orders' AND COLUMN_NAME IN ('api_charge','api_currencycharge','order_charge','order_profit','dripfeed_totalcharges')");
+    $columns = $query->fetchAll(PDO::FETCH_ASSOC);
+    if (count($columns) !== 5) return false;
+    foreach ($columns as $column) {
+        if (strtolower($column['DATA_TYPE']) !== 'decimal' || (int) $column['NUMERIC_PRECISION'] !== 20 || (int) $column['NUMERIC_SCALE'] !== 8) return false;
+    }
+    return true;
+}
+function walletMoneyColumnsReady(PDO $conn): bool
+{
+    $q = $conn->query("SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, NUMERIC_PRECISION, NUMERIC_SCALE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='clients' AND COLUMN_NAME IN ('balance','spent','debit_limit')) OR (TABLE_NAME='services' AND COLUMN_NAME='service_price'))");
+    $columns = $q->fetchAll(PDO::FETCH_ASSOC);
+    if (count($columns) !== 4) return false;
+    foreach ($columns as $column) {
+        if (strtolower($column['DATA_TYPE']) !== 'decimal' || (int)$column['NUMERIC_PRECISION'] !== 20 || (int)$column['NUMERIC_SCALE'] !== 8) return false;
+    }
+    return true;
+}
+function migrationPostconditions(PDO $conn, string $file, array $spec): bool
+{
+    foreach ($spec['columns'] as $column) {
+        [$table, $col] = explode('.', $column, 2);
+        $q = $conn->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=:table AND COLUMN_NAME=:column');
+        $q->execute(['table' => $table, 'column' => $col]);
+        if (!$q->fetchColumn()) return false;
+    }
+    if ($file === '20260713_rounding_and_dripfeed_settings_001.php') return roundingSettingsReady($conn);
+    if ($file === '20261115_payment_method_audit.php') return paymentMethodVisibilityReady($conn) && paymentMethodAuditReady($conn);
+    if ($file === '20260713_retire_perfectmoney_001.php') {
+        return (int) $conn->query("SELECT COUNT(*) FROM payment_methods WHERE LOWER(method_get)='perfectmoney' AND (COALESCE(method_type,0)<>1 OR COALESCE(method_visible,1)<>0)")->fetchColumn() === 0;
+    }
+    if ($file === '20261109_disable_2checkout_004.php') {
+        return (int) $conn->query("SELECT COUNT(*) FROM payment_methods WHERE method_get='2checkout' AND (method_type<>1 OR COALESCE(method_visible,1)<>0)")->fetchColumn() === 0;
+    }
+    if ($file === '20261109_gateway_binding_003.php') {
+        return gatewaySnapshotColumnsReady($conn) && indexMatches($conn, 'payments', 'uq_payment_gateway_object', ['payment_method', 'payment_gateway_object_id'], true);
+    }
+    if ($file === '20261109_backend_outbox_007.php') {
+        return indexMatches($conn, 'backend_outbox', 'uq_outbox_event', ['event_key'], true)
+            && indexMatches($conn, 'referral_awards', 'PRIMARY', ['source_payment_id'], true);
+    }
+    if ($file === '20261110_clients_apikey_index_009.php') {
+        return indexMatches($conn, 'clients', 'idx_clients_apikey', ['apikey'], false, [40]);
+    }
+    if ($file === '20261113_order_request_integrity.php') {
+        return orderRequestColumnsReady($conn) && indexMatches($conn, 'orders', 'uq_orders_client_request_key', ['client_id', 'order_request_key'], true);
+    }
+    if ($file === '20261113_client_price_integrity.php') {
+        return clientPriceKeyColumnsReady($conn) && indexMatches($conn, 'clients_price', 'uq_clients_price_client_service', ['client_id', 'service_id'], true);
+    }
+    if ($file === '20261113_payment_expiry_status.php') return paymentStatusReady($conn);
+    if ($file === '20261121_wallet_credit_guard.php') {
+        require_once __DIR__ . '/20261121_wallet_credit_guard.php';
+        return walletGuardReady($conn);
+    }
+    if ($file === '20261120_child_panel_claim.php') {
+        require_once __DIR__ . '/20261120_child_panel_claim.php';
+        return childPanelClaimReady($conn);
+    }
+    if ($file === '20261119_core_modules.php') {
+        require_once __DIR__ . '/20261119_core_modules.php';
+        return coreModulesReady($conn);
+    }
+    if ($file === '20261118_optional_modules.php') {
+        require_once __DIR__ . '/20261118_optional_modules.php';
+        return optionalModulesReady($conn);
+    }
+    if ($file === '20261117_import_jobs.php') {
+        require_once __DIR__ . '/20261117_import_jobs.php';
+        return importJobsReady($conn);
+    }
+    if ($file === 'payments_bonus_bonus_type.php') return paymentBonusTypeReady($conn);
+    if ($file === '20261114_client_price_decimal.php') {
+        return (int)$conn->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='clients_price' AND COLUMN_NAME='service_price' AND DATA_TYPE='decimal' AND NUMERIC_PRECISION=20 AND NUMERIC_SCALE=8")->fetchColumn() === 1;
+    }
+    if ($file === '20261109_builder_version_011.php') {
+        require_once __DIR__ . '/../../../lib/theme_builder_validator.php';
+        require_once __DIR__ . '/../../../lib/theme_builder_schema.php';
+        return builderLayoutIndexesReady($conn) && themeBuilderSchemaStatus($conn)['ready'];
+    }
+    if ($file === '20261112_order_money_decimal.php') return orderMoneyColumnsReady($conn);
+    if ($file === '20261116_order_counter_integers.php') return orderCounterColumnsReady($conn);
+    if ($file === '20261112_wallet_money_decimal.php') return walletMoneyColumnsReady($conn);
+    if ($file === '20261112_remove_duplicate_indexes.php') return !redundantIndexesPresent($conn);
+    return true;
+}
+$registry = require __DIR__ . '/migration_registry.php';
 $args = array_slice($argv, 1);
 $mode = array_shift($args);
 $child = $mode === '--internal-child';
@@ -25,6 +106,18 @@ foreach ($args as $arg) {
 if (($child && $only === null) || ($only !== null && !isset($registry[$only]))) {
     fwrite(STDERR, "Unknown migration.\n"); exit(2);
 }
+if (!$child) {
+    $appRoot = dirname(__DIR__, 4);
+    $inventoryLibrary = $appRoot . '/tools/migration_inventory_lib.php';
+    if (!is_file($inventoryLibrary)) $inventoryLibrary = dirname($appRoot) . '/tools/migration_inventory_lib.php';
+    require_once $inventoryLibrary;
+    $inventory = require __DIR__ . '/migration_inventory.php';
+    $inventoryProblems = migrationInventoryProblems(__DIR__, $registry, $inventory);
+    if ($inventoryProblems) {
+        fwrite(STDERR, "Migration inventory failed:\n - " . implode("\n - ", $inventoryProblems) . "\n");
+        exit(2);
+    }
+}
 foreach (['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASS'] as $field) {
     if (getenv($field) === false || ($field !== 'DB_PASS' && getenv($field) === '')) {
         fwrite(STDERR, "Explicit database environment is required.\n"); exit(2);
@@ -38,7 +131,7 @@ try {
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
     if ($child) {
-        require __DIR__ . '/' . $only;
+        require_once __DIR__ . '/' . $only;
         $function = 'migration_' . pathinfo($only, PATHINFO_FILENAME);
         if (!function_exists($function)) throw new RuntimeException('Registered migration function missing.');
         $function($conn); exit(0);
@@ -61,21 +154,7 @@ try {
                 $q = $conn->prepare('SELECT 1 FROM schema_migrations WHERE migration_name=:name');
                 $q->execute(['name' => $file]); $recorded = (bool) $q->fetchColumn();
             }
-            $postconditions = true;
-            foreach ($spec['columns'] as $column) {
-                [$table, $col] = explode('.', $column, 2);
-                $q = $conn->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=:table AND COLUMN_NAME=:column');
-                $q->execute(['table' => $table, 'column' => $col]);
-                if (!$q->fetchColumn()) $postconditions = false;
-            }
-            if ($file === '20261109_disable_2checkout_004.php') {
-                $q = $conn->query("SELECT COUNT(*) FROM payment_methods WHERE method_get='2checkout' AND (method_type<>1 OR COALESCE(method_visible,1)<>0)");
-                $postconditions = (int) $q->fetchColumn() === 0;
-            }
-            if ($file === '20261109_gateway_binding_003.php' && $postconditions) {
-                $q = $conn->query("SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payments' AND INDEX_NAME='uq_payment_gateway_object' AND NON_UNIQUE=0");
-                $postconditions = (int) $q->fetchColumn() === 1;
-            }
+            $postconditions = migrationPostconditions($conn, $file, $spec);
             if ($mode === '--check') {
                 printf("%s: %s, schema %s\n", $file, $recorded ? 'recorded' : 'unrecorded', $postconditions ? 'satisfied' : 'missing');
                 if (!$recorded || !$postconditions) $missing = true;
@@ -98,19 +177,11 @@ try {
             } while (true);
             $output .= stream_get_contents($pipes[1]); $errors .= stream_get_contents($pipes[2]);
             fclose($pipes[1]); fclose($pipes[2]); proc_close($proc);
-            if ($code !== 0) throw new RuntimeException("Migration child failed: {$file}");
-            // Verify schema/data after the child exits before recording success.
-            foreach ($spec['columns'] as $column) {
-                [$table, $col] = explode('.', $column, 2);
-                $q = $conn->prepare('SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=:table AND COLUMN_NAME=:column');
-                $q->execute(['table' => $table, 'column' => $col]);
-                if (!$q->fetchColumn()) throw new RuntimeException("Migration postcondition failed: {$file}");
+            if ($code !== 0) throw new RuntimeException("Migration child failed: {$file}. " . trim($errors));
+            // Apply and check use exactly the same complete postconditions.
+            if (!migrationPostconditions($conn, $file, $spec)) {
+                throw new RuntimeException("Migration postcondition failed: {$file}");
             }
-            if ($file === '20261109_gateway_binding_003.php') {
-                $q = $conn->query("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payments' AND INDEX_NAME='uq_payment_gateway_object' AND NON_UNIQUE=0");
-                if ((int) $q->fetchColumn() !== 2) throw new RuntimeException('Gateway index postcondition failed.');
-            }
-            if ($file === '20261109_disable_2checkout_004.php' && (int) $conn->query("SELECT COUNT(*) FROM payment_methods WHERE method_get='2checkout' AND (method_type<>1 OR COALESCE(method_visible,1)<>0)")->fetchColumn() !== 0) throw new RuntimeException('2Checkout postcondition failed.');
             if (!$recorded) {
                 $q = $conn->prepare('INSERT INTO schema_migrations (migration_name) VALUES (:name)');
                 $q->execute(['name' => $file]);

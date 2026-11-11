@@ -12,7 +12,14 @@ const template = read("core/temp/admin/appearance/themes-builder.php");
 const plugin = read("assets/js/builder/smm-blocks.js");
 const build = read("build_builder_assets.cjs");
 const packageJson = read("package.json");
-const spec = read("BUILDER_V7_SECTION_LIBRARY_SPEC.md");
+const specCandidates = [
+  path.join(root, "docs", "specs", "BUILDER_V7_SECTION_LIBRARY_SPEC.md"),
+  path.join(root, "..", "docs", "specs", "BUILDER_V7_SECTION_LIBRARY_SPEC.md"),
+  path.join(root, "BUILDER_V7_SECTION_LIBRARY_SPEC.md"),
+  path.join(root, "..", "BUILDER_V7_SECTION_LIBRARY_SPEC.md"),
+];
+const specPath = specCandidates.find((p) => fs.existsSync(p)) || path.join(root, "BUILDER_V7_SECTION_LIBRARY_SPEC.md");
+const spec = fs.readFileSync(specPath, "utf8");
 
 const assertions = [
   [

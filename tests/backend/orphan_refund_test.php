@@ -1,0 +1,41 @@
+<?php
+require __DIR__ . '/bootstrap.php';
+$db = backend_test_connection();
+if ((int) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()")->fetchColumn() !== 0) throw new RuntimeException('Fixture database must be empty.');
+$db->exec("CREATE TABLE clients (client_id INT PRIMARY KEY, balance DECIMAL(20,8) NOT NULL, spent DECIMAL(20,8) NOT NULL) ENGINE=InnoDB");
+$db->exec("CREATE TABLE services (service_id INT PRIMARY KEY, service_package INT NOT NULL) ENGINE=InnoDB");
+$db->exec("CREATE TABLE orders (order_id INT PRIMARY KEY, client_id INT NOT NULL, service_id INT NOT NULL, order_charge DECIMAL(20,8) NULL, subscriptions_type VARCHAR(2), subscriptions_status VARCHAR(20), order_status VARCHAR(20), order_error VARCHAR(80), subscriptions_parentid INT NULL, api_orderid INT NULL, subscriptions_delivery INT NULL, subscriptions_username VARCHAR(100), subscriptions_posts INT NULL, order_detail VARCHAR(80), order_completed_at DATETIME NULL, last_check DATETIME NULL) ENGINE=InnoDB");
+$db->exec("CREATE TABLE client_report (client_id INT, action TEXT, report_ip VARCHAR(45), report_date DATETIME) ENGINE=InnoDB");
+$db->exec("INSERT INTO clients VALUES (1,10,4),(2,20,5)");
+$db->exec('INSERT INTO services VALUES (1,11)');
+$db->exec("INSERT INTO orders (order_id,client_id,service_id,order_charge,subscriptions_type,subscriptions_status,order_status,order_error,subscriptions_parentid,api_orderid,subscriptions_delivery,subscriptions_username,subscriptions_posts,order_detail) VALUES (101,1,1,0.00000001,'1','active','pending','-',0,0,0,'',0,'cron_auto'),(102,1,1,1.12345678,'1','active','pending','-',0,0,0,'',0,'cron_auto'),(201,2,1,2.00000003,'1','active','pending','-',0,0,0,'',0,'cron_auto')");
+putenv('APP_ENV=production'); putenv('APP_TIMEZONE=UTC'); putenv('CRON_SECRET_KEY=fixture-only-secret');
+$script = realpath(__DIR__ . '/../../core/module/admin/migrations/neworder_integrity_003_orphaned_subscriptions.php');
+function runOrphanRepair(string $mode): array {
+    global $script;
+    $proc = proc_open([PHP_BINARY, $script, $mode], [0=>['pipe','r'], 1=>['pipe','w'], 2=>['pipe','w']], $pipes);
+    if (!is_resource($proc)) throw new RuntimeException('Unable to start repair');
+    fclose($pipes[0]); $out=stream_get_contents($pipes[1]); $err=stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);
+    return [proc_close($proc), $out, $err];
+}
+[$code, $out] = runOrphanRepair('--check');
+if ($code !== 1 || !str_contains($out, '3.12345682')) throw new RuntimeException('Check did not report the exact total');
+[$code, $out, $err] = runOrphanRepair('--apply');
+if ($code !== 0) throw new RuntimeException("Repair failed: $out $err");
+$clients = $db->query('SELECT client_id,balance,spent FROM clients ORDER BY client_id')->fetchAll(PDO::FETCH_ASSOC);
+if ($clients[0]['balance'] !== '11.12345679' || $clients[0]['spent'] !== '2.87654321' || $clients[1]['balance'] !== '22.00000003' || $clients[1]['spent'] !== '2.99999997') throw new RuntimeException('Refund precision was lost');
+$reports = $db->query('SELECT client_id,action FROM client_report ORDER BY client_id')->fetchAll(PDO::FETCH_ASSOC);
+if (count($reports) !== 2 || !str_contains($reports[0]['action'], '#101,102; refunded 1.12345679') || str_contains($reports[0]['action'], '201') || !str_contains($reports[1]['action'], '#201; refunded 2.00000003') || str_contains($reports[1]['action'], '101')) throw new RuntimeException('Refund audit mixed customers or lost precision');
+if (runOrphanRepair('--apply')[0] !== 0 || (int)$db->query('SELECT COUNT(*) FROM client_report')->fetchColumn() !== 2) throw new RuntimeException('Repeated repair was not idempotent');
+$db->exec("INSERT INTO orders (order_id,client_id,service_id,order_charge,subscriptions_type,subscriptions_status,order_status,order_error,subscriptions_parentid,api_orderid,subscriptions_delivery,subscriptions_username,subscriptions_posts,order_detail) VALUES (301,1,1,-0.01,'1','active','pending','-',0,0,0,'',0,'cron_auto')");
+if (runOrphanRepair('--apply')[0] === 0 || $db->query('SELECT order_status FROM orders WHERE order_id=301')->fetchColumn() !== 'pending' || $db->query('SELECT balance FROM clients WHERE client_id=1')->fetchColumn() !== '11.12345679') throw new RuntimeException('Invalid refund did not roll back');
+$db->exec('DELETE FROM orders WHERE order_id=301');
+$db->exec("INSERT INTO orders (order_id,client_id,service_id,order_charge,subscriptions_type,subscriptions_status,order_status,order_error,subscriptions_parentid,api_orderid,subscriptions_delivery,subscriptions_username,subscriptions_posts,order_detail) VALUES (302,1,1,0,'1','active','pending','-',0,0,0,'',0,'cron_auto')");
+if (runOrphanRepair('--apply')[0] !== 0 || $db->query('SELECT order_status FROM orders WHERE order_id=302')->fetchColumn() !== 'canceled') throw new RuntimeException('Zero-value repair failed');
+$db->exec("UPDATE clients SET balance=999999999999.99999999 WHERE client_id=1");
+$db->exec("INSERT INTO orders (order_id,client_id,service_id,order_charge,subscriptions_type,subscriptions_status,order_status,order_error,subscriptions_parentid,api_orderid,subscriptions_delivery,subscriptions_username,subscriptions_posts,order_detail) VALUES (303,1,1,0.00000001,'1','active','pending','-',0,0,0,'',0,'cron_auto')");
+if (runOrphanRepair('--apply')[0] === 0 || $db->query('SELECT order_status FROM orders WHERE order_id=303')->fetchColumn() !== 'pending' || $db->query('SELECT balance FROM clients WHERE client_id=1')->fetchColumn() !== '999999999999.99999999') throw new RuntimeException('Overflow did not roll back');
+$db->exec('ALTER TABLE clients MODIFY spent DECIMAL(15,2) NOT NULL');
+[$code, , $err] = runOrphanRepair('--check');
+if ($code === 0 || !str_contains($err, 'DECIMAL(20,8)')) throw new RuntimeException('Imprecise refund schema was accepted');
+echo "Orphan refund precision, audit, idempotency and rollback checks passed\n";

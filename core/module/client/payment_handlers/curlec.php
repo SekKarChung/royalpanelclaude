@@ -4,43 +4,19 @@ $extraConf = json_decode($method["method_extras"], true);
 $keyId = $extraConf["api_key"] ?? "";
 $keySecret = $extraConf["secret"] ?? "";
 $merchantId = $extraConf["merchant_id"] ?? "";
-$log_file = __DIR__ . "/../../../../error_log.txt";
 
 try {
     if (empty($keyId) || empty($keySecret)) {
         $error = 1;
         $errorText =
             "Curlec configuration is incomplete. Please contact support.";
-        error_log(
-            date("[Y-m-d H:i:s]") .
-                " Curlec Error: Missing Key ID or Key Secret\n",
-            3,
-            $log_file,
-        );
+        Logger::error('Payment initiation failed', ['gateway' => 'curlec', 'event' => 'configuration_missing'], 'app');
     } else {
         $orderId = "CRLC-" . paymentGenerateCode();
-        // Compute conversion to MYR
-        $effectiveRate = 1.0;
-        if (
-            isset($extraConf["exchange_rate"]) &&
-            (float) $extraConf["exchange_rate"] > 0
-        ) {
-            $effectiveRate = (float) $extraConf["exchange_rate"];
-        } else {
-            $fromCode = isset($currency["name"])
-                ? $currency["name"]
-                : (function_exists("abcus")
-                    ? abcus("id", $settings["site_currency"], "name")
-                    : "MYR");
-            $toCode = "MYR";
-            if ($fromCode !== $toCode && function_exists("abcus")) {
-                $fromInv = (float) abcus("name", $fromCode, "inverse_value");
-                $toInv = (float) abcus("name", $toCode, "inverse_value");
-                if ($fromInv > 0 && $toInv > 0) {
-                    $effectiveRate = $fromInv / $toInv;
-                }
-            }
-        }
+        // A missing catalogue rate must never become an implicit 1:1 charge.
+        $effectiveRate = paymentGatewayExchangeRate(
+            $conn, (string) ($currency["name"] ?? ''), 'MYR', $extraConf["exchange_rate"] ?? null
+        );
 
         $pending = paymentCreatePending(
             $conn,
@@ -87,6 +63,7 @@ try {
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
         curl_setopt($ch, CURLOPT_TIMEOUT, 30);
         curl_setopt($ch, CURLOPT_HTTPHEADER, [
             "Content-Type: application/json",
@@ -97,12 +74,15 @@ try {
         $curlError = curl_errno($ch) ? curl_error($ch) : null;
         curl_close($ch);
 
-        $json = json_decode($response, true);
+        $json = is_string($response) ? json_decode($response, true) : null;
         if (
             $httpcode === 200 &&
             is_array($json) &&
-            !empty($json["short_url"])
+            !empty($json["short_url"]) &&
+            isset($json["id"]) && is_string($json["id"]) &&
+            preg_match('/\Aplink_[A-Za-z0-9]+\z/', $json["id"])
         ) {
+            paymentBindGatewayObject($conn, (int) $pending['payment_id'], $json['id']);
             header("Location: " . $json["short_url"]);
             exit();
         } else {
@@ -116,26 +96,11 @@ try {
                     'curl_error' => $curlError,
                 ]);
             }
-            error_log(
-                date("[Y-m-d H:i:s]") .
-                    " Curlec API Error: HTTP " .
-                    $httpcode .
-                    " | cURL: " .
-                    $curlError .
-                    " | Response: " .
-                    $response .
-                    "\n",
-                3,
-                $log_file,
-            );
+            Logger::error('Payment initiation failed', ['gateway' => 'curlec', 'event' => 'provider_error', 'http_status' => (int) $httpcode], 'app');
         }
     }
 } catch (Throwable $e) {
     $error = 1;
     $errorText = "Payment processing failed. Please try again later.";
-    error_log(
-        date("[Y-m-d H:i:s]") . " [Curlec] Error: " . $e->getMessage() . "\n",
-        3,
-        __DIR__ . "/../../../../error_log.txt",
-    );
+    Logger::error('Payment initiation failed', ['gateway' => 'curlec', 'event' => 'initiation_error'], 'app');
 }

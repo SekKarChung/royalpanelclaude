@@ -1,3 +1,4 @@
+<?php ob_start(); ?>
 <style>
 /* ============================
    SUBSCRIPTIONS TABLE
@@ -157,7 +158,7 @@
 .bulkbar__panel .dropdown-menu > li > a { cursor: pointer; }
 </style>
 
-<?php include 'header.php'; ?>
+<?php $adminPageHead = ob_get_clean(); include 'header.php'; unset($adminPageHead); ?>
 <div class="container-fluid">
             <?php if( isset($success) && $success ): ?>
           <div class="alert alert-success "><?php echo $successText; ?></div>

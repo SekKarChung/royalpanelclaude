@@ -252,14 +252,19 @@ foreach ($traitNames as $traitName) {
     }
 }
 if (!empty($sampleProps)) {
-    $sampleLayout["sections"]["account-dashboard"]["after"] = [
-        [
-            "type" => "smm-text",
-            "tagName" => "div",
-            "components" => [],
-            "props" => $sampleProps,
-        ],
-    ];
+    // One component holds at most 40 prop values (validator limit), so the samples
+    // are split into chunks. Each trait value is still validated.
+    $sampleLayout["sections"]["account-dashboard"]["after"] = array_map(
+        static function (array $chunk): array {
+            return [
+                "type" => "smm-text",
+                "tagName" => "div",
+                "components" => [],
+                "props" => $chunk,
+            ];
+        },
+        array_chunk($sampleProps, 40, true),
+    );
     $normalizedSampleLayout = themeBuilderMigrateLayoutToCurrent($sampleLayout);
     $result = themeBuilderValidateLayout($normalizedSampleLayout, "Perfect", "dashboard");
     assertTrue(
@@ -412,8 +417,8 @@ assertTrue(
     "9b. v7 section ids are unique",
 );
 assertTrue(
-    count($phpRegistry) === 112,
-    "9c. Registry keeps 78 existing entries and adds 34 v7 sections",
+    count($phpRegistry) === 113,
+    "9c. Registry keeps 78 existing entries, adds 34 v7 sections and the trust kit",
 );
 
 $existingPageSlugs = themeBuilderPages();

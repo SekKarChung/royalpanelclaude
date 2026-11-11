@@ -4,22 +4,15 @@ header("Content-Type: text/html; charset=utf-8");
 
 if (!function_exists('debug_subscription_log')) {
     function debug_subscription_log($message, $data = []) {
-        $logFile = __DIR__ . '/../../../debug_Subscription.log';
-        $entry = date('Y-m-d H:i:s') . " - " . $message . "\n";
-        if (!empty($data)) {
-            $entry .= print_r($data, true) . "\n";
-        }
-        $entry .= "--------------------------------------------------\n";
-        file_put_contents($logFile, $entry, FILE_APPEND);
+        // Request payloads and subscription parameters can contain private data.
+        Logger::debug('Subscription operation', ['event' => $message], 'app');
     }
 }
-
 
 // At the very top of your file
 ini_set('display_errors', 0);
 error_reporting(E_ALL & ~E_DEPRECATED); ini_set('display_errors', '0'); // log, never display
 ini_set('log_errors', 1);
-ini_set('error_log', 'php_errors.log');
 
 // Add global error handler for fatal errors (log details privately, show generic message)
 register_shutdown_function(function() {

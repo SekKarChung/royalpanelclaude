@@ -262,6 +262,55 @@ if (!function_exists("themeBuilderBaseNodes")) {
             ["typography", "spacing", "surface"],
             true,
         );
+        $registry["neworder"]["order-form"]["neworder.label-category"] = $node(
+            "neworder.label-category",
+            "Category label",
+            '[data-bld-node="neworder.label-category"]',
+            ["typography", "spacing"],
+            true,
+        );
+        $registry["neworder"]["order-form"]["neworder.label-service"] = $node(
+            "neworder.label-service",
+            "Service label",
+            '[data-bld-node="neworder.label-service"]',
+            ["typography", "spacing"],
+            true,
+        );
+        $registry["neworder"]["order-form"]["neworder.label-link"] = $node(
+            "neworder.label-link",
+            "Link label",
+            '[data-bld-node="neworder.label-link"]',
+            ["typography", "spacing"],
+            true,
+        );
+        $registry["neworder"]["order-form"]["neworder.label-quantity"] = $node(
+            "neworder.label-quantity",
+            "Quantity label",
+            '[data-bld-node="neworder.label-quantity"]',
+            ["typography", "spacing"],
+            true,
+        );
+        $registry["neworder"]["order-form"]["neworder.label-time"] = $node(
+            "neworder.label-time",
+            "Average time label",
+            '[data-bld-node="neworder.label-time"]',
+            ["typography", "spacing"],
+            true,
+        );
+        $registry["neworder"]["order-form"]["neworder.label-total"] = $node(
+            "neworder.label-total",
+            "Total charge label",
+            '[data-bld-node="neworder.label-total"]',
+            ["typography", "spacing"],
+            true,
+        );
+        $registry["neworder"]["order-form"]["neworder.help-link"] = $node(
+            "neworder.help-link",
+            "Link helper text",
+            '[data-bld-node="neworder.help-link"]',
+            ["typography", "spacing"],
+            true,
+        );
         $registry["neworder"]["order-form"]["neworder.fields"] = $node(
             "neworder.fields",
             "Form fields",

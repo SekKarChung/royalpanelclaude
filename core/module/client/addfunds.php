@@ -73,7 +73,7 @@ $gatewayHandlers = [
 // Add a gateway ID only after its initiator and callback fixtures pass.
 // Billplz and ToyyibPay remain unavailable for new payments until their
 // signed callbacks and immutable settlement snapshots pass integration tests.
-$certifiedGatewayIds = [26, 43, 45, 46];
+$certifiedGatewayIds = [26, 43, 45];
 
 // Required non-empty `method_extras` columns per certified handler. A gateway
 // that is missing credentials is silently omitted from the client-facing list,
@@ -84,7 +84,7 @@ $gatewayCredentialRequirements = [
     43 => ['merchant_id', 'secret_key'],
     44 => ['api_key', 'collection_id', 'x_signature'],
     45 => ['api_key', 'secret'],
-    46 => ['merchant_code', 'merchant_key'],
+    46 => ['merchant_id', 'verify_key', 'secret_key'],
 ];
 
 $PaytmQR = $conn->prepare("SELECT * FROM payment_methods WHERE id=:id ");
@@ -427,7 +427,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['payment_type'])) {
                     number_format($maximum, 2) . ' ' . abcus('id', $settings['site_currency'], 'symbol'),
                     $languageArray['error.addfunds.online.max']
                 );
-            } else {
+            } elseif (!$error) {
                 $feePercent = is_numeric($extra['fee'] ?? null) ? (float) $extra['fee'] : 0.0;
                 $amounts = paymentCalculateAmounts($requestedAmount, $feePercent);
                 $amount_fee = (float) $amounts['charged'];

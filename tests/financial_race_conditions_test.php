@@ -18,7 +18,11 @@
  */
 declare(strict_types=1);
 
-$root = dirname(__DIR__);
+$repoRoot = dirname(__DIR__);
+$root = is_file($repoRoot . '/RoyalPanel_1462026/int/config.php') ? $repoRoot . '/RoyalPanel_1462026' : $repoRoot;
+if (!preg_match('/\Aroyalpanel_backend_test_[a-z0-9_]+\z/', (string) getenv('DB_NAME'))) {
+    throw new RuntimeException('An isolated backend test database is required.');
+}
 $config = require $root . "/int/config.php";
 $dbConfig = $config["db"];
 
@@ -35,7 +39,8 @@ try {
     );
     echo "DB: Connected to {$dbConfig["name"]}\n";
 } catch (Exception $e) {
-    die("DB FAIL: {$e->getMessage()}\n");
+    fwrite(STDERR, "DB FAIL: database connection unavailable\n");
+    exit(1);
 }
 
 // ─── Test framework ───────────────────────────────────────────────────────────
@@ -233,8 +238,10 @@ echo $hasSoForUpdate ? "    ✅ Uses FOR UPDATE\n" : "    ⚠️  No FOR UPDATE\
 // ─── 1d: Child panels (child-panels.php) ─────────────────────────────────────
 echo "\n--- 1d. Child Panels (child-panels.php) ---\n";
 $cpContent = file_get_contents($root . "/core/module/client/child-panels.php");
-$cpFU = strpos($cpContent, "FOR UPDATE") !== false;
-$cpAT = preg_match("/SET balance\s*=\s*balance\s*[-+]/i", $cpContent) === 1;
+$cpPurchase = file_get_contents($root . "/core/lib/child_panel_purchase.php");
+$cpUsesHelper = strpos($cpContent, 'childPanelPurchaseWallet(') !== false && strpos($cpContent, 'childPanelDebitPurchase(') !== false;
+$cpFU = $cpUsesHelper && strpos($cpPurchase, "FOR UPDATE") !== false;
+$cpAT = $cpUsesHelper && preg_match("/SET balance\s*=\s*balance\s*[-+]/i", $cpPurchase) === 1;
 $cpTX = preg_match("/beginTransaction/i", $cpContent) === 1;
 
 if ($cpFU && $cpAT && $cpTX) {
@@ -442,7 +449,8 @@ if (!$raceService) {
                     "
                 INSERT INTO orders SET client_id=:cid, service_id=:sid,
                 order_quantity=:qty, order_charge=:chg, order_url=:url,
-                order_status='pending', order_create=:dt
+                order_status='pending', order_create=:dt, last_check=:last,
+                order_error='-', order_detail='', order_extras='{}', order_profit=0
             ",
                 )
                 ->execute([
@@ -452,6 +460,7 @@ if (!$raceService) {
                     "chg" => $chargePerOrder,
                     "url" => "https://example.com/race-test-{$i}",
                     "dt" => date("Y-m-d H:i:s"),
+                    "last" => date("Y-m-d H:i:s"),
                 ]);
             $successfulOrders++;
             echo "    Request #" .
@@ -460,7 +469,9 @@ if (!$raceService) {
         }
         $conn->commit();
     } catch (Exception $e) {
-        $conn->rollBack();
+        if ($conn->inTransaction()) $conn->rollBack();
+        $successfulOrders = 0;
+        fail('Legacy simulation database error');
     }
 
     $finalStmt = $conn->prepare(
@@ -556,7 +567,8 @@ if (!$raceService) {
                     "
                 INSERT INTO orders SET client_id=:cid, service_id=:sid,
                 order_quantity=:qty, order_charge=:chg, order_url=:url,
-                order_status='pending', order_create=:dt
+                order_status='pending', order_create=:dt, last_check=:last,
+                order_error='-', order_detail='', order_extras='{}', order_profit=0
             ",
                 )
                 ->execute([
@@ -566,14 +578,16 @@ if (!$raceService) {
                     "chg" => $chargePerOrder,
                     "url" => "https://example.com/atomic-test-{$i}",
                     "dt" => date("Y-m-d H:i:s"),
+                    "last" => date("Y-m-d H:i:s"),
                 ]);
             $successfulOrders2++;
             echo "    Request #" . ($i + 1) . ": ORDERED\n";
         }
         $conn->commit();
     } catch (Exception $e) {
-        $conn->rollBack();
-        echo "    ⚠️  EXCEPTION: " . $e->getMessage() . "\n";
+        if ($conn->inTransaction()) $conn->rollBack();
+        $successfulOrders2 = 0;
+        fail('Atomic simulation database error');
     }
 
     assertTrue(
@@ -628,6 +642,7 @@ echo "    Request 2 check: " .
     ($senderBalance2 >= 10.0 ? "PASS (stale!)" : "FAIL") .
     "\n";
 
+$constraintBlocked = false;
 $conn->beginTransaction();
 try {
     // Request 1
@@ -653,8 +668,10 @@ try {
         )
         ->execute(["amt" => 10.0, "cid" => $recv2]);
     $conn->commit();
-} catch (Exception $e) {
-    $conn->rollBack();
+} catch (PDOException $e) {
+    if ($conn->inTransaction()) $conn->rollBack();
+    $constraintBlocked = in_array((int) ($e->errorInfo[1] ?? 0), [3819, 4025], true);
+    if (!$constraintBlocked) fail('Unexpected transfer simulation database error');
 }
 
 $sBal = $conn->prepare("SELECT balance FROM clients WHERE client_id = :cid");
@@ -682,7 +699,7 @@ if ($finalSender < 0) {
     );
 } elseif ($finalSender === 0.0 && $finalR1 === 10.0 && $finalR2 === 0.0) {
     pass("Transfer race correctly limited: only one transfer succeeded");
-} elseif ($finalSender === 10.0 && $finalR1 === 0.0 && $finalR2 === 0.0) {
+} elseif ($constraintBlocked && $finalSender === 10.0 && $finalR1 === 0.0 && $finalR2 === 0.0) {
     pass(
         "Transfer race blocked by CHECK constraint — entire transaction rolled back (sender unchanged)",
     );
@@ -946,6 +963,7 @@ foreach ($orderFiles as $name => $path) {
         continue;
     }
     $src = file_get_contents($path);
+    if ($name === 'child-panels.php' && strpos($src, 'childPanelDebitPurchase(') !== false) $src .= file_get_contents($root . '/core/lib/child_panel_purchase.php');
     $hasAtomicWrite = strpos($src, 'balance = balance -') !== false;
     $hasStaleWrite = strpos($src, 'balance = :balance') !== false;
 

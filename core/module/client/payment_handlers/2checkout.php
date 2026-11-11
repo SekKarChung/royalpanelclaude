@@ -2,7 +2,7 @@
 
 try {
     require_once __DIR__ .
-        "/../../lib/2checkout/2checkout-php/lib/Twocheckout.php";
+        "/../../../lib/2checkout/2checkout-php/lib/Twocheckout.php";
     Twocheckout::privateKey($extra["private_key"]);
     Twocheckout::sellerId($extra["seller_id"]);
 

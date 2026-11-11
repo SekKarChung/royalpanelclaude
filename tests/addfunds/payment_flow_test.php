@@ -35,6 +35,40 @@ function assertFalse(bool $condition, string $message): void
 // ---------------------------------------------------------------------------
 require_once __DIR__ . '/../../core/lib/payment_flow.php';
 
+// Exercise rate lookup and fail-closed behavior without a live gateway.
+class PaymentRateFixtureStatement
+{
+    private $value;
+    public function __construct(private array $rates) {}
+    public function execute(array $params): void { $this->value = $this->rates[$params['code']] ?? false; }
+    public function fetchColumn() { return $this->value; }
+}
+class PaymentRateFixtureConnection
+{
+    public function __construct(private array $rates) {}
+    public function prepare(string $sql): PaymentRateFixtureStatement { return new PaymentRateFixtureStatement($this->rates); }
+}
+$rates = new PaymentRateFixtureConnection(['USD' => 1, 'MYR' => 4.5]);
+assertTrue(paymentGatewayExchangeRate($rates, 'USD', 'MYR') === 4.5, 'Currency catalogue supplies cross-currency rate');
+assertTrue(paymentGatewayExchangeRate($rates, 'MYR', 'MYR', '0.0000') === 1.0, 'Zero override uses automatic same-currency rate');
+assertTrue(paymentGatewayExchangeRate($rates, 'USD', 'MYR', '4.8') === 4.8, 'Positive explicit gateway override is respected');
+foreach (['-1', 'invalid', 'INF'] as $invalidRate) {
+    try { paymentGatewayExchangeRate($rates, 'USD', 'MYR', $invalidRate); assertTrue(false, 'Invalid override rejected'); }
+    catch (InvalidArgumentException $e) { assertTrue(true, 'Invalid override rejected'); }
+}
+try { paymentGatewayExchangeRate($rates, 'EUR', 'MYR'); assertTrue(false, 'Missing currency rate rejected'); }
+catch (RuntimeException $e) { assertTrue(true, 'Missing currency rate rejected'); }
+try { paymentCreatePending(null, [], [], ['charged'=>'1'], 'MYR', 'MYR', 0, 'test'); assertTrue(false, 'Zero exchange rate rejected before database writes'); }
+catch (InvalidArgumentException $e) { assertTrue(true, 'Zero exchange rate rejected before database writes'); }
+try { paymentCreatePending(null, [], [], ['charged'=>'0.001'], 'MYR', 'MYR', 1, 'test'); assertTrue(false, 'Zero minor-unit charge rejected before database writes'); }
+catch (InvalidArgumentException $e) { assertTrue(true, 'Zero minor-unit charge rejected before database writes'); }
+foreach ([['USD', 12.34, 1234], ['JPY', 12.0, 12], ['UGX', 12.0, 1200], ['ISK', 12.0, 1200]] as [$currencyCode, $amount, $minor]) {
+    assertTrue(paymentStripeMinorUnits($amount, $currencyCode) === $minor, "Stripe $currencyCode charge uses the provider minor units");
+    assertTrue(paymentStripeVerifiedAmount($currencyCode, $minor) === $amount, "Stripe $currencyCode amount round-trips");
+}
+try { paymentStripeVerifiedAmount('UGX', 1234); assertTrue(false, 'Fractional UGX callback rejected'); }
+catch (InvalidArgumentException $e) { assertTrue(true, 'Fractional UGX callback rejected'); }
+
 echo "=== paymentNormalizeAmount ===\n";
 
 $validCases = [

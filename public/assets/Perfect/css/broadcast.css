@@ -9,7 +9,7 @@
     -webkit-backdrop-filter: blur(25px) saturate(180%) !important;
     border: 2px solid #FCEE0A !important;
     border-radius: 0 !important;
-    box-shadow:
+    box-shadow: 
         0 0 30px rgba(252, 238, 10, 0.3),
         0 0 60px rgba(252, 238, 10, 0.15),
         inset 0 0 20px rgba(252, 238, 10, 0.05) !important;
@@ -32,7 +32,7 @@
 .broadcast-cyberpunk-wrapper {
     position: relative;
     padding: 2.5rem 2rem 2rem;
-    background:
+    background: 
         linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%),
         linear-gradient(90deg, rgba(255, 0, 0, 0.015), rgba(0, 255, 0, 0.008), rgba(0, 0, 255, 0.015));
     background-size: 100% 2px, 3px 100%;
@@ -141,7 +141,7 @@
     letter-spacing: 3px !important;
     margin: 0 0 1rem 0 !important;
     text-align: center !important;
-    text-shadow:
+    text-shadow: 
         2px 2px 0px #FF0055,
         -1px -1px 0px #00F0FF,
         0 0 10px rgba(252, 238, 10, 0.5) !important;
@@ -223,7 +223,7 @@
 .broadcast-btn-confirm:hover {
     background: #FCEE0A !important;
     color: #000000 !important;
-    box-shadow:
+    box-shadow: 
         0 0 20px rgba(252, 238, 10, 0.6),
         0 0 40px rgba(252, 238, 10, 0.3) !important;
     transform: translateY(-2px) !important;
@@ -313,30 +313,30 @@
         backdrop-filter: blur(20px) saturate(180%) !important;
         -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
     }
-
+    
     .broadcast-cyberpunk-wrapper {
         padding: 2rem 1.5rem 1.5rem;
     }
-
+    
     .broadcast-title {
         font-size: 1.25rem !important;
         letter-spacing: 2px !important;
     }
-
+    
     .broadcast-icon-container i {
         font-size: 3rem;
     }
-
+    
     .broadcast-description {
         font-size: 0.95rem !important;
         padding: 0 0.5rem !important;
     }
-
+    
     .broadcast-actions {
         flex-direction: column !important;
         gap: 0.75rem !important;
     }
-
+    
     .broadcast-btn-confirm,
     .broadcast-btn-cancel {
         width: 100% !important;
@@ -349,7 +349,7 @@
         font-size: 1.1rem !important;
         letter-spacing: 1.5px !important;
     }
-
+    
     .broadcast-icon-container i {
         font-size: 2.5rem;
     }

@@ -16,17 +16,16 @@
  *
  * Stale lock takeover:
  *   flock is released by the OS when a process dies, so a dead holder's lock is
- *   simply re-acquired. A lock file whose recorded PID is still alive is always
- *   respected — a live holder is never killed (S-CRON-05).
+ *   simply re-acquired. A held lock is never removed or overridden.
  *
  * Lock file location: PROJECT_ROOT/.cron_locks/<script_name>.lock
  */
 
 declare(strict_types=1);
+require_once __DIR__ . '/../../../lib/cron_runtime.php';
 
 class CronLock
 {
-    private const STALE_SECONDS = 300; // 5 minutes
     private static string $lockDir = '';
 
     private string $name;
@@ -39,7 +38,7 @@ class CronLock
             $root = defined('PROJECT_ROOT')
                 ? PROJECT_ROOT
                 : realpath(__DIR__ . '/../../../../');
-            self::$lockDir = $root . '/.cron_locks';
+            self::$lockDir = cronRuntimeDirectory($root) . '/.cron_locks';
             if (!is_dir(self::$lockDir)) {
                 @mkdir(self::$lockDir, 0777, true);
             }
@@ -58,33 +57,19 @@ class CronLock
      */
     public function acquire(): bool
     {
-        for ($attempt = 0; $attempt < 2; $attempt++) {
-            $this->fp = @fopen($this->lockFile, 'c+');
-            if (!$this->fp) {
-                return false; // do not run unlocked when the lock dir is unwritable
-            }
-            if (@flock($this->fp, LOCK_EX | LOCK_NB)) {
-                @ftruncate($this->fp, 0);
-                @rewind($this->fp);
-                @fwrite($this->fp, (string) getmypid());
-                @fflush($this->fp);
-                return true;
-            }
-            $holderPid = 0;
-            $raw = @file_get_contents($this->lockFile);
-            if ($raw !== false) { $holderPid = (int) trim($raw); }
-            // A live flock holder can never be stale; only a dead/missing PID is stale.
-            $holderAlive = $holderPid > 0 && self::isPidAlive($holderPid);
-            if ($holderAlive) {
-                @fclose($this->fp);
-                $this->fp = null;
-                return false;
-            }
-            // Dead holder: never force-kill; the OS already released its flock. Retry once.
+        if (is_resource($this->fp)) return true;
+        $this->fp = @fopen($this->lockFile, 'c+');
+        if (!$this->fp) return false;
+        if (!@flock($this->fp, LOCK_EX | LOCK_NB)) {
             @fclose($this->fp);
             $this->fp = null;
+            return false;
         }
-        return false;
+        @ftruncate($this->fp, 0);
+        @rewind($this->fp);
+        @fwrite($this->fp, (string) getmypid());
+        @fflush($this->fp);
+        return true;
     }
 
     /**
@@ -104,17 +89,4 @@ class CronLock
         $this->release();
     }
 
-    // ---- OS helpers ----
-
-    private static function isPidAlive(int $pid): bool
-    {
-        if ($pid <= 0) {
-            return false;
-        }
-        if (stripos(PHP_OS, 'WIN') === 0) {
-            $out = @shell_exec("tasklist /FI \"PID eq {$pid}\" /NH 2>NUL");
-            return is_string($out) && strpos($out, (string) $pid) !== false;
-        }
-        return @posix_kill($pid, 0);
-    }
 }

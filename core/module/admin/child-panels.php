@@ -163,80 +163,8 @@ if (route(2) === "cancel") {
             throw new DomainException("Invalid panel ID.");
         }
 
-        $conn->beginTransaction();
-        $stmt = $conn->prepare(
-            "SELECT cp.id,
-                    cp.client_id,
-                    cp.panel_status,
-                    cp.panel_price
-             FROM child_panels cp
-             WHERE cp.id = :id
-             FOR UPDATE",
-        );
-        $stmt->execute(["id" => $id]);
-        $panel = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$panel) {
-            throw new DomainException("Panel not found.");
-        }
-        if (
-            !childPanelsCanTransition(
-                (string) $panel["panel_status"],
-                "canceled",
-            )
-        ) {
-            throw new DomainException(
-                "This panel cannot be canceled from its current status.",
-            );
-        }
-
-        $refund = (float) $panel["panel_price"];
-        $updatePanel = $conn->prepare(
-            "UPDATE child_panels
-             SET panel_status = 'canceled',
-                 panel_domain_claim = NULL,
-                 panel_refund_amount = :refund_amount,
-                 panel_refunded_at = NOW()
-             WHERE id = :id",
-        );
-        $updatePanel->execute([
-            "refund_amount" => $refund,
-            "id" => $id,
-        ]);
-
-        $updateClient = $conn->prepare(
-            "UPDATE clients
-             SET balance = balance + :balance_refund,
-                 spent = GREATEST(0, spent - :spent_refund)
-             WHERE client_id = :client_id",
-        );
-        $updateClient->execute([
-            "balance_refund" => $refund,
-            "spent_refund" => $refund,
-            "client_id" => (int) $panel["client_id"],
-        ]);
-
-        if ($updatePanel->rowCount() !== 1 || $updateClient->rowCount() !== 1) {
-            throw new RuntimeException("Cancel and refund failed.");
-        }
-
-        $report = $conn->prepare(
-            "INSERT INTO client_report
-             SET client_id = :client_id,
-                 action = :action,
-                 report_ip = :ip,
-                 report_date = :report_date",
-        );
-        $report->execute([
-            "client_id" => (int) $panel["client_id"],
-            "action" => "Child panel #{$id} canceled and {$refund} refunded.",
-            "ip" => GetIP(),
-            "report_date" => date("Y-m-d H:i:s"),
-        ]);
-        if ($report->rowCount() !== 1) {
-            throw new RuntimeException("Refund audit insert failed.");
-        }
-
-        $conn->commit();
+        require_once __DIR__ . '/../../lib/child_panel_cancellation.php';
+        cancelChildPanel($conn, $id, (string) GetIP());
         $redirectWithFlash("success", "Panel canceled and refunded.");
     } catch (Throwable $e) {
         if ($conn->inTransaction()) {

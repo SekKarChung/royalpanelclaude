@@ -24,7 +24,7 @@ declare(strict_types=1);
 // database suffix/app-name gates keep this isolated from shared/live data.
 
 $root = dirname(__DIR__, 2);
-$manifestPath = __DIR__ . "/.fixture_manifest.json";
+$manifestPath = getenv('THEME_BUILDER_FIXTURE_MANIFEST') ?: __DIR__ . '/.fixture_manifest.json';
 $mode = $argv[1] ?? "--verify";
 
 // The real canonical checksum function keeps fixture checksums in the same
@@ -154,7 +154,7 @@ function readManifest(string $path): array
     return is_array($decoded) ? $decoded : [];
 }
 
-function fixtureCopyDir(string $source, string $target): void
+function fixtureCopyDir(string $source, string $target, bool $staticOnly = false): void
 {
     if (!is_dir($target) && !mkdir($target, 0777, true)) {
         throw new RuntimeException("cannot create " . $target);
@@ -171,7 +171,10 @@ function fixtureCopyDir(string $source, string $target): void
                 mkdir($destination, 0777, true);
             }
         } else {
-            copy($entry->getPathname(), $destination);
+            $extension = strtolower(pathinfo($destination, PATHINFO_EXTENSION));
+            if (!$staticOnly || in_array($extension, ['css','js','woff','woff2','ttf','eot','svg','png','jpg','jpeg','gif','ico','webp','map'], true)) {
+                copy($entry->getPathname(), $destination);
+            }
         }
     }
 }
@@ -180,6 +183,14 @@ function fixtureRemoveDir(string $target): void
 {
     if (!is_dir($target)) {
         return;
+    }
+    $resolved = realpath($target);
+    $allowed = [realpath(dirname(__DIR__, 2) . '/core/temp/client') . DIRECTORY_SEPARATOR . 'FixtureTest', realpath(dirname(__DIR__, 2) . '/public/assets') . DIRECTORY_SEPARATOR . 'FixtureTest'];
+    $workspace = realpath(dirname(__DIR__, 2));
+    $insideWorkspace = $resolved !== false && $workspace !== false &&
+        str_starts_with(strtolower(str_replace('\\', '/', $resolved)) . '/', strtolower(str_replace('\\', '/', $workspace)) . '/');
+    if (!$insideWorkspace || !in_array($resolved, $allowed, true) || basename($resolved) !== 'FixtureTest') {
+        throw new RuntimeException('Refusing fixture cleanup outside the reserved theme directory.');
     }
     $entries = new RecursiveIteratorIterator(
         new RecursiveDirectoryIterator($target, FilesystemIterator::SKIP_DOTS),
@@ -259,6 +270,7 @@ if ($mode === "--cleanup") {
     if (!empty($manifest["asset_dir"])) {
         fixtureRemoveDir($root . "/" . $manifest["asset_dir"]);
     }
+    if (!empty($manifest['public_asset_dir'])) fixtureRemoveDir($root . '/' . $manifest['public_asset_dir']);
     if (is_file($manifestPath)) {
         @unlink($manifestPath);
     }
@@ -500,6 +512,10 @@ if (is_dir($sourceThemeDir)) {
     fixtureRemoveDir($root . "/" . $assetDir);
     fixtureCopyDir($sourceThemeDir, $root . "/" . $assetDir);
     $manifest["asset_dir"] = $assetDir;
+    $publicAssetDir = 'public/assets/' . $theme;
+    fixtureRemoveDir($root . '/' . $publicAssetDir);
+    fixtureCopyDir($sourceThemeDir, $root . '/' . $publicAssetDir, true);
+    $manifest['public_asset_dir'] = $publicAssetDir;
 }
 
 writeManifest($manifestPath, $manifest);

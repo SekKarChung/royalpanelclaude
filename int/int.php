@@ -232,6 +232,7 @@ endif;
 $settings = $conn->prepare("SELECT * FROM settings WHERE id=:id");
 $settings->execute(["id" => 1]);
 $settings = $settings->fetch(PDO::FETCH_ASSOC);
+if (!$settings) { http_response_code(503); exit('Panel installation is incomplete. Run the documented installation procedure.'); }
 
 if (isset($_GET["preview_theme"])) {
     // SECURITY: Validate theme against database to prevent path traversal
@@ -322,60 +323,15 @@ $rateLimitSegment = strtolower((string) strtok($rateLimitPath, '/'));
 $rateLimitExempt = in_array($rateLimitSegment, ['payment', 'toyyib', 'billplz', 'senangpay', 'curlec', 'fiuu'], true);
 $rateLimitBurst = $rateLimitSegment === 'api' ? 600 : 60;
 if (!$isAdmin && !$rateLimitExempt && $clientIp !== "unknown" && $driver !== 'none' && $driver !== 'proxy') {
-    if ($driver === 'redis' && class_exists('Redis')) {
-        try {
-            $redis = new Redis();
-            $redis->connect('127.0.0.1', 6379, 0.5); // 0.5s timeout
-            $key = "rate_limit:" . $clientIp;
-            $current = $redis->get($key);
-            if ($current === false) {
-                $redis->set($key, 1, 60); // TTL 60s
-            } else {
-                $newCount = (int)$current + 1;
-                if ($newCount > $rateLimitBurst) {
-                    @file_put_contents(__DIR__ . "/../logs/rate_limit_debug.log", date('[Y-m-d H:i:s]') . " RATE-LIMIT (REDIS): BLOCKED ip={$clientIp} count={$newCount}\n", FILE_APPEND);
-                    http_response_code(429);
-                    die("Too many requests. Please slow down.");
-                }
-                $redis->incr($key);
-            }
-        } catch (Exception $e) {
-            // Fail silently on Redis connection issues
+    require_once __DIR__ . '/../core/lib/request_rate_limit.php';
+    try {
+        // All application hosts share the same atomic budget and database clock.
+        if ($driver !== 'database') throw new RuntimeException('Use the database limiter or an explicitly configured proxy limiter.');
+        if (!royalpanelDatabaseRateLimit('http:'.($rateLimitSegment === 'api' ? 'api' : 'web'),$clientIp,$rateLimitBurst,2.0)) {
+            http_response_code(429); header('Retry-After: 1'); exit('Too many requests. Please slow down.');
         }
-    } else {
-        // Fallback to database
-        if (!empty($conn)) {
-            try {
-                $checkLimit = $conn->prepare("
-                    SELECT request_count, TIMESTAMPDIFF(SECOND, last_request, NOW()) as secs
-                    FROM rate_limits
-                    WHERE ip_address = :ip
-                ");
-                $checkLimit->execute(["ip" => $clientIp]);
-                $rl = $checkLimit->fetch(PDO::FETCH_ASSOC);
-
-                if ($rl) {
-                    $secs = max(0, (int)$rl["secs"]);
-                    $newCount = max(0, (int)$rl["request_count"] - ($secs * 2)); // Regenerate 2 tokens/sec
-                    $newCount += 1;
-
-                    if ($newCount > $rateLimitBurst) { // Burst capacity: 60 (600 for /api)
-                        @file_put_contents(__DIR__ . "/../logs/rate_limit_debug.log", date('[Y-m-d H:i:s]') . " RATE-LIMIT (DB): BLOCKED ip={$clientIp} count={$newCount}\n", FILE_APPEND);
-                        http_response_code(429);
-                        die("Too many requests. Please slow down.");
-                    }
-
-                    $updLimit = $conn->prepare("UPDATE rate_limits SET request_count = :cnt, last_request = NOW() WHERE ip_address = :ip");
-                    $updLimit->execute(["cnt" => $newCount, "ip" => $clientIp]);
-                } else {
-                    $insLimit = $conn->prepare("INSERT INTO rate_limits (ip_address, request_count) VALUES (:ip, 1)");
-                    $insLimit->execute(["ip" => $clientIp]);
-                    @file_put_contents(__DIR__ . "/../logs/rate_limit_debug.log", date('[Y-m-d H:i:s]') . " RATE-LIMIT (DB): FIRST request from ip={$clientIp}\n", FILE_APPEND);
-                }
-            } catch (Exception $e) {
-                // Fail silently on database failure
-            }
-        }
+    } catch (RuntimeException $e) {
+        http_response_code(503); header('Retry-After: 5'); exit('Service temporarily unavailable. Please retry.');
     }
 }
 

@@ -100,15 +100,15 @@ function ikon(opt) {
         ikon = "<span class=\"fs-twc\"><i class=\"fab fa-twitch\" aria-hidden=\"true\"></i> </span>";
     } else if (opt.indexOf("Zomato") >= 0) {
         ikon = "<span class=\"fs-zom\"><i class=\"fab fa-cutlery\" aria-hidden=\"true\"></i> </span>";
-    } else if (opt.indexOf("Amazon") >= 0) {
+	} else if (opt.indexOf("Amazon") >= 0) {
         ikon = "<span class=\"fs-amaz\"><i class=\"fab fa-amazon\" aria-hidden=\"true\"></i> </span>";
-    } else if (opt.indexOf("Tumblr") >= 0) {
+	} else if (opt.indexOf("Tumblr") >= 0) {
         ikon = "<span class=\"fs-tumb\"><i class=\"fab fa-tumblr-square\" aria-hidden=\"true\"></i> </span>";
-    } else if (opt.indexOf("Yandex") >= 0) {
+	} else if (opt.indexOf("Yandex") >= 0) {
         ikon = "<span class=\"fs-yndx\"><i class=\"fab fa-yoast\" aria-hidden=\"true\"></i> </span>";
-    } else if (opt.indexOf("Linkedin") >= 0) {
+	} else if (opt.indexOf("Linkedin") >= 0) {
         ikon = "<span class=\"fs-lnk\"><i class=\"fab fa-linkedin\" aria-hidden=\"true\"></i> </span>";
-    } else if (opt.indexOf("Yahoo") >= 0) {
+	} else if (opt.indexOf("Yahoo") >= 0) {
         ikon = "<span class=\"fs-yahoo\"><i class=\"fab fa-yahoo\" aria-hidden=\"true\"></i> </span>";
     } else if (opt.indexOf("TikTok") >= 0) {
         ikon = "<span class=\"fs-tiktok\"><i class=\"fa fa-music\" aria-hidden=\"true\"></i> </span>";

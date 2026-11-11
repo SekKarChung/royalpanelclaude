@@ -69,21 +69,6 @@ $(function() {
     $(this).closest('.dropdown').find('.dropdown-toggle').attr('aria-expanded', 'false');
   });
 
-  // Ensure category buttons trigger the filter properly if functioning.js misses it
-  // Skip when NewOrderPage owns the neworder page to avoid duplicate filter handling
-  $(document).on('click', '.services-list-filter', function() {
-    if (window.NewOrderPage && document.getElementById("neworder-page")) {
-      return;
-    }
-    var selectedCategory = $(this).data("category");
-    $('.services-list-filter').removeClass('active');
-    $(this).addClass('active');
-    if (typeof applyFilter === 'function') {
-      applyFilter(selectedCategory);
-    } else {
-      console.error('applyFilter function not found');
-    }
-  });
 });
 
 // ── New order category filter ──

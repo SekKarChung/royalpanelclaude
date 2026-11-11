@@ -5,12 +5,28 @@ test.skip(!storageState, "Set THEME_BUILDER_STORAGE_STATE");
 
 const BUILDER_URL =
   "/admin/appearance/themes/Perfect/builder?page=dashboard&debug=1";
+const LEGACY_GUIDE_URL = BUILDER_URL + "&designer=classic";
+
+// Discard any unsaved draft of the dashboard page before each test, so one test
+// cannot leave changes that change the next test. Uses the builder's own
+// "Revert to published version" action; does nothing when there is no draft.
+test.beforeEach(async ({ page }) => {
+  await page.goto("/admin/appearance/themes/Perfect/builder?page=dashboard&debug=1");
+  await expect(page.locator("#canvasLoader")).toBeHidden();
+  await page.locator("#tbMoreToggle").click();
+  const revert = page.locator("#tbRevert");
+  if (await revert.isEnabled().catch(() => false)) {
+    await revert.click();
+    await page.locator("#bldModalConfirm").click();
+    await expect(page.locator("#canvasLoader")).toBeHidden();
+  }
+});
 
 test.describe.serial("Builder UI/UX redesign smoke", () => {
   test("first-run guide returns until the user chooses how to start", async ({
     page,
   }) => {
-    await page.goto(BUILDER_URL);
+    await page.goto(LEGACY_GUIDE_URL);
     await expect(page.locator("#canvasLoader")).toBeHidden();
     await page.evaluate(() => {
       localStorage.removeItem("royalpanel.builder.welcome.v1");
@@ -45,7 +61,7 @@ test.describe.serial("Builder UI/UX redesign smoke", () => {
   test("choosing the guided tour remembers the first-run choice", async ({
     page,
   }) => {
-    await page.goto(BUILDER_URL);
+    await page.goto(LEGACY_GUIDE_URL);
     await expect(page.locator("#canvasLoader")).toBeHidden();
     await page.evaluate(() => {
       localStorage.removeItem("royalpanel.builder.welcome.v1");
@@ -72,7 +88,7 @@ test.describe.serial("Builder UI/UX redesign smoke", () => {
   test("plain-language chrome: rail, mode pill, checklist, help drawer", async ({
     page,
   }) => {
-    await page.goto(BUILDER_URL);
+    await page.goto(LEGACY_GUIDE_URL);
     await expect(page.locator("#canvasLoader")).toBeHidden();
 
     // Five labelled rail destinations, Add is the default.
@@ -153,7 +169,7 @@ test.describe.serial("Builder UI/UX redesign smoke", () => {
     await page.locator('#builderRail [data-rail-tab="brand"]').click();
     await expect(page.locator("#bldColorDrawer")).toHaveClass(/is-open/);
     await expect(page.locator("#bldColorPresets .bld-color-preset")).toHaveCount(
-      8,
+      10,
     );
 
     await page.locator('#bldColorPresets [data-preset="ocean"]').click();
@@ -169,6 +185,7 @@ test.describe.serial("Builder UI/UX redesign smoke", () => {
   }) => {
     await page.goto(BUILDER_URL);
     await expect(page.locator("#canvasLoader")).toBeHidden();
+    await page.locator('.tb-device[data-device="Desktop"]').click();
     const frame = page.frameLocator("iframe.gjs-frame");
 
     // Collapse the floating checklist so it cannot cover the canvas centre.
@@ -190,15 +207,15 @@ test.describe.serial("Builder UI/UX redesign smoke", () => {
     // so the heading click cannot race the animation.
     await page.waitForTimeout(700);
 
-    await frame
-      .locator('[data-bld-block-id="hero-section"] h1')
-      .last()
-      .click();
-
+    const heroRoots = frame.locator(
+      '[data-bld-origin="custom"][data-bld-block-id="hero-section"]',
+    );
+    await heroRoots.last().click({ position: { x: 4, y: 4 } });
     await expect(page.locator("#friendlyInspector")).toBeVisible();
 
-    // At most three plain-language tabs.
-    await expect(page.locator("#friendlyInspector .fi-tab")).toHaveCount(3);
+    // A section has Design and Settings tabs; text fields are covered by
+    // the direct-editing tests, which select actual text components.
+    await expect(page.locator("#friendlyInspector .fi-tab")).toHaveCount(2);
     await page.locator('[data-fi-tab-btn="design"]').click();
     await expect(
       page.locator('[data-fi-group="spacing"] .fi-preset-pill').first(),
@@ -208,11 +225,9 @@ test.describe.serial("Builder UI/UX redesign smoke", () => {
     ).toBeVisible();
 
     // Cleanup: remove the fixture section and save the restored draft.
-    const heroRoots = frame.locator(
-      '[data-bld-origin="custom"][data-bld-block-id="hero-section"]',
-    );
     const countBeforeDelete = await heroRoots.count();
 
+    await heroRoots.last().click({ position: { x: 4, y: 4 } });
     page.once("dialog", (dialog) => dialog.accept());
     await page.locator("#ftDelete").click();
 

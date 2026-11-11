@@ -258,7 +258,21 @@
     return resultSet;
   }
 
+  // Unregistered icon children inside editable base text belong to the text control.
+  function editableBaseOwner(component) {
+    var attrs = attributes(component);
+    if (attrs["data-bld-node"] || attrs["data-bld-origin"] === "custom") return component;
+    var cursor = component && component.parent && component.parent();
+    while (cursor) {
+      var parentAttrs = attributes(cursor);
+      if (parentAttrs["data-bld-node"] && String(parentAttrs["data-bld-can-content"]) === "1") return cursor;
+      cursor = cursor.parent && cursor.parent();
+    }
+    return component;
+  }
+
   root.ThemeBuilderEditorInteractions = Object.freeze({
+    editableBaseOwner: editableBaseOwner,
     isEditableTarget: isEditableTarget,
     shouldDeleteSelectedComponent: shouldDeleteSelectedComponent,
     isRegisteredSection: isRegisteredSection,

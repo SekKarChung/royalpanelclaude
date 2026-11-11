@@ -64,7 +64,7 @@ if (!function_exists("themeBuilderExtractMarkedFragment")) {
     }
 }
 
-function themeBuilderPreviewData(string $page, string $audience): array
+function themeBuilderPreviewData(string $page, string $audience, string $viewAs = "default"): array
 {
     $page = themeBuilderNormalizePageSlug($page);
     $audience = $audience === "guest" ? "guest" : "auth";
@@ -72,6 +72,24 @@ function themeBuilderPreviewData(string $page, string $audience): array
     $pageData = themeBuilderPreviewPageData($page, $audience);
     $data = array_replace_recursive($base, $pageData);
     themeBuilderAssertPreviewDataContract($page, $data);
+    return themeBuilderApplyViewAs($data, $viewAs);
+}
+
+/**
+ * Designer v2 "View as" (Phase 5.6): sample-data overrides for the builder
+ * preview only. The default view is returned unchanged, so the storefront
+ * and the preview contract tests see exactly the same data as before.
+ */
+function themeBuilderApplyViewAs(array $data, string $viewAs): array
+{
+    $states = [
+        "new" => ["balance" => "0.00", "spent" => "0.00"],
+    ];
+    if (!isset($states[$viewAs]) || !isset($data["user"]) || !is_array($data["user"])) {
+        return $data;
+    }
+    $data["user"]["balance"] = $states[$viewAs]["balance"];
+    $data["user"]["spent"] = $states[$viewAs]["spent"];
     return $data;
 }
 

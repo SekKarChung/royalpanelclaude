@@ -138,23 +138,22 @@ foreach ($smmApiPaths as $path) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. CronLock — STALE_SECONDS / stale takeover
+// 4. CronLock — OS-managed locks
 // ---------------------------------------------------------------------------
-echo "\n--- 3. CronLock Stale Takeover ---\n";
+echo "\n--- 3. CronLock OS-managed Exclusion ---\n";
 
 $cronLockPath = $cronDir . '/cron_lock.php';
 if (file_exists($cronLockPath)) {
     $content = file_get_contents($cronLockPath);
 
     check(
-        strpos($content, 'STALE_SECONDS') !== false,
-        'cron_lock.php: Defines STALE_SECONDS for stale takeover',
+        strpos($content, 'LOCK_EX | LOCK_NB') !== false,
+        'cron_lock.php: Uses a nonblocking exclusive file lock',
     );
 
     check(
-        strpos($content, 'stale') !== false ||
-            strpos($content, 'STALE') !== false,
-        'cron_lock.php: Has stale lock detection and takeover logic',
+        strpos($content, 'posix_kill') === false && strpos($content, 'tasklist') === false,
+        'cron_lock.php: Does not depend on process inspection',
     );
 } else {
     echo "  NOTE: cron_lock.php not found\n";

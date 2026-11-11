@@ -4,42 +4,20 @@ try {
     $merchantId = $extra["merchant_id"];
     $secretKey = $extra["secret_key"];
     $orderId = "SP-" . paymentGenerateCode();
-    $log_file = __DIR__ . "/../../../../error_log.txt";
 
     // Check for empty credentials
     if (empty($merchantId) || empty($secretKey)) {
         $error = 1;
         $errorText =
             "Senangpay configuration is incomplete. Please contact support.";
-        $log_message =
-            date("[Y-m-d H:i:s]") .
-            " Senangpay Error: Configuration is incomplete. Merchant ID or Secret Key is missing.\n";
-        error_log($log_message, 3, $log_file);
+        Logger::error('Payment initiation failed', ['gateway' => 'senangpay', 'event' => 'configuration_missing'], 'app');
     } else {
         // Prepare parameters according to senangPay Open API
         $detail = "Balance_Top_Up";
-        // Determine conversion to MYR
-        $effectiveRate = 1.0;
-        if (
-            isset($extra["exchange_rate"]) &&
-            (float) $extra["exchange_rate"] > 0
-        ) {
-            $effectiveRate = (float) $extra["exchange_rate"];
-        } else {
-            $fromCode = isset($currency["name"])
-                ? $currency["name"]
-                : (function_exists("abcus")
-                    ? abcus("id", $settings["site_currency"], "name")
-                    : "MYR");
-            $toCode = "MYR";
-            if ($fromCode !== $toCode && function_exists("abcus")) {
-                $fromInv = (float) abcus("name", $fromCode, "inverse_value");
-                $toInv = (float) abcus("name", $toCode, "inverse_value");
-                if ($fromInv > 0 && $toInv > 0) {
-                    $effectiveRate = $fromInv / $toInv;
-                }
-            }
-        }
+        // A missing catalogue rate must never become an implicit 1:1 charge.
+        $effectiveRate = paymentGatewayExchangeRate(
+            $conn, (string) ($currency["name"] ?? ''), 'MYR', $extra["exchange_rate"] ?? null
+        );
 
         $pending = paymentCreatePending(
             $conn,
@@ -65,7 +43,7 @@ try {
         $stringToHash = $secretKey . $detail . $amountToCharge . $orderId;
         $hashedString = md5($stringToHash);
 
-        $redirectUrl = "https://app.senangpay.my/payment/" . $merchantId;
+        $redirectUrl = "https://app.senangpay.my/payment/" . rawurlencode((string) $merchantId);
 
         $redirectParams = [
             "detail" => $detail,
@@ -97,12 +75,5 @@ try {
 } catch (Throwable $e) {
     $error = 1;
     $errorText = "Payment processing failed. Please try again later.";
-    error_log(
-        date("[Y-m-d H:i:s]") .
-            " [SENANGPAY] Error: " .
-            $e->getMessage() .
-            "\n",
-        3,
-        __DIR__ . "/../../../../error_log.txt",
-    );
+    Logger::error('Payment initiation failed', ['gateway' => 'senangpay', 'event' => 'initiation_error'], 'app');
 }

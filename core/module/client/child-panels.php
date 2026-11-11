@@ -96,7 +96,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $domain = childPanelsNormalizeDomain($data["domain"]);
     $panelCurrency = $data["panel_currency"];
     $adminUsername = $data["admin_username"];
-    $price = max(0.0, (float) $settings["panel_price"]);
+    $price = (string) $settings["panel_price"];
 
     try {
         if (
@@ -140,19 +140,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         $conn->beginTransaction();
 
-        $clientStmt = $conn->prepare(
-            "SELECT balance, spent, balance_type, debit_limit
-             FROM clients
-             WHERE client_id = :client_id
-             FOR UPDATE",
-        );
-        $clientStmt->execute([
-            "client_id" => (int) $user["client_id"],
-        ]);
-        $lockedClient = $clientStmt->fetch(PDO::FETCH_ASSOC);
-        if (!$lockedClient) {
-            throw new RuntimeException("Client account not found.");
-        }
+        require_once __DIR__ . '/../../lib/child_panel_purchase.php';
+        $wallet = childPanelPurchaseWallet($conn, (int) $user["client_id"], $price);
+        if (!$wallet['affordable']) throw new DomainException($languageArray["error.child.balance"]);
+        if (!$wallet['within_limits']) throw new RuntimeException('Wallet amount exceeds supported limits.');
 
         $existingRequest = $conn->prepare(
             "SELECT id
@@ -167,16 +158,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         ]);
         if ($existingRequest->fetchColumn() !== false) {
             throw new DomainException($languageArray["error.child.duplicate"]);
-        }
-
-        $insufficient =
-            ((int) $lockedClient["balance_type"] === 2 &&
-                $price > (float) $lockedClient["balance"]) ||
-            ((int) $lockedClient["balance_type"] === 1 &&
-                (float) $lockedClient["balance"] - $price <
-                    -1 * (float) $lockedClient["debit_limit"]);
-        if ($insufficient) {
-            throw new DomainException($languageArray["error.child.balance"]);
         }
 
         $insert = $conn->prepare(
@@ -208,20 +189,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
         $lastId = (int) $conn->lastInsertId();
 
-        $balanceUpdate = $conn->prepare(
-            "UPDATE clients
-             SET balance = balance - :balance_price,
-                 spent = spent + :spent_price
-             WHERE client_id = :client_id",
-        );
-        $balanceUpdate->execute([
-            "balance_price" => $price,
-            "spent_price" => $price,
-            "client_id" => (int) $user["client_id"],
-        ]);
-        if ($balanceUpdate->rowCount() !== 1) {
-            throw new RuntimeException("Balance update failed.");
-        }
+        childPanelDebitPurchase($conn, (int) $user["client_id"], $price);
 
         $report = $conn->prepare(
             "INSERT INTO client_report

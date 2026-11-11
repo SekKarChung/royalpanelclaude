@@ -1,6 +1,6 @@
 <?php
 $amount = htmlentities($_POST["payment_amount"]);
-require_once __DIR__ . "/../../lib/paytm/encdec_paytm.php";
+require_once __DIR__ . "/../../../lib/paytm/encdec_paytm.php";
 
 try {
     $icid = $paytmqr_orderid;

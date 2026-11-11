@@ -1,8 +1,12 @@
 <?php
-/** File-backed, single-host atomic attempt budget. All hosts must share an atomic store. */
+require_once __DIR__ . '/request_rate_limit.php';
+/** Production uses shared database budgets; file budgets are development-only. */
 function auth_rate_limit(string $scope, string $identity, int $maximum = 5, int $window = 60): bool
 {
     if ($maximum < 1 || $window < 1) throw new InvalidArgumentException('Invalid rate limit.');
+    $driver = getenv('AUTH_RATE_LIMIT_DRIVER') ?: (getenv('APP_ENV') === 'development' ? 'file' : 'database');
+    if ($driver === 'database') return royalpanelDatabaseRateLimit('auth:'.$scope,$identity,$maximum,$maximum/$window);
+    if ($driver !== 'file' || getenv('APP_ENV') !== 'development') throw new RuntimeException('Unsupported authentication rate-limit driver.');
     // Remove stale bucket files (about 1 in 200 calls). Buckets older than one hour can no longer matter.
     if (random_int(1, 200) === 1) {
         foreach (glob(sys_get_temp_dir() . '/royalpanel_auth_*.json') ?: [] as $stale) {

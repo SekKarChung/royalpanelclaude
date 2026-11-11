@@ -1124,6 +1124,13 @@ if (route(1) == "v2"):
                                 throw new RuntimeException("Balance debit failed — possible race.");
                             }
 
+                            // Read the actual stored balance while the transaction still owns the row lock.
+                            $balanceStmt = $conn->prepare("SELECT balance FROM clients WHERE client_id = :id");
+                            $balanceStmt->execute(["id" => $clientDetail["client_id"]]);
+                            $balanceAfter = $balanceStmt->fetchColumn();
+                            if ($balanceAfter === false) {
+                                throw new RuntimeException("Client account not found after debit.");
+                            }
                             $insert2 = $conn->prepare(
                                 "INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ",
                             );
@@ -1135,9 +1142,9 @@ if (route(1) == "v2"):
                                     " A new order amounting to TL has been placed #" .
                                     $last_id .
                                     " Old Balance: " .
-                                    $clientBalance .
+                                    $lockedClient["balance"] .
                                     " / New Balance:" .
-                                    $clientDetail["balance"],
+                                    $balanceAfter,
                                 "ip" => GetIP(),
                                 "date" => date("Y-m-d H:i:s"),
                             ]);

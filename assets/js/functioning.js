@@ -307,13 +307,6 @@ $(document).ready(function () {
     );
   });
 
-  $("#serv-inp").on("input", function () {
-    var value = $(this).val().toLowerCase();
-    $(".app-mtable tr").filter(function () {
-      $(this).toggle($(this).text().toLowerCase().indexOf(value) > -1);
-    });
-  });
-
   // Initialize and bind the category filter buttons with proper event delegation
   $(document).on("click", ".services-list-filter", function () {
     var selectedCategory = $(this).data("category");

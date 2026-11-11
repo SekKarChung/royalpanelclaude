@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <?php if (isset($adminPageHead)) echo $adminPageHead; ?>
   <meta name="csrf-token" content="<?=htmlspecialchars($_SESSION['csrf_token'] ?? '')?>">
   <base href="<?=site_url()?>">
   <meta charset="utf-8">
@@ -35,7 +36,7 @@
     if (in_array($current_route, ['settings', 'appearance', 'manager']) && route(2)) {
         $page_title .= ' - ' . ucwords(str_replace('-', ' ', route(2)));
     }
-    echo $page_title . (isset($settings['site_name']) ? ' | ' . $settings['site_name'] : '');
+    echo htmlspecialchars($page_title . (isset($settings['site_name']) ? ' | ' . $settings['site_name'] : ''), ENT_QUOTES, 'UTF-8');
   ?></title>
 
   <!-- CSS Stylesheets -->
@@ -45,7 +46,7 @@
   <link rel="stylesheet" href="/assets/css/admin/toastDemo.css">
   <link rel="stylesheet" href="/assets/js/datepicker/css/bootstrap-datepicker3.min.css">
   <link rel="stylesheet" href="/assets/css/admin/tinytoggle.min.css">
-  <link href="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote.min.css" rel="stylesheet">
+  <link href="/assets/third-party/admin/summernote.min.css" rel="stylesheet">
    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-select/1.7.5/css/bootstrap-select.min.css">
    <!-- Bootstrap 3 glyphicons dropped: their font host is not in the CSP font-src allowlist.
         Icon classes resolve through the Font Awesome sheets below instead. -->
@@ -58,7 +59,8 @@
    <link rel="stylesheet" href="/assets/css/admin/services-table.css?v=<?php echo time(); ?>">
 
 <!-- First, add the required dependencies in the head section or before closing body tag -->
-<script src="https://code.jquery.com/jquery-3.3.1.min.js"></script>
+<script src="/assets/third-party/admin/jquery.min.js"></script>
+<script src="/assets/third-party/admin/moment.min.js"></script>
 <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.css" />
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>

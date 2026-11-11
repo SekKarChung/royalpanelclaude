@@ -341,6 +341,7 @@ test.describe.serial("Builder usability V2", () => {
     await expect(modal).toHaveAttribute("aria-hidden", "true");
     await expect(heroes).toHaveCount(countBefore + 1);
 
+    await heroes.last().click({ position: { x: 4, y: 4 } });
     await deleteSelectedAndSave(page);
     await expect(heroes).toHaveCount(countBefore);
   });
@@ -372,9 +373,9 @@ test.describe.serial("Builder usability V2", () => {
     const beforeInsert = frame
       .locator('.bld-insert-line[data-bld-insert-side="before"] .bld-insert-btn')
       .first();
-    await section.hover();
+    await beforeInsert.focus();
     await expect(beforeInsert).toHaveCSS("opacity", "1");
-    await beforeInsert.click();
+    await beforeInsert.press("Enter");
 
     await expect(page.locator("#bldInsertDestination")).toContainText(
       "Add before",
@@ -408,9 +409,9 @@ test.describe.serial("Builder usability V2", () => {
     const afterInsert = frame
       .locator('.bld-insert-line[data-bld-insert-side="after"] .bld-insert-btn')
       .first();
-    await section.hover();
+    await afterInsert.focus();
     await expect(afterInsert).toHaveCSS("opacity", "1");
-    await afterInsert.click();
+    await afterInsert.press("Enter");
 
     await expect(page.locator("#bldInsertDestination")).toContainText(
       "Add at the end of",
@@ -546,7 +547,9 @@ test.describe.serial("Builder usability V2", () => {
     await blockCard(page, "template-pricing-table").click();
     await expect(pricing).toHaveCount(pricingBefore + 1);
 
+    await pricing.last().click({ position: { x: 4, y: 4 } });
     await expect(page.locator("#crumbComponentName")).toHaveText("Pricing Table");
+    await expect(page.locator("#ftDuplicate")).toBeVisible();
     await page.locator("#ftDuplicate").click();
     await expect(pricing).toHaveCount(pricingBefore + 2);
 
@@ -560,9 +563,8 @@ test.describe.serial("Builder usability V2", () => {
     // The original keyed page section stays locked and untouched.
     await expect(keyedSections).toHaveCount(keyedBefore);
 
-    // Cleanup: remove the remaining pricing fixture through its heading.
-    await pricing.last().locator("h2").first().click();
-    await page.waitForTimeout(400);
+    // Select the section itself to expose its floating toolbar.
+    await pricing.last().click({ position: { x: 4, y: 4 } });
     await deleteSelectedAndSave(page);
     await expect(pricing).toHaveCount(pricingBefore);
     expect(unhandledErrors).toEqual([]);

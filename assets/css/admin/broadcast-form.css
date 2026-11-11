@@ -1,0 +1,574 @@
+
+/* ==========================================================================
+   PREMIUM STYLING FOR BROADCAST PAGES WITH SIDE-BY-SIDE PREVIEW
+   ========================================================================== */
+
+.create-broadcast-page {
+    background: #f8fafc;
+    border-radius: 16px;
+    padding: 8px;
+}
+
+.panel-premium-container {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.01);
+    overflow: hidden;
+}
+.panel-premium-header {
+    background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+    padding: 24px;
+    color: #ffffff;
+}
+.panel-title-premium {
+    margin: 0 0 6px 0;
+    font-size: 20px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.panel-subtitle-premium {
+    margin: 0;
+    font-size: 13px;
+    opacity: 0.9;
+}
+.panel-premium-body {
+    padding: 24px;
+}
+
+/* Sections Inside Form */
+.form-section-card {
+    background: #ffffff;
+    border: 1px solid #f1f5f9;
+    border-radius: 12px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.01);
+}
+.section-card-header {
+    background: #f8fafc;
+    border-bottom: 1px solid #f1f5f9;
+    padding: 14px 18px;
+    border-radius: 12px 12px 0 0;
+}
+.section-card-header h5 {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #1e293b;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.section-card-body {
+    padding: 20px;
+}
+
+/* Premium Form Elements */
+.form-group-premium {
+    margin-bottom: 20px;
+}
+.premium-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 8px;
+}
+.required-star {
+    color: #ef4444;
+}
+.optional-tag {
+    font-size: 11px;
+    color: #94a3b8;
+    font-weight: 500;
+}
+.premium-input-field, .premium-select-field {
+    width: 100%;
+    height: 46px;
+    padding: 10px 14px;
+    background: #ffffff;
+    border: 2px solid #e2e8f0;
+    border-radius: 10px;
+    font-size: 13.5px;
+    color: #334155;
+    font-weight: 500;
+    transition: all 0.25s;
+    outline: none;
+}
+.premium-input-field:focus, .premium-select-field:focus {
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+}
+.helper-text {
+    display: block;
+    margin-top: 5px;
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+/* Checkbox Restyling */
+.custom-checkbox-container {
+    display: inline-flex;
+    align-items: center;
+    position: relative;
+    cursor: pointer;
+    user-select: none;
+    margin: 0;
+}
+.custom-checkbox-container input {
+    position: absolute;
+    opacity: 0;
+    cursor: pointer;
+    height: 0;
+    width: 0;
+}
+.checkmark-box {
+    height: 20px;
+    width: 20px;
+    background-color: #ffffff;
+    border: 2px solid #cbd5e1;
+    border-radius: 6px;
+    display: inline-block;
+    margin-right: 10px;
+    position: relative;
+    transition: all 0.2s;
+    flex-shrink: 0;
+}
+.custom-checkbox-container:hover input ~ .checkmark-box {
+    border-color: #94a3b8;
+}
+.custom-checkbox-container input:checked ~ .checkmark-box {
+    background-color: #4f46e5;
+    border-color: #4f46e5;
+}
+.checkmark-box:after {
+    content: "";
+    position: absolute;
+    display: none;
+    left: 6px;
+    top: 2px;
+    width: 5px;
+    height: 10px;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.custom-checkbox-container input:checked ~ .checkmark-box:after {
+    display: block;
+}
+.checkbox-label-text {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.checkbox-help-text {
+    display: block;
+    margin-left: 30px;
+    font-size: 11.5px;
+    color: #64748b;
+    margin-top: 4px;
+}
+
+/* Specific Page Picker List */
+.pages-list-container {
+    max-height: 200px;
+    overflow-y: auto;
+    border: 2px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 8px;
+    background: #fafafa;
+}
+.pages-list-item {
+    padding: 8px;
+    border-bottom: 1px solid #f1f5f9;
+}
+.pages-list-item:last-child {
+    border-bottom: none;
+}
+.label-small .checkbox-label-text {
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+/* Custom Radio Restyling */
+.custom-radio-container {
+    display: flex;
+    align-items: flex-start;
+    position: relative;
+    cursor: pointer;
+    user-select: none;
+    background: #ffffff;
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 16px;
+    transition: all 0.25s;
+    margin: 0;
+}
+.custom-radio-container input {
+    position: absolute;
+    opacity: 0;
+    cursor: pointer;
+}
+.radio-mark {
+    height: 20px;
+    width: 20px;
+    background-color: #ffffff;
+    border: 2px solid #cbd5e1;
+    border-radius: 50%;
+    margin-right: 12px;
+    position: relative;
+    flex-shrink: 0;
+    margin-top: 2px;
+    transition: all 0.2s;
+}
+.custom-radio-container:hover input ~ .radio-mark {
+    border-color: #94a3b8;
+}
+.custom-radio-container input:checked ~ .radio-mark {
+    border-color: #4f46e5;
+    background-color: #4f46e5;
+}
+.radio-mark:after {
+    content: "";
+    position: absolute;
+    display: none;
+    left: 6px;
+    top: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: white;
+}
+.custom-radio-container input:checked ~ .radio-mark:after {
+    display: block;
+}
+.radio-text-wrapper {
+    display: flex;
+    flex-direction: column;
+}
+.radio-title-text {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #1e293b;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.radio-desc-text {
+    font-size: 11.5px;
+    color: #64748b;
+    margin-top: 4px;
+}
+.custom-radio-container input:checked + .radio-mark + .radio-text-wrapper .radio-title-text {
+    color: #4f46e5;
+}
+.custom-radio-container input:checked {
+    border-color: #4f46e5;
+}
+
+/* Action buttons footer */
+.action-footer-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    border-top: 1px solid #f1f5f9;
+    padding-top: 20px;
+}
+.btn-cancel-premium {
+    padding: 12px 24px;
+    border-radius: 10px;
+    border: 2px solid #cbd5e1;
+    color: #475569;
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #ffffff;
+    transition: all 0.2s;
+}
+.btn-cancel-premium:hover {
+    background: #f8fafc;
+    color: #1e293b;
+    border-color: #94a3b8;
+}
+.btn-submit-premium {
+    padding: 12px 26px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+    color: #ffffff;
+    border: none;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.btn-submit-premium:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(79, 70, 229, 0.45);
+}
+
+/* ==========================================
+   LIVE PREVIEW SYSTEM STYLE BLOCK (CYBERPUNK)
+   ========================================== */
+
+.sticky-preview-wrapper {
+    position: sticky;
+    top: 80px;
+    background: #0d1117;
+    border: 1px solid #21262d;
+    border-radius: 14px;
+    padding: 20px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.preview-card-banner {
+    border-bottom: 1px solid #21262d;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+}
+.preview-card-banner h5 {
+    margin: 0 0 4px 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: #58a6ff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.preview-card-banner p {
+    margin: 0;
+    font-size: 11.5px;
+    color: #8b949e;
+}
+
+/* Screen Backdrop Preview Simulator */
+.simulated-viewport-backdrop {
+    height: 480px;
+    background: #020204;
+    border-radius: 10px;
+    border: 2px solid #30363d;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.3s;
+}
+
+/* Backdrop classes */
+.sim-backdrop-dimmed {
+    background-color: rgba(2, 2, 4, 0.75) !important;
+}
+.sim-backdrop-transparent {
+    background-color: rgba(2, 2, 4, 0.3) !important;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.15) 1px, transparent 1px);
+    background-size: 16px 16px;
+}
+.sim-backdrop-none {
+    background-color: #0d1117 !important;
+}
+
+/* SweetAlert Cyberpunk Popup Mock */
+.preview-cyberpunk-popup {
+    background: rgba(10, 10, 10, 0.75);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 2px solid #FCEE0A;
+    box-shadow: 0 0 25px rgba(252, 238, 10, 0.25);
+    width: 92%;
+    max-width: 380px;
+    position: absolute;
+    overflow: visible;
+    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+    clip-path: polygon(
+        0 0,
+        calc(100% - 15px) 0,
+        100% 15px,
+        100% 100%,
+        15px 100%,
+        0 calc(100% - 15px)
+    );
+}
+
+/* Position Classes for Mock Viewport */
+.pos-center { top: 50%; left: 50%; transform: translate(-50%, -50%); }
+.pos-top { top: 20px; left: 50%; transform: translateX(-50%); }
+.pos-top-right { top: 20px; right: 15px; transform: none; }
+.pos-top-left { top: 20px; left: 15px; transform: none; }
+.pos-bottom-right { bottom: 20px; right: 15px; transform: none; }
+
+.preview-cyberpunk-wrapper {
+    position: relative;
+    padding: 28px 20px 20px;
+}
+.preview-corner-accent {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border: 2px solid #FCEE0A;
+}
+.preview-corner-accent.top-left { top: -2px; left: -2px; border-right: none; border-bottom: none; }
+.preview-corner-accent.top-right { top: -2px; right: -2px; border-left: none; border-bottom: none; }
+.preview-corner-accent.bottom-left { bottom: -2px; left: -2px; border-right: none; border-top: none; }
+.preview-corner-accent.bottom-right { bottom: -2px; right: -2px; border-left: none; border-top: none; }
+
+.preview-glow-effect {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 50px;
+    background: radial-gradient(ellipse at top, rgba(252, 238, 10, 0.12) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+/* Icon classes */
+.preview-icon-container {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 15px;
+}
+.preview-icon-container i {
+    font-size: 40px;
+}
+.preview-icon-success { color: #00FF9F; filter: drop-shadow(0 0 10px #00FF9F); }
+.preview-icon-error { color: #FF0055; filter: drop-shadow(0 0 10px #FF0055); }
+.preview-icon-warning { color: #FFB800; filter: drop-shadow(0 0 10px #FFB800); }
+.preview-icon-info { color: #00F0FF; filter: drop-shadow(0 0 10px #00F0FF); }
+.preview-icon-question { color: #FCEE0A; filter: drop-shadow(0 0 10px #FCEE0A); }
+
+/* Title & Description */
+.preview-title {
+    font-size: 16px !important;
+    font-weight: 700 !important;
+    color: #FCEE0A !important;
+    text-transform: uppercase !important;
+    letter-spacing: 2px !important;
+    margin: 0 0 10px 0 !important;
+    text-align: center !important;
+    text-shadow: 1px 1px 0px #FF0055, -1px -1px 0px #00F0FF !important;
+}
+.preview-divider {
+    width: 60px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #FCEE0A, transparent);
+    margin: 10px auto 14px;
+}
+.preview-description {
+    font-size: 12px !important;
+    color: #e2e8f0 !important;
+    line-height: 1.6 !important;
+    text-align: center !important;
+    margin-bottom: 16px !important;
+    max-height: 100px;
+    overflow-y: auto;
+}
+
+/* Confirm and Cancel Buttons inside Cyberpunk Popup Mock */
+.preview-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+}
+.preview-btn-confirm {
+    background: transparent;
+    color: #FCEE0A;
+    border: 2.2px solid #FCEE0A;
+    padding: 6px 16px;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+.preview-btn-confirm:hover {
+    background: #FCEE0A;
+    color: #000000;
+    box-shadow: 0 0 10px rgba(252, 238, 10, 0.5);
+}
+.preview-btn-cancel {
+    background: transparent;
+    color: #A0A0A0;
+    border: 2px solid #333333;
+    padding: 6px 16px;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+.preview-btn-cancel:hover {
+    border-color: #606060;
+    color: #ffffff;
+}
+
+/* Analytics Stats Card on Edit Page */
+.analytics-card-container {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 10px;
+    padding: 16px;
+}
+.analytics-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: #c9d1d9;
+    border-bottom: 1px solid #21262d;
+    padding-bottom: 8px;
+}
+.metric-box {
+    background: #0d1117;
+    border: 1px solid #21262d;
+    border-radius: 8px;
+    padding: 12px 6px;
+}
+.metric-number {
+    display: block;
+    font-size: 18px;
+    font-weight: 700;
+    color: #58a6ff;
+}
+.metric-name {
+    font-size: 11px;
+    color: #8b949e;
+    font-weight: 500;
+    text-transform: uppercase;
+}
+.engagement-summary {
+    background: #0d1117;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: #8b949e;
+}
+.engagement-summary strong {
+    color: #c9d1d9;
+}
+
+
+/* Edit-screen accents and its shorter preview. */
+.edit-broadcast-page .panel-premium-header,
+.edit-broadcast-page .btn-submit-premium { background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); }
+.edit-broadcast-page .premium-input-field:focus,
+.edit-broadcast-page .premium-select-field:focus { border-color: #0284c7; box-shadow: 0 0 0 3px rgba(2,132,199,0.1); }
+.edit-broadcast-page .custom-checkbox-container input:checked ~ .checkmark-box { background-color: #0284c7; border-color: #0284c7; }
+.edit-broadcast-page .custom-radio-container input:checked ~ .radio-mark { background-color: #0284c7; border-color: #0284c7; }
+.edit-broadcast-page .custom-radio-container input:checked + .radio-mark + .radio-text-wrapper .radio-title-text { color: #0284c7; }
+.edit-broadcast-page .custom-radio-container input:checked { border-color: #0284c7; }
+.edit-broadcast-page .btn-submit-premium { box-shadow: 0 4px 12px rgba(2,132,199,0.3); }
+.edit-broadcast-page .btn-submit-premium:hover { box-shadow: 0 6px 18px rgba(2,132,199,0.45); }
+.edit-broadcast-page .simulated-viewport-backdrop { height: 440px; }

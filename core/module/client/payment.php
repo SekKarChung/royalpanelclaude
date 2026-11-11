@@ -53,9 +53,9 @@ if ($method_name == "stripe"):
     $fee = $extra["fee"];
     $currency = $extra["currency"];
 
-    require_once __DIR__ . "/../../lib/stripe/stripe-php/init.php";
+    require_once __DIR__ . "/../../lib/payment_stripe.php";
 
-    \Stripe\Stripe::setApiKey($stripe_secret_key);
+
 
     if (
         $_SERVER["REQUEST_METHOD"] !== "POST" ||
@@ -123,17 +123,11 @@ if ($method_name == "stripe"):
         }
 
         $verifiedCurrency = strtoupper((string) ($session->currency ?? ""));
-        $zeroDecimalCurrencies = [
-            "BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA",
-            "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF",
-        ];
         $minorAmount = (int) ($session->amount_total ?? 0);
-        $verifiedAmount = in_array($verifiedCurrency, $zeroDecimalCurrencies, true)
-            ? (float) $minorAmount
-            : $minorAmount / 100;
         $transactionId = (string) ($session->payment_intent ?? $session_id);
 
         try {
+            $verifiedAmount = paymentStripeVerifiedAmount($verifiedCurrency, $minorAmount);
             paymentComplete(
                 $conn,
                 (int) $payment["payment_id"],

@@ -9,10 +9,10 @@
   height: 100%;
   border: 1px solid var(--highlight);
   clip-path: polygon(
-    0 0,
-    100% 0,
-    100% calc(100% - 20px),
-    calc(100% - 20px) 100%,
+    0 0, 
+    100% 0, 
+    100% calc(100% - 20px), 
+    calc(100% - 20px) 100%, 
     0 100%
   );
   margin-bottom: 1.5rem;
@@ -154,7 +154,7 @@
   .main-top {padding: 70px 0 40px 0!important}
 }
     .lgn-btn {display: none!important}
-
+  
     @media (min-width: 1199.98px) {
       .main-top { padding: 400px 0 40px 0}
       .app-content { margin-top: -300px }

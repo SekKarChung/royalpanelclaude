@@ -28,6 +28,11 @@ if (!function_exists("themeBuilderComponentPropSchema")) {
             "items_count" => ["type" => "int", "min" => 1, "max" => 50],
             "columns" => ["type" => "int", "min" => 1, "max" => 12],
             "show_price" => ["type" => "bool"],
+            "service_ids" => ["type" => "string", "max_length" => 500],
+            "display_style" => ["type" => "string", "max_length" => 20],
+            "price_style" => ["type" => "string", "max_length" => 20],
+            "show_from" => ["type" => "string", "max_length" => 10],
+            "show_until" => ["type" => "string", "max_length" => 10],
             "show_description" => ["type" => "bool"],
             "show_category" => ["type" => "bool"],
             "show_decimals" => ["type" => "bool"],
@@ -105,6 +110,7 @@ if (!function_exists("themeBuilderBlockRegistry")) {
             "feature-cards-row",
             "announcement-banner",
             "stats-banner",
+            "trust-kit",
         ];
 
         $registry = [];

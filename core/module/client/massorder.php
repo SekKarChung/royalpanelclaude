@@ -5,27 +5,14 @@ require_once __DIR__ . "/../../lib/neworder_page.php";
 // Include necessary files and initialize your environment (Twig, DB, etc.)
 error_reporting(E_ALL & ~E_DEPRECATED); ini_set('display_errors', '0'); // log, never display
 ini_set('display_errors', 0);
-// Route PHP errors to project root error_log.txt as requested
-if (!defined('MASSORDER_ERROR_LOG_PATH')) {
-    define('MASSORDER_ERROR_LOG_PATH', __DIR__ . '/../../../error_log.txt');
-}
-ini_set('log_errors', '1');
-ini_set('error_log', MASSORDER_ERROR_LOG_PATH);
-
-// Lightweight JSON-line logger for massorder
+// Use the application logger; do not write order content to web-accessible files.
 if (!function_exists('massorder_log')) {
-function massorder_log(string $level, string $message, array $context = []): void {
-    $entry = [
-        'ts'        => date('c'),
-        'level'     => $level,
-        'message'   => $message,
-        'context'   => $context,
-    ];
-    $line = json_encode($entry, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    if ($line !== false) {
-        error_log($line . PHP_EOL, 3, MASSORDER_ERROR_LOG_PATH);
+    function massorder_log(string $level, string $message, array $context = []): void {
+        unset($context['raw'], $context['parts'], $context['url'], $context['trace']);
+        $method = in_array($level, ['debug', 'info', 'warn', 'error'], true) ? $level : 'info';
+        Logger::$method('Mass order: ' . $message, ['event' => $message] + $context, 'app');
     }
-}}
+}
 
 $title = "Mass Order";
 

@@ -672,6 +672,7 @@ div[class="checkAll-holder"] {
   top: 0;
   left: 100%;
   margin-top: -1px;
+  margin-left: -1px !important; /* Eliminate gap between parent and submenu */
 }
 
 .dropdown-submenu>a:after {
@@ -684,6 +685,107 @@ div[class="checkAll-holder"] {
   border-bottom: 5px solid transparent;
   margin-top: 5px;
   margin-right: -10px;
+}
+
+/* --- BULKBAR MASS ACTIONS: Right arrow icon & gapless submenus --- */
+.bulkbar .dropdown-submenu > a:before,
+.bulkbar__panel .dropdown-submenu > a:before {
+  content: none !important;
+  display: none !important;
+  border: 0 !important;
+  margin: 0 !important;
+  float: none !important;
+}
+
+.bulkbar .dropdown-submenu > a,
+.bulkbar__panel .dropdown-submenu > a {
+  position: relative !important;
+  display: block !important;
+  padding-left: 16px !important;
+  padding-right: 28px !important;
+  cursor: pointer !important;
+}
+
+.bulkbar .dropdown-submenu > a:after,
+.bulkbar__panel .dropdown-submenu > a:after,
+.bulkbar .dropdown-submenu > a::after,
+.bulkbar__panel .dropdown-submenu > a::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute !important;
+  right: 12px !important;                  /* Display on right side */
+  left: auto !important;                   /* Clear theme left: 9px */
+  top: 50% !important;                     /* Center vertically */
+  bottom: auto !important;
+  transform: translateY(-50%) !important;  /* Center vertically, remove rotate(180deg) */
+  width: 0 !important;
+  height: 0 !important;
+  border-top: 4px solid transparent !important;
+  border-bottom: 4px solid transparent !important;
+  border-right: 0 !important;
+  border-left: 5px solid #555 !important;  /* ► Right arrow */
+  float: none !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+  opacity: .85 !important;
+  z-index: 9999 !important;
+}
+
+.bulkbar .dropdown-submenu:hover > a:after,
+.bulkbar__panel .dropdown-submenu:hover > a:after,
+.bulkbar .dropdown-submenu:hover > a::after,
+.bulkbar__panel .dropdown-submenu:hover > a::after,
+.bulkbar .dropdown-submenu.open > a:after,
+.bulkbar__panel .dropdown-submenu.open > a:after,
+.bulkbar .dropdown-submenu.open > a::after,
+.bulkbar__panel .dropdown-submenu.open > a::after,
+.bulkbar .dropdown-submenu > a:hover:after,
+.bulkbar__panel .dropdown-submenu > a:hover:after,
+.bulkbar .dropdown-submenu > a:hover::after,
+.bulkbar__panel .dropdown-submenu > a:hover::after {
+  border-left-color: #262626 !important;
+  opacity: 1 !important;
+}
+
+/* Submenu positioning: flush to right, NO GAP, with hover bridge */
+.bulkbar .dropdown-submenu > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu > .dropdown-menu {
+  position: absolute !important;
+  top: 0 !important;
+  left: 100% !important;
+  right: auto !important;
+  margin-top: -1px !important;
+  margin-left: -1px !important;            /* Flush with parent: removes the gap */
+  border-radius: 0 4px 4px 4px !important;
+  display: none;
+  min-width: 160px;
+  z-index: 3001 !important;
+}
+
+/* Invisible hover bridge to prevent hover loss when mouse moves between menu and submenu */
+.bulkbar .dropdown-submenu > .dropdown-menu::before,
+.bulkbar__panel .dropdown-submenu > .dropdown-menu::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  left: -10px;
+  width: 12px;
+  display: block;
+}
+
+.bulkbar .dropdown-submenu:hover > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu:hover > .dropdown-menu,
+.bulkbar .dropdown-submenu.open > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu.open > .dropdown-menu {
+  display: block !important;
+}
+
+.bulkbar,
+.bulkbar__panel,
+.bulkbar__panel .dropdown,
+.bulkbar__panel .dropdown .dropdown-menu {
+  overflow: visible !important;
 }
 
 /* Fix submenus inside .action-list dropdown */
@@ -869,7 +971,7 @@ ini_set('error_log', 'php_errors.log');
                       <li><a class="bulk-assign-category" style="cursor:pointer">Assign Category…</a></li>
 
                       <li class="dropdown-submenu">
-                        <a tabindex="-1">Drip-feed</a>
+                        <a tabindex="-1" class="dropdown_menu" role="button" aria-haspopup="true" aria-expanded="false">Drip-feed</a>
                         <ul class="dropdown-menu">
                           <li><a class="bulk-drip" data-value="2">Enable for all</a></li>
                           <li><a class="bulk-drip" data-value="1">Disable for all</a></li>
@@ -877,7 +979,7 @@ ini_set('error_log', 'php_errors.log');
                       </li>
 
                       <li class="dropdown-submenu">
-                        <a tabindex="-1">Sort by</a>
+                        <a tabindex="-1" class="dropdown_menu" role="button" aria-haspopup="true" aria-expanded="false">Sort by</a>
                         <ul class="dropdown-menu">
                           <li><a class="bulk-sort" data-order="asc">Rate (low to high)</a></li>
                           <li><a class="bulk-sort" data-order="desc">Rate (high to low)</a></li>
@@ -1281,7 +1383,7 @@ foreach($serviceList as $category => $services):
 
 
 
-<?php include 'footer.php'; ?>
+<?php $deferAdminDocumentClose = true; include 'footer.php'; ?>
 
 
 
@@ -2497,3 +2599,6 @@ $(document).ready(function() {
   to { transform: rotate(360deg); }
 }
 </style>
+
+</body>
+</html>

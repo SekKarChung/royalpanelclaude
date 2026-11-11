@@ -12,10 +12,7 @@ $successText = '';
 // No-op stubs to neutralize any remaining logging calls
 if (!function_exists('pm_log')) {
     function pm_log($event, $payload = []) {
-        $base = defined('PATH') ? PATH : realpath(__DIR__ . '/../../..');
-        $logFile = $base . '/error_log.txt';
-        $logLine = date('Y-m-d H:i:s') . " [pm_settings] " . $event . ' ' . json_encode($payload, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) . PHP_EOL;
-        @file_put_contents($logFile, $logLine, FILE_APPEND);
+        Logger::info('Payment method settings', ['event' => $event] + (is_array($payload) ? $payload : []), 'app');
     }
 }
 if (!function_exists('sm_log')) { function sm_log($event, $payload = []) { /* no-op */ } }
@@ -263,8 +260,9 @@ if (route(2) == "general"):
         if ($deleteColumn !== null) {
             // S-ADM-06: POST-only mutation; the CSRF token must not travel in a URL.
             if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
-                || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
-                || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+                || !is_string($_POST["csrf_token"] ?? null) || !is_string($_SESSION["csrf_token"] ?? null)
+                || $_POST["csrf_token"] === '' || $_SESSION["csrf_token"] === ''
+                || !hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"])) {
                 $_SESSION["client"]["data"] = [
                     "error" => 1,
                     "errorText" => "Invalid CSRF token.",
@@ -671,7 +669,7 @@ elseif( route(2) == "site_count" ):
 
     if ($access):
         if($_POST):
-            if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || $_SESSION["csrf_token"] !== $_POST["csrf_token"]):
+            if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || (!is_string($_SESSION["csrf_token"] ?? null) || !is_string($_POST["csrf_token"] ?? null) || !hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"]))):
                 $_SESSION["client"]["data"]["error"] = 1;
                 $_SESSION["client"]["data"]["errorText"] = "Invalid CSRF token.";
                 header("Location:" . site_url("admin/settings/site_count"));
@@ -752,15 +750,6 @@ elseif (route(2) == "payment-methods"):
     $access = $user["access"]["payments"];
     if ($access):
 
-        // (p)ayment (m)ethod logger
-        if (!function_exists('pm_log')) {
-            function pm_log($event, $payload = []) {
-                $base = defined('PATH') ? PATH : realpath(__DIR__ . '/../../..');
-                $logFile = $base . '/error_log.txt';
-                $logLine = date('Y-m-d H:i:s') . " [pm_settings] " . $event . ' ' . json_encode($payload, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) . PHP_EOL;
-                @file_put_contents($logFile, $logLine, FILE_APPEND);
-            }
-        }
         pm_log('init', ['route'=>route(3)]); // Do not log POST body - contains payment credentials
 
         if (route(3) == "edit" && $_POST):
@@ -768,7 +757,7 @@ elseif (route(2) == "payment-methods"):
             pm_log('edit_request', ['id'=>$id, 'post_keys'=>array_keys($_POST)]);
 
             // CSRF validation
-            if (!isset($_POST['csrf_token']) || !isset($_SESSION['csrf_token']) || $_POST['csrf_token'] !== $_SESSION['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || !isset($_SESSION['csrf_token']) || (!is_string($_POST['csrf_token'] ?? null) || !is_string($_SESSION['csrf_token'] ?? null) || !hash_equals($_POST['csrf_token'], $_SESSION['csrf_token']))) {
                 pm_log('edit_csrf_fail', ['id'=>$id]);
                 echo json_encode(["s" => "error", "m" => "Invalid CSRF token"]);
                 exit();
@@ -876,7 +865,7 @@ elseif (route(2) == "payment-methods"):
             $type = isset($_POST["type"]) ? (string)$_POST["type"] : '';
             $token = isset($_POST["csrf_token"]) ? $_POST["csrf_token"] : null;
 
-            if (empty($token) || !isset($_SESSION['csrf_token']) || $token !== $_SESSION['csrf_token']) {
+            if (empty($token) || !isset($_SESSION['csrf_token']) || (!is_string($token) || !is_string($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $token))) {
                 pm_log('type_csrf_fail', ['id'=>$id]);
                 if (function_exists('currency_log')) { currency_log('type_csrf_fail', ['id'=>$id]); }
                 echo "0";
@@ -980,7 +969,7 @@ elseif (route(2) == "payment-bonuses"):
     if ($access):
         if (route(3) == "new" && $_POST):
             // CSRF validation
-            if (!isset($_POST['csrf_token']) || !isset($_SESSION['csrf_token']) || $_POST['csrf_token'] !== $_SESSION['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || !isset($_SESSION['csrf_token']) || (!is_string($_POST['csrf_token'] ?? null) || !is_string($_SESSION['csrf_token'] ?? null) || !hash_equals($_POST['csrf_token'], $_SESSION['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid CSRF token.", "s" => "error"]);
                 exit();
             }
@@ -1033,7 +1022,7 @@ elseif (route(2) == "payment-bonuses"):
             exit();
         elseif (route(3) == "edit" && $_POST):
             // CSRF validation
-            if (!isset($_POST['csrf_token']) || !isset($_SESSION['csrf_token']) || $_POST['csrf_token'] !== $_SESSION['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || !isset($_SESSION['csrf_token']) || (!is_string($_POST['csrf_token'] ?? null) || !is_string($_SESSION['csrf_token'] ?? null) || !hash_equals($_POST['csrf_token'], $_SESSION['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid CSRF token.", "s" => "error"]);
                 exit();
             }
@@ -1083,8 +1072,9 @@ elseif (route(2) == "payment-bonuses"):
         elseif (route(3) == "delete"):
             // S-ADM-06: POST-only mutation; the CSRF token must not travel in a URL.
             if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
-                || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
-                || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+                || !is_string($_POST["csrf_token"] ?? null) || !is_string($_SESSION["csrf_token"] ?? null)
+                || $_POST["csrf_token"] === '' || $_SESSION["csrf_token"] === ''
+                || !hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"])) {
                 echo json_encode(["t" => "error", "m" => "Invalid CSRF token.", "s" => "error"]);
                 exit();
             }
@@ -1143,7 +1133,7 @@ elseif (route(2) == "providers"):
 
         if (route(3) == "new" && $_POST):
             // CSRF protection
-            if (!isset($_POST['csrf_token']) || $_SESSION["csrf_token"] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION["csrf_token"] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION["csrf_token"], $_POST['csrf_token']))) {
                 $error = 1;
                 $errorText = "CSRF token is invalid.";
                 $icon = "error";
@@ -1321,7 +1311,7 @@ elseif (route(2) == "providers"):
             $id = route(4);
 
             // CSRF protection
-            if (!isset($_POST['csrf_token']) || $_SESSION["csrf_token"] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION["csrf_token"] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION["csrf_token"], $_POST['csrf_token']))) {
                 $error = 1;
                 $errorText = "CSRF token is invalid.";
                 $icon = "error";
@@ -1454,7 +1444,7 @@ elseif (route(2) == "providers"):
             exit();
         elseif (route(3) == "delete"):
             $id = route(4);
-            if (!isset($_POST['csrf_token']) || $_SESSION["csrf_token"] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION["csrf_token"] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION["csrf_token"], $_POST['csrf_token']))) {
                 $error = 1;
                 $icon = "error";
                 $errorText = "CSRF token is invalid.";
@@ -1664,8 +1654,9 @@ elseif (route(2) == "alert"):
         if (route(3) == 'on' || route(3) == 'off')
         {
             if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
-                || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
-                || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+                || !is_string($_POST["csrf_token"] ?? null) || !is_string($_SESSION["csrf_token"] ?? null)
+                || $_POST["csrf_token"] === '' || $_SESSION["csrf_token"] === ''
+                || !hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"])) {
                 http_response_code(403);
                 exit;
             }
@@ -1690,7 +1681,7 @@ elseif (route(2) == "alert"):
 
         if ($_POST):
             // Validate CSRF token
-            if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION['csrf_token'] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
                 $_SESSION["alert_settings_error"] = true;
                 $_SESSION["alert_settings_error_message"] = "Invalid CSRF token.";
                 header("Location:" . site_url("admin/settings/alert"));
@@ -1787,7 +1778,7 @@ elseif (route(2) == "modules"):
         endif;
 
         if (route(3) == "module_child" && $_POST):
-            if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION['csrf_token'] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid security token.", "s" => "error"]);
                 exit();
             }
@@ -1841,7 +1832,7 @@ elseif (route(2) == "modules"):
             exit();
 
         elseif (route(3) == "module_balance" && $_POST):
-            if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION['csrf_token'] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid security token.", "s" => "error"]);
                 exit();
             }
@@ -1883,7 +1874,7 @@ elseif (route(2) == "modules"):
             exit();
 
         elseif (route(3) == "module_cache" && $_POST):
-            if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION['csrf_token'] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid security token.", "s" => "error"]);
                 exit();
             }
@@ -1925,7 +1916,7 @@ elseif (route(2) == "modules"):
             exit();
 
         elseif (route(3) == "ref" && $_POST):
-            if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION['csrf_token'] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid security token.", "s" => "error"]);
                 exit();
             }
@@ -1971,7 +1962,7 @@ elseif (route(2) == "modules"):
             exit();
 
         elseif (route(3) == "module_level" && $_POST):
-            if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION['csrf_token'] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid security token.", "s" => "error"]);
                 exit();
             }
@@ -2013,7 +2004,7 @@ elseif (route(2) == "modules"):
             exit();
 
         elseif (route(3) == "module_updates" && $_POST):
-            if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION['csrf_token'] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid security token.", "s" => "error"]);
                 exit();
             }
@@ -2033,7 +2024,7 @@ elseif (route(2) == "modules"):
             exit();
 
         elseif (route(3) == "module_google_signin" && $_POST):
-            if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION['csrf_token'] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid security token.", "s" => "error"]);
                 exit();
             }
@@ -2058,7 +2049,7 @@ elseif (route(2) == "modules"):
             exit();
 
         elseif (route(3) == "module_invoices" && $_POST):
-            if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION['csrf_token'] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid security token.", "s" => "error"]);
                 exit();
             }
@@ -2115,7 +2106,7 @@ elseif (route(2) == "modules"):
             exit();
 
         elseif (route(3) == "module_completed_orders" && $_POST):
-            if (!isset($_POST['csrf_token']) || $_SESSION['csrf_token'] !== $_POST['csrf_token']) {
+            if (!isset($_POST['csrf_token']) || (!is_string($_SESSION['csrf_token'] ?? null) || !is_string($_POST['csrf_token'] ?? null) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
                 echo json_encode(["t" => "error", "m" => "Invalid security token.", "s" => "error"]);
                 exit();
             }
@@ -2164,125 +2155,32 @@ elseif (route(2) == "modules"):
 
             // S-ADM-06: module enable/disable is a POST mutation with a body token.
             if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
-                || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
-                || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+                || !is_string($_POST["csrf_token"] ?? null) || !is_string($_SESSION["csrf_token"] ?? null)
+                || $_POST["csrf_token"] === '' || $_SESSION["csrf_token"] === ''
+                || !hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"])) {
                 // Log potential CSRF attempt
                 sm_log('csrf_attempt', ['action' => 'module_toggle', 'module_id' => $id, 'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown']);
                 header("Location:" . site_url("admin/settings/modules"));
                 exit();
             }
 
-            if (route(3) == "enable"):
-                $status = 2;
-            elseif (route(3) == "disable"):
-                $status = 1;
-            endif;
-
-            if ($id == 2 && $status == 2):
-                $update = $conn->prepare("UPDATE settings SET panel_selling=:panel_selling WHERE id=:id ");
-                $update = $update->execute(array(
-                    "panel_selling" => 2,
-                    "id" => 1
-                ));
-            elseif ($id == 2 && $status == 1):
-                $update = $conn->prepare("UPDATE settings SET panel_selling=:panel_selling WHERE id=:id ");
-                $update = $update->execute(array(
-                    "panel_selling" => 1,
-                    "id" => 1
-                ));
-            elseif ($id == 3 && $status == 2):
-                $update = $conn->prepare("UPDATE settings SET free_balance=:free_balance WHERE id=:id ");
-                $update = $update->execute(array(
-                    "free_balance" => 2,
-                    "id" => 1
-                ));
-            elseif ($id == 3 && $status == 1):
-                $update = $conn->prepare("UPDATE settings SET free_balance=:free_balance WHERE id=:id ");
-                $update = $update->execute(array(
-                    "free_balance" => 1,
-                    "id" => 1
-                ));
-            elseif ($id == 4 && $status == 2):
-                $update = $conn->prepare("UPDATE settings SET ticket_system=:ticket_system WHERE id=:id ");
-                $update = $update->execute(array(
-                    "ticket_system" => 2,
-                    "id" => 1
-                ));
-            elseif ($id == 4 && $status == 1):
-                $update = $conn->prepare("UPDATE settings SET ticket_system=:ticket_system WHERE id=:id ");
-                $update = $update->execute(array(
-                    "ticket_system" => 1,
-                    "id" => 1
-                ));
-            elseif ($id == 1 && $status == 2):
-                $update = $conn->prepare("UPDATE settings SET referral=:referral WHERE id=:id ");
-                $update = $update->execute(array(
-                    "referral" => 2,
-                    "id" => 1
-                ));
-            elseif ($id == 1 && $status == 1):
-                $update = $conn->prepare("UPDATE settings SET referral=:referral WHERE id=:id ");
-                $update = $update->execute(array(
-                    "referral" => 1,
-                    "id" => 1
-                ));
-            elseif ($id == 6 && $status == 2):
-                $update = $conn->prepare("UPDATE settings SET cache=:cache WHERE id=:id ");
-                $update = $update->execute(array(
-                    "cache" => 2,
-                    "id" => 1
-                ));
-            elseif ($id == 6 && $status == 1):
-                $update = $conn->prepare("UPDATE settings SET cache=:cache WHERE id=:id ");
-                $update = $update->execute(array(
-                    "cache" => 1,
-                    "id" => 1
-                ));
-            elseif ($id == 5 && $status == 2):
-                $update = $conn->prepare("UPDATE settings SET guard_system_status=:guard_system_status WHERE id=:id ");
-                $update = $update->execute(array(
-                    "guard_system_status" => 2,
-                    "id" => 1
-                ));
-            elseif ($id == 5 && $status == 1):
-                $update = $conn->prepare("UPDATE settings SET guard_system_status=:guard_system_status WHERE id=:id ");
-                $update = $update->execute(array(
-                    "guard_system_status" => 1,
-                    "id" => 1
-                ));
-            endif;
-
-            if ($id == 10):
-                $updateSettings = $conn->prepare("UPDATE settings SET google = :status WHERE id = 1");
-                $updateSettings->execute(["status" => $status]);
-            endif;
-
-            // Validate module ID exists in database
-            $moduleCheck = $conn->prepare("SELECT id FROM modules WHERE id = :id LIMIT 1");
-            $moduleCheck->execute(['id' => $id]);
-            if (!$moduleCheck->fetch()) {
-                sm_log('invalid_module_id', ['id' => $id, 'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown']);
-                header("Location:" . site_url("admin/settings/modules"));
-                exit();
+            $action = route(3);
+            if (!in_array($action, ['enable', 'disable'], true) || !is_scalar($id) || !ctype_digit((string) $id) || (int) $id < 1) {
+                http_response_code(400);
+                exit('Invalid module action.');
             }
-
-            $update = $conn->prepare("UPDATE modules SET status=:status WHERE id=:id");
-            $update = $update->execute(array(
-                "id" => $id,
-                "status" => $status
-            ));
-
-            // Log to audit table
-            $auditLog = $conn->prepare("INSERT INTO module_audit (module_id, module_name, action, admin_id, ip_address, old_status, new_status) VALUES (:mid, :mname, :action, :aid, :ip, :old, :new)");
-            $auditLog->execute([
-                'mid' => $id,
-                'mname' => 'Module #' . $id,
-                'action' => ($status == 2) ? 'enabled' : 'disabled',
-                'aid' => $_SESSION['user'] ?? 0,
-                'ip' => $_SERVER['REMOTE_ADDR'] ?? null,
-                'old' => ($status == 1) ? 2 : 1,
-                'new' => $status
-            ]);
+            require_once PATH . '/core/lib/admin_module_status.php';
+            try {
+                updateAdminModuleStatus($conn, (int) $id, $action === 'enable' ? 2 : 1, (int) ($_SESSION['user'] ?? 0), $_SERVER['REMOTE_ADDR'] ?? null);
+            } catch (InvalidArgumentException $e) {
+                sm_log('invalid_module_id', ['id' => $id, 'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown']);
+                http_response_code(404);
+                exit('Module not found.');
+            } catch (Throwable $e) {
+                sm_log('module_toggle_failed', ['module_id' => $id]);
+                http_response_code(500);
+                exit('Unable to update module.');
+            }
 
         endif;
     endif;
@@ -2297,7 +2195,7 @@ elseif (route(2) == "integrations"):
     if ($access):
 
         if ($_POST) {
-            if (!isset($_POST["csrf_token"]) || $_POST["csrf_token"] != $_SESSION["csrf_token"]) {
+            if (!is_string($_POST["csrf_token"] ?? null) || !is_string($_SESSION["csrf_token"] ?? null) || !hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"])) {
                 $error = 1;
                 $errorText = "CSRF token mismatch.";
                 $icon = "error";
@@ -2838,7 +2736,7 @@ elseif (route(2) == "integrations"):
         endif;
 
         if (route(3) == "seo" && $_POST):
-            if (!isset($_POST["csrf_token"]) || $_POST["csrf_token"] != $_SESSION["csrf_token"]) {
+            if (!is_string($_POST["csrf_token"] ?? null) || !is_string($_SESSION["csrf_token"] ?? null) || !hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"])) {
 
                 $error = 1;
                 $errorText = "CSRF token is invalid.";
@@ -2988,8 +2886,9 @@ elseif (route(2) == "integrations"):
 
             // S-ADM-06: integration toggles are POST mutations with a body token.
             if (($_SERVER["REQUEST_METHOD"] ?? "GET") !== "POST"
-                || empty($_POST["csrf_token"]) || empty($_SESSION["csrf_token"])
-                || !hash_equals((string) $_SESSION["csrf_token"], (string) $_POST["csrf_token"])) {
+                || !is_string($_POST["csrf_token"] ?? null) || !is_string($_SESSION["csrf_token"] ?? null)
+                || $_POST["csrf_token"] === '' || $_SESSION["csrf_token"] === ''
+                || !hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"])) {
                 sm_log('csrf_reject', ['action' => 'integration_toggle', 'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown']);
                 header("Location:" . site_url("admin/settings/integrations"));
                 exit;
@@ -3034,7 +2933,7 @@ elseif (route(2) == "integrations"):
             if (route(3) == "edit"):
                 if ($_POST):
                     // CSRF protection for subject edit
-                    if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || $_POST["csrf_token"] !== $_SESSION["csrf_token"]) {
+                    if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || (!is_string($_POST["csrf_token"] ?? null) || !is_string($_SESSION["csrf_token"] ?? null) || !hash_equals($_POST["csrf_token"], $_SESSION["csrf_token"]))) {
                         $_SESSION["client"]["data"]["error"] = 1;
                         $_SESSION["client"]["data"]["errorText"] = "Invalid CSRF token. Please try again.";
                         header("Location:" . site_url("admin/settings/subject"));
@@ -3127,7 +3026,7 @@ elseif (route(2) == "integrations"):
 
                 if ($_POST):
                     // CSRF protection for subject create
-                    if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || $_POST["csrf_token"] !== $_SESSION["csrf_token"]) {
+                    if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || (!is_string($_POST["csrf_token"] ?? null) || !is_string($_SESSION["csrf_token"] ?? null) || !hash_equals($_POST["csrf_token"], $_SESSION["csrf_token"]))) {
                         $_SESSION["client"]["data"]["error"] = 1;
                         $_SESSION["client"]["data"]["errorText"] = "Invalid CSRF token. Please try again.";
                         header("Location:" . site_url("admin/settings/subject"));
@@ -3188,7 +3087,7 @@ elseif (route(2) == "integrations"):
 
             elseif (route(3) == "delete" && $_SERVER['REQUEST_METHOD'] === 'POST'):
                 // CSRF protection for subject delete
-                if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || $_POST["csrf_token"] !== $_SESSION["csrf_token"]) {
+                if (!isset($_POST["csrf_token"]) || !isset($_SESSION["csrf_token"]) || (!is_string($_POST["csrf_token"] ?? null) || !is_string($_SESSION["csrf_token"] ?? null) || !hash_equals($_POST["csrf_token"], $_SESSION["csrf_token"]))) {
                     $_SESSION["client"]["data"]["error"] = 1;
                     $_SESSION["client"]["data"]["errorText"] = "Invalid CSRF token. Please try again.";
                     header("Location:" . site_url("admin/settings/subject"));

@@ -163,8 +163,8 @@ try {
 // (order_error is cleared too: a previous provider error must not pin a crashed claim forever)
 $conn->exec("
   UPDATE orders
-     SET order_detail = 'cronpending',
-         order_error  = '-'
+     SET order_detail = 'submission_uncertain',
+         order_error  = 'abandoned_submission_claim'
    WHERE order_detail = 'cronprocessing'
      AND last_check < DATE_SUB(NOW(), INTERVAL 5 MINUTE)
      AND subscriptions_type = '1'
@@ -503,6 +503,8 @@ foreach ($orders as $order) {
         $errorText = is_array($get_order ?? null) ? (string) ($get_order["error"] ?? "") : "";
         $ambiguousFailure = $order_id === "" && (
             $httpCode === 0 || $httpCode >= 500 || stripos($errorText, "curl error") !== false
+            || !is_array($get_order ?? null) || trim($errorText) === ''
+            || !empty($get_order['_outcome_uncertain'])
         );
         $newDetail = $order_id !== ""
             ? ""
@@ -532,7 +534,7 @@ foreach ($orders as $order) {
         $ok = $update_order->execute([
             "start" => $start_count,
             "error" => $error,
-            "orderid" => $order_id,
+            "orderid" => $order_id === "" ? 0 : $order_id,
             "detail" => $newDetail,
             "api_charge" => $api_charge,
             "api_currencycharge" => $currencycharge,
@@ -568,7 +570,7 @@ foreach ($orders as $order) {
             "UPDATE orders
              SET order_detail = CASE
                      WHEN last_error + 1 >= 3 THEN 'retry_exhausted'
-                     ELSE 'cronpending'
+                     ELSE 'submission_uncertain'
                  END,
                  order_error = CASE
                      WHEN last_error + 1 >= 3 THEN 'provider_retry_exhausted'

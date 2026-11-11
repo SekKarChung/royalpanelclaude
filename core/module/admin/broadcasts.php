@@ -1,6 +1,6 @@
 <?php
 
-  if( empty($user["access"]["broadcasts"]) || !$user["access"]["broadcasts"] ):
+  if( (empty($user["access"]["broadcasts"]) || !$user["access"]["broadcasts"]) && empty($user["access"]["admins"]) ):
     header("Location:".site_url("admin"));
     exit();
   endif;

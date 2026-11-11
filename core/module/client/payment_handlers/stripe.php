@@ -3,7 +3,6 @@
 // Stripe initiator – creates a Checkout Session and redirects.
 // Balance credit happens exclusively through the signed webhook in payment.php.
 
-$log_file = __DIR__ . '/../../../../error_log.txt';
 
 $extraConf = json_decode($method['method_extras'], true);
 $secretKey = $extraConf['stripe_secret_key'] ?? '';
@@ -11,11 +10,11 @@ $secretKey = $extraConf['stripe_secret_key'] ?? '';
 if (empty($secretKey)) {
     $error = 1;
     $errorText = 'Stripe configuration is incomplete. Please contact support.';
-    error_log(date('[Y-m-d H:i:s]') . " Stripe Error: Missing secret key\n", 3, $log_file);
+    Logger::error('Stripe configuration missing', ['event' => 'missing_secret_key'], 'app');
 } else {
-    require_once __DIR__ . '/../../lib/stripe/stripe-php/init.php';
+    require_once __DIR__ . '/../../../lib/payment_stripe.php';
 
-    \Stripe\Stripe::setApiKey($secretKey);
+    $stripeClient = paymentStripeClient($extraConf);
 
     $gatewayCurrency = strtolower(trim((string) ($extraConf['currency'] ?? 'usd')));
     try {
@@ -29,10 +28,7 @@ if (empty($secretKey)) {
         return;
     }
     $gatewayCharge = (float)$amounts['charged'] * $effectiveRate;
-    $zeroDecimalCurrencies = ['bif','clp','djf','gnf','jpy','kmf','krw','mga','pyg','rwf','ugx','vnd','vuv','xaf','xof','xpf'];
-    $unitAmount = in_array($gatewayCurrency, $zeroDecimalCurrencies, true)
-        ? (int) round($gatewayCharge)
-        : (int) round($gatewayCharge * 100);
+    $unitAmount = paymentStripeMinorUnits($gatewayCharge, $gatewayCurrency);
 
     if ($unitAmount < 1) {
         $error = 1;
@@ -40,9 +36,7 @@ if (empty($secretKey)) {
         return;
     }
 
-    $actualGatewayAmount = in_array($gatewayCurrency, $zeroDecimalCurrencies, true)
-        ? (float) $unitAmount
-        : $unitAmount / 100;
+    $actualGatewayAmount = paymentStripeVerifiedAmount($gatewayCurrency, $unitAmount);
 
     $gatewayReference = 'STR-' . paymentGenerateCode();
     $pending = paymentCreatePending(
@@ -60,14 +54,15 @@ if (empty($secretKey)) {
     // Persist the exact amount Stripe receives after minor-unit rounding so the
     // signed webhook can compare like-for-like (especially for JPY-style currencies).
     $conn->prepare(
-        'UPDATE payments SET payment_gateway_amount=:amount WHERE payment_id=:id'
+        'UPDATE payments SET payment_gateway_amount=:amount, payment_expected_minor=:minor WHERE payment_id=:id'
     )->execute([
         'amount' => number_format($actualGatewayAmount, 4, '.', ''),
+        'minor' => $unitAmount,
         'id' => $pending['payment_id'],
     ]);
 
     try {
-        $session = \Stripe\Checkout\Session::create([
+        $session = $stripeClient->checkout->sessions->create([
             'payment_method_types' => ['card'],
             'line_items' => [[
                 'price_data' => [
@@ -104,6 +99,6 @@ if (empty($secretKey)) {
         ]);
         $error = 1;
         $errorText = 'Could not create Stripe checkout. Please try again later.';
-        error_log(date('[Y-m-d H:i:s]') . " Stripe API Error: " . $e->getMessage() . "\n", 3, $log_file);
+        Logger::error('Stripe request failed', ['event' => 'provider_error'], 'app');
     }
 }

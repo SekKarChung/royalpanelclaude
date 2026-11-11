@@ -48,8 +48,6 @@ export default function () {
     return;
   }
   const csrfToken = csrfMatch[1];
-  const setCookieHeaders = loginPageResp.headers['Set-Cookie'] || '';
-  const sessionCookie = setCookieHeaders.split(';')[0];
 
   // Step 2: POST login
   const postStart = Date.now();
@@ -60,28 +58,20 @@ export default function () {
   }, {
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
-      'Cookie': sessionCookie,
     },
     timeout: '10s',
+    redirects: 0,
   });
   const postElapsed = Date.now() - postStart;
   loginLatency.add(postElapsed);
 
-  // Check if login succeeded (302 redirect = success)
-  const success = check(loginResp, {
-    'login accepted': (r) => r.status === 302 || r.status === 200,
-  });
-
-  loginSuccessRate.add(success);
-
-  // If login succeeded, briefly visit dashboard
-  if (success && loginResp.headers['Set-Cookie']) {
-    const authCookie = loginResp.headers['Set-Cookie'].split(';')[0] || sessionCookie;
-    http.get(`${BASE}/`, {
-      headers: { 'Cookie': authCookie },
-      timeout: '5s',
-    });
+  // An HTML 200 login form can carry an error; it is never proof of authentication.
+  let authenticated = false;
+  if (loginResp.status === 302 || loginResp.status === 303) {
+    authenticated = http.get(`${BASE}/orders`, { redirects: 0, timeout: '5s' }).status === 200;
   }
+  const success = check(authenticated, { 'login authenticated': (value) => value === true });
+  loginSuccessRate.add(success);
 
   // Think time between login attempts (users don't login continuously)
   sleep(Math.random() * 3 + 1);

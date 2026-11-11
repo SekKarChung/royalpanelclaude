@@ -7,6 +7,7 @@
            <?php if (isset($error) && $error): ?>
           <div class="alert alert-danger "><?php echo $errorText; ?></div>
         <?php endif; ?>
+<link rel="stylesheet" href="/assets/css/admin/tables.css?v=20261112">
 <style>
 /* ======= CLIENTS TOOLBAR — matching orders page ======= */
 .clients-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 15px; }
@@ -66,36 +67,11 @@ th a.sort-header:hover { color: inherit; text-decoration: none; }
    ORDERS TABLE — CLEAN BASE
    ========================= */
 
-.table.order-table {
-  table-layout: fixed;
-  width: 100%;
-  font-size: 13px;
-  border-collapse: collapse;
-  color: #212529;
-  word-wrap: break-word;
-  overflow-wrap: break-word;
-}
 
-.table.order-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  background: #f8f9fa;
-  padding: 10px 10px;
-  border-bottom: 2px solid #dee2e6;
-  text-align: left;
-  vertical-align: middle;
-}
 
-.table.order-table th,
-.table.order-table td {
-  padding: 8px 10px;
-  vertical-align: top;
-  line-height: 1.35;
-  word-wrap: break-word;
-  overflow-wrap: break-word;
-  white-space: normal;
-}
+
+
+
 
 @media (max-width: 1200px){
   .table.order-table { font-size: 12.5px; }
@@ -237,6 +213,79 @@ th a.sort-header:hover { color: inherit; text-decoration: none; }
   .table.order-table th:nth-child(1), .table.order-table td:nth-child(1) { width: 50px !important; min-width: 50px !important; }
   .btn-xs { font-size: 10px; padding: 3px 6px; }
 }
+
+/* ======= TOTALS (SHOW / HIDE TOTALS - IMAGES 3 & 4) ======= */
+.clients-totals-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  margin: 14px 0 16px 0;
+  cursor: pointer;
+  user-select: none;
+}
+.clients-totals-divider::before,
+.clients-totals-divider::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px solid #e0e0e0;
+}
+.clients-totals-divider span {
+  padding: 0 18px;
+  color: #8c8c8c;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  transition: color 0.15s ease;
+}
+.clients-totals-divider:hover span {
+  color: #337ab7;
+}
+.clients-totals-divider:hover::before,
+.clients-totals-divider:hover::after {
+  border-bottom-color: #bdbdbd;
+}
+
+.clients-totals-box {
+  margin: 12px 0 18px 0;
+  background: #ffffff;
+}
+.clients-totals-header {
+  background-color: #ecf1f7;
+  color: #507fb9;
+  text-align: center;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  border-radius: 4px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.clients-totals-header:hover {
+  background-color: #e0e9f3;
+  color: #337ab7;
+}
+.clients-totals-body {
+  padding: 12px 8px 4px 8px;
+}
+.clients-totals-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  font-size: 15px;
+}
+.clients-totals-label {
+  color: #666;
+  font-weight: 400;
+}
+.clients-totals-value {
+  color: #333;
+  font-weight: 500;
+  font-size: 15px;
+}
 </style>
 
 <div class="clients-toolbar">
@@ -301,6 +350,29 @@ th a.sort-header:hover { color: inherit; text-decoration: none; }
       </form>
    </div>
 </div>
+
+<!-- Totals Divider (Show totals - Image 3) -->
+<div class="clients-totals-divider" id="clientsTotalsDivider" title="Click to show totals">
+   <span>SHOW TOTALS</span>
+</div>
+
+<!-- Totals Box (Hide totals & values - Image 4) -->
+<div class="clients-totals-box" id="clientsTotalsBox" style="display: none;">
+   <div class="clients-totals-header" id="btnHideTotals" title="Click to hide totals">
+      HIDE TOTALS
+   </div>
+   <div class="clients-totals-body">
+      <div class="clients-totals-row">
+         <span class="clients-totals-label">Total user balance</span>
+         <span class="clients-totals-value"><?php echo htmlspecialchars($displayTotalBalance ?? "0.00", ENT_QUOTES, 'UTF-8'); ?></span>
+      </div>
+      <div class="clients-totals-row">
+         <span class="clients-totals-label">Total user spent</span>
+         <span class="clients-totals-value"><?php echo htmlspecialchars($displayTotalSpent ?? "0.00", ENT_QUOTES, 'UTF-8'); ?></span>
+      </div>
+   </div>
+</div>
+
     <div class="table-responsive orders-table-wrap">
         <table class="table order-table">
           <colgroup>
@@ -360,11 +432,10 @@ th a.sort-header:hover { color: inherit; text-decoration: none; }
                   Actions <span class="caret"></span>
                 </button>
                 <ul class="dropdown-menu">
-                  <li><a class="bulkorder" data-type="active">Activate All</a></li>
-                  <li><a class="bulkorder" data-type="deactive">Suspend All</a></li>
-                  <li><a class="bulkorder" data-type="del_price">Reset All Discounts</a></li>
-                  <li role="separator" class="divider"></li>
-                  <li><a class="bulkorder" data-type="delete">Delete All</a></li>
+                  <li><a class="bulkorder" data-type="deactive">Suspend all</a></li>
+                  <li><a class="bulkorder" data-type="active">Activate all</a></li>
+                  <li><a class="bulkorder" data-type="del_price">Delete custom rates</a></li>
+                  <li><a class="bulkorder" data-type="copy_price">Copy rates from user</a></li>
                 </ul>
               </div>
             </div>
@@ -687,6 +758,30 @@ $(document).on('click', '.status-dropdown-menu', function(e) {
 
 // ---- Bulk checkbox + bulkbar logic ----
 $(document).ready(function() {
+  // ---- Totals toggle (Show / Hide - Images 3 & 4) ----
+  var totalsKey = 'royalpanel_clients_totals_visible';
+  var isTotalsVisible = localStorage.getItem(totalsKey) === '1';
+  if (isTotalsVisible) {
+    $('#clientsTotalsDivider').hide();
+    $('#clientsTotalsBox').show();
+  } else {
+    $('#clientsTotalsDivider').show();
+    $('#clientsTotalsBox').hide();
+  }
+
+  $('#clientsTotalsDivider').on('click', function() {
+    $('#clientsTotalsDivider').hide();
+    $('#clientsTotalsBox').slideDown(150);
+    localStorage.setItem(totalsKey, '1');
+  });
+
+  $('#btnHideTotals').on('click', function() {
+    $('#clientsTotalsBox').slideUp(150, function() {
+      $('#clientsTotalsDivider').fadeIn(150);
+    });
+    localStorage.setItem(totalsKey, '0');
+  });
+
   function updateBatchOperations() {
     var checkedCount = $('input.selectOrder:checked').length;
 
@@ -711,6 +806,63 @@ $(document).ready(function() {
     updateBatchOperations();
   });
 
+  // Open "Copy custom rates" modal (Image 2)
+  function openCopyCustomRatesModal(selectedIds) {
+    var $modal = $('#modalDiv');
+    $modal.find('#modalTitle').text('Copy custom rates');
+    $modal.find('#modalContent').html(
+      '<div class="modal-body text-center" style="padding:40px 20px;">' +
+      '<i class="fa fa-spinner fa-spin fa-3x text-muted" aria-hidden="true"></i>' +
+      '<p style="margin-top:15px;color:#777;">Loading users...</p>' +
+      '</div>'
+    );
+    $modal.modal('show');
+
+    var csrfToken = $('meta[name="csrf-token"]').attr('content') ||
+                    $('input[name="csrf_token"]').val() ||
+                    '<?php echo $_SESSION["csrf_token"] ?? ""; ?>';
+
+    $.ajax({
+      url: '<?php echo site_url("admin/ajax_data"); ?>',
+      type: 'POST',
+      data: {
+        action: 'copy_price',
+        ids: selectedIds,
+        csrf_token: csrfToken
+      },
+      dataType: 'json',
+      success: function(response) {
+        if (response && response.content) {
+          if (response.title) {
+            $modal.find('#modalTitle').text(response.title);
+          }
+          $modal.find('#modalContent').html(response.content);
+        } else {
+          var err = (response && response.error) ? response.error : 'Failed to load user data.';
+          $modal.find('#modalContent').html(
+            '<div class="modal-body"><div class="alert alert-danger">' + err + '</div></div>' +
+            '<div class="modal-footer" style="text-align:left;border-top:none;"><button type="button" class="btn btn-default" data-dismiss="modal">Close</button></div>'
+          );
+        }
+      },
+      error: function(xhr, status, error) {
+        var err = 'An error occurred while loading the modal.';
+        if (xhr && xhr.responseJSON && (xhr.responseJSON.error || xhr.responseJSON.message)) {
+          err = xhr.responseJSON.error || xhr.responseJSON.message;
+        } else if (xhr && xhr.responseText) {
+          try {
+            var parsed = JSON.parse(xhr.responseText);
+            if (parsed.error || parsed.message) err = parsed.error || parsed.message;
+          } catch(e) {}
+        }
+        $modal.find('#modalContent').html(
+          '<div class="modal-body"><div class="alert alert-danger">' + err + '</div></div>' +
+          '<div class="modal-footer" style="text-align:left;border-top:none;"><button type="button" class="btn btn-default" data-dismiss="modal">Close</button></div>'
+        );
+      }
+    });
+  }
+
   // Bulk action click handler
   $(document).on('click', '.bulkorder', function(e) {
     e.preventDefault();
@@ -726,13 +878,18 @@ $(document).ready(function() {
       return;
     }
 
+    if (actionType === 'copy_price') {
+      openCopyCustomRatesModal(selectedIds);
+      return;
+    }
+
     var confirmText = null;
-    if (actionType === 'delete') {
-      confirmText = 'Are you sure you want to delete ' + selectedIds.length + ' client(s)? This action cannot be undone.';
-    } else if (actionType === 'del_price') {
-      confirmText = 'Remove every custom price for ' + selectedIds.length + ' client(s)? This cannot be undone.';
+    if (actionType === 'del_price') {
+      confirmText = 'Delete custom rates for ' + selectedIds.length + ' client(s)? This cannot be undone.';
     } else if (actionType === 'deactive') {
       confirmText = 'Suspend ' + selectedIds.length + ' client(s)? They will not be able to place orders.';
+    } else if (actionType === 'active') {
+      confirmText = 'Activate ' + selectedIds.length + ' client(s)?';
     }
     if (confirmText && !confirm(confirmText)) {
       return;

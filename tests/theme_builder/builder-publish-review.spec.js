@@ -310,9 +310,11 @@ test.describe.serial("Go-live review and publish batch (audit Step 28)", () => {
     await openBuilder(page);
     await openReview(page);
 
-    await expect(page.locator("#bldGoLiveConfirm")).toHaveText("Already live");
+    await expect(page.locator("#bldGoLiveConfirm")).toHaveText("No changes to publish");
     await expect(page.locator("#bldGoLiveConfirm")).toBeDisabled();
-    await expect(page.locator("#bldGoLiveList")).toBeHidden();
+    await expect(page.locator("#bldGoLiveList")).toBeVisible();
+    await expect(page.locator("#bldGoLiveList")).toContainText("No unpublished items");
+    await expect(page.locator("#bldGoLiveList li")).toHaveCount(0);
 
     // Even a forced activation must not send a publish request.
     await page.evaluate(() => {
@@ -539,9 +541,9 @@ test.describe.serial("Go-live review and publish batch (audit Step 28)", () => {
     await expect(page.locator("#bldGoLiveConfirm")).toBeEnabled({
       timeout: 15000,
     });
-    await expect(page.locator("#bldGoLiveList")).toContainText(
-      "Brand colours",
-    );
+    await expect(page.locator("#bldGoLiveList")).toContainText("Site style");
+    await expect(page.locator("#bldGoLiveList")).toContainText("Across your website");
+    await expect(page.locator("#bldGoLiveConfirm")).toHaveText("Publish 1 item");
 
     await page.locator("#bldGoLiveConfirm").click();
     await expect.poll(() => state.settingsPublishes.length).toBe(1);
@@ -679,11 +681,11 @@ test.describe.serial("Go-live review and publish batch (audit Step 28)", () => {
     await expect(page.locator("#bldGoLiveConfirm")).toBeEnabled({
       timeout: 15000,
     });
-    // Three-step first-time guide shows above the review.
-    await expect(page.locator("#bldGoLiveFirst")).toBeVisible();
-    await expect(page.locator("#bldGoLiveFirst")).toContainText(
-      "Your first time going live",
-    );
+    // Guided mode uses the frozen item list and comparison as its guide.
+    await expect(page.locator("#bldGoLiveFirst")).toBeHidden();
+    await expect(page.locator("#bldGoLiveTitle")).toHaveText("Review your changes");
+    await expect(page.locator("#bldGoLiveList")).toContainText("Items included in this publish");
+    await expect(page.locator("#bldGoLiveConfirm")).toHaveText("Publish 1 item");
 
     await page.locator("#bldGoLiveConfirm").click();
     await expect.poll(() => state.publishes.length).toBe(1);
@@ -705,5 +707,20 @@ test.describe.serial("Go-live review and publish batch (audit Step 28)", () => {
     // The guide never returns for later publishes.
     await openReview(page);
     await expect(page.locator("#bldGoLiveFirst")).toBeHidden();
+  });
+  test("review labels shared and site-wide scope from frozen pending items", async ({ page }) => {
+    await installFixtures(page, {
+      pages: {
+        header: { publishedChecksum: "header-old" },
+        dashboard: { publishedChecksum: "dashboard-old" }
+      }
+    });
+    await openBuilder(page);
+    await openReview(page);
+    await expect(page.locator("#bldGoLiveList")).toContainText("Shared header");
+    await expect(page.locator("#bldGoLiveList")).toContainText("Page layout:");
+    await expect(page.locator("#bldGoLiveList input[type='checkbox']")).toHaveCount(0);
+    await expect(page.locator("#bldGoLiveList")).toContainText("Items publish one at a time");
+    await page.locator("#bldGoLiveCancel").click();
   });
 });

@@ -1,10 +1,7 @@
 RewriteEngine On
 # SECURITY: Hide server version information
 ServerSignature Off
-# mark cron requests
-SetEnvIfNoCase Request_URI "^/core/module/client/cron/" IS_CRON=1
-# short-circuit rewrites for cron path
-RewriteRule ^core/module/client/cron/ - [E=IS_CRON:1,END]
+# Scheduled jobs run through CLI and must not bypass the internal-directory block.
 
 # ------------------------------------------------------------------
 # 2. SECURITY FILTERS / BLOCK POTENTIAL MALICIOUS REQUESTS
@@ -13,7 +10,6 @@ RewriteRule ^core/module/client/cron/ - [E=IS_CRON:1,END]
 # ------------------------------------------------------------------
 
 # BLOCK suspicious query strings or request URIs
-RewriteCond %{ENV:IS_CRON} !1
 RewriteCond %{QUERY_STRING} (\|%3E) [NC,OR]
 RewriteCond %{QUERY_STRING} base64_encode.*\(.*\) [OR]
 RewriteCond %{QUERY_STRING} (\<|%3C).*script.*(\>|%3E) [NC,OR]
@@ -33,7 +29,6 @@ RewriteCond %{REQUEST_METHOD} !^POST$
 RewriteRule ^ - [F]
 
 # A second set of suspicious query checks
-RewriteCond %{ENV:IS_CRON} !1
 RewriteCond %{QUERY_STRING} base64_encode.*\(.*\) [OR]
 RewriteCond %{QUERY_STRING} (\<|%3C).*script.*(\>|%3E) [NC,OR]
 RewriteCond %{QUERY_STRING} GLOBALS(=|\[|\%[0-9A-Z]{0,2}) [OR]
@@ -42,7 +37,6 @@ RewriteCond %{REQUEST_METHOD} !^POST$
 RewriteRule ^(.*)$ index.php [F,L]
 
 # BLOCK malicious user agents or suspicious characters
-RewriteCond %{ENV:IS_CRON} !1
 RewriteCond %{REQUEST_URI} !^/api/v2/?$ [NC]
 RewriteCond %{REQUEST_URI} !^/(payment|toyyib|billplz|senangpay|curlec|fiuu)(/|$) [NC]
 RewriteCond %{HTTP_USER_AGENT} ^$ [OR]
@@ -65,7 +59,6 @@ RewriteRule .* - [F]
 # ------------------------------------------------------------------
 # 3. FORCE HTTPS (301 Redirect if not using HTTPS)
 # ------------------------------------------------------------------
-RewriteCond %{ENV:IS_CRON} !1
 RewriteCond %{HTTPS} off
 # Skip HTTPS redirect for local development environments
 RewriteCond %{HTTP_HOST} !^localhost [NC]
@@ -80,20 +73,21 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 # ------------------------------------------------------------------
 
 # Block internal directories entirely
-RewriteRule ^int(/.*)?$     - [F,L]
-RewriteRule ^core(/.*)?$    - [F,L]
-RewriteRule ^logs(/.*)?$    - [F,L]
-RewriteRule ^tests(/.*)?$   - [F,L]
-RewriteRule ^(backups|artifacts|test-results|node_modules|\.pnpm-store)(/.*)?$ - [F,L]
-RewriteRule ^(_test_reports|prune_orphan_client_links|copy_theme_assets|dev_router)\.php$ - [F,L]
-RewriteRule ^[^/]+\.(json|md|bat|ps1|cjs|py)$ - [F,L]
-RewriteRule ^\.cron_locks(/.*)?$ - [F,L]
+RewriteRule ^int(/.*)?$     - [F,L,NC]
+RewriteRule ^core(/.*)?$    - [F,L,NC]
+RewriteRule ^logs(/.*)?$    - [F,L,NC]
+RewriteRule ^tests(/.*)?$   - [F,L,NC]
+RewriteRule ^(private|backups|artifacts|test-results|node_modules|tools|db|docs|\.pnpm-store)(/.*)?$ - [F,L,NC]
+RewriteRule ^assets/images/bank_payments(/.*)?$ - [F,L,NC]
+RewriteRule ^(_test_reports|prune_orphan_client_links|copy_theme_assets|dev_router)\.php$ - [F,L,NC]
+RewriteRule ^[^/]+\.(json|md|bat|ps1|cjs|py)$ - [F,L,NC]
+RewriteRule ^\.cron_locks(/.*)?$ - [F,L,NC]
 
 # Block uploads directory (served via authenticated /tickets/download/<id>)
-RewriteRule ^uploads(/.*)?$ - [F,L]
+RewriteRule ^uploads(/.*)?$ - [F,L,NC]
 
 # Block backup files, dotfiles, and cron state files
-RewriteRule \.(bak|backup|old|orig|dist|sql|env|log)$ - [F,L]
+RewriteRule \.(bak|backup|old|orig|dist|sql|env|log|txt|phtml|pht|phps|phar|inc|pem|key)$ - [F,L,NC]
 RewriteRule \.php\.backup$ - [F,L]
 RewriteRule (^|/)\.          - [F,L]
 
@@ -101,10 +95,13 @@ RewriteRule (^|/)\.          - [F,L]
 RewriteRule ^composer\.(json|lock)$ - [F,L]
 RewriteRule ^package(-lock)?\.json$ - [F,L]
 
+# Only the front controllers may be executed directly.
+RewriteRule ^(?!index\.php$|public/index\.php$).*\.php$ - [F,L,NC]
+
 # ------------------------------------------------------------------
 # 4b. ALLOW DIRECT ACCESS TO EXISTING FILES
 #     If a file or directory actually exists, do NOT rewrite it.
-#     This is critical for letting massorder.php be accessed directly.
+#     Direct application PHP scripts remain blocked above.
 # ------------------------------------------------------------------
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
@@ -161,7 +158,6 @@ Header always set Access-Control-Allow-Origin "*"
 # 9. IP DENY RULES
 # ------------------------------------------------------------------
 # instead of: deny from 206.81.18.165 etc.
-RewriteCond %{ENV:IS_CRON} !1
 RewriteCond %{REMOTE_ADDR} ^(206\.81\.18\.165|138\.201\.139\.18|94\.130\.89\.159)$
 RewriteRule ^ - [F]
 

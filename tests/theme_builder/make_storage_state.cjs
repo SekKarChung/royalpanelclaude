@@ -6,8 +6,10 @@ const { chromium } = require("@playwright/test");
 
 const base = process.argv[2] || "http://127.0.0.1:8005";
 const out = process.argv[3] || ".e2e_builder_storage_state.json";
-const user = process.env.ADMIN_USER || "admin";
-const pass = process.env.ADMIN_PASS || "admin123";
+const user = process.env.ADMIN_USER;
+const pass = process.env.ADMIN_PASS;
+
+if (!user || !pass) throw new Error("ADMIN_USER and ADMIN_PASS must be explicitly configured.");
 
 (async () => {
   const browser = await chromium.launch();
@@ -37,7 +39,17 @@ const pass = process.env.ADMIN_PASS || "admin123";
     try { await start.click({ timeout: 2000 }); } catch (e) {}
   }
   await page.waitForTimeout(500);
+  // The guided workspace does not open the welcome guide, so mark it seen here
+  // so later pages in this session do not open it over the controls under test.
+  await page.evaluate(() => { try { window.localStorage.setItem("royalpanel.builder.welcome.v1", "1"); } catch (error) {} });
   await ctx.storageState({ path: out });
+  const state = await ctx.storageState();
+  const csrfResponse = await ctx.request.get(base + "/admin/appearance/themes/Perfect/builder/csrf");
+  if (!csrfResponse.ok()) throw new Error("Unable to prepare authenticated release fixture");
+  const csrf = (await csrfResponse.json()).token;
+  require("node:fs").writeFileSync(out + ".auth.json", JSON.stringify({
+    cookie: state.cookies.map(cookie => cookie.name + "=" + cookie.value).join("; "), csrf,
+  }), { mode: 0o600 });
   await browser.close();
   if (errors.length) {
     console.error("PAGE_ERRORS_DURING_LOGIN:", errors.join(" | "));

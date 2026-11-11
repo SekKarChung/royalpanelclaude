@@ -10,7 +10,7 @@ $amount = htmlentities($_POST["payment_amount"]);
 
         $payment_amount = ($amount + ($amount * $extra["fee"] / 100));
 
-        require_once __DIR__ . '/../../lib/paypal/autoload.php';
+        require_once __DIR__ . '/../../../lib/paypal/autoload.php';
 
         $clientId = $extra['clientId']; 
         $clientSecret = $extra['clientSecret'];

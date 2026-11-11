@@ -1,6 +1,15 @@
 <?php
 declare(strict_types=1);
 
+/** A missing or ambiguous reservation type cannot safely be refunded or submitted. */
+function scheduledOrdersIsSubscription(array $payload): bool
+{
+    if (!array_key_exists('is_subscription', $payload) || !is_bool($payload['is_subscription'])) {
+        throw new RuntimeException('Scheduled order reservation type is missing or invalid; manual review required.');
+    }
+    return $payload['is_subscription'];
+}
+
 /** Helpers shared by the order form and scheduled-order pages. */
 function scheduledOrdersModuleEnabled($conn): bool
 {
@@ -15,11 +24,11 @@ function scheduledOrdersModuleEnabled($conn): bool
 function scheduledOrdersParseDateTime(string $value, string $timezone = ''): ?string
 {
     $value = trim($value);
-    error_log('[SCHEDULED-LIB] ParseDateTime — input="' . $value . '" timezone="' . $timezone . '"');
+    error_log('[SCHEDULED-LIB] Validating schedule');
     try {
         $timezoneObject = $timezone !== '' ? new DateTimeZone($timezone) : new DateTimeZone(date_default_timezone_get());
     } catch (Throwable $exception) {
-        error_log('[SCHEDULED-LIB] ParseDateTime — INVALID timezone "' . $timezone . '": ' . $exception->getMessage());
+        error_log('[SCHEDULED-LIB] Invalid timezone');
         return null;
     }
     $date = DateTimeImmutable::createFromFormat('!Y-m-d\\TH:i', $value, $timezoneObject);
@@ -58,9 +67,9 @@ function scheduledOrdersCreate(
     $clientId = (int) $user['client_id'];
     $normalisedLink = (string) ($payload['normalized_link'] ?? '');
     $serviceId = (int) $service['service_id'];
-    $isSubscription = !empty($payload['is_subscription']);
+    $isSubscription = scheduledOrdersIsSubscription($payload);
 
-    error_log('[SCHEDULED-LIB] Create — START: client_id=' . $clientId . ' service_id=' . $serviceId . ' charge=' . $charge . ' scheduled_for=' . $scheduledFor . ' is_subscription=' . ($isSubscription ? 'true' : 'false') . ' request_key_prefix=' . substr($requestKey, 0, 8) . '...');
+    error_log('[SCHEDULED-LIB] Create client_id=' . $clientId . ' service_id=' . $serviceId);
 
     $conn->beginTransaction();
     error_log('[SCHEDULED-LIB] Create — BEGIN transaction');
@@ -74,7 +83,19 @@ function scheduledOrdersCreate(
             error_log('[SCHEDULED-LIB] Create — client_id=' . $clientId . ' NOT FOUND');
             throw new RuntimeException('client_not_found');
         }
-        error_log('[SCHEDULED-LIB] Create — client locked: balance=' . (float) $client['balance'] . ' balance_type=' . $client['balance_type'] . ' debit_limit=' . (float) $client['debit_limit']);
+        error_log('[SCHEDULED-LIB] Client locked');
+
+        $existingStmt = $conn->prepare('SELECT schedule_id, service_id, order_url_norm, scheduled_for, expected_charge, payload FROM scheduled_orders WHERE client_id = :client_id AND request_key = :request_key LIMIT 1');
+        $existingStmt->execute(['client_id' => $clientId, 'request_key' => $requestKey]);
+        $existing = $existingStmt->fetch(PDO::FETCH_ASSOC);
+        if ($existing) {
+            $existingPayload = json_decode((string) $existing['payload'], true);
+            if ((int)$existing['service_id'] !== $serviceId || (string)$existing['order_url_norm'] !== $normalisedLink || (string)$existing['scheduled_for'] !== $scheduledFor || (string)$existing['expected_charge'] !== sprintf('%.8F', $charge) || !is_array($existingPayload) || $existingPayload != $payload) {
+                throw new DomainException('request_key_conflict');
+            }
+            $conn->commit();
+            return (int)$existing['schedule_id'];
+        }
 
         if (!empty($service['deny_duplicates']) || !empty($service['instagram_second'])) {
             error_log('[SCHEDULED-LIB] Create — duplicate check enabled (deny_duplicates=' . (!empty($service['deny_duplicates']) ? 'true' : 'false') . ' instagram_second=' . (!empty($service['instagram_second']) ? 'true' : 'false') . ')');
@@ -99,7 +120,7 @@ function scheduledOrdersCreate(
                 'dup_url_b' => $normalisedLink,
             ]);
             if ($duplicate->fetchColumn() !== false) {
-                error_log('[SCHEDULED-LIB] Create — DUPLICATE detected for url=' . $normalisedLink);
+                error_log('[SCHEDULED-LIB] Duplicate detected');
                 throw new DomainException('duplicate_order');
             }
             error_log('[SCHEDULED-LIB] Create — duplicate check passed');
@@ -111,7 +132,7 @@ function scheduledOrdersCreate(
             $insufficient = ((int) $client['balance_type'] === 2 && $charge > (float) $client['balance']) ||
                 ((int) $client['balance_type'] === 1 && (float) $client['balance'] - $charge < -1 * (float) $client['debit_limit']);
             if ($insufficient) {
-                error_log('[SCHEDULED-LIB] Create — INSUFFICIENT BALANCE: charge=' . $charge . ' balance=' . (float) $client['balance'] . ' balance_type=' . $client['balance_type'] . ' debit_limit=' . (float) $client['debit_limit']);
+                error_log('[SCHEDULED-LIB] Insufficient balance');
                 throw new DomainException('insufficient_balance');
             }
             error_log('[SCHEDULED-LIB] Create — balance check passed');
@@ -143,7 +164,7 @@ function scheduledOrdersCreate(
             );
             $balance->execute(['charge_bal' => $charge, 'charge_spent' => $charge, 'client_id' => $clientId]);
             if ($balance->rowCount() !== 1) {
-                error_log('[SCHEDULED-LIB] Create — WARNING: balance update rowCount=' . $balance->rowCount() . ' (expected 1)');
+                throw new RuntimeException('Scheduled order balance reservation failed.');
             }
 
             // Use positional placeholders here. The panel runs native MySQL

@@ -108,7 +108,8 @@ try {
 
     // Ask the gateway first: a customer may have paid while the browser never returned.
     // 'completed' => credited now, never expire. 'error' => gateway unreachable, retry next run
-    // (but expire anyway once the row is older than 7 days). 'unpaid'/'unsupported' => expire.
+    // (but expire anyway once the row is older than 7 days). 'review' => never
+    // auto-expire ambiguous/partial payments. 'unpaid'/'unsupported' => expire.
     require_once __DIR__ . "/../../../lib/payment_reconcile.php";
     $expireOne = $conn->prepare(
         "UPDATE payments
@@ -130,7 +131,7 @@ try {
             continue;
         }
         $olderThanSevenDays = strtotime((string) $candidate["payment_create_date"]) < time() - 7 * 86400;
-        if ($outcome === "error" && !$olderThanSevenDays) {
+        if ($outcome === "review" || ($outcome === "error" && !$olderThanSevenDays)) {
             $deferred++;
             continue;
         }

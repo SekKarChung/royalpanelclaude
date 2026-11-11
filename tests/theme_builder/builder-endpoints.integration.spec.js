@@ -304,8 +304,19 @@ test.describe.serial("Fixture endpoint integration (audit Step 24)", () => {
     const ctx = await api();
     try {
       const token = await csrfToken(ctx);
-      const before = await pageStatus(ctx, "faq");
+      let before = await pageStatus(ctx, "faq");
       expect(before.draft.exists).toBe(true);
+
+      // Publish a new draft even if this suite ran earlier against the fixture.
+      const loaded = await ctx.get(BASE + "/builder/load?page=faq");
+      const layout = (await loaded.json()).data.layout;
+      layout.sections["page-main"].after[0].content += " publish " + Date.now();
+      const saved = await ctx.post(BASE + "/builder/save?page=faq", {
+        headers: { "X-CSRF-Token": token, "Content-Type": "application/json" },
+        data: Object.assign({}, layout, { expected_checksum: before.draft.checksum }),
+      });
+      expect(saved.status()).toBe(200);
+      before = await pageStatus(ctx, "faq");
 
       const historyBefore = await ctx.get(
         BASE + "/builder/history?page=faq",

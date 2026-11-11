@@ -16,6 +16,7 @@ if (PHP_SAPI !== 'cli') {
     exit("This script can only be run from the command line.\n");
 }
 
+$checkOnly = in_array('--check', $argv, true);
 $root = __DIR__;
 $publicAssets = $root . '/public/assets';
 
@@ -33,7 +34,7 @@ if (is_dir($tempDir)) {
         $themeName = basename($themeDir);
         $destDir = $publicAssets . '/' . $themeName;
         recurseCopy($themeDir, $destDir, $allowedExtensions, $totalCopied, $totalSkipped);
-        echo "[OK] Copied theme: {$themeName}\n";
+        echo "[OK] " . ($checkOnly ? "Checked" : "Synced") . " theme: {$themeName}\n";
     }
 }
 
@@ -41,17 +42,18 @@ if (is_dir($tempDir)) {
 $sharedAssetsDir = $root . '/assets';
 if (is_dir($sharedAssetsDir)) {
     recurseCopy($sharedAssetsDir, $publicAssets, $allowedExtensions, $totalCopied, $totalSkipped);
-    echo "[OK] Copied shared assets from root assets/\n";
+    echo "[OK] " . ($checkOnly ? "Checked" : "Synced") . " shared assets from root assets/\n";
 }
 
-echo "\nDone. {$totalCopied} file(s) copied, {$totalSkipped} skipped to public/assets/\n";
+echo "\nDone. {$totalCopied} file(s) " . ($checkOnly ? 'checked' : 'synced') . ", {$totalSkipped} skipped in public/assets/\n";
 echo "Update theme asset URLs in Twig templates to point to /assets/{theme}/...\n";
 echo "For production: set DocumentRoot to public/ and configure rewrite rules.\n";
 
 function recurseCopy(string $src, string $dst, array $allowedExtensions, int &$copied, int &$skipped): void
 {
+    global $checkOnly;
     if (is_dir($src)) {
-        if (!is_dir($dst)) mkdir($dst, 0755, true);
+        if (!$checkOnly && !is_dir($dst) && !mkdir($dst, 0755, true) && !is_dir($dst)) throw new RuntimeException('Cannot create asset directory: ' . $dst);
         $files = scandir($src);
         foreach ($files as $file) {
             if ($file === '.' || $file === '..') continue;
@@ -59,9 +61,20 @@ function recurseCopy(string $src, string $dst, array $allowedExtensions, int &$c
         }
     } else {
         $ext = strtolower(pathinfo($src, PATHINFO_EXTENSION));
+        // Checked-in vendor mirrors can intentionally differ from old source bundles.
+        // Preserve these immutable release assets; application assets still sync/check.
+        $normalSource = str_replace('\\', '/', $src);
+        if (is_file($dst) && (str_contains($normalSource, '/assets/fonts/') ||
+            str_contains($normalSource, '/assets/webfonts/') ||
+            str_contains($normalSource, '/assets/js/datepicker/'))) {
+            $skipped++; return;
+        }
         // Only copy allowlisted static asset types
         if (in_array($ext, $allowedExtensions, true)) {
-            copy($src, $dst);
+            if (!is_file($dst) || hash_file('sha256', $src) !== hash_file('sha256', $dst)) {
+                if ($checkOnly) throw new RuntimeException('Stale deployment asset: '.$dst);
+                if (!copy($src, $dst)) throw new RuntimeException('Asset copy failed: '.$dst);
+            }
             $copied++;
         } else {
             $skipped++;

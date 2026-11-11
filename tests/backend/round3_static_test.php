@@ -24,8 +24,8 @@ check('billplz callback settles server-side', str_contains(src('core/module/clie
 check('toyyib callback settles server-side', str_contains(src('core/module/client/toyyib.php'), 'paymentSettleToyyib(') && !str_contains(src('core/module/client/toyyib.php'), 'paymentFail'));
 check('billplz initiator stores bill id', str_contains(src('core/module/client/payment_handlers/billplz.php'), 'payment_gateway_object_id'));
 check('toyyib initiator stores bill code', str_contains(src('core/module/client/payment_handlers/toyyibpay.php'), 'payment_gateway_object_id'));
-check('curlec requires a signature and scopes by method', str_contains(src('core/module/client/curlec.php'), 'payments.payment_method = 45') && !str_contains(src('core/module/client/curlec.php'), '?: $ref'));
-check('senangpay and fiuu scope by method', str_contains(src('core/module/client/senangpay.php'), 'payment_method = 43') && str_contains(src('core/module/client/fiuu.php'), 'payment_method = 46'));
+check('curlec callback uses bound, authenticated gateway verification', str_contains(src('core/module/client/curlec.php'), 'paymentSettleCurlec(') && str_contains(src('core/lib/payment_gateway_verify.php'), 'p.payment_method=45') && str_contains(src('core/lib/payment_gateway_verify.php'), 'hash_equals($expected, $signature)'));
+check('senangpay scopes by method and Fiuu settlement is unavailable pending verification', str_contains(src('core/module/client/senangpay.php'), 'payment_method = 43') && str_contains(src('core/module/client/fiuu.php'), 'http_response_code(503)') && !str_contains(src('core/module/client/fiuu.php'), 'paymentComplete('));
 check('expire cron reconciles first', str_contains(src('core/module/client/cron/expire_payments.php'), 'paymentReconcile('));
 check('payment.php reduced to Stripe', substr_count(src('core/module/client/payment.php'), "\n") < 400);
 check('stripe handles async success', str_contains(src('core/module/client/payment.php'), 'checkout.session.async_payment_succeeded'));

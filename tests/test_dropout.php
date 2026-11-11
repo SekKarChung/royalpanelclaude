@@ -46,11 +46,14 @@ if (!function_exists("assert_test")) {
 echo "\n--- Test 1A: SMMApi class error handling (code review) ---\n";
 
 $mainApiCode = file_get_contents(__DIR__ . "/../int/classes/smmapi.php");
+$mainApiCode .= file_get_contents(__DIR__ . '/../core/lib/provider_transport.php');
 
 // Main SMMApi: now returns error object on curl failure
+
+
 assert_test(
     "FIX: Main SMMApi returns error object on cURL failure (not false)",
-    preg_match("/error.*Curl error.*curl_error/", $mainApiCode) === 1,
+    str_contains($mainApiCode, '$transportError = curl_error($ch)') && str_contains($mainApiCode, "'Curl error: ' . \$transportError"),
     "Now returns {error, _http_code} object instead of false",
 );
 
@@ -70,6 +73,7 @@ assert_test(
 $cronApiCode = file_get_contents(
     __DIR__ . "/../core/module/client/cron/smmapi.php",
 );
+$cronApiCode .= file_get_contents(__DIR__ . '/../core/lib/provider_transport.php');
 
 assert_test(
     "Cron SMMApi returns error ARRAY on curl failure (not false)",
@@ -131,8 +135,8 @@ assert_test(
 );
 
 assert_test(
-    "api_orders.php keeps order as cronpending on transient failure (enables retry)",
-    preg_match("/ELSE.*cronpending/", $apiOrdersCode) === 1,
+    "api_orders.php holds ambiguous submissions for reconciliation",
+    preg_match("/ELSE.*submission_uncertain/", $apiOrdersCode) === 1,
 );
 
 // ============================================================================

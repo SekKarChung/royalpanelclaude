@@ -17,6 +17,9 @@
   var BUILDER_BLOCK_POLICIES = bootstrap.builderBlockPolicies;
   var BUILDER_BASE_NODES = bootstrap.builderBaseNodes;
   var PREVIEW_SNAPSHOT_READY = bootstrap.previewSnapshotReady !== false;
+  // True only after migration 20261110_brand_image_drafts; otherwise logo and
+  // favicon stay live changes, exactly as before.
+  var BRAND_IMAGE_DRAFTS = bootstrap.brandImageDrafts === true;
   var PREVIEW_SNAPSHOT_REASON =
     bootstrap.previewSnapshotUnavailableReason ||
     "Phone preview is unavailable right now.";
@@ -37,7 +40,11 @@
   if (!SectionLibrary) {
     throw new Error("ThemeBuilderSectionLibrary failed to load.");
   }
-  var pageStates = Object.create(null);
+  if (!window.ThemeBuilderPageState) {
+    throw new Error("ThemeBuilderPageState failed to load.");
+  }
+  var pageStateStore = window.ThemeBuilderPageState.createStore(normalizePageSlug);
+  var pageStates = pageStateStore.states;
   var _canvasGestureActive = false;
 
   // Restores rebuild the whole component tree on purpose; the deletion
@@ -50,32 +57,12 @@
     return page === "header" || page === "footer";
   }
 
-  function defaultPreviewAudience(page) {
-    return ["login", "signup", "resetpassword", "verify"].indexOf(page) !== -1
-      ? "guest"
-      : "auth";
-  }
-
   function previewAudienceForPage(page) {
     return stateFor(page).previewMode === "guest" ? "guest" : "auth";
   }
 
   function stateFor(pageSlug) {
-    pageSlug = normalizePageSlug(pageSlug);
-    if (!pageStates[pageSlug]) {
-      pageStates[pageSlug] = {
-        dirty: false,
-        savedChecksum: null,
-        loadedChecksum: null,
-        loadedStatus: null,
-        lastSavedAt: null,
-        autoSaveDueAt: null,
-        revision: 0,
-        savePromise: Promise.resolve(),
-        previewMode: defaultPreviewAudience(pageSlug),
-      };
-    }
-    return pageStates[pageSlug];
+    return pageStateStore.get(pageSlug);
   }
 
   function activeState() {
@@ -85,6 +72,8 @@
   var initialPage = normalizePageSlug(bootstrap.initialPage || "dashboard");
   var activePage = normalizePageSlug(bootstrap.initialPage || "dashboard");
   var isAudienceSwitching = false;
+  // Designer v2 "View as" (Phase 5.6): sample-data state for the preview only.
+  var builderViewAs = "default";
 
   if (bootstrap.schemaReady !== true) {
     var schemaMessage =
@@ -195,6 +184,10 @@
       pagesStatus: base + "/pages-status",
       comparePages: base + "/compare-pages?page=" + encodedPage,
       versionPreview: base + "/version-preview?page=" + encodedPage,
+      activity: base + "/activity",
+      team: base + "/team",
+      servicesList: base + "/services-list",
+      setBuilderRole: base + "/set-builder-role",
       back: joinUrl(SITE_URL, "admin/appearance/themes/" + encodedTheme),
     };
   }
@@ -346,6 +339,8 @@
 
   // -- Toast system -----
   var toastWrap = $("#toastWrap");
+  // Round E: show at most this many notices at once.
+  var NOTICE_MAX_VISIBLE = 2;
   function toast(msg, kind, ttl, action) {
     kind = kind || "info";
     ttl = ttl || 3200;
@@ -355,6 +350,34 @@
       error: "fa-circle-xmark",
       info: "fa-circle-info",
     };
+    // Round E: the same message is never shown twice at the same time.
+    var existing = $$(".bld-toast", toastWrap);
+    var visible = [];
+    for (var n = 0; n < existing.length; n += 1) {
+      if (existing[n].classList.contains("is-out")) continue;
+      var existingText = existing[n].querySelector("span");
+      if (existingText && existingText.textContent === String(msg)) return;
+      visible.push(existing[n]);
+    }
+    // Round E: keep at most NOTICE_MAX_VISIBLE. Evict the oldest notice that
+    // has no action button first, so an "Undo" notice is the last to go.
+    while (visible.length >= NOTICE_MAX_VISIBLE) {
+      var evict = null;
+      for (var m = 0; m < visible.length; m += 1) {
+        if (!visible[m].querySelector(".bld-toast__action")) {
+          evict = visible[m];
+          break;
+        }
+      }
+      if (!evict) evict = visible[0];
+      visible.splice(visible.indexOf(evict), 1);
+      evict.classList.add("is-out");
+      (function (node) {
+        setTimeout(function () {
+          node.parentNode && node.parentNode.removeChild(node);
+        }, 240);
+      })(evict);
+    }
     var el = document.createElement("div");
     el.className = "bld-toast bld-toast--" + kind;
     el.innerHTML = '<i class="fa-solid ' + icons[kind] + '"></i><span></span>';
@@ -400,6 +423,8 @@
     if (!STATES[state]) return;
     statusEl.dataset.state = state === "publishing" ? "saving" : state;
     statusLabel.textContent = STATES[state].label;
+    notifyGuidedWorkspace();
+    if (studioHomeEl && isGuidedWorkspace()) updateStudioHome();
   }
 
   // -- "Not live yet" counter on the Go live button -----
@@ -470,10 +495,467 @@
     updateGoLiveCounter();
   }
 
+  // Designer v2 (Phase 1): an amber strip and a tab-title marker say "these
+  // changes are private" whenever the active page has unpublished work.
+  var designerBaseTitle = null;
+  function isDesignerV2() {
+    var shell = document.getElementById("builderShell");
+    return !!(shell && shell.classList.contains("bld-designer-v2"));
+  }
+  function isGuidedWorkspace() {
+    var shell = document.getElementById("builderShell");
+    return !!(shell && shell.classList.contains("bld-guided"));
+  }
+
+  var guidedInitialLoadState = "loading";
+
+  function notifyGuidedWorkspace() {
+    var shell = document.getElementById("builderShell");
+    if (shell) shell.dispatchEvent(new Event("builder:ui-state"));
+  }
+
+  function hasGuidedBrandCandidate() {
+    if (!isGuidedWorkspace() || !brandState) return false;
+    if (brandState.localDirty) return true;
+    var drawer = document.getElementById("bldColorDrawer");
+    if (!drawer || !drawer.classList.contains("is-open")) return false;
+    var candidate = getBuilderColorVars();
+    var committed = Object.assign({}, DEFAULT_THEME_COLORS, committedThemeColorVars);
+    var keys = Object.keys(Object.assign({}, committed, candidate));
+    return keys.some(function (key) {
+      return String(candidate[key] || "").toLowerCase() !== String(committed[key] || "").toLowerCase();
+    });
+  }
+  function updateDesignerBanner(pageSlug) {
+    if (!isDesignerV2()) return;
+    if (designerBaseTitle === null) designerBaseTitle = document.title;
+    var pending =
+      pageSlug === activePage &&
+      (stateFor(pageSlug).dirty || _serverDraftPages[pageSlug] === true);
+    var banner = document.getElementById("bldDesignerBanner");
+    if (banner) {
+      banner.hidden = !pending;
+    }
+    document.title =
+      (pending ? String.fromCharCode(0x270f) + " " : "") + designerBaseTitle;
+    updateStudioHome();
+  }
+
+  // Designer v2 Studio Home (Phase 4.1): a goal-first screen. Each card runs an
+  // existing control, so no save or publish rule changes.
+  var studioHomeEl = document.getElementById("bldStudioHome");
+  function updateStudioHome() {
+    if (!studioHomeEl) return;
+    if (isGuidedWorkspace() && window.ThemeBuilderBeginnerWorkspace) {
+      var guidedHomeCopy = window.ThemeBuilderBeginnerWorkspace.saveCopy({
+        ready: guidedInitialLoadState === "ready" && builderReady,
+        bootFailed: guidedInitialLoadState === "error",
+        dirty: hasUnsavedWork(), brandDirty: hasGuidedBrandCandidate(), pendingCount: countUnpublishedChanges(),
+        saveState: isPublishing ? "publishing" : statusEl.dataset.state
+      });
+      var guidedStatus = document.getElementById("bldHomeStatusText");
+      var guidedNext = document.getElementById("bldHomeNextText");
+      var guidedButton = document.getElementById("bldHomeNextBtn");
+      var guidedPending = countUnpublishedChanges();
+      if (guidedStatus) guidedStatus.textContent = guidedHomeCopy.join(". ");
+      if (guidedNext) guidedNext.textContent = guidedPending > 0
+        ? "Review the items that are not live yet."
+        : "Choose a page, then click its text or sections to make changes.";
+      if (guidedButton) {
+        guidedButton.setAttribute("data-goal", guidedPending > 0 ? "publish" : "pages");
+        guidedButton.textContent = guidedPending > 0 ? "Review changes" : "Choose a page";
+        guidedButton.disabled = guidedInitialLoadState !== "ready";
+      }
+      return;
+    }
+    var pending = countUnpublishedChanges();
+    var statusWrap = document.getElementById("bldHomeStatus");
+    var statusText = document.getElementById("bldHomeStatusText");
+    var nextText = document.getElementById("bldHomeNextText");
+    var nextBtn = document.getElementById("bldHomeNextBtn");
+    var plural = pending === 1 ? "" : "s";
+    if (statusWrap) statusWrap.setAttribute("data-state", pending > 0 ? "draft" : "live");
+    if (statusText) {
+      statusText.textContent =
+        pending > 0
+          ? pending + " private change" + plural + " waiting. Customers do not see " + (pending === 1 ? "it" : "them") + " yet."
+          : "Everything you see is already live.";
+    }
+    if (nextText) {
+      nextText.textContent =
+        pending > 0
+          ? "Review your " + pending + " private change" + plural + " and publish " + (pending === 1 ? "it" : "them") + "."
+          : "Add your best-selling services to the home page.";
+    }
+    if (nextBtn) nextBtn.setAttribute("data-goal", pending > 0 ? "publish" : "add");
+  }
+  function closeStudioHome() {
+    if (studioHomeEl) studioHomeEl.hidden = true;
+  }
+  function handleStudioGoal(goal) {
+    var controls = {
+      look: "tbColorScheme",
+      phone: "tbPhonePreview",
+      makeover: "tbMakeoverMenu",
+      history: "tbHistory",
+      undo: "tbUndo",
+      redo: "tbRedo",
+      help: "tbHelp",
+      pro: "tbModeToggle",
+      publish: "tbPublish",
+    };
+    if (goal === "view") {
+      window.open(SITE_URL, "_blank", "noopener");
+      return;
+    }
+    if (goal === "pages") {
+      if (isGuidedWorkspace()) {
+        openGuidedPages();
+      } else {
+        closeStudioHome();
+        var pageSelect = document.getElementById("tbPageSelect");
+        if (pageSelect) pageSelect.focus();
+      }
+      return;
+    }
+    if (goal === "add") {
+      closeStudioHome();
+      if (isGuidedWorkspace()) {
+        var addRail = document.querySelector('#builderRail [data-rail-tab="add"]');
+        if (addRail && (!addRail.classList.contains("is-active") ||
+            document.body.classList.contains("left-panel-collapsed"))) addRail.click();
+      } else {
+        var toggle = document.getElementById("tbToggleBlocks");
+        if (toggle && toggle.getAttribute("aria-pressed") !== "true") toggle.click();
+      }
+      return;
+    }
+    if (controls[goal]) {
+      closeStudioHome();
+      var target = document.getElementById(controls[goal]);
+      if (target) target.click();
+    }
+    bldTrack("help.opened", { goal: goal });
+  }
+  // Phase 4.5: plain words map to the same goals as the cards. Unknown words
+  // get a hint with examples instead of a guess.
+  var STUDIO_SEARCH_WORDS = [
+    { goal: "look", words: ["logo", "colour", "color", "brand", "font", "button", "look", "theme", "favicon"] },
+    { goal: "pages", words: ["page", "edit", "text", "headline", "heading", "title", "words"] },
+    { goal: "add", words: ["announcement", "discount", "section", "service", "add", "offer", "banner"] },
+    { goal: "phone", words: ["phone", "mobile", "preview", "screen"] },
+    { goal: "history", words: ["history", "undo", "restore", "earlier", "version", "back"] },
+    { goal: "makeover", words: ["ready-made", "ready made", "template", "starter", "layout"] },
+    { goal: "publish", words: ["publish", "live", "go live", "launch"] },
+    { goal: "help", words: ["help", "how", "support", "guide", "tutorial"] },
+    { goal: "pro", words: ["pro", "advanced", "html", "code", "outline"] },
+  ];
+  function matchStudioGoal(text) {
+    if (isGuidedWorkspace() && window.ThemeBuilderBeginnerWorkspace) {
+      return window.ThemeBuilderBeginnerWorkspace.matchGoal(text);
+    }
+    var query = String(text || "").toLowerCase().trim();
+    if (!query) return null;
+    for (var i = 0; i < STUDIO_SEARCH_WORDS.length; i++) {
+      var entry = STUDIO_SEARCH_WORDS[i];
+      for (var j = 0; j < entry.words.length; j++) {
+        if (query.indexOf(entry.words[j]) !== -1) return entry.goal;
+      }
+    }
+    return null;
+  }
+  on(document.getElementById("bldHomeSearchForm"), "submit", function (event) {
+    event.preventDefault();
+    var input = document.getElementById("bldHomeSearch");
+    var hint = document.getElementById("bldHomeSearchHint");
+    var goal = matchStudioGoal(input ? input.value : "");
+    if (!goal) {
+      if (hint) {
+        hint.textContent =
+          "I could not match that. Try: logo, publish, phone, announcement, undo, help.";
+      }
+      return;
+    }
+    if (hint) hint.textContent = "";
+    handleStudioGoal(goal);
+  });
+
+  // Phase 4.3: a starter look is applied through the existing preset and the
+  // existing "Save colours (private)" button, so it stays a private change.
+  function applyStudioKit(kit) {
+    var preset = document.querySelector('[data-preset="' + kit + '"]');
+    var apply = document.getElementById("bldColorApply");
+    if (!preset || !apply) return;
+    preset.click();
+    apply.click();
+    bldTrack("look.changed", { kit: kit });
+  }
+  $$("#bldStudioHome [data-kit]").forEach(function (button) {
+    on(button, "click", function () {
+      applyStudioKit(button.getAttribute("data-kit"));
+    });
+  });
+
+  // Phase 4.2: a three-step guide, shown once per browser. The flag is a
+  // per-viewer convenience only; it holds no business data.
+  var WIZARD_KEY = "royalpanel.designer.setup.done";
+  var wizardEl = document.getElementById("bldWizard");
+  function wizardAlreadyDone() {
+    try {
+      return window.localStorage.getItem(WIZARD_KEY) === "1";
+    } catch (error) {
+      return false;
+    }
+  }
+  function showWizardStep(step) {
+    if (!wizardEl) return;
+    $$("[data-wizard-step]", wizardEl).forEach(function (node) {
+      node.hidden = node.getAttribute("data-wizard-step") !== String(step);
+    });
+  }
+  function finishWizard() {
+    try {
+      window.localStorage.setItem(WIZARD_KEY, "1");
+    } catch (error) {
+      // Private windows may refuse storage; the guide simply shows again.
+    }
+    if (wizardEl) wizardEl.hidden = true;
+  }
+  if (wizardEl && !wizardAlreadyDone()) {
+    wizardEl.hidden = false;
+    showWizardStep(1);
+  }
+  $$("[data-wizard-next]", wizardEl || undefined).forEach(function (button) {
+    on(button, "click", function () {
+      var visible = wizardEl.querySelector("[data-wizard-step]:not([hidden])");
+      var current = visible ? Number(visible.getAttribute("data-wizard-step")) : 1;
+      showWizardStep(Math.min(3, current + 1));
+    });
+  });
+  $$("[data-wizard-finish], [data-wizard-skip]", wizardEl || undefined).forEach(function (button) {
+    on(button, "click", finishWizard);
+  });
+  if (wizardEl) {
+    $$("[data-wizard-step='3'] [data-goal='publish']", wizardEl).forEach(function (button) {
+      on(button, "click", finishWizard);
+    });
+  }
+
+  $$("#bldStudioHome [data-goal]").forEach(function (button) {
+    on(button, "click", function () {
+      handleStudioGoal(button.getAttribute("data-goal"));
+    });
+  });
+
+  // Local-only usage events (Phase 0.4). Never sends data anywhere.
+  function bldTrack(name, props) {
+    if (window.BuilderTelemetry) window.BuilderTelemetry.track(name, props);
+  }
+
+  // Designer v2 (Phase 2.6): the same Go live control reads "Publish" in v2.
+  // The v1 markup and its wording stay exactly as they are.
+  function applyDesignerV2Wording() {
+    if (!isDesignerV2()) return;
+    var publishButton = document.getElementById("tbPublish");
+    if (publishButton) {
+      var label = publishButton.querySelector("span");
+      if (label) label.textContent = "Publish";
+      publishButton.setAttribute(
+        "title",
+        "Publish your private changes to the live website",
+      );
+    }
+    // Rail labels follow the plan: Home, Pages, Add, Look, Help.
+    var addTab = document.querySelector('[data-rail-tab="add"]');
+    if (addTab) {
+      var addLabel = addTab.querySelector("span");
+      if (addLabel) addLabel.textContent = "Add";
+      addTab.setAttribute("title", "Add ready-made sections and elements");
+    }
+    var lookTab = document.querySelector('[data-rail-tab="brand"]');
+    if (lookTab) {
+      var lookLabel = lookTab.querySelector("span");
+      if (lookLabel) lookLabel.textContent = "Look";
+      lookTab.setAttribute("title", "Colours, fonts, buttons and logo for the whole site");
+    }
+    // Structure (page outline) is a Pro tool: hidden in Simple mode for v2.
+    var outlineTab = document.querySelector('[data-rail-tab="layers"]');
+    if (outlineTab && document.body.classList.contains("bld-mode-simple")) {
+      outlineTab.hidden = true;
+    }
+    var railHome = document.getElementById("bldRailHome");
+    if (railHome) {
+      on(railHome, "click", function () {
+        var homeSection = document.getElementById("bldStudioHome");
+        if (homeSection) homeSection.hidden = false;
+      });
+    }
+
+    // Phase 6.2: owner-only team roles on Studio Home (designers never see the list).
+    var teamSection = document.getElementById("bldHomeTeam");
+    var teamList = document.getElementById("bldHomeTeamList");
+    var teamStatus = document.getElementById("bldHomeTeamStatus");
+    function loadTeamRoles() {
+      if (!teamSection || !teamList) return;
+      requestBuilderJson(getEndpoints(activePage).team, {
+        method: "GET",
+        credentials: "same-origin",
+      }).then(function (res) {
+        teamList.textContent = "";
+        if (!res || res.can_manage !== true || !(res.items || []).length) {
+          teamSection.hidden = true;
+          return;
+        }
+        teamSection.hidden = false;
+        res.items.forEach(function (member) {
+          var row = document.createElement("li");
+          var name = document.createElement("span");
+          name.textContent = member.username;
+          var select = document.createElement("select");
+          select.setAttribute("aria-label", "Role for " + member.username);
+          [["owner", "Owner (can publish)"], ["designer", "Designer (edit only)"]].forEach(function (option) {
+            var item = document.createElement("option");
+            item.value = option[0];
+            item.textContent = option[1];
+            if (option[0] === member.role) item.selected = true;
+            select.appendChild(item);
+          });
+          var save = document.createElement("button");
+          save.type = "button";
+          save.className = "tb-btn";
+          save.textContent = "Save role";
+          on(save, "click", function () {
+            save.disabled = true;
+            requestBuilderJson(getEndpoints(activePage).setBuilderRole, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF },
+              credentials: "same-origin",
+              body: JSON.stringify({ client_id: member.client_id, role: select.value === "designer" ? "designer" : "" }),
+            }).then(function () {
+              if (teamStatus) teamStatus.textContent = member.username + " is now " + (select.value === "designer" ? "a designer." : "an owner.");
+              loadTeamRoles();
+            }).catch(function (error) {
+              if (teamStatus) teamStatus.textContent = error.message || "The role could not be saved.";
+              save.disabled = false;
+            });
+          });
+          row.appendChild(name);
+          row.appendChild(select);
+          row.appendChild(save);
+          teamList.appendChild(row);
+        });
+      }).catch(function () {
+        teamSection.hidden = true;
+      });
+    }
+    loadTeamRoles();
+
+    // Phase 6.2/6.3: recent publishes and the designer note on Studio Home.
+    var activityList = document.getElementById("bldHomeActivity");
+    if (activityList && studioHomeEl) {
+      requestBuilderJson(getEndpoints(activePage).activity, {
+        method: "GET",
+        credentials: "same-origin",
+      }).then(function (res) {
+        var roleNote = document.getElementById("bldHomeRoleNote");
+        if (roleNote) roleNote.hidden = res.can_publish !== false;
+        var items = (res && res.items) || [];
+        activityList.innerHTML = "";
+        if (!items.length) {
+          var empty = document.createElement("li");
+          empty.textContent = "No publishes yet.";
+          activityList.appendChild(empty);
+          return;
+        }
+        items.slice(0, 5).forEach(function (item) {
+          var row = document.createElement("li");
+          var what = item.action === "publish-colours" ? "published colours and logo" : "published " + (BUILDER_PAGES[item.page_slug] || item.page_slug || "the site");
+          row.textContent = item.who + " " + what + " · " + item.created_at;
+          activityList.appendChild(row);
+        });
+      }).catch(function () {
+        activityList.textContent = "";
+        var failed = document.createElement("li");
+        failed.textContent = "Recent publishes could not be loaded.";
+        activityList.appendChild(failed);
+      });
+    }
+
+    // Phase 5.7: customer-facing pages open in phone view first in v2. Admin
+    // and shared pages keep the desktop view. The owner can switch at any time.
+    var PHONE_FIRST_PAGES = {
+      dashboard: true, neworder: true, massorder: true, orders: true,
+      "completed-orders": true, services: true, subscriptions: true,
+      dripfeeds: true, refill: true, addfunds: true, transferfunds: true,
+      affiliates: true, tickets: true, viewticket: true, api: true,
+      "child-panels": true, kupon: true, login: true, signup: true,
+      resetpassword: true, verify: true,
+    };
+    if (PHONE_FIRST_PAGES[activePage] === true) {
+      setTimeout(function () {
+        // Set the device directly, not by clicking the device button: that click
+        // would also tick the "Check the phone view" checklist step.
+        if (!isDesignerV2() || PHONE_FIRST_PAGES[activePage] !== true) return;
+        if (!editor || typeof editor.setDevice !== "function") return;
+        editor.setDevice("Mobile");
+        $$(".tb-device").forEach(function (button) {
+          var active = button.getAttribute("data-device") === "Mobile";
+          button.classList.toggle("is-active", active);
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        if (!studioHomeEl || studioHomeEl.hidden) toast("Showing the phone view first. Most customers use a phone. Switch to Desktop at any time.", "info", 5000);
+      }, 1800);
+    }
+
+    // Phase 2.1 wording: logo and favicon are private changes in v2.
+    var brandingNote = document.getElementById("bldBrandingNote");
+    if (brandingNote && BRAND_IMAGE_DRAFTS) {
+      brandingNote.textContent =
+        "Logo and favicon are private changes. They go live when you Publish.";
+    }
+    var colorHint = document.getElementById("bldColorHint");
+    if (colorHint && BRAND_IMAGE_DRAFTS) {
+      colorHint.textContent =
+        "Colours, fonts, button styles, logo and favicon stay private until you Publish.";
+    }
+
+    // Phase 6.5: text-only elements marked with data-i18n take their wording
+    // from i18n-en.js; the English already on the page is the fallback.
+    $$("[data-i18n]").forEach(function (node) {
+      node.textContent = I18N.t(node.getAttribute("data-i18n"), node.textContent);
+    });
+    $$("[data-i18n-placeholder]").forEach(function (node) {
+      node.setAttribute(
+        "placeholder",
+        I18N.t(node.getAttribute("data-i18n-placeholder"), node.getAttribute("placeholder") || ""),
+      );
+    });
+  }
+  // Phase 5.6: switching the sample customer reloads the canvas, but only when
+  // nothing is unsaved, so an edit can never be lost to a view change.
+  function setupViewAsSelect() {
+    var viewAsSelect = document.getElementById("bldViewAs");
+    if (!viewAsSelect) return;
+    on(viewAsSelect, "change", function () {
+      var next = viewAsSelect.value;
+      if (next === builderViewAs) return;
+      if (activeState().dirty || _isLoading || isSaving || isPublishing || versionPreview) {
+        viewAsSelect.value = builderViewAs;
+        toast("Save your edits first, then change the view.", "info", 4000);
+        return;
+      }
+      builderViewAs = next;
+      loadPageContent(activePage, true);
+    });
+  }
+  setupViewAsSelect();
+  applyDesignerV2Wording();
+
   function updatePageStateBadge(pageSlug) {
     pageSlug = normalizePageSlug(pageSlug || activePage);
     updateGoLiveCounter();
     if (pageSlug !== activePage) return;
+    updateDesignerBanner(activePage);
     var badge = document.getElementById("tbPageState");
     if (!badge) return;
     var state = stateFor(pageSlug);
@@ -482,7 +964,9 @@
       : _serverDraftPages[pageSlug]
         ? "draft"
         : "live";
-    var labels = { unsaved: "Unsaved", draft: "Draft", live: "Live" };
+    var labels = isGuidedWorkspace()
+      ? { unsaved: "Not saved", draft: "Saved privately", live: "No private edits" }
+      : { unsaved: "Unsaved", draft: "Draft", live: "Live" };
     badge.dataset.state = value;
     var label = badge.querySelector(".label");
     if (label) label.textContent = labels[value];
@@ -678,6 +1162,7 @@
   }
 
   function showWelcomeGuide() {
+    if (isGuidedWorkspace()) return;
     var welcome = document.getElementById("bldWelcomeModal");
     var start = document.getElementById("bldWelcomeStart");
     if (!welcome || !start) return;
@@ -1958,7 +2443,7 @@
           toast(
             I18N.t(
               "version.restored",
-              "Restore point {version} restored to your draft. Press Go live to make it public.",
+              "Restore point {version} restored to your draft. Publish it to make it public.",
               { version: selectedVersion },
             ),
             "success",
@@ -2057,7 +2542,7 @@
         body:
           "Version <strong>" +
           chosen +
-          "</strong> will replace your current draft for this page. The live site only changes when you press Go live.",
+          "</strong> will replace your current draft for this page. The live site only changes when you publish.",
         okText: "Restore to draft",
         cancelText: "Keep previewing",
       }).then(function (ok) {
@@ -2076,6 +2561,9 @@
       url += "&audience=" + encodeURIComponent(
         requestedAudience || previewAudienceForPage(pageSlug),
       );
+    }
+    if (builderViewAs !== "default") {
+      url += "&viewas=" + encodeURIComponent(builderViewAs);
     }
     bldLog("load", "Loading preview HTML for: " + pageSlug);
     return fetch(url, {
@@ -2803,8 +3291,12 @@
         exitVersionPreview(false);
       }
 
-      // Cancel color preview before changing pages
-      if (typeof window.cancelColorPreview === "function") {
+      // Cancel color preview before changing pages, but keep an unsaved
+      // Brand candidate (for example from the Makeover palette).
+      if (
+        typeof window.cancelColorPreview === "function" &&
+        !brandState.localDirty
+      ) {
         window.cancelColorPreview();
       }
 
@@ -3357,6 +3849,15 @@
         contentTypeError.code = response.redirected
           ? "AUTH_EXPIRED"
           : "RESPONSE_NOT_JSON";
+        if (!response.redirected && response.status >= 500) {
+          contentTypeError = new Error(
+            "The server hit an error (HTTP " +
+              response.status +
+              "). Your edits are still on this screen. Try again in a moment, and tell your developer if it keeps happening.",
+          );
+          contentTypeError.code = "SERVER_ERROR";
+          contentTypeError.status = response.status;
+        }
         throw contentTypeError;
       }
 
@@ -3456,7 +3957,27 @@
     });
   }
 
+  var BUILDER_CONFLICT_CODES = {
+    DRAFT_CHANGED: true,
+    DRAFT_CONFLICT: true,
+    DRAFT_CHECKSUM_REQUIRED: true,
+    DRAFT_CHECKSUM_MISMATCH: true,
+    CHECKSUM_MISMATCH: true,
+    PREVIEW_CHANGED: true,
+  };
+
+  function isBuilderConflictError(error) {
+    if (!error) return false;
+    if (error.code && BUILDER_CONFLICT_CODES[String(error.code)] === true) {
+      return true;
+    }
+    return String(error.message || "").indexOf("checksum") !== -1;
+  }
+
   function handleBuilderRequestError(error) {
+    bldTrack("error.shown", {
+      code: String((error && error.code) || "UNKNOWN").slice(0, 40),
+    });
     setStatus("error");
     hideBuilderErrorPanel();
     // Callers higher up the stack may add their own toast; remember that this
@@ -3490,10 +4011,7 @@
 
     var detailText = formatValidationErrors(error && error.details);
     var message = friendlyBuilderErrorMessage(error);
-    var rawMessage = error && error.message ? String(error.message) : "";
-    var isConflict =
-      (error && error.code === "CHECKSUM_MISMATCH") ||
-      rawMessage.indexOf("checksum") !== -1;
+    var isConflict = isBuilderConflictError(error);
 
     showBuilderErrorPanel(message, detailText);
     if (isConflict) {
@@ -3536,8 +4054,27 @@
     if (raw.indexOf("nested inside a theme element") !== -1) {
       return "One of your elements ended up inside a built-in theme part, which cannot be saved. Drag it back into the section, then save again.";
     }
-    if (raw.indexOf("checksum") !== -1 || code === "CHECKSUM_MISMATCH") {
+    if (isBuilderConflictError(error)) {
       return "This page was changed somewhere else since you opened it. Reload the page to see the newest version, then redo your change.";
+    }
+    // Designer v2 (Phase 1): plain sentences for codes the server returns.
+    var plainByCode = {
+      NO_DRAFT: "There are no private changes to publish on this page.",
+      LAYOUT_INVALID:
+        "Some of your changes cannot go live as they are. Open Details to see which one.",
+      RENDER_FAILED:
+        "One section cannot be shown yet. Open Details to see which one, then change it.",
+      PUBLISH_LOCKED:
+        "Someone is publishing this page right now. Wait a moment, then try again.",
+      PREVIEW_SNAPSHOTS_UNAVAILABLE:
+        "Phone preview is not set up on this site yet. Ask your developer to finish the update.",
+      SERVER_ERROR: raw,
+      ROLE_CANNOT_PUBLISH:
+        "Your account can edit and save privately, but only the site owner can publish.",
+      ROLES_UNAVAILABLE: "Team roles need the latest database update. Ask your developer to finish the update.",
+    };
+    if (code && plainByCode[code]) {
+      return plainByCode[code];
     }
     if (raw === "") {
       return "Something went wrong while saving. Wait a moment and try again - your changes are still on this screen.";
@@ -4504,13 +5041,104 @@
     var bmEl = bm ? renderBlockLibrary() : null;
     var selEl = sel ? sel.render() : null;
     var smEl = sm ? sm.render() : null;
+    if (tm && typeof tm.addType === "function") {
+      // Date setting (YYYY-MM-DD). Stored as plain text, read by the renderer.
+      tm.addType("bld-date", {
+        createInput: function (opts) {
+          var input = document.createElement("input");
+          input.type = "date";
+          input.className = "gjs-trt-trait__input bld-trait-date";
+          input.value = String(opts.trait.getValue() || "");
+          return input;
+        },
+        onUpdate: function (opts) {
+          opts.elInput.value = String(opts.trait.getValue() || "");
+        },
+      });
+      // Service checklist (5.1): the stored value is a comma list of service numbers.
+      tm.addType("bld-services", {
+        createInput: function (opts) {
+          var wrap = document.createElement("div");
+          wrap.className = "bld-trait-services";
+          var search = document.createElement("input");
+          search.type = "search";
+          search.placeholder = "Search services";
+          search.setAttribute("aria-label", "Search services");
+          var list = document.createElement("div");
+          list.className = "bld-trait-services__list";
+          var hidden = document.createElement("input");
+          hidden.type = "hidden";
+          hidden.className = "bld-trait-services__value";
+          hidden.value = String(opts.trait.getValue() || "");
+          wrap.appendChild(search);
+          wrap.appendChild(list);
+          wrap.appendChild(hidden);
+          var rows = [];
+          var chosen = function () {
+            return hidden.value.split(",").map(function (v) { return v.trim(); }).filter(Boolean);
+          };
+          var write = function (ids) {
+            hidden.value = ids.join(",");
+            hidden.dispatchEvent(new Event("change", { bubbles: true }));
+          };
+          var draw = function () {
+            var query = String(search.value || "").toLowerCase().trim();
+            var picked = chosen();
+            list.textContent = "";
+            rows.forEach(function (row) {
+              var text = (row.service_name + " " + row.category_name).toLowerCase();
+              if (query && text.indexOf(query) === -1) return;
+              var label = document.createElement("label");
+              label.className = "bld-trait-services__row";
+              var box = document.createElement("input");
+              box.type = "checkbox";
+              box.checked = picked.indexOf(row.service_id) !== -1;
+              box.addEventListener("change", function () {
+                var ids = chosen().filter(function (v) { return v !== row.service_id; });
+                if (box.checked) ids.push(row.service_id);
+                write(ids);
+              });
+              var name = document.createElement("span");
+              name.textContent = "#" + row.service_id + " " + row.service_name + " (" + row.category_name + ")";
+              label.appendChild(box);
+              label.appendChild(name);
+              list.appendChild(label);
+            });
+            if (!list.childNodes.length) {
+              var empty = document.createElement("p");
+              empty.textContent = rows.length ? "No services match." : "Loading services\u2026";
+              list.appendChild(empty);
+            }
+          };
+          search.addEventListener("input", draw);
+          requestBuilderJson(getEndpoints(activePage).servicesList, { method: "GET", credentials: "same-origin" })
+            .then(function (res) { rows = (res && res.items) || []; draw(); })
+            .catch(function () { list.textContent = "Services could not be loaded."; });
+          return wrap;
+        },
+        onUpdate: function (opts) {
+          var field = opts.elInput.querySelector(".bld-trait-services__value");
+          if (field) field.value = String(opts.trait.getValue() || "");
+        },
+        onEvent: function (opts) {
+          var field = opts.elInput.querySelector(".bld-trait-services__value");
+          if (field) opts.trait.setTargetValue(field.value);
+        },
+      });
+    }
     var tmEl = tm ? tm.render() : null;
     var lmEl = lm && typeof lm.render === "function" ? lm.render() : null;
 
     if (bmEl && blocksHost) blocksHost.appendChild(bmEl);
     if (selEl && selectorsHost) selectorsHost.appendChild(selEl);
     if (smEl && stylesHost) stylesHost.appendChild(smEl);
-    if (tmEl && traitsHost) traitsHost.appendChild(tmEl);
+    var blockSettingsBody = document.getElementById("bldBlockSettingsBody");
+    if (tmEl && blockSettingsBody && isDesignerV2()) {
+      blockSettingsBody.appendChild(tmEl);
+      setupBlockSettingsVisibility();
+    } else if (tmEl && traitsHost) {
+      traitsHost.appendChild(tmEl);
+    }
     if (lmEl && layersHost) layersHost.appendChild(lmEl);
     enhanceLayerDragHints();
     setupLayerDragAssist();
@@ -5338,7 +5966,15 @@
     var results = document.getElementById("bldLibraryResults");
     var count = document.getElementById("blocksCount");
     var timer = null;
-    var activeGoal = "all";
+    var activeGoal = isGuidedWorkspace() &&
+      !new URLSearchParams(window.location.search).has("page") ? "recommended" : "all";
+    if (isGuidedWorkspace() && chips) {
+      $$("[data-goal]", chips).forEach(function (button) {
+        var active = button.getAttribute("data-goal") === activeGoal;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    }
     var categorySnapshot = null;
     var clearSearch = document.getElementById("bldClearSearch");
     var resetLibrary = document.getElementById("bldResetLibrary");
@@ -7321,8 +7957,18 @@
     if (previewTabBtn) {
       on(previewTabBtn, "click", function () {
         var page = normalizePageSlug(currentPage());
+        var previewFlush = flushInspectorPending();
+        if (previewFlush && previewFlush.ok === false) {
+          toast("Finish typing before opening the preview.", "info", 3400);
+          return;
+        }
         var win = window.open("", "_blank");
         if (win) {
+          try {
+            win.opener = null;
+          } catch (openerError) {
+            // Best effort: the preview tab must not control the builder.
+          }
           try {
             win.document.write(
               "<title>Preparing preview\u2026</title>" +
@@ -7332,12 +7978,15 @@
             // Writing early is best-effort.
           }
         }
-        fetchCompareData(page)
+        var previewSave = activeState().dirty
+          ? saveDraft({ silent: true, force: true })
+          : Promise.resolve();
+        previewSave
+          .then(function () {
+            return fetchCompareData(page);
+          })
           .then(function (data) {
-            var docHtml = buildCompareDocument(
-              (data && data.draft) || {},
-              String((data && data.css) || ""),
-            );
+            var docHtml = buildCompareDocument((data && data.draft) || {}, "");
             if (!win) {
               toast(
                 "Please allow pop-ups to open the preview in a new tab.",
@@ -8050,6 +8699,15 @@
       availableHeight: availableHeight,
       zoom: clamp(zoomPercent, 25, 100),
     });
+    // Easy Studio: the desktop preview uses all the height it has, so a page
+    // no longer ends halfway down the canvas.
+    if (deviceName === "Desktop" && document.body.classList.contains("bld-easy")) {
+      var filledHeight = Math.max(geometry.height, Math.floor(availableHeight / geometry.scale));
+      geometry = Object.assign({}, geometry, {
+        height: filledHeight,
+        displayHeight: filledHeight * geometry.scale,
+      });
+    }
 
     frame.style.width = geometry.width + "px";
     frame.style.height = geometry.height + "px";
@@ -8073,6 +8731,10 @@
     if (displayHost) {
       displayHost.style.width = Math.round(geometry.displayWidth) + "px";
       displayHost.style.height = Math.round(geometry.displayHeight) + "px";
+      // Easy Studio: phone and tablet previews sit in the middle of the canvas.
+      displayHost.style.marginLeft = deviceName !== "Desktop" && document.body.classList.contains("bld-easy")
+        ? Math.max(0, Math.round((frameHost.clientWidth - geometry.displayWidth) / 2 - 12)) + "px"
+        : "";
     }
 
     // Report the APPLIED scale, not merely the requested zoom.
@@ -8134,6 +8796,8 @@
   // instead of a toast that disappears - a lost connection must never look
   // like silence.
   function showSaveErrorBanner(error) {
+    // The guided workspace shows the save summary with its own Retry button.
+    if (isGuidedWorkspace()) return;
     var banner = document.getElementById("bldSaveErrorBanner");
     if (!banner) return;
     var text = banner.querySelector(".bld-save-error__text");
@@ -8241,6 +8905,17 @@
             // counter stays truthful before the next refresh.
             _serverDraftPages[snapshot.page] = true;
             currentSt.autoSaveDueAt = null;
+
+            if (
+              activePage !== snapshot.page &&
+              currentSt.revision === snapshot.revision
+            ) {
+              // The user switched pages while this save was in flight: the
+              // saved page is clean now, otherwise it stays "dirty" forever.
+              currentSt.dirty = false;
+              currentSt.lastSavedAt = Date.now();
+              updatePageStateBadge(snapshot.page);
+            }
 
             if (
               activePage === snapshot.page &&
@@ -8516,6 +9191,7 @@
     if (publishBatchPromise) return publishBatchPromise;
 
     publishBatchPromise = (function () {
+      bldTrack("publish.started", { items: manifest.items.length });
       isPublishing = true;
       setBuilderBusy(true);
       var summary = { done: [], failed: [] };
@@ -8564,7 +9240,7 @@
                       return entry.item.label;
                     })
                     .join(", ") +
-                  ". Everything else is live. Open the item, save it, and press Go live again.",
+                  ". Everything else is live. Open the item, save it, and publish again.",
                 "error",
                 9000,
               );
@@ -8618,6 +9294,10 @@
   // Confirm button will publish. An existing Brand draft is reflected by
   // the pending flags; no new draft is created when there were no edits.
   function openGoLiveReview() {
+    if (hasGuidedBrandCandidate()) {
+      toast("Save your site style privately in Site style, then review your changes.", "info", 5000);
+      return Promise.resolve(false);
+    }
     var publishPage = normalizePageSlug(currentPage());
     var flush = flushInspectorPending();
     if (flush && flush.ok === false) {
@@ -8653,6 +9333,12 @@
           var pageMap = BUILDER_PAGES || {};
           goLivePage.textContent = pageMap[publishPage] || publishPage;
         }
+        var goLiveTitle = document.getElementById("bldGoLiveTitle");
+        if (goLiveTitle) {
+          goLiveTitle.textContent = isDesignerV2()
+            ? "Publish your changes?"
+            : "Go live with your changes?";
+        }
         // Step 19/20: Confirm stays disabled until the comparison panes for
         // the frozen manifest load successfully.
         if (goLiveConfirm) {
@@ -8660,10 +9346,17 @@
           goLiveConfirm.textContent =
             frozenManifest && !frozenManifest.items.length
               ? "Already live"
-              : "Yes, go live";
+              : publishConfirmLabel(1, false);
         }
         renderGoLiveChecks();
         renderGoLiveList();
+        if (isGuidedWorkspace()) {
+          var guidedReviewTitle = document.getElementById("bldGoLiveTitle");
+          var guidedReviewIntro = document.querySelector("#bldGoLiveModal .bld-golive-intro");
+          if (guidedReviewTitle) guidedReviewTitle.textContent = "Review your changes";
+          if (guidedReviewIntro) guidedReviewIntro.textContent =
+            "Customers see each item after it publishes. Check the saved preview and the scope of every item below.";
+        }
         loadGoLiveCompare(publishPage)
           .then(function () {
             // An edit while the panes were loading invalidates the frozen
@@ -8690,7 +9383,7 @@
         // the review; afterwards it never appears again.
         var firstTimeBox = document.getElementById("bldGoLiveFirst");
         if (firstTimeBox) {
-          firstTimeBox.hidden = !isFirstLivePublish();
+          firstTimeBox.hidden = isGuidedWorkspace() || !isFirstLivePublish();
         }
         return true;
       })
@@ -8708,7 +9401,56 @@
       });
   }
 
+  // Round E: one verb per mode. v2 says "Publish"; the classic builder keeps
+  // its original "go live" wording.
+  function publishConfirmLabel(count, singleBrand) {
+    if (isDesignerV2()) {
+      return count > 1 ? "Publish all " + count : "Publish now";
+    }
+    if (count > 1) return "Yes, go live with all " + count;
+    return singleBrand ? "Yes, make it live" : "Yes, go live";
+  }
+
+  function renderGuidedPublishList() {
+    var host = document.getElementById("bldGoLiveList");
+    var confirm = document.getElementById("bldGoLiveConfirm");
+    if (!host || !window.ThemeBuilderBeginnerWorkspace) return;
+    var items = frozenManifest ? frozenManifest.items : [];
+    host.replaceChildren();
+    var heading = document.createElement("strong");
+    heading.textContent = items.length ? "Items included in this publish" : "No unpublished items";
+    host.appendChild(heading);
+    if (items.length) {
+      var list = document.createElement("ul");
+      items.forEach(function (item) {
+        var row = document.createElement("li");
+        var content = document.createElement("div");
+        var name = document.createElement("strong");
+        name.textContent = item.kind === "brand" ? "Site style" : item.label;
+        var scope = document.createElement("small");
+        scope.textContent = window.ThemeBuilderBeginnerWorkspace.publishScope(item);
+        content.append(name, scope);
+        row.appendChild(content);
+        list.appendChild(row);
+      });
+      host.appendChild(list);
+    }
+    var explanation = document.createElement("p");
+    explanation.textContent = items.length
+      ? "Items publish one at a time. If an item fails, the result will tell you which items are live and which still need attention."
+      : "Keep editing to create a new private change.";
+    host.appendChild(explanation);
+    host.hidden = false;
+    if (confirm) confirm.textContent = items.length
+      ? "Publish " + items.length + " item" + (items.length === 1 ? "" : "s")
+      : "No changes to publish";
+    // Deliberately do not set confirm.disabled here.
+  }
   function renderGoLiveList() {
+    if (isGuidedWorkspace()) {
+      renderGuidedPublishList();
+      return;
+    }
     var host = document.getElementById("bldGoLiveList");
     var confirmBtn = document.getElementById("bldGoLiveConfirm");
     if (!host) return;
@@ -8720,7 +9462,9 @@
       host.innerHTML = "";
       // Keep the "Already live" label when nothing is pending; only a real
       // single item renames the confirm action.
-      if (confirmBtn && items.length) confirmBtn.textContent = "Yes, go live";
+      if (confirmBtn && items.length) {
+        confirmBtn.textContent = publishConfirmLabel(1, false);
+      }
       return;
     }
     var html = "<strong>These go live together</strong><ul>";
@@ -8736,10 +9480,10 @@
     host.innerHTML = html;
     host.hidden = false;
     if (confirmBtn) {
-      confirmBtn.textContent =
-        items.length === 1
-          ? "Yes, make it live"
-          : "Yes, go live with all " + items.length;
+      confirmBtn.textContent = publishConfirmLabel(
+        items.length,
+        items.length === 1,
+      );
     }
   }
 
@@ -8999,7 +9743,7 @@
       host.className = "bld-golive-checks is-clean";
       host.innerHTML =
         summaryHtml +
-        '<div class="bld-golive-check"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><strong>Ready to go live \u2713 — Quick check passed</strong><span>No missing picture descriptions, empty links or placeholder text found.</span></div></div>';
+        '<div class="bld-golive-check"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><strong>Ready to publish \u2713 — Quick check passed</strong><span>No missing picture descriptions, empty links or placeholder text found.</span></div></div>';
       return;
     }
     host.className = "bld-golive-checks";
@@ -9008,7 +9752,7 @@
       '<div class="bld-golive-status-head"><strong>' +
       issues.length +
       (issues.length === 1 ? " thing to review" : " things to review") +
-      "</strong><span>Optional suggestions before going live</span></div>";
+      "</strong><span>Optional suggestions before publishing</span></div>";
     issues.forEach(function (issue, issueIndex) {
       var issueKey = String(issue.key || issue.title || issueIndex);
       var fixButton = "";
@@ -9037,7 +9781,7 @@
         "</div></div></div>";
     });
     html +=
-      '<p class="bld-golive-checks__hint">These are suggestions - you can still go live and fix them later.</p>';
+      '<p class="bld-golive-checks__hint">These are suggestions - you can still publish and fix them later.</p>';
     host.innerHTML = html;
     host.onclick = function (event) {
       var dismissBtn =
@@ -9072,7 +9816,7 @@
         // Selection is a convenience; the modal is already closed.
       }
       toast(
-        "Selected it for you. Fix it in the Edit panel, then press Go live again.",
+        "Selected it for you. Fix it in the Edit panel, then publish again.",
         "info",
         5000,
       );
@@ -9462,7 +10206,8 @@
         updatePageStateBadge(activePage);
         clearTimeout(_dirtyTimer);
         _dirtyTimer = setTimeout(function () {
-          if (activeState().dirty && !isSaving) setStatus("dirty");
+          // Keep a failed save visible until the owner retries; edits stay on screen.
+          if (activeState().dirty && !isSaving && statusEl.dataset.state !== "error") setStatus("dirty");
         }, 300);
       });
     }
@@ -9748,6 +10493,36 @@
       '<div class="bld-history-state"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i><span>Loading restore points&hellip;</span></div>';
     openBuilderModal(historyModal, historyClose);
 
+    // Phase 6.3: recent publishes, restores and discards for this site, above the list.
+    var activityBox = document.getElementById("bldHistoryActivity");
+    if (activityBox) {
+      requestBuilderJson(getEndpoints(normalizePageSlug(currentPage())).activity, {
+        method: "GET",
+        credentials: "same-origin",
+      }).then(function (res) {
+        var items = (res && res.items) || [];
+        activityBox.textContent = "";
+        if (!items.length) {
+          activityBox.hidden = true;
+          return;
+        }
+        var heading = document.createElement("strong");
+        heading.textContent = "Recent activity";
+        activityBox.appendChild(heading);
+        var list = document.createElement("ul");
+        items.slice(0, 8).forEach(function (item) {
+          var row = document.createElement("li");
+          var verb = { publish: "published", "publish-colours": "published colours and logo", revert: "discarded the draft of", restore: "restored a version of" }[item.action] || item.action;
+          row.textContent = item.who + " " + verb + " " + (BUILDER_PAGES[item.page_slug] || item.page_slug || "the site") + " · " + item.created_at + (item.detail ? " (" + item.detail + ")" : "");
+          list.appendChild(row);
+        });
+        activityBox.appendChild(list);
+        activityBox.hidden = false;
+      }).catch(function () {
+        activityBox.hidden = true;
+      });
+    }
+
     var page = normalizePageSlug(currentPage());
     requestBuilderJson(getEndpoints(page).history, {
       method: "GET",
@@ -9761,7 +10536,7 @@
         }
         if (res.items.length === 0) {
           historyBody.innerHTML =
-            '<div class="bld-history-state"><i class="fa-regular fa-clock" aria-hidden="true"></i><strong>No restore points yet</strong><span>Every time you press Go live, a restore point appears here so you can safely come back to it later.</span></div>';
+            '<div class="bld-history-state"><i class="fa-regular fa-clock" aria-hidden="true"></i><strong>No restore points yet</strong><span>Every time you publish, a restore point appears here so you can safely come back to it later.</span></div>';
           return;
         }
 
@@ -9929,7 +10704,7 @@
     revealClone();
     requestAnimationFrame(revealClone);
     markDirty();
-    toast("Element duplicated.", "success", 2000);
+    toast("Copy made.", "success", 2000);
   }
 
   function deleteSelectedComponent() {
@@ -10031,7 +10806,7 @@
     editor.select(target);
     markDirty();
     refreshSelectionActions();
-    toast(direction < 0 ? "Element moved up." : "Element moved down.", "success", 1800);
+    toast(direction < 0 ? "Moved up." : "Moved down.", "success", 1800);
   }
 
   function refreshSelectionActions() {
@@ -10172,6 +10947,11 @@
 
   // -- Selection feedback -----
   editor.on("component:selected", function (component) {
+    var editableOwner = EditorInteractions.editableBaseOwner(component);
+    if (editableOwner && editableOwner !== component) {
+      editor.select(editableOwner);
+      return;
+    }
     var crumb = document.getElementById("crumbSelected");
 
     if (crumb) {
@@ -10221,7 +11001,7 @@
         "1"
       ) {
         window.localStorage.setItem("royalpanel.builder.tip-select.v1", "1");
-        toast(
+        if (!document.body.classList.contains("bld-easy")) toast(
           "Edit this item in the right panel. Use the toolbar above the element to move, duplicate, hide or delete it.",
           "info",
           4200,
@@ -10637,6 +11417,44 @@
   }
 
   // -- Canvas highlight styles -----
+  // Designer v2 (Phase 3.7): theme-owned parts show a lock chip on hover, so a
+  // locked element explains itself on the canvas instead of failing later.
+  function setupBlockSettingsVisibility() {
+    var section = document.getElementById("bldBlockSettings");
+    var body = document.getElementById("bldBlockSettingsBody");
+    if (!section || !body || !editor) return;
+    var sync = function () {
+      var shown = 0;
+      Array.prototype.forEach.call(body.querySelectorAll(".gjs-trt-trait"), function (row) {
+        var labelEl = row.querySelector("[class*=\"label\"]");
+        var labelText = String((labelEl && labelEl.textContent) || "").trim().toLowerCase();
+        var hidden = labelText === "id" || labelText === "title";
+        row.style.display = hidden ? "none" : "";
+        if (!hidden) shown++;
+      });
+      section.hidden = shown === 0;
+    };
+    editor.on("component:selected", function () { setTimeout(sync, 0); });
+    editor.on("component:deselected", function () { setTimeout(sync, 0); });
+    setTimeout(sync, 0);
+  }
+
+  function injectLockedChipStyles(doc) {
+    if (!isDesignerV2() || !doc || !doc.head) return;
+    if (doc.getElementById("bld-locked-chip")) return;
+    var style = doc.createElement("style");
+    style.id = "bld-locked-chip";
+    style.textContent =
+      '[data-bld-origin="base"]:hover{outline:1px dashed #64748b !important;}' +
+      '[data-bld-origin="base"]:hover{position:relative;}' +
+      '[data-bld-origin="base"]:hover::after{' +
+      'content:"Part of your theme: you can edit it, not remove it";' +
+      "position:absolute;top:-22px;left:0;z-index:9000;" +
+      "background:#1e293b;color:#f8fafc;font:600 11px/1.3 system-ui,sans-serif;" +
+      "padding:4px 8px;border-radius:6px;white-space:nowrap;pointer-events:none;}";
+    doc.head.appendChild(style);
+  }
+
   function injectCanvasStyles(attempt) {
     attempt = attempt || 1;
     var frame = editor.Canvas.getFrameEl();
@@ -10651,6 +11469,7 @@
     var doc = frame.contentDocument;
     var head = doc.head || doc.querySelector("head");
     if (!head) return;
+    injectLockedChipStyles(doc);
 
     // Match the live body without applying app-container to the body.
     // app-container is display:flex in header_auth.css and must remain a nested
@@ -10719,8 +11538,8 @@
         '[data-bld-type="section"] { position: relative; outline: 1px dashed rgba(14,165,233,0.3) !important; outline-offset: -1px; min-height: 45px; transition: all 0.15s ease; }',
         '[data-bld-type="section"]:hover { outline: 2px dashed rgba(14,165,233,0.6) !important; }',
         '[data-bld-type="section"].gjs-selected { outline: 2px solid #0ea5e9 !important; }',
-        '[data-bld-type="section"]::before { content: "Section: " attr(data-bld-label); position: absolute; top: 0; left: 0; background: rgba(14,165,233,0.85); color: #fff; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 0 0 4px 0; z-index: 99; pointer-events: none; opacity: 0.6; transition: opacity 0.15s ease; }',
-        '[data-bld-type="section"]:hover::before { opacity: 1; }',
+        '[data-bld-type="section"]::before { content: "\\270E\\00a0 " attr(data-bld-label); position: absolute; top: 0; left: 0; background: #2f6bff; color: #fff; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 0 0 8px 0; z-index: 99; pointer-events: none; opacity: 0; transition: opacity 0.15s ease; }',
+        '[data-bld-type="section"]:hover::before, [data-bld-type="section"].gjs-selected::before { opacity: 1; }',
         /* Editable base node visual indicator */
         '[data-bld-can-content="1"] { cursor: text; }',
         '[data-bld-can-content="1"]:hover { outline: 1px dashed rgba(59, 130, 246, 0.4); outline-offset: 2px; }',
@@ -10805,6 +11624,9 @@
         ".bld-insert-btn { min-height: 32px; background: #e8a93b; border-color: #c8861d; color: #141925; }",
         ".bld-insert-btn:hover { background: #f2bc5c; }",
         ".bld-added-flash { outline-color: #e8a93b !important; }",
+        // Dedicated edit-mode lanes keep insertion controls off real content.
+        ".bld-insert-line { position: relative; top: auto; bottom: auto; height: 32px; align-items: center; }",
+        ".bld-insert-line .bld-insert-btn, .bld-insert-line[data-bld-insert-side='before'] .bld-insert-btn { transform: none; }",
       ].join("\n");
       doc.head.appendChild(style);
     }
@@ -10849,7 +11671,7 @@
     }
   }
 
-  // â”€â”€ Load lifecycle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  //  Load lifecycle
   // GrapesJS fires 'load' after the canvas iframe document is fully initialized.
   // This is the ONLY safe point to call setComponents() or access Canvas.getFrameEl().
   editor.on("load", function () {
@@ -10861,7 +11683,7 @@
   var _readyFallback = setTimeout(function () {
     if (!editorReady) {
       console.warn(
-        "[builder] GrapesJS load event did not fire â€” forcing initBuilder()",
+        "[builder] GrapesJS load event did not fire - forcing initBuilder()",
       );
       initBuilder();
     }
@@ -11184,6 +12006,10 @@
         busy || !customRoot || !collection ||
         index >= collection.length - 1;
       if (ftDuplicate) ftDuplicate.disabled = busy || !customRoot;
+      var ftSwapButton = document.getElementById("ftSwap");
+      if (ftSwapButton) {
+        ftSwapButton.hidden = !document.body.classList.contains("bld-easy") || busy || !customRoot;
+      }
       if (ftDelete) ftDelete.disabled = busy || !customRoot;
       if (ftEdit) ftEdit.disabled = busy || locked;
       if (ftHideDevice) ftHideDevice.disabled =
@@ -11240,6 +12066,10 @@
     if (ftMoveUp) on(ftMoveUp, "click", function () { moveSelectedComponent(-1); });
     if (ftMoveDown) on(ftMoveDown, "click", function () { moveSelectedComponent(1); });
     if (ftDuplicate) on(ftDuplicate, "click", function () { duplicateSelectedComponent(); });
+    on(document.getElementById("ftSwap"), "click", function () {
+      var replaceButton = document.getElementById("selectionReplace");
+      if (replaceButton) replaceButton.click();
+    });
     if (ftDelete) on(ftDelete, "click", function () { deleteSelectedComponent(); });
     if (ftEdit) on(ftEdit, "click", function () {
       editor.trigger("smm:focus-edit-panel");
@@ -11251,10 +12081,10 @@
       var cls = dev === "Mobile" ? "bld-hide-mobile" : (dev === "Tablet" ? "bld-hide-tablet" : "bld-hide-desktop");
       if (selected.getClasses().indexOf(cls) !== -1) {
         selected.removeClass(cls);
-        toast("Element visible on " + dev + ".", "info", 1800);
+        toast("Showing again on " + (dev === "Mobile" ? "phone" : dev.toLowerCase()) + ".", "info", 1800);
       } else {
         selected.addClass(cls);
-        toast("Element hidden on " + dev + ".", "info", 1800);
+        toast("Hidden on " + (dev === "Mobile" ? "phone" : dev.toLowerCase()) + ". Other sizes still show it.", "info", 2600);
       }
       if (typeof window.refreshFriendlyInspector === "function") {
         window.refreshFriendlyInspector();
@@ -11291,6 +12121,8 @@
 
       var compName = selected.getName ? selected.getName() : (selected.get("tagName") || "Element");
       var compAttrs = selected.getAttributes ? selected.getAttributes() : {};
+      var plainCrumbNames = { h1: "Heading", h2: "Heading", h3: "Heading", h4: "Heading", h5: "Heading", h6: "Heading", p: "Text", span: "Text", a: "Link", img: "Picture", image: "Picture", div: "Box", ul: "List", li: "List item" };
+      compName = plainCrumbNames[String(compName).toLowerCase()] || compName;
       if (compAttrs["data-bld-node-label"]) compName = compAttrs["data-bld-node-label"];
 
       if (sec && sec !== selected) {
@@ -11417,6 +12249,18 @@
         railRing.setAttribute("title", ringLabel);
         var ringSr = railRing.querySelector(".sr-only");
         if (ringSr) ringSr.textContent = ringLabel;
+      }
+      // Designer v2 (Phase 4.4): mirror the same steps on Studio Home.
+      var homeDone = 0;
+      $$("[data-home-step]").forEach(function (item) {
+        var source = document.getElementById("chkStep" + item.getAttribute("data-home-step"));
+        var done = !!(source && source.checked);
+        if (done) homeDone++;
+        item.classList.toggle("is-done", done);
+      });
+      var homeCount = document.getElementById("bldHomeSetupCount");
+      if (homeCount) {
+        homeCount.textContent = homeDone + " of " + $$("[data-home-step]").length;
       }
     }
 
@@ -12004,6 +12848,215 @@
     return { ok: true };
   }
 
+  function guidedOutlineRows() {
+    var wrapper = editor.DomComponents.getWrapper();
+    if (!wrapper || !builderReady) return [];
+    var selected = editor.getSelected();
+    var rows = [];
+
+    function containsSelection(model) {
+      var cursor = selected;
+      while (cursor && cursor !== wrapper) {
+        if (cursor === model) return true;
+        cursor = cursor.parent && cursor.parent();
+      }
+      return false;
+    }
+
+    // Sections added straight to the page (custom, no theme key) also belong
+    // in the outline so owners can select and move them.
+    var topLevel = wrapper.components();
+    topLevel.each(function (top) {
+      var topAttrs = top.getAttributes();
+      if (topAttrs["data-bld-type"] !== "section" || topAttrs["data-bld-key"]) return;
+      if (topAttrs["data-bld-origin"] !== "custom") return;
+      var topIndex = topLevel.indexOf(top);
+      var topDetails = SectionLibrary.detailsById(topAttrs["data-bld-block-id"] || "");
+      rows.push({
+        id: top.cid, model: top,
+        label: String(topAttrs["data-bld-label"] || (topDetails && topDetails.label) || "Added section"),
+        note: "Your addition", depth: 0, selectable: true,
+        selected: selected === top,
+        canUp: topIndex > 0, canDown: topIndex < topLevel.length - 1
+      });
+    });
+    wrapper.find('[data-bld-type="section"][data-bld-key]').forEach(function (section) {
+      var attrs = section.getAttributes();
+      var label = String(attrs["data-bld-label"] || attrs["data-bld-key"] || "Page section");
+      rows.push({
+        id: section.cid, model: section, label: label,
+        note: "Section appearance", depth: 0, selectable: true,
+        selected: selected === section, canUp: false, canDown: false
+      });
+      var children = section.components();
+      children.each(function (child) {
+        var childAttrs = child.getAttributes();
+        var custom = childAttrs["data-bld-origin"] === "custom";
+        var base = childAttrs["data-bld-origin"] === "base";
+        if (!custom && !base) return;
+        var details = custom && SectionLibrary.detailsById(childAttrs["data-bld-block-id"] || "");
+        var childLabel = base ? "Managed page content" : String(
+          childAttrs["data-bld-label"] || (details && details.label) ||
+          (child.getName && child.getName()) || "Added section"
+        );
+        var index = children.indexOf(child);
+        rows.push({
+          id: child.cid, model: child, label: childLabel,
+          note: base ? "Managed by your panel. Select the section above for appearance." : "Your addition",
+          depth: 1, selectable: custom, selected: containsSelection(child),
+          canUp: custom && index > 0,
+          canDown: custom && index < children.length - 1
+        });
+      });
+    });
+    return rows;
+  }
+
+  function guidedWorkspaceBusy() {
+    return _isLoading || isSaving || isPublishing || isAudienceSwitching ||
+      document.body.classList.contains("builder-is-busy") || Boolean(versionPreview);
+  }
+
+  function selectGuidedOutlineRow(id) {
+    if (!builderReady || guidedWorkspaceBusy()) return false;
+    var flushed = flushInspectorPending();
+    if (flushed && flushed.ok === false) {
+      toast("Finish typing before choosing another section.", "info", 3000);
+      return false;
+    }
+    var row = guidedOutlineRows().find(function (entry) { return entry.id === id; });
+    if (!row || !row.selectable) return false;
+    var wrapper = editor.DomComponents.getWrapper();
+    if (!EditorInteractions.isAttachedTo(row.model, wrapper)) return false;
+    editor.select(row.model);
+    var element = row.model.getEl && row.model.getEl();
+    if (element) element.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return true;
+  }
+
+  function moveGuidedOutlineRow(id, direction) {
+    if (direction !== -1 && direction !== 1) return false;
+    var row = guidedOutlineRows().find(function (entry) { return entry.id === id; });
+    if (!row || !(direction === -1 ? row.canUp : row.canDown)) return false;
+    if (!selectGuidedOutlineRow(id)) return false;
+    moveSelectedComponent(direction);
+    return true;
+  }
+
+  function openGuidedPages() {
+    closeStudioHome();
+    var rail = document.querySelector('#builderRail [data-rail-tab="pages"]');
+    if (rail && !rail.disabled) rail.click();
+  }
+
+  function initializeGuidedWorkspace() {
+    if (!isGuidedWorkspace() || !window.ThemeBuilderBeginnerWorkspace) return;
+    var guided = window.ThemeBuilderBeginnerWorkspace;
+    var shell = document.getElementById("builderShell");
+    // One live region describes saving. Retain the original status DOM for
+    // the editor's existing handlers and counters.
+    statusEl.setAttribute("aria-live", "off");
+    function setButtonLabel(id, value) {
+      var button = document.getElementById(id);
+      var label = button && button.querySelector("span");
+      if (label) label.textContent = value;
+    }
+    setButtonLabel("tbSave", document.body.classList.contains("bld-easy") ? "Save" : "Save page privately");
+    setButtonLabel("tbPublish", "Review & publish");
+    var siteStyle = document.querySelector('#builderRail [data-rail-tab="brand"] span');
+    if (siteStyle) siteStyle.textContent = "Site style";
+    var publish = document.getElementById("tbPublish");
+    if (publish && !publish.disabled) publish.title = "Review saved changes before publishing";
+    var libraryTitle = document.querySelector("#bldContentLibrary .panel-title");
+    if (libraryTitle && libraryTitle.firstChild) libraryTitle.firstChild.textContent = "Add a section ";
+    var homePublish = document.querySelector('#bldWizard [data-goal="publish"]');
+    if (homePublish) homePublish.textContent = "Review & publish";
+    var styleSave = document.getElementById("bldColorApply");
+    if (styleSave) styleSave.textContent = "Save site style privately";
+    guided.mount(editor, {
+      read: function () {
+        return {
+          ready: guidedInitialLoadState === "ready" && builderReady,
+          bootFailed: guidedInitialLoadState === "error",
+          busy: guidedWorkspaceBusy(), dirty: hasUnsavedWork(), brandDirty: hasGuidedBrandCandidate(),
+          pendingCount: countUnpublishedChanges(),
+          saveState: isPublishing ? "publishing" : statusEl.dataset.state,
+          page: activePage, pageLabel: BUILDER_PAGES[activePage] || activePage,
+          outline: guidedOutlineRows().map(function (row) {
+            return {
+              id: row.id, label: row.label, note: row.note, depth: row.depth,
+              selectable: row.selectable, selected: row.selected,
+              canUp: row.canUp, canDown: row.canDown
+            };
+          })
+        };
+      },
+      select: selectGuidedOutlineRow,
+      move: moveGuidedOutlineRow,
+      openPages: openGuidedPages,
+      openStyle: function () {
+        var drawer = document.getElementById("bldColorDrawer");
+        var button = document.getElementById("tbColorScheme");
+        if (drawer && !drawer.classList.contains("is-open") && button && !button.disabled) button.click();
+      },
+      onChange: function (callback) {
+        shell.addEventListener("builder:ui-state", callback);
+        var observer = new MutationObserver(callback);
+        observer.observe(statusEl, { attributes: true, childList: true, subtree: true, characterData: true });
+        var pending = document.getElementById("tbPublishCount");
+        if (pending) observer.observe(pending, { attributes: true, childList: true, subtree: true, characterData: true });
+        observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+        var publishButton = document.getElementById("tbPublish");
+        if (publishButton) observer.observe(publishButton, { attributes: true, attributeFilter: ["disabled"] });
+        var drawer = document.getElementById("bldColorDrawer");
+        if (drawer) {
+          observer.observe(drawer, { attributes: true, subtree: true, attributeFilter: ["class"] });
+          drawer.addEventListener("input", callback);
+          drawer.addEventListener("change", callback);
+          drawer.addEventListener("click", callback);
+        }
+        return function () {
+          shell.removeEventListener("builder:ui-state", callback);
+          observer.disconnect();
+          if (drawer) {
+            drawer.removeEventListener("input", callback);
+            drawer.removeEventListener("change", callback);
+            drawer.removeEventListener("click", callback);
+          }
+        };
+      }
+    });
+    if (window.ThemeBuilderEasyStudio) {
+      window.ThemeBuilderEasyStudio.mount(editor, {
+        read: function () {
+          return { pageLabel: BUILDER_PAGES[activePage] || activePage };
+        },
+        openPages: openGuidedPages,
+        subscribe: function (callback) {
+          shell.addEventListener("builder:ui-state", callback);
+          return function () {
+            shell.removeEventListener("builder:ui-state", callback);
+          };
+        }
+      });
+    }
+    if (window.ThemeBuilderComfortKit) {
+      window.ThemeBuilderComfortKit.mount(editor, {
+        notify: function (message, kind) {
+          toast(message, kind || "info", 4200);
+        }
+      });
+    }
+    // Explicit ?page deep links retain the existing drawer behavior. Normal
+    // Studio Home entry opens Pages; Home's Edit a page action does too.
+    if (!new URLSearchParams(window.location.search).has("page")) openGuidedPagesBehindHome();
+    if (typeof window.refreshFriendlyInspector === "function") window.refreshFriendlyInspector();
+    function openGuidedPagesBehindHome() {
+      var wasHomeVisible = studioHomeEl && !studioHomeEl.hidden;
+      openGuidedPages();
+      if (wasHomeVisible) studioHomeEl.hidden = false;
+    }
+  }
   function initBuilder() {
     if (editorReady) return; // guard against double-init
     editorReady = true;
@@ -12042,6 +13095,7 @@
     setupPageSelector();
     refreshUndoRedo();
     setupRedesignFeatures(editor);
+    initializeGuidedWorkspace();
     loadPageStatusDots();
 
     // Load page content: saved layout first, then preview fallback
@@ -12065,8 +13119,10 @@
       })
       .then(function () {
         _isLoading = false;
+        guidedInitialLoadState = "ready";
         setStatus("idle");
         stateFor(initialLoadPage).dirty = false;
+        notifyGuidedWorkspace();
         if (window.ThemeBuilderBoot) {
           window.ThemeBuilderBoot.markReady();
         }
@@ -12136,6 +13192,8 @@
         }
       })
       .catch(function (err) {
+        guidedInitialLoadState = "error";
+        notifyGuidedWorkspace();
         if (window.ThemeBuilderBoot) {
           window.ThemeBuilderBoot.fail(
             err && err.message ? err.message : "Initial page load failed.",
@@ -12205,9 +13263,9 @@
     setTimeout(refreshSelectionActions, 0);
   });
 
-  // canvas styles are injected in the 'load' handler â€” no need for duplicate listener
+  // canvas styles are injected in the 'load' handler  no need for duplicate listener
 
-  // â”€â”€ Back link with unsaved-changes guard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  //  Back link with unsaved-changes guard
   on($("#tbBack"), "click", function (e) {
     if (!activeState().dirty) return; // allow navigation
     e.preventDefault();
@@ -12239,21 +13297,29 @@
     });
   });
 
-  // beforeunload guard
+  // beforeunload guard: any page with unsaved edits, or an unsaved Brand
+  // candidate, blocks leaving silently.
+  function hasUnsavedWork() {
+    if (brandState.localDirty) return true;
+    return Object.keys(pageStates).some(function (slug) {
+      return pageStates[slug].dirty === true;
+    });
+  }
   window.addEventListener("beforeunload", function (e) {
-    if (activeState().dirty) {
+    if (hasUnsavedWork()) {
       e.preventDefault();
       e.returnValue = "";
       return "";
     }
   });
 
-  // â”€â”€ Keyboard shortcuts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  //  Keyboard shortcuts
   // Canvas undo/redo ownership (Step 17): flush non-composing inspector
   // writes first; an unresolved composition delays the canvas operation.
   // After the operation the inspector drops its stale commit cache so an
   // old delayed control cannot write back the value undo just removed.
   function runCanvasHistory(kind) {
+    bldTrack("undo.used", { kind: kind === "redo" ? "redo" : "undo" });
     var flush = flushInspectorPending();
     if (flush && flush.ok === false && flush.reason === "composing") {
       toast("Finish typing first.", "info", 3000);
@@ -12324,7 +13390,7 @@
         target.isContentEditable ||
         (EditorInteractions && EditorInteractions.isEditableTarget(target)));
 
-    // Help modal â€” '?' key (only if no text field is focused)
+    // Help modal  '?' key (only if no text field is focused)
     if (
       e.key === "?" &&
       !isTargetInput &&
@@ -12442,6 +13508,22 @@
       duplicateSelectedComponent();
     } else if (e.key === "Escape") {
       if (!isTargetInput && !_isRteActive) {
+        var openMore = document.getElementById("tbMoreMenu");
+        if (openMore && !openMore.hidden) {
+          e.preventDefault();
+          openMore.hidden = true;
+          var moreButton = document.getElementById("tbMoreToggle");
+          if (moreButton) {
+            moreButton.setAttribute("aria-expanded", "false");
+            moreButton.focus({ preventScroll: true });
+          }
+          return;
+        }
+        // Easy Studio: Escape clears the selection and never leaves the editor.
+        if (document.body.classList.contains("bld-easy")) {
+          if (editor.getSelected()) editor.select();
+          return;
+        }
         var backButton = document.getElementById("tbBack");
         if (backButton) backButton.click();
       }
@@ -12450,8 +13532,8 @@
 
   document.addEventListener("keydown", handleGlobalKeydown);
 
-  // â”€â”€ Global Color Scheme Drawer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  // â”€â”€ Global Color Scheme Drawer (Transactional) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  //  Global Color Scheme Drawer
+  //  Global Color Scheme Drawer (Transactional)
   var _applyCanvasColors = null;
   (function () {
     var drawerEl = document.getElementById("bldColorDrawer");
@@ -12479,7 +13561,7 @@
       if (!toolbar) return;
       drawerEl.style.setProperty(
         "--bld-color-drawer-top",
-        Math.max(0, toolbar.getBoundingClientRect().bottom) + "px",
+        Math.ceil(Math.max(0, toolbar.getBoundingClientRect().bottom)) + "px",
       );
     }
 
@@ -12487,6 +13569,14 @@
       if (!drawerEl.classList.contains("is-open")) return;
       window.requestAnimationFrame(positionColorDrawer);
     });
+    // The top bar can change height without a window resize (for example when
+    // the save summary text wraps). Follow it so the drawer never covers the toolbar.
+    var topbarEl = document.querySelector(".builder-topbar");
+    if (topbarEl && typeof window.ResizeObserver === "function") {
+      new window.ResizeObserver(function () {
+        if (drawerEl.classList.contains("is-open")) window.requestAnimationFrame(positionColorDrawer);
+      }).observe(topbarEl);
+    }
 
     // Ready-made looks: one click fills every colour, previewing live.
     var COLOR_PRESETS = {
@@ -12572,6 +13662,30 @@
           "--smm-bg": "#0c0a0b",
           "--smm-text": "#fff1f2",
           "--smm-border": "#3f3f46",
+        },
+      },
+      clean: {
+        label: "Clean white",
+        vars: {
+          "--smm-primary": "#2563eb",
+          "--smm-secondary": "#e2e8f0",
+          "--smm-accent": "#0ea5e9",
+          "--smm-surface": "#f8fafc",
+          "--smm-bg": "#ffffff",
+          "--smm-text": "#0f172a",
+          "--smm-border": "#cbd5e1",
+        },
+      },
+      sky: {
+        label: "Soft sky",
+        vars: {
+          "--smm-primary": "#0369a1",
+          "--smm-secondary": "#e0f2fe",
+          "--smm-accent": "#f59e0b",
+          "--smm-surface": "#f1f5f9",
+          "--smm-bg": "#f8fbff",
+          "--smm-text": "#1e293b",
+          "--smm-border": "#bae6fd",
         },
       },
       slate: {
@@ -12674,6 +13788,97 @@
       });
     }
 
+    // Designer v2 Look kit (Phase 2.2): three questions derive the full palette.
+    // Every value still goes into the same seven colour inputs, so Save and
+    // Make colours live keep working unchanged.
+    var LOOK_BASES = {
+      light: {
+        "--smm-bg": "#ffffff",
+        "--smm-surface": "#f8fafc",
+        "--smm-text": "#0f172a",
+        "--smm-border": "#cbd5e1",
+        "--smm-secondary": "#1e293b",
+      },
+      dark: {
+        "--smm-bg": "#020204",
+        "--smm-surface": "#0a0a0a",
+        "--smm-text": "#e2e8f0",
+        "--smm-border": "#1e293b",
+        "--smm-secondary": "#1a1a2e",
+      },
+    };
+    var lookMainInput = document.getElementById("bldLookMain");
+    var lookAccentInput = document.getElementById("bldLookAccent");
+    var lookBgButtons = $$("[data-look-bg]");
+
+    function setLookColor(varName, value) {
+      var input = document.querySelector('[data-color-var="' + varName + '"]');
+      if (input) input.value = value;
+    }
+
+    function currentLookBackground() {
+      var lum = relativeLuminance(getBuilderColorVars()["--smm-bg"] || "#ffffff");
+      return lum !== null && lum < 0.2 ? "dark" : "light";
+    }
+
+    function syncLookControls() {
+      if (!lookMainInput || !lookAccentInput) return;
+      var vars = getBuilderColorVars();
+      lookMainInput.value = vars["--smm-primary"];
+      lookAccentInput.value = vars["--smm-accent"];
+      var mode = currentLookBackground();
+      lookBgButtons.forEach(function (button) {
+        var active = button.getAttribute("data-look-bg") === mode;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    }
+
+    function applyLookPreview() {
+      previewThemeColorVars = getBuilderColorVars();
+      applyColorVarsToCanvas(previewThemeColorVars);
+      updateColorReadability();
+    }
+
+    lookBgButtons.forEach(function (button) {
+      on(button, "click", function () {
+        var mode = button.getAttribute("data-look-bg") === "dark" ? "dark" : "light";
+        var base = LOOK_BASES[mode];
+        Object.keys(base).forEach(function (varName) {
+          setLookColor(varName, base[varName]);
+        });
+        syncLookControls();
+        applyLookPreview();
+      });
+    });
+    on(lookMainInput, "input", function () {
+      setLookColor("--smm-primary", lookMainInput.value);
+      applyLookPreview();
+    });
+    on(lookAccentInput, "input", function () {
+      setLookColor("--smm-accent", lookAccentInput.value);
+      applyLookPreview();
+    });
+
+    // "Fix it for me": move text to the dark or light end of the palette
+    // only when the current text fails 4.5:1 on the background or cards.
+    on(document.getElementById("bldLookFix"), "click", function () {
+      var vars = getBuilderColorVars();
+      var worst = Math.min(
+        readabilityRatio(vars["--smm-text"], vars["--smm-bg"]) || 21,
+        readabilityRatio(vars["--smm-text"], vars["--smm-surface"]) || 21,
+      );
+      if (worst >= 4.5) {
+        toast("Your text is already easy to read.", "info", 3200);
+        return;
+      }
+      var fixed = currentLookBackground() === "dark" ? "#f8fafc" : "#0f172a";
+      setLookColor("--smm-text", fixed);
+      syncLookControls();
+      applyLookPreview();
+      toast("Text colour changed to one that is easy to read.", "success", 4200);
+    });
+
     // Font pairing + button style preview live, exactly like a preset colour.
     var fontHost = document.getElementById("bldFontPairing");
     if (fontHost) {
@@ -12694,7 +13899,7 @@
                 )
               : I18N.t(
                   "brand.fontApplied",
-                  "Font pairing applied - save the colour draft and go live to publish it.",
+                  "Font pairing applied. Save your site style to keep it.",
                 ),
             "info",
             3200,
@@ -12720,7 +13925,7 @@
             toast(
               I18N.t(
                 "brand.buttonApplied",
-                "Button style applied - save the colour draft and go live to publish it.",
+                "Button style applied. Save your site style to keep it.",
               ),
               "info",
               3200,
@@ -12795,6 +14000,11 @@
         );
         return;
       }
+      // Designer v2: no live change happens, so no confirmation is needed.
+      if (isDesignerV2() && BRAND_IMAGE_DRAFTS) {
+        performBrandingUpload(field);
+        return;
+      }
       confirmDialog({
         eye: "Brand",
         title: "Change your live " + (field === "logo" ? "logo" : "favicon") + "?",
@@ -12819,6 +14029,8 @@
       if (!file) return;
       var form = new FormData();
       form.append(field, file, file.name || field + ".png");
+      // Designer v2 (Phase 2.1): the image is a private change until Publish.
+      if (isDesignerV2() && BRAND_IMAGE_DRAFTS) form.append("mode", "draft");
       if (brandingStatus) brandingStatus.textContent = "Uploading " + field + "...";
       // requestBuilderJson retries once after a CSRF rotation and reports an
       // expired session as such instead of a JSON parse error.
@@ -12829,15 +14041,23 @@
         body: form,
       })
         .then(function (payload) {
-          if (payload.branding) {
+          if (payload.draft) {
+            // Designer v2: show the pending image; the live site is untouched.
+            var pendingImages = payload.branding_draft || {};
+            brandingState.logo = String(pendingImages.logo || (payload.branding && payload.branding.logo) || "");
+            brandingState.favicon = String(pendingImages.favicon || (payload.branding && payload.branding.favicon) || "");
+            if (payload.draft_checksum) brandState.draftChecksum = payload.draft_checksum;
+            setBrandDraftPending(true);
+          } else if (payload.branding) {
             brandingState.logo = String(payload.branding.logo || "");
             brandingState.favicon = String(payload.branding.favicon || "");
           }
           renderBranding();
           applyCanvasBranding();
           if (brandingStatus) {
-            brandingStatus.textContent =
-              field === "logo"
+            brandingStatus.textContent = payload.draft
+              ? "Saved as a private change. It goes live when you Publish."
+              : field === "logo"
                 ? I18N.t("brand.logoUpdated", "Logo updated on your live site.")
                 : I18N.t(
                     "brand.faviconUpdated",
@@ -12889,6 +14109,7 @@
       colorPreviewActive = true;
       positionColorDrawer();
       drawerEl.classList.add("is-open");
+      if (typeof syncLookControls === "function") syncLookControls();
       updateColorReadability();
     });
 
@@ -12941,10 +14162,30 @@
           applyColorVarsToCanvas(candidate);
           drawerEl.classList.remove("is-open");
           setBrandDraftPending(true);
-          toast("Colours saved privately. Press \u2018Make colours live\u2019 when you are ready.", "info", 5000);
+          toast(isGuidedWorkspace() ? "Site style saved privately. Choose Review & publish when you are ready." : "Colours saved privately. Press \u2018Make colours live\u2019 when you are ready.", "info", 5000);
         })
-        .catch(function () {
-          toast("Your colours could not be saved. Please try again.", "error");
+        .catch(function (error) {
+          if (error && error.code === "DRAFT_CONFLICT") {
+            toast(
+              "Your colours were changed in another window. Reload the latest colours, then apply your change again.",
+              "error",
+              12000,
+              {
+                label: "Reload latest",
+                run: function () {
+                  loadThemeColorSettings().catch(function () {
+                    toast("The latest colours could not be loaded.", "error");
+                  });
+                },
+              },
+            );
+            return;
+          }
+          toast(
+            (error && error.message ? error.message + " " : "") +
+              "Your colours could not be saved. Please try again.",
+            "error",
+          );
           // Keep drawer open, keep preview visible, do not modify committed state
         });
     });
@@ -12953,6 +14194,10 @@
     var publishColorsBtn = document.getElementById("bldColorPublish");
     if (publishColorsBtn) {
       on(publishColorsBtn, "click", function () {
+        if (isGuidedWorkspace()) {
+          openGoLiveReview();
+          return;
+        }
         var candidate = getBuilderColorVars();
         publishColorsBtn.disabled = true;
         saveThemeColorSettings(candidate)
@@ -12982,6 +14227,22 @@
             toast("Your colours are now live.", "success", 4500);
           })
           .catch(function (err) {
+            if (err && err.code === "DRAFT_CONFLICT") {
+              toast(
+                "Your colours were changed in another window. Reload the latest colours first.",
+                "error",
+                12000,
+                {
+                  label: "Reload latest",
+                  run: function () {
+                    loadThemeColorSettings().catch(function () {
+                      toast("The latest colours could not be loaded.", "error");
+                    });
+                  },
+                },
+              );
+              return;
+            }
             toast(
               (err && err.message ? err.message : "Your colours could not go live.") +
                 " Press Save colours first, then try again.",
@@ -13051,7 +14312,7 @@
     };
   })();
 
-  // â”€â”€ HTML Import Modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  //  HTML Import Modal
   (function () {
     var importModal = document.getElementById("bldImportModal");
     var importCode = document.getElementById("bldImportCode");
@@ -13137,9 +14398,9 @@
     });
   })();
 
-  // â”€â”€ Server-validated export â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  //  Server-validated export
   on(document.getElementById("tbExport"), "click", function () {
-    saveDraft({ silent: true, force: true })
+    saveDraft({ silent: true, force: false })
       .then(function (saveResponse) {
         var page = saveResponse.page || normalizePageSlug(currentPage());
         return requestBuilderJson(getEndpoints(page).export, {
@@ -13173,7 +14434,7 @@
       .catch(handleBuilderRequestError);
   });
 
-  // â”€â”€ Shortcuts modal close â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  //  Shortcuts modal close
   (function () {
     var sm = document.getElementById("bldShortcutsModal");
     var closeBtn = document.getElementById("bldShortcutsClose");
@@ -13186,7 +14447,7 @@
     });
   })();
 
-  // â”€â”€ Canvas Dark Mode Toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  //  Canvas Dark Mode Toggle
   (function () {
     var darkBtn = document.getElementById("tbDarkCanvas");
     var isDark = false;
@@ -13215,7 +14476,7 @@
     });
   })();
 
-  // â”€â”€ Grid Overlay Toggle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  //  Grid Overlay Toggle
   (function () {
     var gridBtn = document.getElementById("tbGridOverlay");
     var gridOn = false;

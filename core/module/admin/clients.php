@@ -281,6 +281,32 @@
           $statusCounts[$key] = isset($statusCountsRaw[$val]) ? $statusCountsRaw[$val] : 0;
       endforeach;
 
+      $totalsStmt = $conn->query("SELECT COALESCE(SUM(balance), 0) AS total_balance, COALESCE(SUM(spent), 0) AS total_spent FROM clients");
+      $totalsRow = $totalsStmt ? $totalsStmt->fetch(PDO::FETCH_ASSOC) : [];
+      $totalUserBalance = (float)($totalsRow["total_balance"] ?? 0);
+      $totalUserSpent = (float)($totalsRow["total_spent"] ?? 0);
+
+      if (!function_exists("formatTotalNumber")) {
+          function formatTotalNumber($val)
+          {
+              $floatVal = (float)$val;
+              if ($floatVal == 0) {
+                  return "0.00";
+              }
+              $str = number_format($floatVal, 4, ".", "");
+              $str = rtrim($str, "0");
+              $str = rtrim($str, ".");
+              if (strpos($str, ".") === false) {
+                  $str .= ".00";
+              } elseif (strlen(substr(strrchr($str, "."), 1)) === 1) {
+                  $str .= "0";
+              }
+              return $str;
+          }
+      }
+      $displayTotalBalance = formatTotalNumber($totalUserBalance);
+      $displayTotalSpent = formatTotalNumber($totalUserSpent);
+
       require admin_view('clients');
 
 
@@ -895,6 +921,165 @@
     }
     header("Location:".site_url("admin/clients"));
     exit();
+  elseif( $action == "copy_price" ):
+    $isAjax = (!empty($_SERVER["HTTP_X_REQUESTED_WITH"]) && strtolower($_SERVER["HTTP_X_REQUESTED_WITH"]) === "xmlhttprequest")
+           || (!empty($_POST["ajax"]) || !empty($_GET["ajax"]))
+           || (isset($_SERVER["HTTP_ACCEPT"]) && strpos($_SERVER["HTTP_ACCEPT"], "application/json") !== false);
+
+    $fromUserId = (int)($_POST["from_user_id"] ?? 0);
+    $toUserIds  = $_POST["to_user_ids"] ?? [];
+
+    if (!is_array($toUserIds)) {
+      $toUserIds = [];
+    }
+
+    $cleanToIds = [];
+    foreach ($toUserIds as $tid) {
+      $tid = (int)$tid;
+      if ($tid > 0 && !in_array($tid, $cleanToIds, true)) {
+        $cleanToIds[] = $tid;
+      }
+    }
+
+    if ($fromUserId <= 0) {
+      $errorText = "Please select a user to copy rates from.";
+      if ($isAjax) {
+        echo json_encode(["status" => "error", "s" => "error", "m" => $errorText]);
+        exit();
+      }
+      $_SESSION["client"]["data"]["error"] = 1;
+      $_SESSION["client"]["data"]["errorText"] = $errorText;
+      header("Location:" . site_url("admin/clients"));
+      exit();
+    }
+
+    if (empty($cleanToIds)) {
+      $errorText = "Please select at least one target user.";
+      if ($isAjax) {
+        echo json_encode(["status" => "error", "s" => "error", "m" => $errorText]);
+        exit();
+      }
+      $_SESSION["client"]["data"]["error"] = 1;
+      $_SESSION["client"]["data"]["errorText"] = $errorText;
+      header("Location:" . site_url("admin/clients"));
+      exit();
+    }
+
+    $sourceUser = getRow(["table" => "clients", "where" => ["client_id" => $fromUserId]]);
+    if (!$sourceUser) {
+      $errorText = "Source user not found.";
+      if ($isAjax) {
+        echo json_encode(["status" => "error", "s" => "error", "m" => $errorText]);
+        exit();
+      }
+      $_SESSION["client"]["data"]["error"] = 1;
+      $_SESSION["client"]["data"]["errorText"] = $errorText;
+      header("Location:" . site_url("admin/clients"));
+      exit();
+    }
+
+    // Target permission check: ensure non-superadmin cannot alter admin targets
+    foreach ($cleanToIds as $tid) {
+      $targetRow = getRow(["table" => "clients", "where" => ["client_id" => $tid]]);
+      if ($targetRow && clientsTargetIsAdmin($targetRow) && !$isSuperAdmin) {
+        $errorText = "You do not have permission to modify an administrator account (" . $targetRow["username"] . ").";
+        if ($isAjax) {
+          echo json_encode(["status" => "error", "s" => "error", "m" => $errorText]);
+          exit();
+        }
+        $_SESSION["client"]["data"]["error"] = 1;
+        $_SESSION["client"]["data"]["errorText"] = $errorText;
+        header("Location:" . site_url("admin/clients"));
+        exit();
+      }
+    }
+
+    // Fetch source custom prices
+    $sourcePricesStmt = $conn->prepare("SELECT service_id, service_price FROM clients_price WHERE client_id = :id");
+    $sourcePricesStmt->execute(["id" => $fromUserId]);
+    $sourcePrices = $sourcePricesStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $sourceCoustmRate = (float)($sourceUser["coustm_rate"] ?? 0);
+
+    if (empty($sourcePrices) && $sourceCoustmRate <= 0) {
+      $errorText = "Selected user (" . $sourceUser["username"] . ") has no custom rates or discounts to copy.";
+      if ($isAjax) {
+        echo json_encode(["status" => "error", "s" => "error", "m" => $errorText]);
+        exit();
+      }
+      $_SESSION["client"]["data"]["error"] = 1;
+      $_SESSION["client"]["data"]["errorText"] = $errorText;
+      header("Location:" . site_url("admin/clients"));
+      exit();
+    }
+
+    try {
+      $conn->beginTransaction();
+
+      $delStmt = $conn->prepare("DELETE FROM clients_price WHERE client_id = :id");
+      $insStmt = $conn->prepare("INSERT INTO clients_price (client_id, service_id, service_price) VALUES (:client_id, :service_id, :service_price)");
+      $updStmt = $conn->prepare("UPDATE clients SET coustm_rate = :rate WHERE client_id = :id");
+
+      $copiedCount = 0;
+      foreach ($cleanToIds as $tid) {
+        if ($tid === $fromUserId) {
+          continue; // Don't copy onto itself
+        }
+        $delStmt->execute(["id" => $tid]);
+        foreach ($sourcePrices as $sp) {
+          $insStmt->execute([
+            "client_id" => $tid,
+            "service_id" => (int)$sp["service_id"],
+            "service_price" => $sp["service_price"],
+          ]);
+        }
+        $updStmt->execute([
+          "rate" => $sourceCoustmRate,
+          "id" => $tid,
+        ]);
+        $copiedCount++;
+      }
+
+      $conn->commit();
+
+      clientsAudit(
+        $conn,
+        $fromUserId,
+        "Copied custom rates from " . $sourceUser["username"] . " (#" . $fromUserId . ") to " . $copiedCount . " client(s): " . implode(",", $cleanToIds) . " (by #" . $actorId . ")."
+      );
+
+      $msg = "Custom rates successfully copied to " . $copiedCount . " user(s).";
+      $_SESSION["client"]["data"]["success"] = 1;
+      $_SESSION["client"]["data"]["successText"] = $msg;
+
+      if ($isAjax) {
+        echo json_encode([
+          "status" => "success",
+          "s" => "success",
+          "m" => $msg,
+          "r" => site_url("admin/clients"),
+        ]);
+        exit();
+      }
+
+      header("Location:" . site_url("admin/clients"));
+      exit();
+
+    } catch (Throwable $e) {
+      if ($conn->inTransaction()) {
+        $conn->rollBack();
+      }
+      error_log("[AUDIT] clients/copy_price failed: " . $e->getMessage());
+      $errorText = "Failed to copy rates. Operation rolled back.";
+      if ($isAjax) {
+        echo json_encode(["status" => "error", "s" => "error", "m" => $errorText]);
+        exit();
+      }
+      $_SESSION["client"]["data"]["error"] = 1;
+      $_SESSION["client"]["data"]["errorText"] = $errorText;
+      header("Location:" . site_url("admin/clients"));
+      exit();
+    }
   elseif( $action == "change_apikey" ):
     $client_id = (int)route(3);
     $target    = getRow(["table"=>"clients","where"=>["client_id"=>$client_id]]);
@@ -1338,7 +1523,7 @@
                 $conn->commit();
                 clientsAudit($conn, $actorId, "Bulk reset discounts for " . count($clientIds) . " client(s): " . implode(",", $clientIds) . ".");
                 $_SESSION["client"]["data"]["success"] = 1;
-                $_SESSION["client"]["data"]["successText"] = "Discounts reset for " . count($clientIds) . " client(s).";
+                $_SESSION["client"]["data"]["successText"] = "Custom rates deleted for " . count($clientIds) . " client(s).";
                 break;
 
             case "delete":

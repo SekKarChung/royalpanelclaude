@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . "/../../lib/transfer_amounts.php";
 
 if ((int) ($settings["enable_transfer_funds"] ?? 1) !== 2) {
     header("Location: " . site_url(""));
@@ -109,7 +110,7 @@ if ($_POST && $_POST["username"]) {
                         || ((int) $settings['sms_verify'] === 2 && (int) $freshSender['sms_verify'] !== 2)
                         || ((int) $settings['mail_verify'] === 2 && (int) $freshSender['mail_verify'] !== 2)
                         || bccomp($afterFees, '0', 2) <= 0
-                        || bccomp(number_format((float) $freshSender['balance'], 8, '.', ''), $amount, 8) < 0) {
+                        || !transferBalanceCovers((string) $freshSender['balance'], $amount)) {
                         throw new RuntimeException('Transfer is unavailable.');
                     }
 
@@ -157,7 +158,7 @@ if ($_POST && $_POST["username"]) {
                         "delivery" => 1,
                         "bank" => 0,
                         "mode" => "Manuel",
-                        "amount" => $amount * -1,
+                        "amount" => bcsub('0', $amount, 2),
                         "method" => 17,
                         "note" => "Transfer funds to " . $receiver_username,
                         "date" => date("Y-m-d H:i:s"),

@@ -71,3 +71,11 @@ backend-private/
 
 # Private receipt storage
 /private/
+
+# Default builder test session credentials
+.e2e_builder_storage_state.json
+.e2e_builder_storage_state.json.auth.json
+
+# Local load fixtures include synthetic session/API credentials
+tests/load_testing/test_users.json
+**/__pycache__/

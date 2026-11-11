@@ -15,7 +15,8 @@ if (PHP_SAPI !== 'cli') {
     exit("This script can only be run from the command line.\n");
 }
 
-$appRoot = dirname(__DIR__);
+require_once __DIR__ . '/project_paths.php';
+$appRoot = royalpanelApplicationRoot();
 chdir($appRoot);
 
 $invalidate = in_array('--invalidate', $argv, true);

@@ -19,11 +19,13 @@ function contractCheck(bool $condition, string $message): void
 function readSource(string $path): string
 {
     $root = __DIR__ . "/../../";
+    if (is_file($root . "RoyalPanel_1462026/" . $path)) $root .= "RoyalPanel_1462026/";
     return file_get_contents($root . $path);
 }
 
 // --- core/module/client/child-panels.php ---
 $client = readSource("core/module/client/child-panels.php");
+$purchase = readSource("core/lib/child_panel_purchase.php");
 contractCheck(
     strpos($client, "require_once") !== false,
     "client: contains require_once for child_panels_page.php",
@@ -33,15 +35,15 @@ contractCheck(
     "client: contains hash_equals",
 );
 contractCheck(
-    strpos($client, "FOR UPDATE") !== false,
+    strpos($purchase, "FOR UPDATE") !== false,
     "client: contains FOR UPDATE",
 );
 contractCheck(
-    strpos($client, "balance = balance - :balance_price") !== false,
+    strpos($purchase, "balance = balance - :balance_price") !== false,
     "client: contains balance = balance - :balance_price",
 );
 contractCheck(
-    strpos($client, "spent = spent + :spent_price") !== false,
+    strpos($purchase, "spent = spent + :spent_price") !== false,
     "client: contains spent = spent + :spent_price",
 );
 contractCheck(
@@ -71,6 +73,7 @@ contractCheck(
 
 // --- core/module/admin/child-panels.php ---
 $admin = readSource("core/module/admin/child-panels.php");
+$cancellation = readSource("core/lib/child_panel_cancellation.php");
 contractCheck(
     strpos($admin, "hash_equals") !== false,
     "admin: contains hash_equals",
@@ -88,11 +91,11 @@ contractCheck(
     "admin: contains childPanelsCanTransition",
 );
 contractCheck(
-    strpos($admin, "panel_refund_amount") !== false,
+    strpos($cancellation, "panel_refund_amount") !== false,
     "admin: contains panel_refund_amount",
 );
 contractCheck(
-    strpos($admin, "balance = balance + :balance_refund") !== false,
+    strpos($cancellation, "balance=balance+CAST(:balance_refund AS DECIMAL(20,8))") !== false,
     "admin: contains balance = balance + :balance_refund",
 );
 contractCheck(
@@ -229,6 +232,7 @@ if (file_exists($childPanelsLib)) {
 
 // Check client controller 404 logic when panel selling is disabled
 $client = readSource("core/module/client/child-panels.php");
+$purchase = readSource("core/lib/child_panel_purchase.php");
 contractCheck(
     strpos($client, "panel_selling") !== false ||
         strpos($client, "404") !== false,

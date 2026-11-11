@@ -62,7 +62,7 @@ if (!function_exists("themeBuilderPreviewAssetFiles")) {
             $themePath =
                 $siteRoot . "/" . $root . "/" . $relative;
             if (is_file($themePath)) {
-                $resolved[] = $root . "/" . $relative;
+                $resolved[] = "/assets/" . rawurlencode($theme) . "/" . $relative;
             } else {
                 // The base bootstrap/fontawesome files live at the site
                 // root asset directory, exactly like the storefront.
@@ -96,7 +96,9 @@ if (!function_exists("themeBuilderRenderPreviewPane")) {
         $audience = $audience === "guest" ? "guest" : "auth";
 
         $registry = themeBuilderPages()[$resolved];
-        $data = array_replace(themeBuilderPreviewData($resolved, $audience), $extraData);
+        $viewAs = is_string($extraData["viewAs"] ?? null) ? $extraData["viewAs"] : "default";
+        unset($extraData["viewAs"]);
+        $data = array_replace(themeBuilderPreviewData($resolved, $audience, $viewAs), $extraData);
 
         if ($resolved === "header") {
             $sectionVariable = "builder_header_sections";

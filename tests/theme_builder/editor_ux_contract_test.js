@@ -29,7 +29,7 @@ const i18n = fs.readFileSync(
 const appearance = fs.readFileSync(
   path.join(root, "core", "module", "admin", "appearance.php"),
   "utf8",
-);
+) + fs.readFileSync(path.join(__dirname, "..", "..", "core", "module", "admin", "appearance_builder.php"), "utf8");
 const renderer = fs.readFileSync(
   path.join(root, "core", "lib", "layout_renderer.php"),
   "utf8",
@@ -136,7 +136,7 @@ const assertions = [
   ["reduced motion support", css.includes("prefers-reduced-motion")],
   ["pre-publish checks in go-live review", template.includes('id="bldGoLiveChecks"') && editor.includes("function collectPrePublishIssues()") && editor.includes("function renderGoLiveChecks()")],
   ["pre-publish checks cover alt, links and placeholders", editor.includes("pictures have no description") && editor.includes("links have no destination") && editor.includes("looks like a placeholder")],
-  ["go-live checks are suggestions not blockers", editor.includes("you can still go live and fix them later")],
+  ["go-live checks are suggestions not blockers", editor.includes("you can still publish and fix them later")],
   ["one-time first-selection tip", editor.includes("royalpanel.builder.tip-select.v1") && editor.includes("Use the toolbar above the element")],
   ["unregistered theme elements are locked, not trapped", inspector.includes("This part comes from your theme and cannot be changed from here") && inspector.includes('"open-registered-ancestor"')],
   ["locked element offers the editable part above", inspector.includes("findRegisteredBaseAncestor") && inspector.includes("the editable part above")],

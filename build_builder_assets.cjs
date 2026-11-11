@@ -9,6 +9,8 @@ const ROOT = __dirname;
 const FILES = [
   "assets/js/builder/base-node-utils.js",
   "assets/js/builder/i18n-en.js",
+  "assets/js/builder/telemetry.js",
+  "assets/js/builder/task-coach.js",
   "assets/js/builder/section-library.js",
   "assets/js/builder/section-design-core.js",
   "assets/js/builder/section-design-pack-a.js",
@@ -17,7 +19,11 @@ const FILES = [
   "assets/js/builder/smm-blocks.js",
   "assets/js/builder/friendly-inspector.js",
   "assets/js/builder/editor-interactions.js",
+  "assets/js/builder/page-state.js",
   "assets/js/builder/bootstrap-guard.js",
+  "assets/js/builder/beginner-workspace.js",
+  "assets/js/builder/easy-studio.js",
+  "assets/js/builder/comfort-kit.js",
   "assets/js/builder/editor-app.js",
 ];
 const COPY_ASSETS = ["assets/css/admin/builder.css", "assets/images/builder/image-placeholder.svg"];
@@ -63,6 +69,15 @@ const COPY_ASSETS = ["assets/css/admin/builder.css", "assets/images/builder/imag
   }
   // Resolve and minify every input before writing output, so a syntax error
   // or missing stylesheet cannot leave a partially refreshed bundle.
+  if (process.argv.includes('--check')) {
+    const stale = artifacts.filter(([file, content]) => {
+      const destination = path.join(ROOT, file);
+      return !fs.existsSync(destination) || !fs.readFileSync(destination).equals(content);
+    }).map(([file]) => file);
+    if (stale.length) throw new Error('Stale deployment assets: ' + stale.join(', '));
+    console.log('Builder deployment assets are current');
+    return;
+  }
   for (const [file, content] of artifacts) {
     const destination = path.join(ROOT, file);
     fs.mkdirSync(path.dirname(destination), { recursive: true });

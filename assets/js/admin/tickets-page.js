@@ -44,4 +44,4 @@
     });
 
   updateSelection();
-})(jQuery);
+})(window.jQuery);

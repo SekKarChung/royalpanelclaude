@@ -180,9 +180,9 @@ window.csrfTokenVal = "{{ csrf_token }}";
                       <div class="input-group-text"><i class="fas fa-search"></i></div>
                       <input id="serviceSearchInput" type="text" class="form-control" data-bld-node="neworder.fields" placeholder="Search services by ID or name..." autocomplete="off" aria-label="Search services by ID or name">
                     </div>
-                    <div id="serviceSearchResults" role="listbox" aria-label="Service search results"></div>
+                    <div id="serviceSearchResults" role="listbox" aria-label="Service search results" hidden></div>
                   </div>
-                  <label class="form-label" for="neworder_category">Select Category</label>
+                  <label class="form-label" data-bld-node="neworder.label-category" for="neworder_category">Select Category</label>
                   <select class="form-control" id="neworder_category" name="categories" style="display: none" data-bld-node="neworder.fields" data-selected-category="{{ data['categories']|default('')|e('html_attr') }}" required>
                     {% if user['auth'] and favorite_service_details is not empty %}
                       <option value="__favorites__" data-icon="fa fa-star text-warning">â­ Favourite Services</option>
@@ -229,7 +229,7 @@ window.csrfTokenVal = "{{ csrf_token }}";
               {% endif %}
 
               <div class="form-group">
-                <label class="form-label" for="neworder_services">Select Service</label>
+                <label class="form-label" data-bld-node="neworder.label-service" for="neworder_services">Select Service</label>
                 <select class="form-control" id="neworder_services" name="services" style="display: none" data-bld-node="neworder.fields" data-selected-service="{{ data['services']|default('')|e('html_attr') }}" required></select>
                 <div class="dropdown">
                   <button type="button" class="dropdown-toggle" id="serviceDropdown" data-order-dropdown-toggle aria-haspopup="true" aria-expanded="false" aria-controls="orders-drop">
@@ -329,7 +329,8 @@ window.csrfTokenVal = "{{ csrf_token }}";
               <div id="neworder_fields">
                 {% if builder_preview|default(false) %}
                   <div class="form-group">
-                    <label class="form-label" for="builder_preview_link">Link</label>
+                    <label class="form-label" data-bld-node="neworder.label-link" for="builder_preview_link">Link</label>
+                    <small class="form-help" data-bld-node="neworder.help-link">Paste the full link to your profile or post.</small>
                     <input
                       class="form-control"
                       id="builder_preview_link"
@@ -340,7 +341,7 @@ window.csrfTokenVal = "{{ csrf_token }}";
                     >
                   </div>
                   <div class="form-group">
-                    <label class="form-label" for="builder_preview_quantity">Quantity</label>
+                    <label class="form-label" data-bld-node="neworder.label-quantity" for="builder_preview_quantity">Quantity</label>
                     <input
                       class="form-control"
                       id="builder_preview_quantity"
@@ -352,7 +353,7 @@ window.csrfTokenVal = "{{ csrf_token }}";
                     <small>Min: 100 - Max: 10000</small>
                   </div>
                   <div class="form-group">
-                    <label class="form-label">Average Time</label>
+                    <label class="form-label" data-bld-node="neworder.label-time">Average Time</label>
                     <div class="form-control" data-bld-node="neworder.fields">10 minutes</div>
                   </div>
                 {% endif %}
@@ -381,7 +382,7 @@ window.csrfTokenVal = "{{ csrf_token }}";
 
 
               <div class="form-group charge-group" id="charge_div">
-                <label class="form-label">Total Charge</label>
+                <label class="form-label" data-bld-node="neworder.label-total">Total Charge</label>
                 <div class="input-group">
                   <div class="input-group-text">
                     <i class="fas fa-coins"></i>

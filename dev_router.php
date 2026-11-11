@@ -31,6 +31,7 @@ $blockedPrefixes = [
 
 $blockedExtensions = [
     '.log',
+    '.txt',
     '.sql',
     '.md',
     '.lock',
@@ -40,6 +41,17 @@ $blockedExtensions = [
     '.gitignore',
     '.ps1',
     '.bat',
+    '.phtml',
+    '.pht',
+    '.phps',
+    '.inc',
+    '.bak',
+    '.backup',
+    '.old',
+    '.orig',
+    '.dist',
+    '.pem',
+    '.key',
 ];
 
 $requestUri = rawurldecode(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
@@ -53,6 +65,28 @@ if (strpos($normalizedRequest, "\0") !== false
     || preg_match('~^/(?:public/)?private(?:/|$)~i', $normalizedRequest)) {
     http_response_code(403);
     exit("403 Forbidden\n");
+}
+
+// Only these upload directories contain public images. Ticket attachments and
+// other uploads must go through their authenticated application endpoints.
+if (strncasecmp($normalizedRequest, '/uploads/', strlen('/uploads/')) === 0) {
+    if (!preg_match('~^/uploads/(builder|category-icons)/([a-zA-Z0-9_-]+\.(?:png|jpe?g|gif|webp))$~i', $normalizedRequest, $matches)) {
+        http_response_code(403);
+        exit("403 Forbidden\n");
+    }
+    $uploadRoot = realpath(__DIR__ . '/uploads/' . $matches[1]);
+    $uploadFile = realpath(__DIR__ . $normalizedRequest);
+    if ($uploadRoot === false || $uploadFile === false || !is_file($uploadFile)
+        || strncasecmp($uploadFile, $uploadRoot . DIRECTORY_SEPARATOR, strlen($uploadRoot . DIRECTORY_SEPARATOR)) !== 0) {
+        http_response_code(404);
+        exit("404 Not Found\n");
+    }
+    $mimeTypes = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp'];
+    header('Content-Type: ' . $mimeTypes[strtolower(pathinfo($uploadFile, PATHINFO_EXTENSION))]);
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Length: ' . filesize($uploadFile));
+    readfile($uploadFile);
+    exit;
 }
 
 
@@ -111,11 +145,9 @@ $filePath = __DIR__ . $requestUri;
 
 // Block sensitive directories
 foreach ($blockedPrefixes as $prefix) {
-    if (strpos($requestUri, $prefix) === 0) {
-        // For /core/temp/ and /uploads/: only allow specific static asset
-        // extensions (uploads serves builder/brand images in development,
-        // matching the production web server behaviour).
-        if ($prefix === '/core/temp/' || $prefix === '/uploads/') {
+    if (strncasecmp($requestUri, $prefix, strlen($prefix)) === 0) {
+        // Only allow specific static asset extensions from /core/temp/.
+        if ($prefix === '/core/temp/') {
             $ext = strtolower(pathinfo($requestUri, PATHINFO_EXTENSION));
             $allowedStaticExts = ['css', 'js', 'woff', 'woff2', 'ttf', 'eot', 'svg', 'png', 'jpg', 'jpeg', 'gif', 'ico', 'webp', 'json', 'map', 'txt'];
             if (!in_array($ext, $allowedStaticExts, true)) {
@@ -146,12 +178,22 @@ if ($blockExt) {
 }
 
 // If the file exists and is a safe static file, let PHP built-in server serve it
-if (is_file($filePath) && pathinfo($filePath, PATHINFO_EXTENSION) !== 'php') {
+if (is_file($filePath) && strtolower(pathinfo($filePath, PATHINFO_EXTENSION)) !== 'php') {
     return false;
+}
+
+// Only front controllers may be addressed as PHP, including missing paths.
+if ($ext === 'php' && !in_array(strtolower($requestUri), ['/index.php', '/public/index.php'], true)) {
+    http_response_code(403);
+    exit("403 Forbidden\n");
 }
 
 // If the file exists and is a PHP file, serve it
 if (is_file($filePath)) {
+    if (!in_array(strtolower($requestUri), ['/index.php', '/public/index.php'], true)) {
+        http_response_code(403);
+        exit("403 Forbidden\n");
+    }
     require $filePath;
     return true;
 }

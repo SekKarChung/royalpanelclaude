@@ -685,6 +685,7 @@ div[class="checkAll-holder"] {
     top: 0;
     left: 100%;
     margin-top: -1px;
+    margin-left: -1px !important;
 }
 
 .dropdown-submenu > a:after {
@@ -697,6 +698,91 @@ div[class="checkAll-holder"] {
     border-bottom: 5px solid transparent;
     margin-top: 5px;
     margin-right: -10px;
+}
+
+/* Bulkbar submenu styling: right arrow and gapless submenus */
+.bulkbar .dropdown-submenu > a:before,
+.bulkbar__panel .dropdown-submenu > a:before {
+    content: none !important;
+    display: none !important;
+}
+
+.bulkbar .dropdown-submenu > a,
+.bulkbar__panel .dropdown-submenu > a {
+    position: relative !important;
+    display: block !important;
+    padding-left: 16px !important;
+    padding-right: 28px !important;
+    cursor: pointer !important;
+}
+
+.bulkbar .dropdown-submenu > a:after,
+.bulkbar__panel .dropdown-submenu > a:after,
+.bulkbar .dropdown-submenu > a::after,
+.bulkbar__panel .dropdown-submenu > a::after {
+    content: "" !important;
+    display: block !important;
+    position: absolute !important;
+    right: 12px !important;
+    left: auto !important;
+    top: 50% !important;
+    bottom: auto !important;
+    transform: translateY(-50%) !important;
+    width: 0 !important;
+    height: 0 !important;
+    border-top: 4px solid transparent !important;
+    border-bottom: 4px solid transparent !important;
+    border-right: 0 !important;
+    border-left: 5px solid #555 !important;
+    float: none !important;
+    margin: 0 !important;
+    pointer-events: none !important;
+    opacity: .85 !important;
+    z-index: 9999 !important;
+}
+
+.bulkbar .dropdown-submenu:hover > a:after,
+.bulkbar__panel .dropdown-submenu:hover > a:after,
+.bulkbar .dropdown-submenu:hover > a::after,
+.bulkbar__panel .dropdown-submenu:hover > a::after,
+.bulkbar .dropdown-submenu.open > a:after,
+.bulkbar__panel .dropdown-submenu.open > a:after,
+.bulkbar .dropdown-submenu.open > a::after,
+.bulkbar__panel .dropdown-submenu.open > a::after {
+    border-left-color: #262626 !important;
+    opacity: 1 !important;
+}
+
+.bulkbar .dropdown-submenu > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu > .dropdown-menu {
+    position: absolute !important;
+    top: 0 !important;
+    left: 100% !important;
+    right: auto !important;
+    margin-top: -1px !important;
+    margin-left: -1px !important;
+    border-radius: 0 4px 4px 4px !important;
+    display: none;
+    min-width: 160px;
+    z-index: 3001 !important;
+}
+
+.bulkbar .dropdown-submenu > .dropdown-menu::before,
+.bulkbar__panel .dropdown-submenu > .dropdown-menu::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    bottom: -6px;
+    left: -10px;
+    width: 12px;
+    display: block;
+}
+
+.bulkbar .dropdown-submenu:hover > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu:hover > .dropdown-menu,
+.bulkbar .dropdown-submenu.open > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu.open > .dropdown-menu {
+    display: block !important;
 }
 
 .action-list .dropdown-submenu {

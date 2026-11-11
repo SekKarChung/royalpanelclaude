@@ -3132,6 +3132,36 @@ window.smmBlocksPlugin = function (editor, opts) {
             changeProp: 1,
           },
           {
+            type: "select",
+            name: "display_style",
+            label: "Layout",
+            options: [
+              { id: "cards", name: "Cards" },
+              { id: "table", name: "Table" },
+            ],
+            default: "cards",
+            changeProp: 1,
+          },
+          {
+            type: "select",
+            name: "price_style",
+            label: "Price wording",
+            options: [
+              { id: "per-1000", name: "$ per 1k" },
+              { id: "starting-from", name: "Starting from $ per 1k" },
+              { id: "plain", name: "$ only" },
+            ],
+            default: "per-1000",
+            changeProp: 1,
+          },
+          {
+            type: "bld-services",
+            name: "service_ids",
+            label: "Only these services (empty = all)",
+            default: "",
+            changeProp: 1,
+          },
+          {
             type: "checkbox",
             name: "show_price",
             label: "Show Price",
@@ -3219,6 +3249,20 @@ window.smmBlocksPlugin = function (editor, opts) {
             name: "cta_url",
             label: "Button URL",
             default: "#",
+            changeProp: 1,
+          },
+          {
+            type: "bld-date",
+            name: "show_from",
+            label: "Show from (optional)",
+            default: "",
+            changeProp: 1,
+          },
+          {
+            type: "bld-date",
+            name: "show_until",
+            label: "Show until (optional)",
+            default: "",
             changeProp: 1,
           },
           {
@@ -5099,6 +5143,39 @@ window.smmBlocksPlugin = function (editor, opts) {
     });
 
     // ── Pricing/Stats Banner ───────────────────────────────────
+    // Trust kit (Redesign 5.4): payment names, a short promise line and contact buttons.
+    // Plain text and links only; owners change the words and link targets in the Edit panel.
+    addBuilderBlock("trust-kit", {
+      label: "Trust kit",
+      category: "Sections",
+      content: {
+        tagName: "div",
+        style: "background:#111827;border:1px solid #1f2937;border-radius:16px;padding:24px 28px;display:grid;gap:14px",
+        components: [
+          { tagName: "p", style: "margin:0;font-size:12px;font-weight:700;color:#94a3b8;letter-spacing:.06em;text-transform:uppercase", content: "Ways to pay" },
+          {
+            tagName: "div",
+            style: "display:flex;flex-wrap:wrap;gap:8px",
+            components: [
+              { tagName: "span", style: "display:inline-block;padding:6px 12px;border:1px solid #334155;border-radius:999px;font-size:13px;font-weight:600;color:#e2e8f0;background:#0f172a", content: "Visa" },
+              { tagName: "span", style: "display:inline-block;padding:6px 12px;border:1px solid #334155;border-radius:999px;font-size:13px;font-weight:600;color:#e2e8f0;background:#0f172a", content: "Mastercard" },
+              { tagName: "span", style: "display:inline-block;padding:6px 12px;border:1px solid #334155;border-radius:999px;font-size:13px;font-weight:600;color:#e2e8f0;background:#0f172a", content: "PayPal" },
+              { tagName: "span", style: "display:inline-block;padding:6px 12px;border:1px solid #334155;border-radius:999px;font-size:13px;font-weight:600;color:#e2e8f0;background:#0f172a", content: "Bank transfer" },
+            ],
+          },
+          { tagName: "p", style: "margin:0;font-size:15px;line-height:1.5;color:#e2e8f0", content: "Secure payments. Questions? Contact us any time." },
+          {
+            tagName: "div",
+            style: "display:flex;flex-wrap:wrap;gap:10px",
+            components: [
+              { tagName: "a", style: "display:inline-block;padding:10px 20px;background:#4f46e5;color:#ffffff;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none", attributes: { href: "#" }, content: "Contact support" },
+              { tagName: "a", style: "display:inline-block;padding:10px 20px;background:#16a34a;color:#ffffff;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none", attributes: { href: "#" }, content: "Message us on WhatsApp" },
+            ],
+          },
+        ],
+      },
+    });
+
     addBuilderBlock("stats-banner", {
       label: "Stats Banner",
       category: "Sections",
@@ -5211,6 +5288,7 @@ window.smmBlocksPlugin = function (editor, opts) {
     "hero-section",
     "feature-cards-row",
     "stats-banner",
+    "trust-kit",
     "smm-text",
     "smm-heading",
     "smm-image",

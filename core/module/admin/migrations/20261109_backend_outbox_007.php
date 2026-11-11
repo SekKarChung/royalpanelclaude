@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/index_cleanup_helpers.php';
 function migration_20261109_backend_outbox_007(PDO $conn): void
 {
     $conn->exec("CREATE TABLE IF NOT EXISTS backend_outbox (
@@ -14,4 +15,11 @@ function migration_20261109_backend_outbox_007(PDO $conn): void
         amount DECIMAL(20,8) NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         KEY idx_referral_awards_referrer(referrer_id,created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    if (!indexDefinition($conn, 'backend_outbox', 'uq_outbox_event')) {
+        $conn->exec('ALTER TABLE backend_outbox ADD UNIQUE KEY uq_outbox_event (event_key)');
+    }
+    if (!indexMatches($conn, 'backend_outbox', 'uq_outbox_event', ['event_key'], true)
+        || !indexMatches($conn, 'referral_awards', 'PRIMARY', ['source_payment_id'], true)) {
+        throw new RuntimeException('Outbox or referral index has an unexpected definition; inspect and repair it before retrying.');
+    }
 }

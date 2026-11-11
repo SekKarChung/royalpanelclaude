@@ -7,7 +7,7 @@ if (!defined("SUBFOLDER")) {
 }
 
 // Determine if running in development mode (default: production-safe)
-$isDev = (getenv("APP_ENV") === "development") || (getenv("APP_DEBUG") === "true");
+$isDev = getenv("APP_ENV") === "development";
 $isCli = PHP_SAPI === 'cli';
 
 // Helper: exit with appropriate status for CLI vs web

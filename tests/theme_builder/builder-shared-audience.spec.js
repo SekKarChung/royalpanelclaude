@@ -52,7 +52,8 @@ async function save(page, slug) {
     response.url().includes("/builder/save?page=" + slug) &&
     response.request().method() === "POST",
   );
-  await page.locator("#tbSave").click();
+  // The guided layout hides the Save button; Ctrl+S saves the same draft.
+  await page.keyboard.press("Control+s");
   const response = await pending;
   expect(response.status()).toBe(200);
   expect((await response.json()).success).toBe(true);

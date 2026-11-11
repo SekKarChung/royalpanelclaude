@@ -1,9 +1,11 @@
+<?php ob_start(); ?>
 <!--orders.php (View Side)-->
 
 <!-- Include Required CSS/JS -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
 
+<link rel="stylesheet" href="/assets/css/admin/tables.css?v=20261112">
 <style>
 /* =========================
    ORDERS TABLE — CLEAN BASE
@@ -27,36 +29,11 @@
   color: #337ab7;
 }
 
-.table.order-table {
-  table-layout: fixed;    /* enforce colgroup widths */
-  width: 100%;
-  font-size: 13px;        /* slightly smaller for density */
-  border-collapse: collapse;
-  color: #212529;
-  word-wrap: break-word;
-  overflow-wrap: break-word;
-}
 
-.table.order-table thead th {
-  position: sticky;
-  top: 0;
-  z-index: 3;             /* above row contents */
-  background: #f8f9fa;
-  padding: 10px 10px;
-  border-bottom: 2px solid #dee2e6;
-  text-align: left;
-  vertical-align: middle;
-}
 
-.table.order-table th,
-.table.order-table td {
-  padding: 8px 10px;
-  vertical-align: top;
-  line-height: 1.35;
-  word-wrap: break-word;
-  overflow-wrap: break-word;
-  white-space: normal;
-}
+
+
+
 
 @media (max-width: 1200px){
   .table.order-table { font-size: 12.5px; }
@@ -255,8 +232,9 @@
 
 /* Submenu handling consolidated below */
 
-/* Nudge the "Copy to clipboard" submenu a bit further right when needed */
-.bulk-actions .dropdown-menu > li.submenu-right > .dropdown-menu { left: 94%; right: auto; }
+/* Submenus in bulkbar open to the right */
+.bulkbar .dropdown-menu > li.submenu-right > .dropdown-menu,
+.bulkbar__panel .dropdown-menu > li.submenu-right > .dropdown-menu { left: 100%; right: auto; }
 
 /* ==============
    SMALL DEVICES
@@ -286,10 +264,14 @@
   }
 
 /* Target only the bulk actions version of the Change Status dropdown */
+.bulkbar .dropdown-submenu,
+.bulkbar__panel .dropdown-submenu,
 .bulk-actions .dropdown-submenu {
   position: relative;
 }
 
+.bulkbar .dropdown-submenu > .submenu_drop,
+.bulkbar__panel .dropdown-submenu > .submenu_drop,
 .bulk-actions .dropdown-submenu > .submenu_drop {
   position: absolute;
   top: 0;                     /* align tops exactly */
@@ -300,6 +282,8 @@
   min-width: 180px;
 }
 
+.bulkbar .dropdown-submenu:hover > .submenu_drop,
+.bulkbar__panel .dropdown-submenu:hover > .submenu_drop,
 .bulk-actions .dropdown-submenu:hover > .submenu_drop {
   display: block;
 }
@@ -681,63 +665,117 @@
   overflow: visible !important;
 }
 
-/* --- BULKBAR ACTIONS: right-caret + flush right submenus --- */
+/* --- BULKBAR MASS ACTIONS: right arrow on the right side of options --- */
 
-/* 1) Remove any theme-provided caret on submenu labels */
-.bulkbar__panel .dropdown-submenu > a.dropdown_menu:before,
-.bulkbar__panel .dropdown-submenu > a.dropdown_menu:after {
+/* 1) Remove any theme-provided left caret on submenu labels */
+.bulkbar .dropdown-submenu > a:before,
+.bulkbar__panel .dropdown-submenu > a:before,
+.bulkbar .dropdown-submenu > a.dropdown_menu:before,
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu:before {
   content: none !important;
+  display: none !important;
   border: 0 !important;
   margin: 0 !important;
   float: none !important;
 }
 
-/* 2) Add one caret on the RIGHT, centered vertically */
+/* 2) Add room on the right side of the option for the arrow */
+.bulkbar .dropdown-submenu > a,
+.bulkbar__panel .dropdown-submenu > a,
+.bulkbar .dropdown-submenu > a.dropdown_menu,
 .bulkbar__panel .dropdown-submenu > a.dropdown_menu {
   position: relative !important;
   display: block !important;
-  padding-right: 28px !important;          /* space for the caret */
+  padding-left: 16px !important;
+  padding-right: 28px !important;          /* space for right arrow */
 }
 
+/* 3) Add right arrow icon on the RIGHT side of the option */
+.bulkbar .dropdown-submenu > a:after,
+.bulkbar__panel .dropdown-submenu > a:after,
+.bulkbar .dropdown-submenu > a::after,
+.bulkbar__panel .dropdown-submenu > a::after,
+.bulkbar .dropdown-submenu > a.dropdown_menu:after,
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu:after,
+.bulkbar .dropdown-submenu > a.dropdown_menu::after,
 .bulkbar__panel .dropdown-submenu > a.dropdown_menu::after {
   content: "" !important;
+  display: block !important;
   position: absolute !important;
-  right: 12px !important;                  /* at the right edge */
+  right: 12px !important;                  /* positioned at right edge */
+  left: auto !important;                   /* override theme left: 9px */
   top: 50% !important;                     /* vertical center */
-  transform: translateY(-50%) !important;  /* vertical center */
+  bottom: auto !important;
+  transform: translateY(-50%) !important;  /* vertical center, override rotate(180deg) */
   width: 0 !important;
   height: 0 !important;
   border-top: 4px solid transparent !important;
   border-bottom: 4px solid transparent !important;
-  border-left: 5px solid #333 !important;  /* ► */
+  border-right: 0 !important;
+  border-left: 5px solid #555 !important;  /* ► right-pointing arrow */
+  float: none !important;
+  margin: 0 !important;
   pointer-events: none !important;
   opacity: .85 !important;
   z-index: 9999 !important;
 }
 
-/* 3) Ensure submenu opens correctly */
-.bulkbar__panel .dropdown-submenu { position: relative; }
-
-.bulkbar__panel .dropdown-submenu:hover > .dropdown-menu {
-  display: block;
-  top: 0;
-  left: 100%;
-  margin-top: -1px; /* Overlap slightly */
+/* Darken right arrow on hover / open state */
+.bulkbar .dropdown-submenu:hover > a:after,
+.bulkbar__panel .dropdown-submenu:hover > a:after,
+.bulkbar .dropdown-submenu:hover > a::after,
+.bulkbar__panel .dropdown-submenu:hover > a::after,
+.bulkbar .dropdown-submenu.open > a:after,
+.bulkbar__panel .dropdown-submenu.open > a:after,
+.bulkbar .dropdown-submenu.open > a::after,
+.bulkbar__panel .dropdown-submenu.open > a::after,
+.bulkbar .dropdown-submenu > a:hover:after,
+.bulkbar__panel .dropdown-submenu > a:hover:after,
+.bulkbar .dropdown-submenu > a:hover::after,
+.bulkbar__panel .dropdown-submenu > a:hover::after {
+  border-left-color: #262626 !important;
+  opacity: 1 !important;
 }
 
-.bulkbar__panel .dropdown-submenu > .dropdown-menu {
-  position: absolute;
-  top: 0;
-  left: 100%;
-  margin-left: -1px;            /* no visible gap / double border */
+/* 4) Ensure submenus open on the right side */
+.bulkbar .dropdown-submenu,
+.bulkbar__panel .dropdown-submenu {
+  position: relative !important;
+}
+
+.bulkbar .dropdown-submenu > .dropdown-menu,
+.bulkbar .dropdown-submenu > .submenu_drop,
+.bulkbar__panel .dropdown-submenu > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu > .submenu_drop {
+  position: absolute !important;
+  top: 0 !important;
+  left: 100% !important;                  /* display submenu on right side */
+  right: auto !important;
+  margin-top: -1px !important;            /* overlap border slightly */
+  margin-left: -1px !important;
   display: none;
   min-width: 180px;
-  z-index: 3001;
+  z-index: 3001 !important;
+}
+
+.bulkbar .dropdown-submenu:hover > .dropdown-menu,
+.bulkbar .dropdown-submenu:hover > .submenu_drop,
+.bulkbar__panel .dropdown-submenu:hover > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu:hover > .submenu_drop,
+.bulkbar .dropdown-submenu.open > .dropdown-menu,
+.bulkbar .dropdown-submenu.open > .submenu_drop,
+.bulkbar__panel .dropdown-submenu.open > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu.open > .submenu_drop {
+  display: block !important;
 }
 
 /* ensure nothing clips */
+.bulkbar,
+.bulkbar__panel,
 .bulkbar__panel .dropdown,
-.bulkbar__panel .dropdown .dropdown-menu { overflow: visible !important; }
+.bulkbar__panel .dropdown .dropdown-menu {
+  overflow: visible !important;
+}
 
 
 </style>
@@ -748,7 +786,7 @@
 
 
 
-<?php include "header.php"; ?>
+<?php $adminPageHead = ob_get_clean(); include 'header.php'; unset($adminPageHead); ?>
 <div id="loading-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.7); z-index:9999; justify-content:center; align-items:center;">
   <i class="fa fa-spinner fa-spin" style="font-size:40px; color:#337ab7;"></i>
   <span style="margin-left:12px; font-size:16px; color:#337ab7;">Processing…</span>
@@ -765,6 +803,63 @@
 .toast-notification.toast-success { background: #28a745; }
 .toast-notification.toast-error { background: #dc3545; }
 .toast-notification.toast-info { background: #17a2b8; }
+
+/* In-body reinforcement: Mass actions right-arrow caret on right side */
+.bulkbar .dropdown-submenu > a:before,
+.bulkbar__panel .dropdown-submenu > a:before,
+.bulkbar .dropdown-submenu > a.dropdown_menu:before,
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu:before {
+  content: none !important;
+  display: none !important;
+}
+.bulkbar .dropdown-submenu > a,
+.bulkbar__panel .dropdown-submenu > a,
+.bulkbar .dropdown-submenu > a.dropdown_menu,
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu {
+  position: relative !important;
+  display: block !important;
+  padding-left: 16px !important;
+  padding-right: 28px !important;
+}
+.bulkbar .dropdown-submenu > a:after,
+.bulkbar__panel .dropdown-submenu > a:after,
+.bulkbar .dropdown-submenu > a::after,
+.bulkbar__panel .dropdown-submenu > a::after,
+.bulkbar .dropdown-submenu > a.dropdown_menu:after,
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu:after,
+.bulkbar .dropdown-submenu > a.dropdown_menu::after,
+.bulkbar__panel .dropdown-submenu > a.dropdown_menu::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute !important;
+  right: 12px !important;
+  left: auto !important;
+  top: 50% !important;
+  bottom: auto !important;
+  transform: translateY(-50%) !important;
+  width: 0 !important;
+  height: 0 !important;
+  border-top: 4px solid transparent !important;
+  border-bottom: 4px solid transparent !important;
+  border-right: 0 !important;
+  border-left: 5px solid #555 !important;
+  float: none !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+  opacity: .85 !important;
+  z-index: 9999 !important;
+}
+.bulkbar .dropdown-submenu:hover > a:after,
+.bulkbar__panel .dropdown-submenu:hover > a:after,
+.bulkbar .dropdown-submenu:hover > a::after,
+.bulkbar__panel .dropdown-submenu:hover > a::after,
+.bulkbar .dropdown-submenu.open > a:after,
+.bulkbar__panel .dropdown-submenu.open > a:after,
+.bulkbar .dropdown-submenu.open > a::after,
+.bulkbar__panel .dropdown-submenu.open > a::after {
+  border-left-color: #262626 !important;
+  opacity: 1 !important;
+}
 </style>
 <script>
 function showToast(message, type, duration) {
@@ -1165,7 +1260,7 @@ function showToast(message, type, duration) {
                     <ul class="dropdown-menu">
                       <?php if ($status != "canceled"): ?>
                       <li class="dropdown-submenu">
-                        <a class="dropdown_menu" href="#" role="button" aria-haspopup="true" aria-expanded="false">Change status</a>
+                        <a class="dropdown_menu" href="#" role="button" aria-haspopup="true" aria-expanded="false">Change Status</a>
                         <ul class="dropdown-menu submenu_drop">
                           <li><a href="#" class="bulk-change-status" data-status="pending">Pending</a></li>
                           <li><a href="#" class="bulk-change-status" data-status="inprogress">In Progress</a></li>
@@ -1736,7 +1831,7 @@ function showToast(message, type, duration) {
 </div>
 
 
-<?php include "footer.php"; ?>
+<?php $deferAdminDocumentClose = true; include 'footer.php'; ?>
 
 <script>
 (function () {
@@ -2432,3 +2527,6 @@ $(function () {
   });
 });
 </script>
+
+</body>
+</html>

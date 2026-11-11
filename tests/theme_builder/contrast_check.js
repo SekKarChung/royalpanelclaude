@@ -94,6 +94,15 @@ for (const surface of ["bld-panel", "bld-panel-2", "bld-panel-3"]) {
   check("fg-mute on " + surface, "bld-fg-mute", surface, light, 4.5);
 }
 
+const guided = parseBlock("body.bld-chrome-light .bld-guided {");
+console.log("-- guided light editor --");
+for (const surface of ["bld-bg", "bld-panel", "bld-panel-2", "bld-panel-3"]) {
+  check("guided fg on " + surface, "bld-fg", surface, guided, 4.5);
+  check("guided help on " + surface, "bld-fg-soft", surface, guided, 4.5);
+}
+check("guided primary text", "bld-fg", "bld-amber", guided, 4.5);
+check("guided scope label", "bld-blue", "bld-panel-2", guided, 4.5);
+check("guided focus on panel", "bld-blue", "bld-panel", guided, 3);
 if (failures.length) {
   console.error("contrast_check: FAILED -> " + failures.join(", "));
   process.exit(1);

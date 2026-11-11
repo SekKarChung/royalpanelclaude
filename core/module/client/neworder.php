@@ -548,9 +548,11 @@ if ($_POST):
                 $requestKey,
             );
         } catch (DomainException $exception) {
-            $_SESSION["data"]["neworder_error"] = $exception->getMessage() === 'duplicate_order'
-                ? ($languageArray['error.neworder.there.order'] ?? 'An active or scheduled order already exists for this link.')
-                : ($languageArray['error.neworder.balance.notenough'] ?? 'You have insufficient balance.');
+            $_SESSION["data"]["neworder_error"] = match ($exception->getMessage()) {
+                'duplicate_order' => $languageArray['error.neworder.there.order'] ?? 'An active or scheduled order already exists for this link.',
+                'request_key_conflict' => 'This request was already used for a different scheduled order. Refresh the page and try again.',
+                default => $languageArray['error.neworder.balance.notenough'] ?? 'You have insufficient balance.',
+            };
             header("Location: " . neworderPageUrl());
             exit();
         } catch (Throwable $exception) {

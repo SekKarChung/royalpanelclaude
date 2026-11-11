@@ -10,7 +10,6 @@ $msg            = isset($_GET['msg']) ? (string) $_GET['msg'] : '';
 $hash           = isset($_GET['hash']) ? (string) $_GET['hash'] : '';
 $amountParam    = isset($_GET['amount']) ? (string) $_GET['amount'] : (isset($_GET['amount_paid']) ? (string) $_GET['amount_paid'] : '');
 
-$log_file = __DIR__ . '/../../error_log.txt';
 
 if (empty($orderId)) {
     header('location:' . site_url('addfunds'));
@@ -22,8 +21,7 @@ $statement->execute(['extra' => $orderId]);
 $payment = $statement->fetch(PDO::FETCH_ASSOC);
 
 if (!$payment) {
-    $log_message = date('[Y-m-d H:i:s]') . " Senangpay Callback Error: Payment not found for order_id=" . $orderId . "\n";
-    error_log($log_message, 3, $log_file);
+    Logger::warn('Payment callback rejected', ['gateway' => 'SenangPay', 'event' => 'payment_not_found'], 'app');
     header('location:' . site_url('addfunds'));
     exit();
 }
@@ -39,15 +37,18 @@ $merchantId = isset($extras['merchant_id']) ? $extras['merchant_id'] : '';
 
 // Strict hash verification (per SenangPay guide for Open API/Merchant Hosted return)
 $computedHash = md5($secretKey . $statusId . $orderId . $transactionId . $msg);
-if (strcasecmp($hash, $computedHash) !== 0) {
-    error_log(date('[Y-m-d H:i:s]') . " Senangpay Callback Error: Hash mismatch for order_id=" . $orderId . "\n", 3, $log_file);
+if ($secretKey === '' || !preg_match('/\A[0-9a-fA-F]{32}\z/', $hash) || !hash_equals($computedHash, strtolower($hash))) {
+    Logger::warn('Payment callback event', ['gateway' => 'SenangPay', 'event' => 'signature_mismatch'], 'app');
     header('location:' . site_url('addfunds'));
     exit();
 }
 
-// Status must be success
-if ((string)$statusId !== '1') {
-    paymentFail($conn, (int) $payment['payment_id'], 'gateway_failed', $_GET);
+// Status 2 is pending authorisation; it must remain eligible for a later success.
+// Unknown statuses must not change the payment either.
+if ($statusId !== '1') {
+    if ($statusId === '0') {
+        paymentFail($conn, (int) $payment['payment_id'], 'gateway_failed', ['gateway' => 'senangpay', 'status_id' => '0']);
+    }
     header('location:' . site_url('addfunds'));
     exit();
 }

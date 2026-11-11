@@ -16,18 +16,19 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 # ──────────────────────────────────────────────────
 # ADSPOWER CONFIGURATION
 # ──────────────────────────────────────────────────
-ADSPOWER_API_URL = "http://local.adspower.net:50325"
-ADSPOWER_API_KEY = "REDACTED-ROTATED-SECRET"
-ADSPOWER_PROFILE_ID = "k1cnqvov"
+ADSPOWER_API_URL = os.environ.get("ADSPOWER_API_URL", "http://local.adspower.net:50325").rstrip("/")
+ADSPOWER_API_KEY = os.environ.get("ADSPOWER_API_KEY", "").strip()
+ADSPOWER_PROFILE_ID = os.environ.get("ADSPOWER_PROFILE_INSTAGRAM", "").strip()
 
 # ──── ADSPOWER RATE LIMITING (120 requests/minute) ────
 ADSPOWER_RATE_LIMIT_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), ".adspower_rate_limit.json"
+    os.environ.get("CRON_RUNTIME_DIR") or os.path.dirname(os.path.abspath(__file__)), ".adspower_rate_limit.json"
 )
 ADSPOWER_MAX_RPM = 120
 ADSPOWER_WINDOW_SEC = 60
@@ -94,14 +95,16 @@ def start_adspower_browser():
     """Start or get running AdsPower browser.
     Returns (browser_ws_url, debug_port, error_string).
     browser_ws_url and debug_port are None on failure."""
+    if not ADSPOWER_API_KEY or not ADSPOWER_PROFILE_ID:
+        return None, None, "AdsPower credentials or profile are not configured"
     # Enforce rate limit before making the API call
     adspower_rate_limit_wait()
 
     try:
         url = (
             f"{ADSPOWER_API_URL}/api/v1/browser/start"
-            f"?user_id={ADSPOWER_PROFILE_ID}"
-            f"&apikey={ADSPOWER_API_KEY}"
+            f"?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}"
+            f"&apikey={urllib.parse.quote(ADSPOWER_API_KEY, safe='')}"
             f"&open_tabs=1"
         )
         with urllib.request.urlopen(url, timeout=30) as resp:

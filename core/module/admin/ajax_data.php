@@ -11,7 +11,7 @@ if (!defined("PATH")) {
 // Load required files and autoloaders
 require_once PATH . "/core/lib/autoload.php";
 require_once PATH . "/int/int.php";
-require_once PATH . "/core/google/vendor/autoload.php";
+// Google dependencies are provided by the root managed autoloader.
 
 // Define the legacy compatibility flag; authentication is enforced below.
 if (!defined("KEY")) {
@@ -161,6 +161,7 @@ if (!in_array($action, $publicActions, true)) {
         "secret_user"          => "users",
         "export_user"          => "users",
         "price_user"           => "users",
+        "copy_price"           => "users",
         // Modules
         "module_ref"           => "modules",
         "module_child"         => "modules",
@@ -544,6 +545,8 @@ if ($action == "edit_currency") {
     require_once PATH . "/core/module/admin/ajax_handlers/edit_currency.php";
 } elseif ($action == "coustm_rate") {
     require_once PATH . "/core/module/admin/ajax_handlers/coustm_rate.php";
+} elseif ($action == "copy_price") {
+    require_once PATH . "/core/module/admin/ajax_handlers/copy_price.php";
 }
 // New admin actions for payment method import/hide
 if ($action == "import_paymentmethod") {

@@ -10044,6 +10044,20 @@ input[type="checkbox"].selectOrder {
     left: auto;
     transform: rotate(0);
 }
+.bulkbar .dropdown-submenu > a:after,
+.bulkbar__panel .dropdown-submenu > a:after {
+    right: 12px;
+    left: auto;
+    transform: rotate(0);
+    float: none;
+    margin: 0;
+    margin-top: 5px;
+}
+.bulkbar .dropdown-submenu > .dropdown-menu,
+.bulkbar__panel .dropdown-submenu > .dropdown-menu {
+    left: 100%;
+    margin-left: -1px;
+}
 .table tr th .action-list .dropdown-menu {
     overflow-y: visible;
 }

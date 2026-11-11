@@ -1,6 +1,6 @@
 (function() {
     if (!window.RoyalDecorations) return;
-
+    
     // strict check for active state
     const isActive = window.RoyalDecorations.is_active == 1 || window.RoyalDecorations.is_active === 'true';
     if (!isActive) return;
@@ -99,7 +99,7 @@
             angle += 0.01;
             for (let i = 0; i < count; i++) {
                 let p = particles[i];
-                p.y += Math.cos(angle + p.d) + 1 + p.r / 2;
+                p.y += Math.cos(angle + p.d) + 1 + p.r / 2; 
                 p.x += Math.sin(angle) * 2;
 
                 if (p.x > width + 5 || p.x < -5 || p.y > height) {
@@ -115,7 +115,7 @@
                 }
             }
         }
-
+        
         window.addEventListener('resize', function() {
             width = window.innerWidth;
             height = window.innerHeight;
@@ -125,7 +125,7 @@
 
         setInterval(draw, 33);
     }
-
+    
     function initFireworks(config) {
         // Basic particle system for fireworks
         const canvas = document.createElement('canvas');
@@ -137,7 +137,7 @@
         canvas.style.pointerEvents = 'none';
         canvas.style.zIndex = '9998';
         document.body.appendChild(canvas);
-
+        
         const ctx = canvas.getContext('2d');
         let w = window.innerWidth;
         let h = window.innerHeight;
@@ -178,7 +178,7 @@
         function launchRocket() {
             const x = Math.random() * w;
             // Simple immediate explosion for this lightweight version
-            createExplosion(x, h * (0.2 + Math.random() * 0.5));
+            createExplosion(x, h * (0.2 + Math.random() * 0.5)); 
         }
 
         function createExplosion(x, y) {
@@ -192,7 +192,7 @@
             ctx.globalAlpha = 0.1;
             ctx.fillStyle = 'rgba(0, 0, 0, 0)'; // Transparent clear to leave trails if we wanted, but clear fully for performance
             ctx.clearRect(0, 0, w, h);
-
+            
             for (let i = particles.length - 1; i >= 0; i--) {
                 const p = particles[i];
                 p.update();
@@ -208,7 +208,7 @@
         let interval = 2000;
         if(config.fire_speed === 'fast') interval = 800;
         if(config.fire_speed === 'medium') interval = 1500;
-
+        
         setInterval(launchRocket, interval);
     }
 
@@ -235,23 +235,23 @@
             el.style.top = -20 + 'px';
             el.style.transform = `rotate(${Math.random() * 360}deg)`;
             el.style.opacity = Math.random();
-
+            
             // Animate
             const duration = Math.random() * 3 + 3;
             const delay = Math.random() * 5;
-
+            
             el.style.transition = `top ${duration}s ease-in, transform ${duration}s linear, opacity ${duration}s ease-in`;
             el.style.transitionDelay = `${delay}s`;
-
+            
             container.appendChild(el);
-
+            
             // Trigger animation
             setTimeout(() => {
                  el.style.top = '110vh';
                  el.style.transform = `rotate(${Math.random() * 720}deg) translateX(${Math.random()*100-50}px)`;
                  el.style.opacity = 0;
             }, 100);
-
+            
             // Reset loop
             el.addEventListener('transitionend', () => {
                 el.style.transition = 'none';
@@ -273,12 +273,12 @@
         if (musicPath && !musicPath.startsWith('http') && !musicPath.startsWith('/')) {
             musicPath = '/' + musicPath;
         }
-
+        
         console.log("Decorations: initializing music from", musicPath);
         const audio = new Audio(musicPath);
         audio.volume = (parseInt(config.music_volume) || 50) / 100;
         audio.loop = true;
-
+        
         const playPromise = audio.play();
         if (playPromise !== undefined) {
             playPromise.catch(error => {
@@ -295,11 +295,11 @@
         container.className = 'royal-lights';
         // Style dynamically injected
         const style = document.createElement('style');
-
+        
         let colors = ['#263672', '#d13447', '#ffbf00', '#7b2cbf']; // Default
         if (config.gar_style === 'warm') colors = ['#f8b500', '#fcf6ba', '#ffe6a7', '#f8b500'];
         if (config.gar_style === 'cool') colors = ['#00ffff', '#007bff', '#48cae4', '#caf0f8'];
-
+        
         // Generate CSS for the lights
         let css = `
             .royal-lights {
@@ -378,26 +378,26 @@
                 50% { background: rgba(255, 191, 0, 0.4); box-shadow: 0px 4.66667px 24px 3px rgba(255, 191, 0, 0.2); }
             }
         `;
-
+        
         style.innerHTML = css;
         document.head.appendChild(style);
-
+        
         // Add bulbs
         const bulbsCount = Math.floor(window.innerWidth / 40); // Dynamic count
         for(let i=0; i<bulbsCount; i++) {
             container.appendChild(document.createElement('li'));
         }
-
+        
         document.body.appendChild(container);
     }
 
     function initToys(config) {
         const activeToys = [];
         const toysList = ['a','b','c','d','e','f','g','h','i','j','k','l'];
-
+        
         // High quality 3D-style emojis
         const icons = {
-            'a': '🎁', 'b': '🎅', 'c': '🎄',
+            'a': '🎁', 'b': '🎅', 'c': '🎄', 
             'd': '⛄', 'e': '🌟', 'f': '🔔',
             'g': '🧦', 'h': '🦌', 'i': '🍬',
             'j': '🔮', 'k': '🎀', 'l': '🍪'
@@ -435,16 +435,16 @@
             el.style.left = Math.random() * 100 + 'vw';
             el.style.top = '-100px';
             // Add 3D-like depth with shadows and filters
-            el.style.textShadow = '2px 2px 5px rgba(0,0,0,0.3)';
+            el.style.textShadow = '2px 2px 5px rgba(0,0,0,0.3)'; 
             el.style.filter = 'drop-shadow(0 5px 5px rgba(0,0,0,0.2))';
             el.style.cursor = 'default';
             el.style.userSelect = 'none';
-
+            
             const duration = (Math.random() * 5 + 10) / (speed/3);
             const delay = Math.random() * 10;
-
+            
             el.style.transition = `top ${duration}s linear, transform ${duration}s ease-in-out`;
-
+            
             container.appendChild(el);
 
             // Initial launch
@@ -459,10 +459,10 @@
                     el.style.transition = 'none';
                     el.style.top = '-100px';
                     el.style.left = Math.random() * 95 + 'vw'; // Keep within bounds
-
+                    
                     // Force reflow
                     void el.offsetWidth;
-
+                    
                     el.style.transition = `top ${duration}s linear, transform ${duration}s ease-in-out`;
                     el.style.top = '110vh';
                     el.style.transform = `rotate(${Math.random() * 180 - 90}deg) scale(${Math.random() * 0.4 + 0.8})`;
@@ -525,10 +525,10 @@
             const color = colors[Math.floor(Math.random() * colors.length)];
             el.style.backgroundColor = color;
             el.style.color = color; // For the pseudo-element border
-
+            
             el.style.left = Math.random() * 100 + 'vw';
             el.style.bottom = '-100px';
-
+            
             // Randomize size
             const scale = Math.random() * 0.5 + 0.8;
             el.style.transform = `scale(${scale})`;
@@ -536,10 +536,10 @@
 
             const duration = Math.random() * 10 + 15; // Slow rise
             el.style.transition = `bottom ${duration}s linear, margin-left 3s ease-in-out infinite alternative`;
-
+            
             // Add sway
             el.style.marginLeft = '0px';
-
+            
             container.appendChild(el);
 
             // Loop
@@ -547,13 +547,13 @@
                 el.style.transition = 'none';
                 el.style.bottom = '-100px';
                 el.style.left = Math.random() * 100 + 'vw';
-
+                
                 setTimeout(() => {
                     el.style.transition = `bottom ${duration}s linear`;
                     el.style.bottom = '110vh';
                 }, 100);
             }
-
+            
             setTimeout(fly, Math.random() * 10000);
             el.addEventListener('transitionend', fly);
         }
@@ -563,7 +563,7 @@
         // Simple sparkle trail
         const colors = ['#FFD700', '#FF69B4', '#00BFFF', '#ffffff'];
         let particles = [];
-
+        
         document.addEventListener('mousemove', function(e) {
             createSparkle(e.clientX, e.clientY);
         });
@@ -581,9 +581,9 @@
             el.style.zIndex = '10000';
             el.style.transform = 'translate(-50%, -50%)';
             el.style.transition = 'all 0.8s ease-out';
-
+            
             document.body.appendChild(el);
-
+            
             // Explode outward slightly
             requestAnimationFrame(() => {
                 const destX = (Math.random() - 0.5) * 50;

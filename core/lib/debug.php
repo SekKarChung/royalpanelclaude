@@ -536,9 +536,8 @@ class Logger
         $count = 0;
         $handle = @fopen($filepath, 'r');
         if ($handle) {
-            while (!feof($handle)) {
-                $line = fgets($handle);
-                if (trim($line ?? '')) {
+            while (($line = fgets($handle)) !== false) {
+                if (trim($line) !== '') {
                     $count++;
                 }
             }

@@ -152,7 +152,7 @@ window.csrfTokenVal = "{{ csrf_token }}";
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {% spaceless %}{% for service in category['services'] %}
+                                    {%- for service in category['services'] -%}
                                     <tr
                                         class="service-row"
                                         data-service-id="{{ service['service_id'] }}"
@@ -210,8 +210,8 @@ window.csrfTokenVal = "{{ csrf_token }}";
                                             </button>
                                         </td>
                                     </tr>
-                                    {% endfor %}
-                                {% endspaceless %}</tbody>
+                                    {%- endfor -%}
+                                </tbody>
                             </table>
                         </div>
                     </div>
