@@ -30,4 +30,7 @@ return [
     '20261117_import_jobs.php' => ['mode' => 'function', 'columns' => ['import_jobs.id', 'import_jobs.provider_id', 'import_jobs.status', 'import_jobs.last_processed_index']],
     'payments_bonus_bonus_type.php' => ['mode' => 'function', 'columns' => ['payments_bonus.bonus_type']],
     '20261114_client_price_decimal.php' => ['mode' => 'function', 'columns' => ['clients_price.service_price']],
+    '20261201_child_panel_tenancy.php' => ['mode' => 'function', 'columns' => ['child_panels.panel_db_name', 'child_panels.panel_expires_at', 'services.service_avg_seconds', 'ticket_forwards.ticket_id']],
+    '20261202_ai_blog.php' => ['mode' => 'function', 'columns' => ['ai_blog_providers.api_key_enc', 'ai_blog_campaigns.next_run_at', 'ai_blog_runs.campaign_id']],
+    '20261203_blog_urls.php' => ['mode' => 'function', 'columns' => ['blogs.url']],
 ];

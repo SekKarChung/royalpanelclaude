@@ -5,7 +5,7 @@ $providers = $providers->fetchAll(PDO::FETCH_ASSOC);
 
 $return = <<<HTML
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/selectize.js/0.12.6/css/selectize.bootstrap3.min.css" integrity="sha256-ze/OEYGcFbPRmvCnrSeKbRTtjG4vGLHXgOqsyLFTRjg=" crossorigin="anonymous" />
-<<style>
+<style>
 :root {
   --primary-color: #3b82f6;
   --secondary-color: #1d4ed8;

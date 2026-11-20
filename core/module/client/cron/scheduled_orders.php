@@ -206,7 +206,7 @@ foreach ($due as $id) {
             $duplicate = $conn->prepare(
                 "SELECT 1 FROM orders
                   WHERE client_id = :dup_client_a AND service_id = :dup_service_a
-                    AND order_url_norm = :dup_url_a
+                    AND TRIM(TRAILING '/' FROM order_url) = :dup_url_a AND order_create >= (NOW() - INTERVAL 90 DAY)
                     AND order_status IN ('pending','processing','inprogress')
                  UNION ALL
                  SELECT 1 FROM scheduled_orders

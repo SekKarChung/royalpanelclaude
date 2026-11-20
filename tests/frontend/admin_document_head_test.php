@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+if (!defined('PATH')) define('PATH', realpath(__DIR__ . '/../..'));
 function route($part) { return ''; }
 function site_url($part = '') { return '/' . ltrim((string)$part, '/'); }
 $user = ['admin_theme'=>1, 'access'=>['admin_access'=>false]];

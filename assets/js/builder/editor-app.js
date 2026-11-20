@@ -600,6 +600,7 @@
       history: "tbHistory",
       undo: "tbUndo",
       redo: "tbRedo",
+      save: "tbSave",
       help: "tbHelp",
       pro: "tbModeToggle",
       publish: "tbPublish",
@@ -631,9 +632,15 @@
       return;
     }
     if (controls[goal]) {
-      closeStudioHome();
       var target = document.getElementById(controls[goal]);
-      if (target) target.click();
+      if (!target || target.disabled) {
+        var message = goal === "undo" ? "There is no edit to undo." :
+          goal === "redo" ? "There is no edit to redo." : "This tool is currently unavailable.";
+        toast(message, "info");
+        return;
+      }
+      closeStudioHome();
+      target.click();
     }
     bldTrack("help.opened", { goal: goal });
   }
@@ -651,8 +658,9 @@
     { goal: "pro", words: ["pro", "advanced", "html", "code", "outline"] },
   ];
   function matchStudioGoal(text) {
-    if (isGuidedWorkspace() && window.ThemeBuilderBeginnerWorkspace) {
-      return window.ThemeBuilderBeginnerWorkspace.matchGoal(text);
+    if (window.ThemeBuilderBeginnerWorkspace) {
+      var goal = window.ThemeBuilderBeginnerWorkspace.matchGoal(text);
+      if (goal || isGuidedWorkspace()) return goal;
     }
     var query = String(text || "").toLowerCase().trim();
     if (!query) return null;
@@ -664,20 +672,40 @@
     }
     return null;
   }
+  var studioSearch = document.getElementById("bldHomeSearch");
+  var studioMatch = document.getElementById("bldHomeSearchMatch");
+  var studioHint = document.getElementById("bldHomeSearchHint");
+  var studioActionLabels = {
+    look: "Open site colours, fonts and logo", pages: "Choose a page to edit",
+    add: "Browse sections to add", phone: "Open phone preview",
+    history: "Browse earlier versions", undo: "Undo the last edit", redo: "Redo the last edit",
+    makeover: "Choose a ready-made layout", publish: "Review changes for publishing",
+    save: "Save the current page privately", view: "View the live website",
+    pro: "Switch editing mode", help: "Open builder help"
+  };
+  function updateStudioMatch() {
+    var query = studioSearch.value.trim();
+    var goal = matchStudioGoal(query);
+    studioMatch.hidden = !goal;
+    studioMatch.textContent = studioActionLabels[goal] || "";
+    var hint = !query ? "" : goal ? "Suggested action: " + studioActionLabels[goal] :
+      "No matching task. Try logo, add a section, or phone preview.";
+    if (studioHint.textContent !== hint) studioHint.textContent = hint;
+    studioHint.classList.toggle("sr-only", !!goal);
+    return goal;
+  }
+  on(studioSearch, "input", updateStudioMatch);
+  $$("#bldHomeSearchForm [data-task-example]").forEach(function (button) {
+    on(button, "click", function () {
+      studioSearch.value = button.dataset.taskExample;
+      if (updateStudioMatch()) studioMatch.focus();
+      else studioSearch.focus();
+    });
+  });
   on(document.getElementById("bldHomeSearchForm"), "submit", function (event) {
     event.preventDefault();
-    var input = document.getElementById("bldHomeSearch");
-    var hint = document.getElementById("bldHomeSearchHint");
-    var goal = matchStudioGoal(input ? input.value : "");
-    if (!goal) {
-      if (hint) {
-        hint.textContent =
-          "I could not match that. Try: logo, publish, phone, announcement, undo, help.";
-      }
-      return;
-    }
-    if (hint) hint.textContent = "";
-    handleStudioGoal(goal);
+    var goal = updateStudioMatch();
+    if (goal) handleStudioGoal(goal);
   });
 
   // Phase 4.3: a starter look is applied through the existing preset and the
@@ -9421,6 +9449,17 @@
     heading.textContent = items.length ? "Items included in this publish" : "No unpublished items";
     host.appendChild(heading);
     if (items.length) {
+      var shared = items.filter(function (item) {
+        return item.kind === "brand" || item.slug === "header" || item.slug === "footer";
+      }).length;
+      var pages = items.length - shared;
+      var parts = [];
+      if (pages) parts.push(pages + (pages === 1 ? " page change" : " page changes"));
+      if (shared) parts.push(shared + (shared === 1 ? " shared change" : " shared changes"));
+      var reach = document.createElement("p");
+      reach.className = "bld-publish-reach";
+      reach.textContent = parts.join(" and ") + ".";
+      host.appendChild(reach);
       var list = document.createElement("ul");
       items.forEach(function (item) {
         var row = document.createElement("li");
@@ -11697,7 +11736,16 @@
     var pageList = document.getElementById("bldPageList");
     var pageSearch = document.getElementById("bldPageSearch");
     var pagePicker = document.getElementById("tbPageSelect");
+    var privatePages = document.getElementById("bldPrivatePagesOnly");
+    var pageEmpty = document.getElementById("bldPageSearchEmpty");
     var pageNavigatorSignature = "";
+
+    function pageListState(slug) {
+      if (pageStates[slug] && pageStates[slug].dirty) return "unsaved";
+      if (_serverDraftPages[slug]) return "draft";
+      if (Object.prototype.hasOwnProperty.call(_serverDraftPages, slug)) return "clean";
+      return "unknown";
+    }
     var pageNavigatorFrame = null;
     function schedulePageNavigator() {
       if (pageNavigatorFrame !== null) return;
@@ -11709,10 +11757,10 @@
     function renderPageNavigator() {
       if (!pageList || !pagePicker) return;
       var query = String(pageSearch.value || "").trim().toLowerCase();
-      var signature = [query, activePage, pagePicker.disabled].concat(
+      var onlyPrivate = Boolean(privatePages && privatePages.checked);
+      var signature = [query, onlyPrivate, activePage, pagePicker.disabled].concat(
         Array.prototype.map.call(pagePicker.options, function (option) {
-          return [option.value, option.textContent, Boolean(_serverDraftPages[option.value]),
-            Boolean(pageStates[option.value] && pageStates[option.value].dirty)].join(":");
+          return [option.value, option.textContent, pageListState(option.value)].join(":");
         })).join("|");
       if (signature === pageNavigatorSignature) return;
       pageNavigatorSignature = signature;
@@ -11727,8 +11775,10 @@
       Array.prototype.forEach.call(pagePicker.options, function (option) {
         var label = String(option.textContent).replace(/^[\u25CF\u25CB]\s*/, "").replace(/\s*\*$/, "").trim();
         if (query && label.toLowerCase().indexOf(query) === -1) return;
+        var state = pageListState(option.value);
+        if (onlyPrivate && state !== "draft" && state !== "unsaved") return;
         var index = option.value === "header" || option.value === "footer" ? 0 : memberPages.indexOf(option.value) !== -1 ? 2 : 1;
-        groups[index].pages.push({ slug: option.value, label: label });
+        groups[index].pages.push({ slug: option.value, label: label, state: state });
       });
       pageList.replaceChildren();
       var matches = 0;
@@ -11749,14 +11799,25 @@
           var name = document.createElement("span");
           name.textContent = page.label;
           var status = document.createElement("small");
-          var pending = Boolean(_serverDraftPages[page.slug] || (pageStates[page.slug] && pageStates[page.slug].dirty));
-          status.textContent = pending ? "Not live yet" : "Live";
+          var pending = page.state === "draft" || page.state === "unsaved";
+          if (privatePages) {
+            var labels = { unsaved: "Unsaved edits", draft: "Saved privately",
+              clean: "No private edits", unknown: "Status unconfirmed" };
+            status.textContent = labels[page.state];
+            status.dataset.editState = page.state;
+          } else {
+            status.textContent = pending ? "Not live yet" : "Live";
+          }
           status.className = pending ? "is-pending" : "";
           button.append(name, status);
           pageList.appendChild(button);
         });
       });
-      document.getElementById("bldPageSearchEmpty").hidden = matches > 0;
+      pageEmpty.textContent = onlyPrivate
+        ? (query ? "No private pages match this search. Clear the search or turn off the filter."
+          : "No pages with private changes are shown. Turn off the filter to see all pages.")
+        : "No pages match your search.";
+      pageEmpty.hidden = matches > 0;
       if (focusedPage) {
         Array.prototype.some.call(pageList.querySelectorAll("[data-page]"), function (button) {
           if (button.dataset.page !== focusedPage) return false;
@@ -11767,6 +11828,15 @@
     }
     if (pageList && pagePicker) {
       on(pageSearch, "input", renderPageNavigator);
+      var shell = document.getElementById("builderShell");
+      on(privatePages, "change", renderPageNavigator);
+      if (privatePages) on(shell, "builder:ui-state", schedulePageNavigator);
+      editor.on("destroy", function () {
+        if (privatePages) {
+          privatePages.removeEventListener("change", renderPageNavigator);
+          shell.removeEventListener("builder:ui-state", schedulePageNavigator);
+        }
+      });
       on(pageList, "click", function (event) {
         var button = event.target.closest("[data-page]");
         if (!button || pagePicker.disabled || button.dataset.page === activePage) return;
@@ -12875,7 +12945,7 @@
       rows.push({
         id: top.cid, model: top,
         label: String(topAttrs["data-bld-label"] || (topDetails && topDetails.label) || "Added section"),
-        note: "Your addition", depth: 0, selectable: true,
+        note: "Your addition", addition: true, depth: 0, selectable: true,
         selected: selected === top,
         canUp: topIndex > 0, canDown: topIndex < topLevel.length - 1
       });
@@ -12903,7 +12973,7 @@
         rows.push({
           id: child.cid, model: child, label: childLabel,
           note: base ? "Managed by your panel. Select the section above for appearance." : "Your addition",
-          depth: 1, selectable: custom, selected: containsSelection(child),
+          depth: 1, addition: custom, selectable: custom, selected: containsSelection(child),
           canUp: custom && index > 0,
           canDown: custom && index < children.length - 1
         });
@@ -12985,7 +13055,7 @@
           outline: guidedOutlineRows().map(function (row) {
             return {
               id: row.id, label: row.label, note: row.note, depth: row.depth,
-              selectable: row.selectable, selected: row.selected,
+              addition: !!row.addition, selectable: row.selectable, selected: row.selected,
               canUp: row.canUp, canDown: row.canDown
             };
           })

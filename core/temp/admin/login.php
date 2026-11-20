@@ -77,8 +77,8 @@
                 </div>
 
                 <?php if (
-                    !empty($_SESSION["recaptcha"]) &&
-                    isset($settings["recaptcha_key"])
+                    ($settings["recaptcha"] ?? 1) == 2 &&
+                    !empty($settings["recaptcha_key"])
                 ): ?>
                   <div class="form-group">
                     <label class="control-label">
@@ -126,7 +126,7 @@
       </div>
     </div>
 
-    <?php if (!empty($_SESSION["recaptcha"])): ?>
+    <?php if (($settings["recaptcha"] ?? 1) == 2 && !empty($settings["recaptcha_key"])): ?>
       <script src='https://www.google.com/recaptcha/api.js?hl=en'></script>
     <?php endif; ?>
 

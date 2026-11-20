@@ -138,6 +138,18 @@ function servicePackageType($type){
       return "Special comments";
     case '4':
       return "Package comments";
+    case '5':
+      return "Mentions";
+    case '6':
+      return "Mentions with hashtags";
+    case '7':
+      return "Mentions custom list";
+    case '8':
+      return "Mentions user likers";
+    case '9':
+      return "Mentions user followers";
+    case '10':
+      return "Mentions media likers";
     case '11':
       return "Subscriptions";
     case '12':

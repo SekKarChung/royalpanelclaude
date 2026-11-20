@@ -114,7 +114,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         if ($domain === "") {
             throw new DomainException($languageArray["error.child.domain"]);
         }
-        if (!preg_match('/^[A-Za-z0-9._-]{3,64}$/', $adminUsername)) {
+        if (!preg_match('/^[A-Za-z0-9_-]{3,64}$/', $adminUsername)) {
             throw new DomainException($languageArray["error.child.username"]);
         }
         if (strlen($adminPassword) < 12 || strlen($adminPassword) > 128) {

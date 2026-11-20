@@ -277,7 +277,15 @@ try {
       </div>
       <form class="bld-home__search" id="bldHomeSearchForm" role="search">
         <label for="bldHomeSearch" class="bld-home__search-label" data-i18n="designer.home.searchLabel">Search for what you want to do</label>
-        <input type="search" id="bldHomeSearch" class="bld-home__search-input" placeholder="For example: change my logo, publish, phone, undo" data-i18n-placeholder="designer.home.searchPlaceholder" autocomplete="off">
+        <input type="search" id="bldHomeSearch" class="bld-home__search-input" placeholder="For example: change my logo, publish, phone, undo" data-i18n-placeholder="designer.home.searchPlaceholder" autocomplete="off" aria-describedby="bldHomeSearchHint">
+        <button type="submit" class="tb-btn bld-home__match" id="bldHomeSearchMatch" hidden></button>
+<?php if ($guidedWorkspace): ?>
+        <div class="bld-task-examples" role="group" aria-label="Example tasks">
+          <button type="button" class="tb-btn" data-task-example="change my logo">Change my logo</button>
+          <button type="button" class="tb-btn" data-task-example="add a banner">Add a banner</button>
+          <button type="button" class="tb-btn" data-task-example="preview on phone">Preview on phone</button>
+        </div>
+<?php endif; ?>
         <p class="bld-home__search-hint" id="bldHomeSearchHint" aria-live="polite"></p>
       </form>
       <div class="bld-home__status" id="bldHomeStatus" data-state="live" role="status">
@@ -615,16 +623,23 @@ try {
             <input type="search" id="bldPageSearch" placeholder="Find a page…" autocomplete="off" aria-controls="bldPageList">
           </label>
         </div>
+<?php if ($guidedWorkspace): ?>
+        <label class="bld-private-filter">
+          <input type="checkbox" id="bldPrivatePagesOnly" aria-controls="bldPageList">
+          Private changes only
+        </label>
+<?php endif; ?>
         <nav id="bldPageList" class="panel-scroll bld-page-list" aria-label="Choose a website page"></nav>
+        <p id="bldPageSearchEmpty" class="bld-page-empty" role="status" hidden>No pages match your search.</p>
 <?php if ($guidedWorkspace): ?>
         <section class="bld-simple-outline" aria-labelledby="bldOutlinePage">
           <h4 id="bldOutlinePage">On this page</h4>
-          <p>Choose a section to edit. Use the arrow buttons to move your additions.</p>
+          <p id="bldOutlineHelpText">Choose a section to edit. Use the arrow buttons to move your additions.</p>
+          <label class="bld-outline-filter"><input type="checkbox" id="bldOnlyAdditions" aria-controls="bldSimpleOutline"> My additions only</label>
           <ul id="bldSimpleOutline" aria-label="Sections on the current page"></ul>
           <p class="sr-only" id="bldOutlineAnnouncement" role="status" aria-live="polite"></p>
         </section>
 <?php endif; ?>
-        <p id="bldPageSearchEmpty" class="bld-page-empty" role="status" hidden>No pages match your search.</p>
         <p class="bld-page-note">Edits stay private until you publish.</p>
       </section>
     </aside>

@@ -59,14 +59,16 @@
     if (!text) return null;
     if (/\b(undo|redo)\b/.test(text)) return /\bredo\b/.test(text) ? "redo" : "undo";
     if (/\b(restore|history|earlier version|saved version)\b/.test(text)) return "history";
+    if (/\b(view|visit|see|open) (my |the |our )?(live )?(web ?site|site)\b/.test(text)) return "view";
+    if (/\bsave\b/.test(text) && /\b(draft|page|privately)\b/.test(text)) return "save";
     if (/\b(logo|favicon)\b/.test(text)) return "look";
     if (/\b(add|insert)\b/.test(text)) return "add";
     if (/\b(publish|go live|launch)\b/.test(text)) return "publish";
     if (/\b(phone|mobile|preview)\b/.test(text)) return "phone";
     if (/\b(ready-made|ready made|template|starter|layout)\b/.test(text)) return "makeover";
-    if (/\b(logo|colour|colours|color|colors|brand|font|fonts|favicon)\b/.test(text)) return "look";
-    if (/\b(page|pages|edit|text|headline|heading|title|words|button)\b/.test(text)) return "pages";
-    if (/\b(announcement|discount|section|service|offer|banner)\b/.test(text)) return "add";
+    if (/\b(logo|colou?rs?|brand|branding|fonts?|favicon)\b/.test(text)) return "look";
+    if (/\b(pages?|edit|text|headline|heading|title|words|button|pictures?|photos?|images?|header|footer|dashboard)\b/.test(text)) return "pages";
+    if (/\b(announcements?|discounts?|sections?|services?|offers?|banners?|faq|pricing)\b/.test(text)) return "add";
     if (/\b(pro|advanced|html|code)\b/.test(text)) return "pro";
     if (/\b(help|how|support|guide|tutorial)\b/.test(text)) return "help";
     return null;
@@ -91,23 +93,31 @@
     if (shell.dataset.guidedMounted === "1") return;
     shell.dataset.guidedMounted = "1";
     var outline = document.getElementById("bldSimpleOutline");
+    var additions = document.getElementById("bldOnlyAdditions");
     var frame = null;
     var context = { mode: "none" };
     var signature = "";
 
-    function renderOutline(rows, busy) {
+    function renderOutline(rows, busy, ready) {
       if (!outline) return;
-      var next = JSON.stringify([busy, rows]);
+      var filtered = additions && additions.checked;
+      if (filtered) rows = rows.filter(function (row) { return row.addition; });
+      var next = JSON.stringify([busy, ready, filtered, rows]);
       if (next === signature) return;
       signature = next;
+      text("bldOutlineHelpText", filtered ?
+        "Choose an addition to edit. Clear the filter to see its position and move it." :
+        "Choose a section to edit. Use the arrow buttons to move your additions.");
       var focused = outline.contains(document.activeElement) ? {
         id: document.activeElement.dataset.outlineId,
         action: document.activeElement.dataset.outlineAction
       } : null;
       outline.replaceChildren();
       if (!rows.length) {
-        var empty = document.createElement("p");
-        empty.textContent = "Your page outline appears when the preview is ready.";
+        var empty = document.createElement("li");
+        empty.textContent = !ready ? "Your page outline appears when the preview is ready." :
+          filtered ? "No added sections on this page. Open Add to choose one." :
+          "This page has no sections to show.";
         outline.appendChild(empty);
         return;
       }
@@ -131,7 +141,7 @@
         note.textContent = row.note;
         select.append(name, note);
         item.appendChild(select);
-        if (row.canUp || row.canDown) {
+        if (!filtered && (row.canUp || row.canDown)) {
           ["up", "down"].forEach(function (direction) {
             var move = document.createElement("button");
             move.type = "button";
@@ -168,7 +178,7 @@
       text("bldEditScope", scope[0]);
       text("bldEditScopeHelp", scope[1]);
       text("bldOutlinePage", "On this page · " + state.pageLabel);
-      renderOutline(state.outline, state.busy || !state.ready);
+      renderOutline(state.outline, state.busy || !state.ready, state.ready);
       var retry = document.getElementById("bldSummaryRetry");
       if (retry) {
         retry.hidden = state.saveState !== "error" || !state.ready;
@@ -194,6 +204,7 @@
     }
     function onPageChanged() {
       context = { mode: "none" };
+      if (additions) additions.checked = false;
       schedule();
     }
     function onOutlineClick(event) {
@@ -225,6 +236,7 @@
     }
 
     if (outline) outline.addEventListener("click", onOutlineClick);
+    if (additions) additions.addEventListener("change", schedule);
     var retry = document.getElementById("bldSummaryRetry");
     var outlineHelp = document.getElementById("bldOpenSimpleOutline");
     if (retry) retry.addEventListener("click", onRetry);
@@ -246,6 +258,7 @@
       editor.off("smm:page-changed", onPageChanged);
       unsubscribe();
       if (outline) outline.removeEventListener("click", onOutlineClick);
+      if (additions) additions.removeEventListener("change", schedule);
       if (retry) retry.removeEventListener("click", onRetry);
       if (outlineHelp) outlineHelp.removeEventListener("click", onOutlineHelp);
       if (openStyle) openStyle.removeEventListener("click", onOpenStyle);

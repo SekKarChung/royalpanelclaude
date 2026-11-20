@@ -3,7 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/child_panels_page.php';
 
 /** Cancel one panel and refund its exact stored price in a single transaction. */
-function cancelChildPanel(PDO $conn, int $id, string $ip): string
+function cancelChildPanel(PDO|LoggedPDO $conn, int $id, string $ip): string
 {
     if ($id < 1) throw new DomainException('Invalid panel ID.');
     $conn->beginTransaction();

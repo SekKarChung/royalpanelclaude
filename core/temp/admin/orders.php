@@ -778,6 +778,71 @@
 }
 
 
+
+/* =========================
+   FILTER CHIP BAR
+   ========================= */
+.orders-filterbar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 4px; }
+.ofb-item { position: relative; display: inline-block; }
+.ofb-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px;
+  border: 1px solid #ccc; border-radius: 17px; background: #fff; color: #555;
+  font-size: 14px; line-height: 1; cursor: pointer; white-space: nowrap;
+}
+.ofb-chip:hover { background: #f7f7f7; }
+.ofb-chip .ofb-plus { color: #6b6b6b; font-size: 16px; }
+.ofb-chip.is-active { background: #e6e6e6; border-color: #e6e6e6; color: #444; }
+.ofb-chip.is-active b { font-weight: 500; color: #222; }
+.ofb-x { display: inline-flex; align-items: center; color: #777; font-size: 18px; line-height: 1; margin-right: -2px; }
+.ofb-x:hover { color: #c0392b; }
+.ofb-clear { background: none; border: 0; color: #b5b5b5; font-size: 14px; padding: 0 6px; cursor: default; }
+.ofb-clear.is-enabled { color: #337ab7; cursor: pointer; }
+.ofb-clear.is-enabled:hover { text-decoration: underline; }
+.ofb-panel {
+  display: none; position: absolute; top: 100%; left: 0; margin-top: 6px; z-index: 3500;
+  width: 300px; max-width: calc(100vw - 24px); padding: 16px; background: #fff;
+  border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.14);
+}
+.ofb-panel.is-wide { width: 440px; }
+.ofb-item.is-open > .ofb-panel { display: block; }
+.ofb-panel h5 { margin: 0 0 14px; font-size: 14px; font-weight: 700; color: #333; }
+.ofb-panel label.ofb-lbl { display: block; font-size: 15px; font-weight: 700; margin: 0 0 6px; color: #333; }
+.ofb-panel .form-control { height: 40px; font-size: 15px; }
+.ofb-panel .ofb-field { margin-bottom: 14px; }
+.ofb-panel .ofb-apply { width: 100%; height: 40px; font-size: 16px; margin-top: 4px; }
+.ofb-search-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.ofb-search-row .form-control { flex: 1; }
+.ofb-sort { background: none; border: 0; font-size: 20px; color: #333; padding: 0 4px; cursor: pointer; }
+.ofb-spin { display: none; color: #999; }
+.ofb-loading .ofb-spin { display: inline-block; }
+.ofb-list { max-height: 270px; overflow-y: auto; margin: 0 -4px 12px; padding: 0 4px; }
+.ofb-opt { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 8px 2px; font-weight: 400; font-size: 15px; cursor: pointer; line-height: 1.35; }
+.ofb-opt input { margin-top: 4px; flex-shrink: 0; }
+.ofb-opt.is-disabled { color: #aaa; }
+.ofb-opt .ofb-id { display: inline-block; flex-shrink: 0; min-width: 40px; text-align: center; background: #f1f1f1; border: 1px solid #e2e2e2; border-radius: 4px; padding: 0 6px; font-size: 12px; color: #555; line-height: 20px; }
+.ofb-empty { color: #999; padding: 10px 2px; font-size: 14px; }
+.ofb-custom-range { display: none; margin-top: 10px; }
+
+
+/* Row "Change status" submenu: always show the left-pointing arrow */
+.service-block__action .dropdown-menu > li.dropdown-submenu > a { position: relative; padding-left: 28px; }
+.service-block__action .dropdown-menu > li.dropdown-submenu > a:after {
+  content: "" !important; display: block !important; position: absolute !important;
+  left: 11px !important; top: 50% !important; transform: translateY(-50%) !important;
+  width: 0 !important; height: 0 !important; margin: 0 !important; float: none !important;
+  border-style: solid !important; border-width: 5px 6px 5px 0 !important;
+  border-color: transparent #8a8a8a transparent transparent !important;
+}
+.service-block__action .dropdown-menu > li.dropdown-submenu:hover > a:after { border-right-color: #333 !important; }
+/* Selection totals shown beside the bulk Actions button */
+.bulk-totals { display: inline-flex; align-items: center; gap: 14px; margin-left: 12px; padding-left: 14px; border-left: 1px solid #e9ecef; font-size: 12px; color: #333; }
+.bulk-totals span b { font-weight: 600; margin-left: 2px; }
+.bulkbar__panel .dropdown { margin-left: 4px; }
+
+/* While rows are selected the column header is replaced by the bulk bar */
+.table.order-table.has-selection thead th:not(.checkAll-th) { display: none; }
+.table.order-table.has-selection thead th.checkAll-th { width: auto !important; }
+.table.order-table thead th.plain-th { font-weight: 700; }
 </style>
 
 
@@ -1207,6 +1272,21 @@ function showToast(message, type, duration) {
                 '">';
         }
     }
+    if (isset($_GET["per_page"]) && !is_array($_GET["per_page"])) {
+        echo '<input type="hidden" name="per_page" value="' . htmlspecialchars($_GET["per_page"]) . '">';
+    }
+    foreach (["provider", "source", "fail"] as $arrKey) {
+        foreach (adminOrdersListParam($arrKey) as $arrVal) {
+            echo '<input type="hidden" name="' . $arrKey . '[]" value="' .
+                htmlspecialchars($arrVal) . '">';
+        }
+    }
+    foreach (["profit_min", "profit_max", "profit_neg", "charge_min", "charge_max", "qty_min", "qty_max"] as $numKey) {
+        if (isset($_GET[$numKey]) && !is_array($_GET[$numKey]) && $_GET[$numKey] !== "") {
+            echo '<input type="hidden" name="' . $numKey . '" value="' .
+                htmlspecialchars($_GET[$numKey]) . '">';
+        }
+    }
     if (isset($_GET["service_id"])) {
         if (is_array($_GET["service_id"])) {
             foreach ($_GET["service_id"] as $sid) {
@@ -1224,6 +1304,12 @@ function showToast(message, type, duration) {
   </form>
 </div>
         </div>
+
+<!-- Filter chips: Created / Provider / Service / Mode / Profit / Charge / Source / Quantity / Fail reason -->
+<div class="orders-filterbar" id="ordersFilterBar"
+     data-base="<?= htmlspecialchars(site_url("admin/orders/1/" . $status), ENT_QUOTES) ?>"
+     data-date-default="<?= htmlspecialchars((string) ($_GET["date_range_select"] ?? ""), ENT_QUOTES) ?>"
+     data-options-url="<?= htmlspecialchars(site_url("admin/orders/filter_options"), ENT_QUOTES) ?>"></div>
 
 <div class="table-responsive orders-table-wrap">
         <table class="table order-table table-grey">
@@ -1244,7 +1330,7 @@ function showToast(message, type, duration) {
           </colgroup>
       <thead>
          <tr>
-            <th class="checkAll-th">
+            <th class="checkAll-th" colspan="1">
               <div class="bulkbar">
                 <label class="bulkbar__check">
                   <input type="checkbox" id="checkAll">
@@ -1260,7 +1346,7 @@ function showToast(message, type, duration) {
                     <ul class="dropdown-menu">
                       <?php if ($status != "canceled"): ?>
                       <li class="dropdown-submenu">
-                        <a class="dropdown_menu" href="#" role="button" aria-haspopup="true" aria-expanded="false">Change Status</a>
+                        <a class="dropdown_menu" href="#" role="button" aria-haspopup="true" aria-expanded="false">Change status</a>
                         <ul class="dropdown-menu submenu_drop">
                           <li><a href="#" class="bulk-change-status" data-status="pending">Pending</a></li>
                           <li><a href="#" class="bulk-change-status" data-status="inprogress">In Progress</a></li>
@@ -1272,17 +1358,8 @@ function showToast(message, type, duration) {
                           <li><a href="#" class="bulk-change-status" data-status="fail">Fail</a></li>
                         </ul>
                       </li>
+                      <li><a href="#" class="bulk-cancel-refund">Cancel and refund</a></li>
                       <?php endif; ?>
-                      <li id="bulk-resend-item" style="display: none;"><a href="#" class="bulk-resend">Resend</a></li>
-                      <?php if ($status != "canceled"): ?>
-                      <li><a href="#" class="bulk-start-count">Set start count</a></li>
-                      <li role="separator" class="divider"></li>
-                      <li>
-                        <a href="#" class="bulk-cancel-refund">Cancel and refund</a>
-                      </li>
-                      <?php endif; ?>
-                      <li role="separator" class="divider"></li>
-                      <li><a href="#" class="bulk-export-selected">Export selected (CSV)</a></li>
                       <li class="dropdown-submenu submenu-right">
                         <a class="dropdown_menu" href="#" role="button" aria-haspopup="true" aria-expanded="false">Copy to clipboard</a>
                         <ul class="dropdown-menu submenu_drop">
@@ -1299,115 +1376,32 @@ function showToast(message, type, duration) {
                           <li><a href="#" class="bulk-copy" data-copy="all_with_provider">All column with provider</a></li>
                         </ul>
                       </li>
+                      <li><a href="#" class="bulk-request" data-request="refill">Request refill</a></li>
+                      <li><a href="#" class="bulk-request" data-request="cancel">Request cancel</a></li>
+                      <li id="bulk-resend-item" style="display: none;"><a href="#" class="bulk-resend">Resend</a></li>
                     </ul>
+                  </div>
+                  <div class="bulk-totals" id="bulkTotals" aria-live="polite">
+                    <span>Charge: <b data-total="charge">0</b></span>
+                    <span>Cost: <b data-total="cost">0</b></span>
+                    <span>Profit: <b data-total="profit">0</b></span>
+                    <span>Quantity: <b data-total="qty">0</b></span>
+                    <span>Remains: <b data-total="remains">0</b></span>
                   </div>
                 </div>
               </div>
             </th>
             <th>ID</th>
             <th>User</th>
-
-
-
             <th>Charge</th>
             <th>Link</th>
             <th>Start count</th>
             <th>Quantity</th>
-            <th class="dropdown-th">
-          <div id="serviceDropdown" class="dropdown">
-            <!-- Button that toggles the dropdown -->
-            <?php
-            $qsParams = $_GET;
-            // Ensure search is decoded if it was double-encoded by index.php
-            // (Though controller handles this, it's safer to use the cleaned $_GET)
-            $qs = http_build_query($qsParams);
-            ?>
-            <?php
-            $active = 0;
-            if (isset($_GET["service_id"])) {
-                $active = is_array($_GET["service_id"])
-                    ? (int) reset($_GET["service_id"])
-                    : (int) $_GET["service_id"];
-            }
-            ?>
-            <button id="serviceList"
-                    aria-controls="serviceListMenu"
-                    data-href="<?= site_url("admin/orders/counter") .
-                        ($qs ? "?" . $qs : "") ?>"
-                    data-active="<?= $active ?>"
-                    class="btn btn-default dropdown-toggle" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-              Service <span class="caret"></span>
-            </button>
-
-            <!-- Dropdown menu container -->
-            <div class="dropdown-menu p-0" id="serviceListMenu" role="menu" aria-labelledby="serviceList">
-              <!-- Fixed search input wrapped in a container with a gap cover -->
-              <div class="dropdown-search-wrapper">
-                <div class="gap-cover"></div>
-                <div class="dropdown-search p-2">
-                  <input type="text" class="form-control search-input" placeholder="Search" id="serviceSearch">
-              </div>
-              </div>
-
-              <!-- Service list container where AJAX data is loaded -->
-              <div id="serviceListContent" class="service-list-wrapper">
-                <!-- AJAX loaded content will appear here -->
-
-              </div>
-              <!-- BUG 8 FIX: Add footer buttons that CSS already styles -->
-              <div class="svc-footer">
-                  <button type="button" id="svc-clear" class="btn btn-sm btn-default">Clear</button>
-                  <button type="button" id="svc-apply" class="btn btn-sm btn-primary">Apply</button>
-              </div>
-            </div>
-          </div>
-        </th>
+            <th>Service</th>
             <th>Status</th>
             <th>Remains</th>
             <th>Created</th>
-            <th width="10%" class="dropdown-th">
-              <div class="dropdown">
-                <button class="btn btn-th btn-default dropdown-toggle" type="button" id="dropdownMenu1" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                  Mode <span class="caret"></span>
-                </button>
-                <ul class="dropdown-menu" aria-labelledby="dropdownMenu1">
-                  <li class="<?php echo !isset($_GET["mode"]) ||
-                  $_GET["mode"] == ""
-                      ? "active"
-                      : ""; ?>">
-                    <?php
-                    $qAll = $_GET;
-                    unset($qAll["mode"]);
-                    $qAllStr = http_build_query($qAll);
-                    ?>
-                    <a href="<?= site_url("admin/orders/1/" . $status) . ($qAllStr ? "?" . $qAllStr : "") ?>">All</a>
-                  </li>
-                  <li class="<?php echo isset($_GET["mode"]) &&
-                  $_GET["mode"] == "manuel"
-                      ? "active"
-                      : ""; ?>">
-                    <?php
-                    $qMan = $_GET;
-                    $qMan["mode"] = "manuel";
-                    $qManStr = http_build_query($qMan);
-                    ?>
-                    <a href="<?= site_url("admin/orders/1/" . $status) . "?" . $qManStr ?>">Manual</a>
-                  </li>
-                  <li class="<?php echo isset($_GET["mode"]) &&
-                  $_GET["mode"] == "auto"
-                      ? "active"
-                      : ""; ?>">
-                    <?php
-                    $qAuto = $_GET;
-                    $qAuto["mode"] = "auto";
-                    $qAutoStr = http_build_query($qAuto);
-                    ?>
-                    <a href="<?= site_url("admin/orders/1/" . $status) . "?" . $qAutoStr ?>">Automatic</a>
-                  </li>
-                </ul>
-              </div>
-            </th>
-
+            <th>Mode</th>
             <th></th>
          </tr>
       </thead>
@@ -1435,6 +1429,8 @@ function showToast(message, type, duration) {
                 data-service-name="<?= htmlspecialchars(
                     $order["service_name"],
                 ) ?>"
+                data-charge-raw="<?= htmlspecialchars((string) ($order["order_charge"] ?? 0)) ?>"
+                data-cost-raw="<?= htmlspecialchars((string) ($order["order_profit"] ?? 0)) ?>"
                 data-status="<?= htmlspecialchars(
                     strtolower(
                         $order["effective_status"] ?? $order["order_status"],
@@ -1586,56 +1582,7 @@ function showToast(message, type, duration) {
                  <td class="service-block__action">
                    <div class="dropdown pull-right">
                      <button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Actions <span class="caret"></span></button>
-                     <ul class="dropdown-menu">
-   <?php if ($order["order_error"] != "-" && $order["service_api"] != 0): ?>
-     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_errors" data-id="<?php echo $order[
-         "order_id"
-     ]; ?>">Error:</a></li>
-     <li><a href="#" class="individual-resend" data-order-id="<?php echo $order[
-         "order_id"
-     ]; ?>">Resend</a></li>
-   <?php endif; ?>
-   <?php if ($order["order_error"] == "-" && $order["service_api"] != 0): ?>
-     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_details" data-id="<?php echo $order[
-         "order_id"
-     ]; ?>">Detail</a></li>
-   <?php endif; ?>
- <?php if ($order["order_status"] == "partial"): ?>
-    <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_partial" data-id="<?php echo $order[
-        "order_id"
-    ]; ?>">Update remains</a></li>
-  <?php endif; ?>
-   <?php if (
-       $order["order_status"] != "canceled" &&
-       $order["order_status"] != "partial"
-   ): ?>
-     <li><a href="#"  data-toggle="modal" data-target="#modalDiv" data-action="order_partial" data-id="<?php echo $order[
-         "order_id"
-     ]; ?>">Set Partial</a></li>
-   <?php endif; ?>
-   <?php /* BUG 10 FIX: Reuse $eff computed above at line 1387 instead of recalculating inconsistently */ ?>
-   <?php if ($eff != "canceled" && $eff != "partial" && $eff != "completed"): ?>
-     <li class="dropdown dropdown-submenu">
-        <a class="dropdown_menu" href="#" role="button" aria-haspopup="true" aria-expanded="false">Change Order Status</a>
-        <ul class="dropdown-menu submenu_drop">
-            <li><a href="#" class="ajax-action" data-action-url="<?= site_url(
-                "admin/orders/order_inprogress/" . $order["order_id"],
-            ) ?>">In progress</a></li>
-            <li><a href="#" class="ajax-action" data-action-url="<?= site_url(
-                "admin/orders/order_processing/" . $order["order_id"],
-            ) ?>">Processing</a></li>
-            <li><a href="#" class="ajax-action" data-action-url="<?= site_url(
-                "admin/orders/order_complete/" . $order["order_id"],
-            ) ?>">Completed</a></li>
-        </ul>
-      </li>
-   <?php endif; ?>
-   <?php if ($eff != "canceled"): ?>
-            <li><a href="#" class="ajax-action" data-action-url="<?= site_url(
-                "admin/orders/order_cancel/" . $order["order_id"],
-            ) ?>">Cancel and refund</a></li>
-   <?php endif; ?>
-</ul>
+                     <?php echo adminOrderRowMenuHtml($order, $eff); ?>
                    </div>
                  </td>
               </tr>
@@ -1648,10 +1595,9 @@ function showToast(message, type, duration) {
    <?php $search_link .= isset($_GET["user_type"])
        ? "&user_type=" . $_GET["user_type"]
        : ""; ?>
-   <?php if ($paginationArr["count"] > 1): ?>
      <div class="row">
         <div class="col-sm-8">
-           <nav>
+           <?php if ($paginationArr["count"] > 1): ?><nav>
               <ul class="pagination">
                 <?php
                 if ($paginationArr["current"] != 1): ?>
@@ -1696,17 +1642,28 @@ function showToast(message, type, duration) {
                  <?php endif;
                 ?>
               </ul>
-           </nav>
+           </nav><?php endif; ?>
         </div>
-        <div class="col-sm-4 pagination-counters">
+        <div class="col-sm-4 pagination-counters" style="display:flex; align-items:center; justify-content:flex-end; gap:8px; min-height:34px; line-height:1;">
           <?php
           $from = $count ? $where + 1 : 0;
           $toNum = min($where + $to, $count);
           ?>
-          Showing <?php echo $from; ?>–<?php echo $toNum; ?> of <?php echo $count; ?> orders
+          <?php
+          $ppBase = $_GET;
+          unset($ppBase["page"], $ppBase["per_page"]);
+          ?>
+          <?php echo $from; ?> to <?php echo $toNum; ?> of <?php echo $count; ?>. Records per page
+          <div class="btn-group dropup" style="display:inline-flex; align-items:center;">
+            <button type="button" class="btn btn-default btn-xs dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><?php echo (int) $to; ?> <span class="caret"></span></button>
+            <ul class="dropdown-menu dropdown-menu-right" style="min-width:90px">
+              <?php foreach ([100, 200, 500, 1000] as $pp): ?>
+                <li class="<?php echo $pp === (int) $to ? "active" : ""; ?>"><a href="<?php echo htmlspecialchars(site_url("admin/orders/1/" . $status) . "?" . http_build_query($ppBase + ["per_page" => $pp]), ENT_QUOTES); ?>"><?php echo $pp; ?></a></li>
+              <?php endforeach; ?>
+            </ul>
+          </div>
          </div>
      </div>
-   <?php endif; ?>
 </div>
 <?php if (
     !empty($_GET["search"]) &&
@@ -1805,24 +1762,20 @@ function showToast(message, type, duration) {
     </div>
 </div>
 
-<div class="modal modal-center fade" id="bulkStartCountModal" tabindex="-1" role="dialog" aria-labelledby="bulkStartCountLabel" data-backdrop="static">
+<div class="modal modal-center fade" id="bulkRequestModal" tabindex="-1" role="dialog" aria-labelledby="bulkRequestLabel" data-backdrop="static">
     <div class="modal-dialog modal-dialog-center" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h4 class="modal-title" id="bulkStartCountLabel">Set Start Count</h4>
+                <h4 class="modal-title" id="bulkRequestLabel">Request</h4>
             </div>
             <div class="modal-body">
-                <p>Set the start count for <strong id="bulkStartCountOrders">0</strong> selected orders.</p>
-                <div class="form-group">
-                    <label for="bulkStartCountValue">Start count</label>
-                    <input type="number" class="form-control" id="bulkStartCountValue" min="0" step="1" value="0">
-                    <p class="help-block">This only updates the start count shown in the panel; it does not contact the provider.</p>
-                </div>
+                <p id="bulkRequestText"></p>
+                <div id="bulkRequestResult" style="display:none; max-height:220px; overflow:auto; font-size:13px;"></div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-primary" id="confirmBulkStartCountBtn">
-                    <span class="btn-text">Save Start Count</span>
+                <button type="button" class="btn btn-default" data-dismiss="modal" id="bulkRequestCancelBtn">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmBulkRequestBtn">
+                    <span class="btn-text">Send request</span>
                     <i class="fa fa-spinner fa-spin" style="display: none;"></i>
                 </button>
             </div>
@@ -1854,16 +1807,45 @@ function showToast(message, type, duration) {
 
 // Simple bulk actions visibility logic
 $(document).ready(function() {
+  // Totals of every ticked order: Charge / Cost / Profit / Quantity / Remains.
+  // Cost is the provider charge (orders.order_profit); Profit = Charge - Cost.
+  function fmtMoney(n) {
+    return String(parseFloat(n.toFixed(7)));
+  }
+  function updateBulkTotals() {
+    var charge = 0, cost = 0, qty = 0, remains = 0;
+    $('.selectOrder:checked').each(function() {
+      var $r = $(this).closest('tr');
+      charge  += parseFloat($r.data('charge-raw')) || 0;
+      cost    += parseFloat($r.data('cost-raw')) || 0;
+      qty     += parseInt($r.data('qty'), 10) || 0;
+      remains += parseInt($r.data('remains'), 10) || 0;
+    });
+    var $t = $('#bulkTotals');
+    $t.find('[data-total="charge"]').text(fmtMoney(charge));
+    $t.find('[data-total="cost"]').text(fmtMoney(cost));
+    $t.find('[data-total="profit"]').text(fmtMoney(charge - cost));
+    $t.find('[data-total="qty"]').text(qty);
+    $t.find('[data-total="remains"]').text(remains);
+  }
+
   function updateBulkActions() {
     var checkedCount = $('.selectOrder:checked').length;
     var $container = $('.bulkbar').closest('th');
 
+    var $table = $('.table.order-table');
     if (checkedCount > 0) {
       $container.addClass('bulk-actions-visible');
       $('.countOrders').text(checkedCount);
+      // Selected: the column header is replaced by the bulk bar spanning the whole row.
+      $table.addClass('has-selection');
+      $container.attr('colspan', $table.find('colgroup col').length || 13);
     } else {
       $container.removeClass('bulk-actions-visible');
+      $table.removeClass('has-selection');
+      $container.attr('colspan', 1);
     }
+    updateBulkTotals();
 
     var showResend = false;
     if (checkedCount > 0) {
@@ -2031,7 +2013,7 @@ $(document).ready(function() {
                       }
                       if (response.new_dropdown_html) {
                           // BUG 4 NOTE: new_dropdown_html is server-generated trusted HTML
-                          $rowToUpdate.find('.service-block__action .dropdown').html('<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>' + response.new_dropdown_html);
+                          $rowToUpdate.find('.service-block__action .dropdown').html('<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Actions <span class="caret"></span></button>' + response.new_dropdown_html);
                       }
                   } else if (response && response.message) {
                       alert(response.message);
@@ -2085,7 +2067,7 @@ $(document).ready(function() {
                   if (response.new_link) {
                       $row.find('.link-text').text(response.new_link);
                   }
-                  if (response.new_start_count) {
+                  if (response.new_start_count !== undefined) {
                       $row.find('.start-count-cell').text(response.new_start_count);
                   }
                   if (response.new_status) {
@@ -2105,7 +2087,7 @@ $(document).ready(function() {
                       $row.find('.mode-cell').text(response.new_mode);
                   }
                   if (response.new_dropdown_html) {
-                      $row.find('.service-block__action .dropdown').html('<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Options <span class="caret"></span></button>' + response.new_dropdown_html);
+                      $row.find('.service-block__action .dropdown').html('<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Actions <span class="caret"></span></button>' + response.new_dropdown_html);
                   }
               } else if (response.m) {
                   // Fallback for generic error messages from backend
@@ -2241,98 +2223,6 @@ $(document).ready(function() {
       },
       error: function() {
           alert('A server error occurred.');
-      },
-      complete: function() {
-        $('#loading-overlay').hide();
-        $btn.prop('disabled', false).find('.btn-text').show();
-        $btn.find('.fa-spinner').hide();
-      }
-    });
-  });
-
-  // Bulk: set the start count for the selected orders.
-  var bulkStartCountIds = [];
-  $(document).on('click', '.bulk-start-count', function(e) {
-    e.preventDefault();
-    bulkStartCountIds = [];
-    var selectedStarts = [];
-    $('.selectOrder:checked').each(function() {
-      var $row = $(this).closest('tr');
-      bulkStartCountIds.push($row.data('order-id'));
-      selectedStarts.push(String($row.data('start')));
-    });
-    if (!bulkStartCountIds.length) {
-      showToast('Please select at least one order.', 'error');
-      return;
-    }
-    var commonStart = selectedStarts.length &&
-      selectedStarts.every(function(value) { return value === selectedStarts[0]; })
-      ? selectedStarts[0]
-      : '0';
-    $('#bulkStartCountOrders').text(bulkStartCountIds.length);
-    $('#bulkStartCountValue').val(commonStart);
-    $('#bulkStartCountModal').modal('show');
-  });
-
-  $('#bulkStartCountModal').on('shown.bs.modal', function() {
-    $('#bulkStartCountValue').trigger('focus').trigger('select');
-  });
-
-  $('#bulkStartCountModal').on('hidden.bs.modal', function() {
-    bulkStartCountIds = [];
-    var $btn = $('#confirmBulkStartCountBtn');
-    $btn.prop('disabled', false).find('.btn-text').show();
-    $btn.find('.fa-spinner').hide();
-  });
-
-  $('#bulkStartCountValue').on('keydown', function(e) {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      $('#confirmBulkStartCountBtn').trigger('click');
-    }
-  });
-
-  $('#confirmBulkStartCountBtn').on('click', function() {
-    var $btn = $(this);
-    var rawValue = $('#bulkStartCountValue').val();
-    var startCount = Number(rawValue);
-    if (
-      rawValue === '' ||
-      !isFinite(startCount) ||
-      startCount < 0 ||
-      Math.floor(startCount) !== startCount
-    ) {
-      showToast('Enter a whole number of 0 or more.', 'error');
-      return;
-    }
-    if (!bulkStartCountIds.length) {
-      showToast('Please select at least one order.', 'error');
-      return;
-    }
-    $btn.prop('disabled', true).find('.btn-text').hide();
-    $btn.find('.fa-spinner').show();
-    $('#bulkStartCountModal').modal('hide');
-    $('#loading-overlay').css('display', 'flex');
-
-    $.ajax({
-      url: '<?= site_url("admin/orders/bulk_start_count") ?>',
-      type: 'POST',
-      data: {
-        ids: bulkStartCountIds,
-        start_count: startCount,
-        csrf_token: csrfToken
-      },
-      dataType: 'json',
-      success: function(response) {
-        if (response && response.success) {
-          showToast(response.message || 'Start count updated.', 'success');
-          setTimeout(function() { location.reload(); }, 750);
-        } else {
-          alert((response && response.message) || 'An error occurred.');
-        }
-      },
-      error: function() {
-        alert('A server error occurred.');
       },
       complete: function() {
         $('#loading-overlay').hide();
@@ -2488,44 +2378,541 @@ $(function () {
     showToast('CSV exported successfully (' + (rows.length - 1) + ' orders)', 'success');
   });
 
-  // Export ONLY the selected orders (same columns as the full-page export).
-  $(document).on('click', '.bulk-export-selected', function(e) {
+
+});
+</script>
+
+<script>
+// ===== Bulk "Request refill" / "Request cancel" (sent to the provider API) =====
+$(function () {
+  var requestIds = [];
+  var requestType = null;
+  var requestDidSend = false;
+  var requestUrls = {
+    refill: '<?= site_url("admin/orders/bulk_request_refill") ?>',
+    cancel: '<?= site_url("admin/orders/bulk_request_cancel") ?>'
+  };
+
+  $(document).on('click', '.bulk-request', function (e) {
     e.preventDefault();
-    var $checked = $('.selectOrder:checked');
-    if (!$checked.length) {
-      showToast('Select at least one order to export.', 'error');
+    requestType = $(this).data('request');
+    requestIds = [];
+    var rowId = $(this).data('order-id');
+    if (rowId) {
+      requestIds.push(rowId);
+    } else {
+      $('.selectOrder:checked').each(function () {
+        requestIds.push($(this).closest('tr').data('order-id'));
+      });
+    }
+    if (!requestIds.length) {
+      showToast('Please select at least one order.', 'error');
       return;
     }
-    var rows = [];
-    var headers = ['Order ID','External ID','User','Charge','Link','Start','Qty','Service ID','Service Name','Status','Remains','Created','Mode','Provider'];
-    rows.push(headers.join(','));
-    $checked.each(function() {
-      var $tr = $(this).closest('tr');
-      rows.push([
-        csvEscape($tr.data('order-id')),
-        csvEscape($tr.data('external-id')),
-        csvEscape($tr.data('user')),
-        csvEscape($tr.data('charge')),
-        csvEscape($tr.data('link')),
-        csvEscape($tr.data('start')),
-        csvEscape($tr.data('qty')),
-        csvEscape($tr.data('service-id')),
-        csvEscape($tr.data('service-name')),
-        csvEscape($tr.data('status')),
-        csvEscape($tr.data('remains')),
-        csvEscape($tr.data('created')),
-        csvEscape($tr.data('mode')),
-        csvEscape($tr.data('provider'))
-      ].join(','));
+    var noun = requestType === 'refill' ? 'refill' : 'cancellation';
+    $('#bulkRequestLabel').text(requestType === 'refill' ? 'Request refill' : 'Request cancel');
+    $('#bulkRequestText').html(
+      'Send a <strong>' + noun + '</strong> request to the provider for <strong>' + requestIds.length +
+      '</strong> selected order(s)?<br><small class="text-muted">Only orders whose service has ' +
+      (requestType === 'refill' ? 'refill' : 'cancel') +
+      ' enabled and that were sent to a provider are submitted; the rest are skipped.</small>'
+    );
+    $('#bulkRequestResult').hide().empty();
+    $('#confirmBulkRequestBtn').show().prop('disabled', false).find('.btn-text').show().end().find('.fa-spinner').hide();
+    $('#bulkRequestCancelBtn').text('Cancel').prop('disabled', false);
+    requestDidSend = false;
+    $('#bulkRequestModal').modal('show');
+  });
+
+  $('#confirmBulkRequestBtn').on('click', function () {
+    var $btn = $(this);
+    $btn.prop('disabled', true).find('.btn-text').hide().end().find('.fa-spinner').show();
+    $('#bulkRequestCancelBtn').prop('disabled', true);
+    $.ajax({
+      url: requestUrls[requestType],
+      type: 'POST',
+      data: { ids: requestIds, csrf_token: csrfToken },
+      dataType: 'json'
+    }).done(function (res) {
+      var $out = $('#bulkRequestResult').empty();
+      $('<p/>').append($('<strong/>').text(res.message || 'Done.')).appendTo($out);
+      if (res.details && res.details.length) {
+        var $ul = $('<ul/>').css({ paddingLeft: '18px', marginBottom: 0 });
+        $.each(res.details, function (_, line) { $('<li/>').text(line).appendTo($ul); });
+        $out.append($ul);
+      }
+      if ((res.sent || 0) > 0 && !res.failed && !res.skipped) {
+        // Everything was sent: no result dialog, just confirm and refresh the list.
+        requestDidSend = false;
+        $('#bulkRequestModal').modal('hide');
+        showToast(res.message || 'Request sent.', 'success');
+        setTimeout(function () { location.reload(); }, 900);
+        return;
+      }
+      $out.show();
+      requestDidSend = (res.sent || 0) > 0;
+      $btn.hide();
+      $('#bulkRequestCancelBtn').text('Close').prop('disabled', false);
+    }).fail(function (xhr) {
+      showToast((xhr.responseJSON && xhr.responseJSON.message) || 'A server error occurred.', 'error');
+      $btn.prop('disabled', false).find('.btn-text').show().end().find('.fa-spinner').hide();
+      $('#bulkRequestCancelBtn').prop('disabled', false);
     });
-    var blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    var link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = 'orders_selected_export_' + new Date().toISOString().slice(0,10) + '.csv';
-    link.click();
-    showToast('Exported ' + $checked.length + ' selected order(s) to CSV.', 'success');
+  });
+
+  $('#bulkRequestModal').on('hidden.bs.modal', function () {
+    if (requestDidSend) { location.reload(); }
   });
 });
+</script>
+
+<script>
+// ===== Row actions: Disable/Enable refill and Update from provider =====
+$(function () {
+  function applyRowResult(res) {
+    var $row = $('tr[data-order-id="' + res.order_id + '"]');
+    if (res.new_status) { $row.find('.status-cell').text(res.new_status); }
+    if (res.new_start_count !== undefined) { $row.find('.start-count-cell').text(res.new_start_count); }
+    if (res.new_remains !== undefined) { $row.find('.remains-cell').text(res.new_remains); }
+    if (res.new_dropdown_html) {
+      $row.find('.service-block__action .dropdown').html(
+        '<button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Actions <span class="caret"></span></button>' +
+        res.new_dropdown_html
+      );
+    }
+  }
+  function postRowAction(url) {
+    $('#loading-overlay').css('display', 'flex');
+    $.ajax({ url: url, type: 'POST', data: { csrf_token: csrfToken }, dataType: 'json' })
+      .done(function (res) {
+        if (res && res.success) {
+          applyRowResult(res);
+          showToast(res.message || 'Done.', 'success');
+        } else {
+          showToast((res && res.message) || 'The action failed.', 'error');
+        }
+      })
+      .fail(function (xhr) {
+        showToast((xhr.responseJSON && xhr.responseJSON.message) || 'A server error occurred.', 'error');
+      })
+      .always(function () { $('#loading-overlay').hide(); });
+  }
+  $(document).on('click', '.row-refill-toggle', function (e) {
+    e.preventDefault();
+    if (window.confirm($(this).data('confirm') || 'Are you sure?')) { postRowAction($(this).data('url')); }
+  });
+  $(document).on('click', '.row-order-sync', function (e) {
+    e.preventDefault();
+    postRowAction($(this).data('url'));
+  });
+});
+</script>
+
+<script>
+// ===== Filter chip bar =====
+(function ($) {
+  var $bar = $('#ordersFilterBar');
+  if (!$bar.length) return;
+
+  var base = $bar.data('base');
+  var optionsUrl = $bar.data('options-url');
+  var params = new URLSearchParams(window.location.search);
+  var serverRange = String($bar.data('date-default') || '');
+  function effectiveRange() { return params.get('date_range_select') || serverRange || 'all'; }
+
+  var DATE_LABELS = {
+    all: 'All time', last7: 'Last 7 days', last30: 'Last 30 days', last90: 'Last 90 days',
+    lastYear: 'Last year', custom: 'Custom range'
+  };
+  var ALL_KEYS = [
+    'date_range_select', 'custom_date_range', 'provider[]', 'provider', 'service_id[]', 'service_id',
+    'mode', 'profit_min', 'profit_max', 'profit_neg', 'charge_min', 'charge_max', 'source[]', 'source',
+    'qty_min', 'qty_max', 'fail[]', 'fail'
+  ];
+
+  var optionsPromise = null;
+  var options = null;
+  function loadOptions() {
+    if (!optionsPromise) {
+      var q = new URLSearchParams();
+      ['date_range_select', 'custom_date_range'].forEach(function (k) {
+        if (params.get(k)) q.set(k, params.get(k));
+      });
+      if (!q.get('date_range_select') && serverRange) q.set('date_range_select', serverRange);
+      optionsPromise = $.getJSON(optionsUrl + (q.toString() ? '?' + q.toString() : '')).done(function (data) {
+        options = data;
+      });
+    }
+    return optionsPromise;
+  }
+
+  function getList(name) {
+    var vals = params.getAll(name + '[]').concat(params.getAll(name));
+    var out = [];
+    vals.forEach(function (v) {
+      String(v).split(',').forEach(function (p) { p = p.trim(); if (p) out.push(p); });
+    });
+    return out;
+  }
+  function getNum(name) {
+    var v = params.get(name);
+    return v === null ? '' : v;
+  }
+
+  // Rebuild the URL: drop the given keys, add the given pairs, always return to page 1.
+  function applyFilter(dropKeys, pairs) {
+    var next = new URLSearchParams(window.location.search);
+    dropKeys.forEach(function (k) { next.delete(k); });
+    pairs.forEach(function (kv) {
+      if (kv[1] !== '' && kv[1] !== null && kv[1] !== undefined) next.append(kv[0], kv[1]);
+    });
+    next.delete('page');
+    var qs = next.toString();
+    window.location.assign(base + (qs ? '?' + qs : ''));
+  }
+
+  function rangeText(min, max) {
+    if (min !== '' && max !== '') return min + ' – ' + max;
+    if (min !== '') return '≥ ' + min;
+    if (max !== '') return '≤ ' + max;
+    return '';
+  }
+
+  function nameFor(listKey, id) {
+    if (!options) return null;
+    var arr = options[listKey] || [];
+    for (var i = 0; i < arr.length; i++) { if (String(arr[i].id) === String(id)) return arr[i].name; }
+    return null;
+  }
+  function labelFor(listKey, key) {
+    if (!options) return null;
+    var arr = options[listKey] || [];
+    for (var i = 0; i < arr.length; i++) { if (arr[i].key === key) return arr[i].label; }
+    return null;
+  }
+  function listSummary(values, resolver) {
+    if (!values.length) return '';
+    if (values.length === 1) return resolver(values[0]) || '1 selected';
+    return values.length + ' selected';
+  }
+
+  // ---------- chip definitions ----------
+  var chips = [
+    { key: 'created', label: 'Created', always: true,
+      summary: function () {
+        var r = effectiveRange();
+        if (r === 'custom' && params.get('custom_date_range')) return params.get('custom_date_range');
+        return DATE_LABELS[r] || DATE_LABELS.all;
+      },
+      active: function () { return !!params.get('date_range_select'); } },
+    { key: 'provider', label: 'Provider',
+      summary: function () { return listSummary(getList('provider'), function (id) { return nameFor('providers', id); }); },
+      active: function () { return getList('provider').length > 0; } },
+    { key: 'service', label: 'Service',
+      summary: function () { return listSummary(getList('service_id'), function (id) { return nameFor('services', id) ? '#' + id : null; }); },
+      active: function () { return getList('service_id').length > 0; } },
+    { key: 'mode', label: 'Mode',
+      summary: function () { var m = params.get('mode'); return m === 'auto' ? 'Auto' : (m === 'manuel' ? 'Manual' : ''); },
+      active: function () { return params.get('mode') === 'auto' || params.get('mode') === 'manuel'; } },
+    { key: 'profit', label: 'Profit',
+      summary: function () {
+        var t = rangeText(getNum('profit_min'), getNum('profit_max'));
+        if (params.get('profit_neg')) t = (t ? t + ', ' : '') + 'negative';
+        return t;
+      },
+      active: function () { return getNum('profit_min') !== '' || getNum('profit_max') !== '' || !!params.get('profit_neg'); } },
+    { key: 'charge', label: 'Charge',
+      summary: function () { return rangeText(getNum('charge_min'), getNum('charge_max')); },
+      active: function () { return getNum('charge_min') !== '' || getNum('charge_max') !== ''; } },
+    { key: 'source', label: 'Source',
+      summary: function () { return listSummary(getList('source'), function (k) { return labelFor('sources', k); }); },
+      active: function () { return getList('source').length > 0; } },
+    { key: 'qty', label: 'Quantity',
+      summary: function () { return rangeText(getNum('qty_min'), getNum('qty_max')); },
+      active: function () { return getNum('qty_min') !== '' || getNum('qty_max') !== ''; } },
+    { key: 'fail', label: 'Fail reason',
+      summary: function () { return listSummary(getList('fail'), function (k) { return labelFor('fail', k); }); },
+      active: function () { return getList('fail').length > 0; } }
+  ];
+
+  var DROP = {
+    provider: ['provider[]', 'provider'], service: ['service_id[]', 'service_id'], mode: ['mode'],
+    profit: ['profit_min', 'profit_max', 'profit_neg'], charge: ['charge_min', 'charge_max'],
+    source: ['source[]', 'source'], qty: ['qty_min', 'qty_max'], fail: ['fail[]', 'fail']
+  };
+  chips.forEach(function (c) {
+    if (c.key === 'created') {
+      c.removable = function () { return effectiveRange() !== 'all'; };
+      c.remove = function () { applyFilter(['date_range_select', 'custom_date_range'], [['date_range_select', 'all']]); };
+    } else {
+      c.removable = c.active;
+      c.remove = function () { applyFilter(DROP[c.key], []); };
+    }
+  });
+
+  // ---------- panel builders ----------
+  function field(label, $input) {
+    return $('<div class="ofb-field"/>').append($('<label class="ofb-lbl"/>').text(label), $input);
+  }
+  function applyBtn() {
+    return $('<button type="button" class="btn btn-primary ofb-apply"/>').text('Apply');
+  }
+
+  function buildCreated($panel) {
+    $panel.append($('<h5/>').text('Filter by Created'));
+    var $sel = $('<select class="form-control"/>');
+    $.each(DATE_LABELS, function (val, text) { $sel.append($('<option/>').val(val).text(text)); });
+    $sel.val(effectiveRange());
+    var $custom = $('<input type="text" class="form-control" placeholder="Select date range" readonly/>')
+      .val(params.get('custom_date_range') || '');
+    var $customWrap = $('<div class="ofb-custom-range"/>').append($custom);
+    function toggleCustom() { $customWrap.toggle($sel.val() === 'custom'); }
+    $sel.on('change', toggleCustom);
+    toggleCustom();
+    var $apply = applyBtn().on('click', function () {
+      var v = $sel.val();
+      var pairs = [];
+      if (v) pairs.push(['date_range_select', v]);
+      if (v === 'custom') {
+        if (!$custom.val()) { showToast('Pick a date range first.', 'error'); return; }
+        pairs.push(['custom_date_range', $custom.val()]);
+      }
+      applyFilter(['date_range_select', 'custom_date_range'], pairs);
+    });
+    $panel.append($sel, $customWrap, $('<div style="height:14px"/>'), $apply);
+    if (window.flatpickr) {
+      window.flatpickr($custom[0], { mode: 'range', dateFormat: 'Y-m-d', allowInput: false, appendTo: $panel[0] });
+    }
+  }
+
+  function buildNumberRange($panel, title, minKey, maxKey, minPh, withNegative) {
+    $panel.append($('<h5/>').text(title));
+    var $min = $('<input type="number" step="any" class="form-control"/>').attr('placeholder', minPh).val(getNum(minKey));
+    var $max = $('<input type="number" step="any" class="form-control" placeholder="Max"/>').val(getNum(maxKey));
+    $panel.append(field('From', $min), field('To', $max));
+    var $neg = null;
+    if (withNegative) {
+      $neg = $('<input type="checkbox"/>').prop('checked', !!params.get('profit_neg'));
+      $panel.append($('<label class="ofb-opt" style="padding-top:0"/>').append($neg, document.createTextNode(' Negative profit only')));
+    }
+    var $apply = applyBtn().on('click', function () {
+      var drop = [minKey, maxKey];
+      var pairs = [[minKey, $.trim($min.val())], [maxKey, $.trim($max.val())]];
+      if (withNegative) {
+        drop.push('profit_neg');
+        if ($neg.prop('checked')) pairs.push(['profit_neg', '1']);
+      }
+      applyFilter(drop, pairs);
+    });
+    $panel.append($apply);
+    $min.add($max).on('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $apply.trigger('click'); } });
+  }
+
+  // Generic checkbox list. items: [{value,label,count,badge,disabled}]
+  function buildList($panel, cfg) {
+    $panel.append($('<h5/>').text(cfg.title));
+    var $list = $('<div class="ofb-list"/>');
+    var $search = null, $sort = null;
+    var sortMode = 'count';
+    var selected = {};
+    cfg.selected.forEach(function (v) { selected[String(v)] = true; });
+
+    function render() {
+      var items = cfg.items.slice();
+      if (cfg.sortable) {
+        items.sort(sortMode === 'count'
+          ? function (a, b) { return (b.count - a.count) || a.label.localeCompare(b.label); }
+          : function (a, b) { return a.label.localeCompare(b.label); });
+      }
+      $list.empty();
+      var q = $search ? $.trim($search.val()).toLowerCase() : '';
+      var shown = 0;
+      items.forEach(function (it) {
+        var hay = (it.label + ' ' + (it.badge || '')).toLowerCase();
+        if (q && hay.indexOf(q) === -1) return;
+        var $cb = $('<input type="checkbox"/>').val(it.value).prop('checked', !!selected[String(it.value)])
+          .on('change', function () { if (this.checked) selected[String(it.value)] = true; else delete selected[String(it.value)]; });
+        var $lab = $('<label class="ofb-opt"/>').toggleClass('is-disabled', !!it.disabled).append($cb);
+        if (it.badge) $lab.append($('<span class="ofb-id"/>').text(it.badge));
+        $lab.append($('<span/>').text(it.label + (typeof it.count === 'number' ? ' (' + it.count + ')' : '')));
+        $list.append($lab);
+        shown++;
+      });
+      if (!shown) $list.append($('<div class="ofb-empty"/>').text('No matches'));
+    }
+
+    if (cfg.searchable) {
+      $search = $('<input type="text" class="form-control" placeholder="Search"/>').on('input', render);
+      var $row = $('<div class="ofb-search-row"/>').append($search, $('<i class="fa fa-spinner fa-spin ofb-spin"/>'));
+      if (cfg.sortable) {
+        $sort = $('<button type="button" class="ofb-sort" title="Toggle sort (count / name)"><i class="fa fa-sort-amount-down"></i></button>')
+          .on('click', function () { sortMode = sortMode === 'count' ? 'name' : 'count'; render(); });
+        $row.append($sort);
+      }
+      $panel.append($row);
+    }
+    $panel.append($list);
+    render();
+
+    var $apply = applyBtn().on('click', function () {
+      var vals = Object.keys(selected);
+      cfg.onApply(vals);
+    });
+    $panel.append($apply);
+    if ($search) setTimeout(function () { $search.trigger('focus'); }, 0);
+  }
+
+  function withOptions($panel, builder) {
+    if (options) { builder(); return; }
+    $panel.addClass('ofb-loading').append($('<div class="ofb-empty"/>').html('<i class="fa fa-spinner fa-spin"></i> Loading…'));
+    loadOptions().done(function () {
+      $panel.removeClass('ofb-loading').empty();
+      builder();
+      renderChips();
+    }).fail(function () {
+      $panel.empty().append($('<div class="ofb-empty"/>').text('Could not load the filter options.'));
+    });
+  }
+
+  var builders = {
+    created: function ($p) { buildCreated($p); },
+    provider: function ($p) {
+      withOptions($p, function () {
+        buildList($p, {
+          title: 'Filter by Provider', searchable: true, sortable: true,
+          items: options.providers.map(function (x) { return { value: x.id, label: x.name, count: x.count }; }),
+          selected: getList('provider'),
+          onApply: function (vals) { applyFilter(['provider[]', 'provider'], vals.map(function (v) { return ['provider[]', v]; })); }
+        });
+      });
+    },
+    service: function ($p) {
+      $p.addClass('is-wide');
+      withOptions($p, function () {
+        buildList($p, {
+          title: 'Filter by Service', searchable: true,
+          items: options.services.map(function (x) { return { value: x.id, label: x.name, badge: String(x.id), disabled: x.disabled }; }),
+          selected: getList('service_id'),
+          onApply: function (vals) { applyFilter(['service_id[]', 'service_id'], vals.map(function (v) { return ['service_id[]', v]; })); }
+        });
+      });
+    },
+    mode: function ($p) {
+      withOptions($p, function () {
+        var cur = params.get('mode');
+        buildList($p, {
+          title: 'Filter by Mode',
+          items: options.modes.map(function (x) { return { value: x.key, label: x.label, count: x.count }; }),
+          selected: cur ? [cur] : [],
+          onApply: function (vals) { applyFilter(['mode'], vals.length === 1 ? [['mode', vals[0]]] : []); }
+        });
+      });
+    },
+    profit: function ($p) { buildNumberRange($p, 'Filter by Profit', 'profit_min', 'profit_max', 'Min', true); },
+    charge: function ($p) { buildNumberRange($p, 'Filter by Charge', 'charge_min', 'charge_max', '0', false); },
+    qty: function ($p) { buildNumberRange($p, 'Filter by Quantity', 'qty_min', 'qty_max', '0', false); },
+    source: function ($p) {
+      withOptions($p, function () {
+        buildList($p, {
+          title: 'Filter by Source',
+          items: options.sources.map(function (x) { return { value: x.key, label: x.label, count: x.count }; }),
+          selected: getList('source'),
+          onApply: function (vals) { applyFilter(['source[]', 'source'], vals.map(function (v) { return ['source[]', v]; })); }
+        });
+      });
+    },
+    fail: function ($p) {
+      withOptions($p, function () {
+        buildList($p, {
+          title: 'Filter by Fail reason',
+          items: options.fail.map(function (x) { return { value: x.key, label: x.label, count: x.count }; }),
+          selected: getList('fail'),
+          onApply: function (vals) { applyFilter(['fail[]', 'fail'], vals.map(function (v) { return ['fail[]', v]; })); }
+        });
+      });
+    }
+  };
+
+  // ---------- chip rendering ----------
+  var openKey = null;
+
+  function closeAll() {
+    openKey = null;
+    $bar.find('.ofb-item').removeClass('is-open').find('.ofb-panel').empty();
+  }
+
+  function renderChips() {
+    var anyActive = false;
+    chips.forEach(function (c) {
+      var $item = $bar.find('.ofb-item[data-key="' + c.key + '"]');
+      if (!$item.length) {
+        $item = $('<div class="ofb-item"/>').attr('data-key', c.key)
+          .append($('<button type="button" class="ofb-chip"/>'), $('<div class="ofb-panel"/>'));
+        $bar.append($item);
+      }
+      var active = c.active();
+      if (c.key === 'created' ? effectiveRange() !== 'last90' : active) anyActive = true;
+      var sum = c.summary();
+      var $chip = $item.find('.ofb-chip').empty().toggleClass('is-active', c.removable());
+      if (c.removable()) {
+        $chip.append($('<span class="ofb-x" role="button" tabindex="0" title="Remove filter"><i class="fa fa-times-circle"></i></span>'));
+      } else {
+        $chip.append($('<i class="fa fa-plus-circle ofb-plus"/>'));
+      }
+      $chip.append(document.createTextNode(c.label + (sum && (active || c.always) ? ': ' : '')));
+      if (sum && (active || c.always)) $chip.append($('<b/>').text(sum));
+
+    });
+    var $clear = $bar.find('.ofb-clear');
+    if (!$clear.length) {
+      $clear = $('<button type="button" class="ofb-clear"/>').text('Clear filters');
+      $bar.append($clear);
+    }
+    $clear.toggleClass('is-enabled', anyActive);
+  }
+
+  $bar.on('click', '.ofb-chip', function (e) {
+    e.stopPropagation();
+    var key = $(this).closest('.ofb-item').data('key');
+    var wasOpen = openKey === key;
+    closeAll();
+    if (wasOpen) return;
+    openKey = key;
+    var $item = $bar.find('.ofb-item[data-key="' + key + '"]').addClass('is-open');
+    var $panel = $item.find('.ofb-panel').empty().removeClass('is-wide');
+    builders[key]($panel);
+    // keep the panel on screen when the chip sits near the right edge
+    var r = $panel[0].getBoundingClientRect();
+    if (r.right > window.innerWidth - 8) {
+      $panel.css({ left: 'auto', right: 0 });
+    } else {
+      $panel.css({ left: 0, right: 'auto' });
+    }
+  });
+  $bar.on('click', '.ofb-panel', function (e) { e.stopPropagation(); });
+  // "X" on an active chip removes just that filter (Created goes back to All time).
+  $bar.on('click keydown', '.ofb-x', function (e) {
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    e.stopPropagation();
+    var key = $(this).closest('.ofb-item').data('key');
+    for (var i = 0; i < chips.length; i++) {
+      if (chips[i].key === key) { chips[i].remove(); return; }
+    }
+  });
+  $bar.on('click', '.ofb-clear.is-enabled', function () { applyFilter(ALL_KEYS, []); });
+  $(document).on('click', function (e) {
+    if (!$(e.target).closest('.flatpickr-calendar').length) closeAll();
+  });
+  $(document).on('keydown', function (e) { if (e.key === 'Escape') closeAll(); });
+
+  renderChips();
+
+  // Resolve provider / service / source names for the active chips.
+  if (['provider', 'service_id', 'source', 'fail'].some(function (k) { return getList(k).length; })) {
+    loadOptions().done(renderChips);
+  }
+})(jQuery);
 </script>
 
 </body>

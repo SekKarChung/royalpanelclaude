@@ -8,7 +8,7 @@ window.favoriteServiceDetails = {{ favorite_service_details|default([])|json_enc
 window.csrfTokenVal = "{{ csrf_token }}";
 </script>
 {{ builder_sections['page-header']['before']|default('')|raw }}
-<link rel="stylesheet" type="text/css" href="assets/Perfect/css/neworder.css?v=20260610-4">
+<link rel="stylesheet" type="text/css" href="assets/Perfect/css/neworder.css?v=20261111-1">
 <link rel="stylesheet" type="text/css" href="assets/Perfect/css/neworder_announcement.css?v=20260610-1">
 <style>
   /* Hide PHP-echoed error container before JS relocates it */
@@ -185,7 +185,7 @@ window.csrfTokenVal = "{{ csrf_token }}";
                   <label class="form-label" data-bld-node="neworder.label-category" for="neworder_category">Select Category</label>
                   <select class="form-control" id="neworder_category" name="categories" style="display: none" data-bld-node="neworder.fields" data-selected-category="{{ data['categories']|default('')|e('html_attr') }}" required>
                     {% if user['auth'] and favorite_service_details is not empty %}
-                      <option value="__favorites__" data-icon="fa fa-star text-warning">â­ Favourite Services</option>
+                      <option value="__favorites__" data-icon="fa fa-star text-warning">Favourite Services</option>
                     {% endif %}
                     {% for category in categories %}
                       <option {% if category['category_id'] == data["categories"] %} selected {% endif %} value="{{ category['category_id'] }}" data-icon="{{ category['category_icon']|e }}">

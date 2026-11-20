@@ -134,7 +134,7 @@ $stmt = $conn->prepare("
     INNER JOIN service_api ON service_api.id = services.service_api
     WHERE orders.subscriptions_type = 2
       AND orders.api_orderid != 0
-      AND orders.subscriptions_status = 'active'
+      AND orders.subscriptions_status IN ('active','limit')
       AND services.service_api != 0
       AND services.api_servicetype = 'Subscription reselling'
       AND (orders.subscriptions_parentid = 0 OR orders.subscriptions_parentid IS NULL)

@@ -20,6 +20,7 @@
 !tools/install.php
 !tools/backup.php
 !tools/cron_health.php
+!tools/child_panels.php
 !docs/
 !docs/licenses/
 !docs/licenses/**

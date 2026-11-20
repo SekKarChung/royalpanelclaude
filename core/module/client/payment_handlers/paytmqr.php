@@ -1,4 +1,7 @@
 <?php
+$error = 1;
+$errorText = 'Paytm QR payments are temporarily unavailable.';
+return;
 $amount = htmlentities($_POST["payment_amount"]);
 require_once __DIR__ . "/../../../lib/paytm/encdec_paytm.php";
 

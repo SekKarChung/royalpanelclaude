@@ -482,7 +482,7 @@ require controller($route[0]);
 // -------------------------------
 // Set recaptcha flag if available
 // -------------------------------
-$captcha = (string) ($route[0] ?? '') === 'resetpassword'
+$captcha = in_array((string) ($route[0] ?? ''), ['resetpassword', 'signup'], true)
     ? ((int) ($settings['recaptcha'] ?? 1) === 2 && !empty($settings['recaptcha_key']))
     : isset($_SESSION["recaptcha"]);
 
@@ -1080,7 +1080,7 @@ if (
             "description" => $settings["site_description"] ?? "",
             "data" => $_SESSION["data"] ?? [],
             "settings" => $settings,
-            "search" => urldecode($_GET["search"] ?? ""),
+            "search" => (isset($_GET["search"]) && is_string($_GET["search"])) ? $_GET["search"] : "",
             "active_menu" => $active_menu,
             "avarageTime" => $avarageTime,
             "ordersCount" => $ordersCount,
@@ -1237,7 +1237,7 @@ if (
             "ordersCount" => $ordersCount,
             "orders" => $ordersList,
             "settings" => $settings,
-            "search" => urldecode($_GET["search"] ?? ""),
+            "search" => (isset($_GET["search"]) && is_string($_GET["search"])) ? $_GET["search"] : "",
             "active_menu" => $active_menu,
             "ticketList" => $ticketList,
             "blogList" => $blogList,

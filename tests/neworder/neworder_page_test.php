@@ -118,6 +118,48 @@ assertSameValue(
     "drip-feed interval equal to the configured minimum is accepted",
 );
 
+$manyRuns = $validDripfeed;
+$manyRuns["runs"] = 50;
+assertSameValue(
+    [],
+    neworderValidateInput($manyRuns, $baseService, false, 30),
+    "drip-feed total (quantity x runs) may exceed the per-run maximum",
+);
+
+$tooManyRuns = $validDripfeed;
+$tooManyRuns["runs"] = 1001;
+assertSameValue(
+    "runs_too_large",
+    neworderValidateInput($tooManyRuns, $baseService, false, 30)[0]["code"],
+    "runs above 1000 are rejected",
+);
+
+$longLink = $validDripfeed;
+$longLink["dripfeed"] = false;
+$longLink["link"] = "https://example.com/" . str_repeat("a", 800);
+assertSameValue(
+    "link_too_long",
+    neworderValidateInput($longLink, $baseService, false, 30)[0]["code"],
+    "links longer than 700 characters are rejected",
+);
+
+assertSameValue(
+    "https://youtube.com/watch?v=AbC&utm_source=x",
+    neworderNormalizeLink(" https://youtube.com/watch?v=AbC&utm_source=x/ "),
+    "normalized link keeps the exact link (case, query) and ignores only spaces and trailing slash",
+);
+assertSameValue(
+    true,
+    neworderNormalizeLink("https://youtube.com/watch?v=AAA") !==
+        neworderNormalizeLink("https://youtube.com/watch?v=BBB"),
+    "different videos never normalize to the same link",
+);
+assertSameValue(
+    neworderNormalizeLink("https://instagram.com/user"),
+    neworderNormalizeLink("https://instagram.com/user/"),
+    "trailing slash is ignored",
+);
+
 $resellingService = [
     "service_package" => 11,
     "service_min" => 10,

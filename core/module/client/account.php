@@ -76,13 +76,23 @@ if(isset($_SESSION["apikey_success"])):
 endif;
 
 if( route(1) == "currency_preferred" ){
-
-
-$conn->beginTransaction();
-    $id = route(2);
-    $update = $conn->prepare("UPDATE clients SET currency=:type WHERE client_id=:id ");
-    $update = $update->execute(array("id"=>$user["client_id"],"type"=>$id ));
-    $conn->commit();
+    // CSRF: state change must be a POST carrying the session token (never a GET link).
+    if (
+        ($_SERVER["REQUEST_METHOD"] ?? "") !== "POST" ||
+        empty($_POST["csrf_token"]) ||
+        empty($_SESSION["csrf_token"]) ||
+        !hash_equals($_SESSION["csrf_token"], (string) $_POST["csrf_token"])
+    ) {
+        http_response_code(403);
+        exit("Forbidden");
+    }
+    $id = (int) route(2);
+    $currencyExists = $conn->prepare("SELECT 1 FROM currency WHERE id=:id");
+    $currencyExists->execute(["id" => $id]);
+    if ($currencyExists->fetchColumn()) {
+        $update = $conn->prepare("UPDATE clients SET currency=:type WHERE client_id=:id ");
+        $update->execute(["id" => $user["client_id"], "type" => $id]);
+    }
 // SECURITY: Validate redirect URL against internal routes allowlist to prevent open redirect
 $allowedRedirects = ['neworder', 'account', 'orders', 'addfunds', 'api', 'support', ''];
 $requestedUrl = $_GET['url'] ?? '';

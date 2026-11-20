@@ -504,6 +504,39 @@ if (!route(1)) {
                         }
                     }
 
+                    // Child panels: Order tickets about orders placed through the
+                    // main panel are handled by the main panel's support.
+                    if (
+                        royalpanelIsChildPanel() &&
+                        $subjectId === $orderSubjectId &&
+                        $acceptedIds
+                    ) {
+                        require_once PATH . "/core/lib/child_panel_tickets.php";
+                        $parentProvider = null;
+                        try {
+                            $parentProvider = childPanelTicketParentProvider(
+                                $conn,
+                                royalpanelTenantParentUrl(),
+                            );
+                        } catch (RuntimeException $parentError) {
+                            Logger::error(
+                                "Ticket forwarding is not configured",
+                                ["error" => $parentError->getMessage()],
+                                "tickets",
+                            );
+                        }
+                        if ($parentProvider !== null) {
+                            childPanelTicketQueue(
+                                $conn,
+                                $ticketId,
+                                $initialReplyId,
+                                $ticketSubject,
+                                $acceptedIds,
+                                (int) $parentProvider["id"],
+                            );
+                        }
+                    }
+
                     if ($hasAutoReply) {
                         $rawAutoReply = (string) $subjectRow["content"];
                         $decoded = json_decode($rawAutoReply, true);

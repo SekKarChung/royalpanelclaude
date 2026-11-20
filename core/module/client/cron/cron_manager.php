@@ -85,7 +85,43 @@ function save_state(array $state): void
 }
 
 // --- CRON EXECUTION ---
-function call_cron(string $file, int $timeout = 120): array
+/**
+ * Active, installed child panels. Each one gets its own run of every job that
+ * is not scoped to the main panel. The list is refreshed at most once a minute.
+ */
+function cm_child_panels(array $mainDb): array
+{
+    static $cache = ["at" => 0, "ids" => []];
+    if (time() - $cache["at"] < 60) {
+        return $cache["ids"];
+    }
+    try {
+        require_once __DIR__ . "/../../../lib/tenant.php";
+        $pdo = royalpanelTenantMainConnection($mainDb);
+        $ids = $pdo->query("SELECT id FROM child_panels WHERE panel_status = 'active' AND panel_db_name IS NOT NULL ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+        $cache = ["at" => time(), "ids" => array_map("intval", $ids)];
+    } catch (Throwable $e) {
+        // Keep serving the last known list; the main panel's jobs must not stop.
+        $cache["at"] = time();
+        cm_log("[WARN] Could not list child panels: " . $e->getMessage());
+    }
+    return $cache["ids"];
+}
+
+/** Environment for one child panel's job run: its id and its own lock directory. */
+function cm_child_env(int $panelId, string $runtimeDir): ?array
+{
+    $dir = $runtimeDir . "/child_panels/" . $panelId;
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+        return null;
+    }
+    return array_merge(getenv(), [
+        "ROYALPANEL_TENANT_ID" => (string) $panelId,
+        "CRON_RUNTIME_DIR" => $dir,
+    ]);
+}
+
+function call_cron(string $file, int $timeout = 120, ?array $env = null): array
 {
     global $CRON_DIR;
 
@@ -117,7 +153,7 @@ function call_cron(string $file, int $timeout = 120): array
         2 => ["file", $stderrFile, "w"], // stderr
     ];
 
-    $process = proc_open($cmd, $descriptorspec, $pipes);
+    $process = proc_open($cmd, $descriptorspec, $pipes, null, $env);
     $stdout = "";
     $stderr = "";
     $exitCode = -1;
@@ -263,7 +299,7 @@ if ($isCli) {
                     cm_log("[RUN] $name (every {$interval}s)");
 
                     $startedAt = time();
-                    $result = call_cron($file, $cronSchedule['timeout']);
+                    $result = call_cron($file, $job['timeout'] ?? $cronSchedule['timeout']);
 
                     $state[$key] = [
                         "last_run" => $startedAt,
@@ -307,6 +343,24 @@ if ($isCli) {
                                         "duration" => $result["duration"],
                                     ],
                                     "cron",
+                                );
+                            }
+                        }
+                    }
+
+                    // Run the same job for every active child panel.
+                    if (($job["scope"] ?? "all") !== "main") {
+                        foreach (cm_child_panels($mainConfig["db"]) as $childPanelId) {
+                            $childEnv = cm_child_env($childPanelId, $CRON_RUNTIME_DIR);
+                            if ($childEnv === null) {
+                                cm_log("[ERR] $name (child panel #$childPanelId) - cannot create runtime directory");
+                                continue;
+                            }
+                            $childResult = call_cron($file, $job['timeout'] ?? $cronSchedule['timeout'], $childEnv);
+                            if (!$childResult["success"]) {
+                                cm_log(
+                                    "[ERR] $name (child panel #$childPanelId) - {$childResult["duration"]}s - " .
+                                        $childResult["response"],
                                 );
                             }
                         }

@@ -104,10 +104,12 @@ def start_adspower_browser():
         url = (
             f"{ADSPOWER_API_URL}/api/v1/browser/start"
             f"?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}"
-            f"&apikey={urllib.parse.quote(ADSPOWER_API_KEY, safe='')}"
             f"&open_tabs=1"
         )
-        with urllib.request.urlopen(url, timeout=30) as resp:
+        request = urllib.request.Request(
+            url, headers={"Authorization": f"Bearer {ADSPOWER_API_KEY}"}
+        )
+        with urllib.request.urlopen(request, timeout=30) as resp:
             result = json.loads(resp.read().decode("utf-8"))
 
         # Retry once if empty (AdsPower sometimes returns empty on first call)
@@ -115,7 +117,7 @@ def start_adspower_browser():
             "puppeteer"
         ):
             time.sleep(5)
-            with urllib.request.urlopen(url, timeout=30) as resp:
+            with urllib.request.urlopen(request, timeout=30) as resp:
                 result = json.loads(resp.read().decode("utf-8"))
 
         if result.get("code") != 0:
@@ -1068,12 +1070,94 @@ def _scrape_reels_html_anonymous(username, min_posts=50):
     }
 
 
+def scrape_instagram_browser(username, proxy=None, min_posts=50, feed_type="posts"):
+    """Read public profile links and their publication dates with Chromium."""
+    from playwright.sync_api import TimeoutError as BrowserTimeout
+    from playwright.sync_api import sync_playwright
+    from self_hosted_scraper import publication_time
+    from urllib.parse import urlsplit
+
+    if not re.fullmatch(r"[A-Za-z0-9_.]{1,30}", username):
+        return {"posts": [], "code": 0, "error": "Invalid Instagram profile identifier"}
+
+    posts = {}
+    errors = []
+    deadline = time.monotonic() + 60
+    with sync_playwright() as playwright:
+        proxy = proxy or os.environ.get("SCRAPER_PROXY", "").strip() or None
+        browser = playwright.chromium.launch(
+            headless=True, proxy={"server": proxy} if proxy else None
+        )
+        try:
+            state_path = os.environ.get("SCRAPER_INSTAGRAM_STATE", "")
+            page = browser.new_page(
+                storage_state=state_path if state_path and os.path.isfile(state_path) else None
+            )
+            page.goto(
+                f"https://www.instagram.com/{username}/" + ("reels/" if feed_type == "reels" else ""),
+                wait_until="domcontentloaded", timeout=25000,
+            )
+            page.wait_for_timeout(4000)
+            selector = 'a[href*="/reel/"]' if feed_type == "reels" else 'a[href*="/p/"]'
+            links = page.locator(selector).evaluate_all(
+                "elements => [...new Set(elements.map(element => element.href))]"
+            )
+            for _ in range(3):
+                if len(links) >= min_posts or time.monotonic() >= deadline:
+                    break
+                page.mouse.wheel(0, 2500)
+                page.wait_for_timeout(1000)
+                updated = page.locator(selector).evaluate_all(
+                    "elements => [...new Set(elements.map(element => element.href))]"
+                )
+                if len(updated) == len(links):
+                    break
+                links = updated
+            kind = "reel" if feed_type == "reels" else "p"
+            for link in links:
+                if time.monotonic() >= deadline or len(posts) >= min_posts:
+                    break
+                target = urlsplit(link)
+                match = re.fullmatch(rf"/(?:{re.escape(username)}/)?{kind}/([A-Za-z0-9_-]+)/?", target.path, re.I)
+                if target.hostname not in {"instagram.com", "www.instagram.com"} or not match:
+                    continue
+                code = match[1]
+                if code in posts:
+                    continue
+                try:
+                    url = f"https://www.instagram.com/{kind}/{code}/"
+                    page.goto(url, wait_until="domcontentloaded", timeout=12000)
+                    timestamp = page.locator("time[datetime]").first.get_attribute("datetime", timeout=5000)
+                    published = publication_time(timestamp)
+                    if published:
+                        posts[code] = {"id": code, "url": url, "time": published}
+                except BrowserTimeout as exc:
+                    errors.append(type(exc).__name__)
+            if not links:
+                errors.append("No public post links found")
+        finally:
+            browser.close()
+
+    ordered = sorted(posts.values(), key=lambda post: post["time"], reverse=True)
+    return {"posts": ordered, "code": 200 if posts else 0,
+            "error": None if posts else ", ".join(errors) or "No dated posts found",
+            "source": "self_hosted_chromium"}
+
+
 def scrape_instagram(username, proxy=None, min_posts=50, feed_type="posts"):
+    # Accept full profile URLs (https://www.instagram.com/name/) as well as bare handles.
+    import re as _re
+    username = (username or "").strip()
+    _m = _re.search(r"instagram\.com/([^/?#\s]+)", username, _re.I)
+    username = (_m.group(1) if _m else username).strip("/@ ")
     # Normalize feed_type defensively (PHP may pass arbitrary string)
     if (feed_type or "posts").lower() not in ("posts", "reels"):
         feed_type = "posts"
     else:
         feed_type = (feed_type or "posts").lower()
+
+    if "self_hosted" in (os.environ.get("SCRAPER_MODE"), os.environ.get("SCRAPER_INSTAGRAM_MODE")):
+        return scrape_instagram_browser(username, proxy, min_posts, feed_type)
 
     # ──── TRY ADSPOWER + RAW CDP FIRST ────
     ws_url, debug_port, adspower_err = start_adspower_browser()

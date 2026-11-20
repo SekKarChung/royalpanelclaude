@@ -1,5 +1,10 @@
 <?php
 
+// Legacy Paytm QR payments lack an immutable verified amount and cannot be
+// safely credited. Disable the callback until the gateway is migrated.
+http_response_code(503);
+exit('Paytm QR payments are temporarily unavailable.');
+
       if ($_POST['ORDERID']) {
           error_reporting(E_ALL & ~E_DEPRECATED); ini_set('display_errors', '0'); // log, never display
           ini_set("display_errors", 0);

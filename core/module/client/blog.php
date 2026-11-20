@@ -94,7 +94,7 @@ if ($_SESSION["neira_userlogin"] != 1) {
 }
 
 // Redirect if no blogs exist
-if (countRow(["table" => "blogs"]) < 1) {
+if ((string) route(1) === "" && countRow(["table" => "blogs"]) < 1) {
     header("Location:" . site_url(''));
     exit();
 }
@@ -112,7 +112,7 @@ if ($_SESSION["neira_userlogin"] == 1) {
 }
 
 // Blog listing page
-if (!route(1)) {
+if ((string) route(1) === "") {
     $blogsBaseTitle = ($settings['site_name'] ?? '') ? ($settings['site_name'] . ' Blog') : ($languageArray["blog.title"] ?? 'Blog');
 
     // Pagination Logic
@@ -123,8 +123,8 @@ if (!route(1)) {
     // Search Filter
     if (isset($_GET['search']) && !empty($_GET['search'])) {
         $search = trim($_GET['search']);
-        $whereClause .= " AND (b.blog_title LIKE :search OR b.blog_content LIKE :search)";
-        $params[':search'] = '%' . $search . '%';
+        $whereClause .= " AND (b.blog_title LIKE :title_search OR b.blog_content LIKE :body_search)";
+        $params[':title_search'] = $params[':body_search'] = '%' . $search . '%';
     }
 
     // Category Filter
@@ -403,7 +403,7 @@ if (!route(1)) {
     );
 }
 // Single blog post page
-elseif (route(1)) {
+else {
     $templateDir = "blogpost";
     $blogIdentifier = route(1);
 
@@ -416,11 +416,11 @@ elseif (route(1)) {
               WHERE b.blog_status='published' AND ";
 
     if (is_numeric($blogIdentifier)) {
-        $query .= "b.id=:id";
+        $query .= "b.id=:id GROUP BY b.id";
         $blogQuery = $conn->prepare($query);
         $blogQuery->execute(["id" => $blogIdentifier]);
     } else {
-        $query .= "b.url=:url";
+        $query .= "b.url=:url GROUP BY b.id";
         $blogQuery = $conn->prepare($query);
         $blogQuery->execute(["url" => $blogIdentifier]);
     }
@@ -437,9 +437,9 @@ elseif (route(1)) {
         }
         $blogPost['faqs'] = $decodedFaqs;
     } else {
-        // Post not found, redirect or show 404
-        header("Location:" . site_url('blog'));
-        exit();
+        $templateDir = '404';
+        require __DIR__ . '/404.php';
+        return;
     }
 
     $postTitleBase = $blogPost['meta_title'] ? $blogPost['meta_title'] : $blogPost['blog_title'];

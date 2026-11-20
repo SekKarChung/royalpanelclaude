@@ -166,7 +166,7 @@ const assertions = [
     template.includes('id="bldViewAs"') &&
       editor.includes("function setupViewAsSelect()") &&
       editor.includes("Save your edits first, then change the view.") &&
-      template.includes("<?php if ($designerV2): ?>\n      <select id=\"bldViewAs\"") === false,
+      /<\?php if \(\$designerV2\): \?>\s*<select id="bldViewAs"/.test(template),
   ],
   [
     "home touch targets are at least 46 px and headings start with an h1",

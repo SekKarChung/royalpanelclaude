@@ -588,6 +588,13 @@ if (!empty($_GET["subscription_posts"]) && !empty($_GET["type"])) {
         $o["status_key"] = $order["order_status"];
         $o["status"] =
             $languageArray["orders.status." . $order["order_status"]];
+        $o["cancel_reason"] = "";
+        if ($order["order_status"] === "canceled") {
+            $extrasArr = json_decode((string) ($order["order_extras"] ?? ""), true);
+            if (is_array($extrasArr) && isset($extrasArr["cancel_reason"]) && is_string($extrasArr["cancel_reason"])) {
+                $o["cancel_reason"] = trim($extrasArr["cancel_reason"]);
+            }
+        }
 
         if (
             $order["order_status"] === "completed" &&

@@ -32,8 +32,11 @@ def get_ws():
     import socket
 
     try:
-        active = f"{ADSPOWER_API_URL}/api/v1/browser/active?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}&apikey={urllib.parse.quote(ADSPOWER_API_KEY, safe='')}"
-        with urllib.request.urlopen(active, timeout=10) as resp:
+        active = f"{ADSPOWER_API_URL}/api/v1/browser/active?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}"
+        request = urllib.request.Request(
+            active, headers={"Authorization": f"Bearer {ADSPOWER_API_KEY}"}
+        )
+        with urllib.request.urlopen(request, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         ws_url = data.get("data", {}).get("ws", {}).get("puppeteer", "")
         if ws_url:
@@ -47,14 +50,17 @@ def get_ws():
     except:
         pass
     try:
-        start = f"{ADSPOWER_API_URL}/api/v1/browser/start?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}&apikey={urllib.parse.quote(ADSPOWER_API_KEY, safe='')}&open_tabs=1"
-        with urllib.request.urlopen(start, timeout=30) as resp:
+        start = f"{ADSPOWER_API_URL}/api/v1/browser/start?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}&open_tabs=1"
+        request = urllib.request.Request(
+            start, headers={"Authorization": f"Bearer {ADSPOWER_API_KEY}"}
+        )
+        with urllib.request.urlopen(request, timeout=30) as resp:
             result = json.loads(resp.read().decode("utf-8"))
         if result.get("code") == 0 and not result.get("data", {}).get("ws", {}).get(
             "puppeteer"
         ):
             time.sleep(8)
-            with urllib.request.urlopen(start, timeout=30) as resp:
+            with urllib.request.urlopen(request, timeout=30) as resp:
                 result = json.loads(resp.read().decode("utf-8"))
         if result.get("code") != 0:
             return None

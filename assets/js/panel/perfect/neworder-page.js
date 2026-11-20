@@ -53,6 +53,11 @@
 
     if ([1, 2, 3, 4].includes(packageId) && !String(values.link || "").trim()) {
       add("link", "Link is required.");
+    } else if (
+      [1, 2, 3, 4].includes(packageId) &&
+      String(values.link || "").trim().length > 700
+    ) {
+      add("link", "Link must be at most 700 characters.");
     }
     if ([3, 4].includes(packageId) && !String(values.comments || "").trim()) {
       add("comments", "Comments are required.");
@@ -89,7 +94,6 @@
     if (values["drip-feed"] === "on") {
       const runs = Number(values.runs);
       const interval = Number(values.interval);
-      const quantity = Number(values.quantity);
       if (!service.dripfeed || packageId !== 1) {
         add("drip-feed", "The selected service does not support drip-feed.");
       } else if (!Number.isInteger(runs) || runs < 1) {
@@ -102,8 +106,10 @@
           "interval",
           `Drip-feed interval must be at least ${Math.max(1, Number(config.minimumInterval) || 1)} minute(s).`
         );
-      } else if (quantity * runs > max) {
-        add("runs", `Maximum total quantity is ${max}.`);
+      } else if (runs > 1000) {
+        add("runs", "Drip-feed runs cannot exceed 1000.");
+      } else if (interval > 44640) {
+        add("interval", "Drip-feed interval cannot exceed 44640 minutes.");
       }
     }
 
@@ -672,7 +678,7 @@
           id: "dripfeedcheckbox",
           name: "drip-feed",
         });
-        if (saved.dripfeed) checkbox.checked = true;
+        if (saved.dripfeed || saved["drip-feed"] === "on") checkbox.checked = true;
         const cbLabel = element("label", {
           className: "form-check-label",
           for: "dripfeedcheckbox",
@@ -1224,6 +1230,34 @@
         }
       });
     });
+
+    const navContainer = document.getElementById("categories-container");
+    document.querySelector(".nav-prev")?.addEventListener("click", function () {
+      navContainer?.scrollBy({ left: -200, behavior: "smooth" });
+    });
+    document.querySelector(".nav-next")?.addEventListener("click", function () {
+      navContainer?.scrollBy({ left: 200, behavior: "smooth" });
+    });
+
+    document
+      .querySelectorAll(".category-btn.services-list-filter")
+      .forEach(function (btn) {
+        const platform = (btn.dataset.category || "").trim().toLowerCase();
+        if (!platform) return;
+        let hasMatch = false;
+        for (let i = 0; i < categorySelect.options.length; i++) {
+          const opt = categorySelect.options[i];
+          if (
+            opt.value &&
+            opt.value !== "__favorites__" &&
+            opt.textContent.trim().toLowerCase().indexOf(platform) !== -1
+          ) {
+            hasMatch = true;
+            break;
+          }
+        }
+        btn.hidden = !hasMatch;
+      });
 
     function resetSubmitState() {
       state.submitted = false;

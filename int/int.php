@@ -142,6 +142,14 @@ foreach (glob(__DIR__ . "/include/*.php") as $include) {
 
 $config = require __DIR__ . "/config.php";
 
+// A session belongs to exactly one panel (main or one child panel).
+require_once __DIR__ . "/../core/lib/tenant.php";
+if (royalpanelTenantBindSession($_SESSION, royalpanelTenantKey())) {
+    session_regenerate_id(true);
+    $_SESSION["LAST_ACTIVITY"] = time();
+    $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
+}
+
 // ------------------------------------------------------------------
 // Initialize Centralized Logger & apply debug config
 // ------------------------------------------------------------------
@@ -233,6 +241,8 @@ $settings = $conn->prepare("SELECT * FROM settings WHERE id=:id");
 $settings->execute(["id" => 1]);
 $settings = $settings->fetch(PDO::FETCH_ASSOC);
 if (!$settings) { http_response_code(503); exit('Panel installation is incomplete. Run the documented installation procedure.'); }
+// A child panel never sells child panels, whatever its stored settings say.
+if (royalpanelIsChildPanel()) { $settings["panel_selling"] = 1; }
 
 if (isset($_GET["preview_theme"])) {
     // SECURITY: Validate theme against database to prevent path traversal

@@ -2491,3 +2491,7 @@ label.has-depends {
     color: #fff;
     content: "Searching...";
 }
+
+.category-btn[hidden] {
+  display: none !important;
+}

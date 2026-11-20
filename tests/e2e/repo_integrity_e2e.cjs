@@ -931,7 +931,7 @@ function executeTier4(tracker, env) {
     const match = dockerRes.stdout.match(/Docker build context includes (\d+) explicitly copied tools/);
     assert.ok(match, 'Expected stdout to contain "Docker build context includes <N> explicitly copied tools"');
     const toolCount = parseInt(match[1], 10);
-    assert.ok(toolCount === 9, `Expected exactly 9 explicitly copied tools in Docker build context, found ${toolCount}`);
+    assert.ok(toolCount === 10, `Expected exactly 10 explicitly copied tools in Docker build context, found ${toolCount}`);
 
     const scriptPath = path.join(target, 'tests/deployment/docker_context_test.cjs');
     assert.ok(fs.existsSync(scriptPath), 'docker_context_test.cjs must exist on disk');

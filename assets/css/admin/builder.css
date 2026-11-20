@@ -8445,6 +8445,50 @@ body.bld-chrome-light .bld-home__steps li.is-done .bld-home__tick { background: 
 
 /* Designer v2 Studio Home search (Phase 4.5) */
 .bld-home__search { display: grid; gap: 6px; }
+.bld-guided .bld-home__search {
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid var(--bld-line);
+  border-radius: var(--bld-radius);
+  background: var(--bld-panel);
+}
+.bld-guided .bld-home__search-label { color: var(--bld-fg); font-size: 15px; }
+.bld-guided .bld-home__match { border-color: var(--bld-accent); }
+.bld-guided .bld-task-examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.bld-guided .bld-task-examples .tb-btn { min-height: 44px; white-space: normal; }
+.bld-guided .bld-private-filter {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  color: var(--bld-fg);
+  cursor: pointer;
+}
+.bld-guided .bld-private-filter input { margin: 0; accent-color: var(--bld-accent); }
+.bld-guided .bld-task-examples button:focus-visible,
+.bld-guided .bld-private-filter input:focus-visible {
+  outline: 2px solid var(--bld-accent);
+  outline-offset: 2px;
+}
+.bld-guided #bldPageList .bld-page-item { min-height: 44px; }
+.bld-guided #bldPageList .bld-page-item > span { min-width: 0; overflow-wrap: anywhere; }
+.bld-guided .bld-page-item small[data-edit-state] {
+  flex: 0 1 auto;
+  max-width: 50%;
+  white-space: normal;
+  text-align: end;
+}
+.bld-guided .bld-page-item small.is-pending {
+  padding: 3px 6px;
+  border: 1px solid var(--bld-line);
+  border-radius: 8px;
+}
+.bld-guided .bld-page-item small[data-edit-state="unsaved"] { border-color: var(--bld-dirty); }
+.bld-guided .bld-page-item small[data-edit-state="draft"]::before { background: var(--bld-accent); }
+.bld-guided #bldGoLiveList .bld-publish-reach { color: var(--bld-fg); font-weight: 600; }
+.bld-home__match { justify-self: start; min-height: 44px; max-width: 100%; white-space: normal; }
+.bld-home__match[hidden] { display: none; }
 .bld-home__search-label { font: 600 12px system-ui, sans-serif; color: #9aa3b8; }
 .bld-home__search-input { min-height: 44px; padding: 10px 14px; border-radius: var(--bld-radius); border: 1px solid #3a445e; background: #141925; color: #e7ecf5; font: 15px system-ui, sans-serif; }
 .bld-home__search-hint { margin: 0; font: 13px/1.4 system-ui, sans-serif; color: #e8a93b; min-height: 1em; }
@@ -8701,6 +8745,8 @@ body.bld-chrome-light .bld-guided {
   color: var(--bld-fg-soft);
 }
 .bld-guided #bldSimpleOutline { list-style: none; padding: 0; margin: 0; }
+.bld-outline-filter { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.bld-outline-filter input { margin: 0; }
 .bld-guided .bld-outline-row {
   display: flex;
   align-items: stretch;
@@ -9683,4 +9729,300 @@ body.bld-easy .bld-ck-meter__text { flex: 1 1 100%; }
   body.bld-easy .tb-btn:active:not(:disabled),
   body.bld-easy .bld-home__card:active,
   body.bld-easy .bld-home__kit:active { transform: translateY(1px); box-shadow: none; }
+}
+
+/* ==========================================================================
+   Easy Studio visual polish (Round H). Presentation only, appended last so
+   it wins the cascade. Every rule is scoped to body.bld-easy and reads the
+   --bld-* tokens, so the light and dark editor chrome both pick it up.
+   Principle: blue marks "where you are" (selection, focus, active tab);
+   amber is kept for the one primary action (Review & publish).
+   ========================================================================== */
+
+/* Light chrome: a stronger blue so active and focus states read on white. */
+body.bld-easy.bld-chrome-light {
+  --bld-accent: #2563eb;
+  --bld-accent-tint: rgba(37, 99, 235, 0.09);
+  --bld-shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --bld-shadow-md: 0 6px 18px rgba(16, 24, 40, 0.08);
+}
+body.bld-easy:not(.bld-chrome-light) {
+  --bld-accent-tint: rgba(107, 160, 255, 0.12);
+  --bld-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --bld-shadow-md: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+/* Thin, quiet scrollbars everywhere in the editor chrome. */
+body.bld-easy .builder-shell,
+body.bld-easy .builder-shell * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bld-line-hi) transparent;
+}
+
+/* Top bar: a soft edge instead of a hard rule, so the canvas reads as one surface. */
+body.bld-easy .bld-guided .builder-topbar {
+  position: relative;
+  z-index: 3;
+  box-shadow: var(--bld-shadow-sm);
+}
+body.bld-easy .bld-guided .builder-topbar .tb-btn,
+body.bld-easy .bld-guided .builder-topbar .tb-iconbtn { border-radius: 10px; }
+body.bld-easy .bld-guided .builder-topbar .tb-btn--primary {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 2px 6px rgba(196, 138, 21, 0.28);
+  font-weight: 650;
+}
+body.bld-easy .bld-guided .builder-topbar .tb-btn--primary:hover:not(:disabled) { filter: brightness(1.04); }
+
+/* Left rail: the active item uses the "where you are" blue, with a side marker. */
+body.bld-easy .builder-rail .rail-btn { position: relative; border-radius: 10px; }
+body.bld-easy .builder-rail .rail-btn:hover:not(.is-active) { background: var(--bld-panel-2); }
+body.bld-easy .builder-rail .rail-btn.is-active {
+  background: var(--bld-accent-tint);
+  color: var(--bld-accent);
+}
+body.bld-easy .builder-rail .rail-btn.is-active i { color: var(--bld-accent); }
+body.bld-easy .builder-rail .rail-btn.is-active::before {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: -6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--bld-accent);
+  content: "";
+}
+
+/* Side panel headings and search. */
+body.bld-easy .builder-panel .panel-title { letter-spacing: -0.01em; }
+body.bld-easy .builder-panel--left .panel-search input {
+  border-radius: 10px;
+  background: var(--bld-panel-1, var(--bld-panel-2));
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+body.bld-easy .builder-panel--left .panel-search input:focus {
+  border-color: var(--bld-accent);
+  background: var(--bld-panel);
+  box-shadow: 0 0 0 3px var(--bld-accent-tint);
+}
+
+/* Filter checkboxes become small switches: clearer on/off at a glance. */
+body.bld-easy .bld-guided .bld-private-filter,
+body.bld-easy .bld-guided .bld-outline-filter {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--bld-fg-soft);
+}
+body.bld-easy .bld-guided .bld-private-filter input[type="checkbox"],
+body.bld-easy .bld-guided .bld-outline-filter input[type="checkbox"] {
+  position: relative;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bld-line-hi);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 0.15s ease;
+}
+body.bld-easy .bld-guided .bld-private-filter input[type="checkbox"]::after,
+body.bld-easy .bld-guided .bld-outline-filter input[type="checkbox"]::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.25);
+  content: "";
+  transition: transform 0.15s ease;
+}
+body.bld-easy .bld-guided .bld-private-filter input[type="checkbox"]:checked,
+body.bld-easy .bld-guided .bld-outline-filter input[type="checkbox"]:checked { background: var(--bld-accent); }
+body.bld-easy .bld-guided .bld-private-filter input[type="checkbox"]:checked::after,
+body.bld-easy .bld-guided .bld-outline-filter input[type="checkbox"]:checked::after { transform: translateX(14px); }
+body.bld-easy .bld-guided .bld-private-filter:has(input:checked),
+body.bld-easy .bld-guided .bld-outline-filter:has(input:checked) { color: var(--bld-fg); }
+
+/* Page list: compact rows, a clear current page, and status only when it matters. */
+body.bld-easy .bld-guided #bldPageList { padding-top: 0; }
+body.bld-easy .bld-guided .bld-page-group {
+  margin: 18px 8px 6px;
+  color: var(--bld-fg-mute);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+body.bld-easy .bld-guided .bld-page-group:first-child { margin-top: 6px; }
+body.bld-easy .bld-guided #bldPageList .bld-page-item {
+  position: relative;
+  min-height: 40px;
+  margin: 1px 0;
+  padding: 8px 10px 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 14px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+body.bld-easy .bld-guided #bldPageList .bld-page-item:hover:not([aria-current="page"]) { background: var(--bld-panel-2); }
+body.bld-easy .bld-guided #bldPageList .bld-page-item[aria-current="page"] {
+  background: var(--bld-accent-tint);
+  color: var(--bld-accent);
+  font-weight: 650;
+}
+body.bld-easy .bld-guided #bldPageList .bld-page-item[aria-current="page"]::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--bld-accent);
+  content: "";
+}
+/* The same "No private edits" note on every row was noise; screen readers still get it. */
+body.bld-easy .bld-guided .bld-page-item small[data-edit-state="clean"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+body.bld-easy .bld-guided .bld-page-item small.is-pending {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(232, 169, 59, 0.16);
+  color: var(--bld-fg);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: none;
+  flex: 0 0 auto;
+}
+
+/* "On this page" outline: cards that lift on hover and tint when selected. */
+body.bld-easy .bld-guided .bld-simple-outline {
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--bld-line);
+}
+body.bld-easy .bld-guided .bld-outline-row {
+  border-radius: 10px;
+  box-shadow: var(--bld-shadow-sm);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+}
+body.bld-easy .bld-guided .bld-outline-row:hover { border-color: var(--bld-line-hi); box-shadow: var(--bld-shadow-md); }
+body.bld-easy .bld-guided .bld-outline-row.is-selected {
+  border-color: var(--bld-accent);
+  background: var(--bld-accent-tint);
+  box-shadow: 0 0 0 1px var(--bld-accent);
+}
+body.bld-easy .bld-guided .bld-outline-select { padding: 10px 12px; }
+body.bld-easy .bld-guided .bld-outline-select strong { font-size: 14px; font-weight: 650; }
+
+/* Quick-task chips above the canvas. */
+body.bld-easy .bld-coach__chip {
+  background: var(--bld-panel);
+  box-shadow: var(--bld-shadow-sm);
+  font-weight: 550;
+}
+body.bld-easy .bld-coach__chip:hover {
+  border-color: var(--bld-accent);
+  color: var(--bld-accent);
+}
+
+/* Right panel: scope pill and the empty-state card. */
+body.bld-easy .bld-scope-box { border-radius: 12px; }
+body.bld-easy #friendlyInspector .fi-empty--v2 {
+  border-radius: 14px;
+  box-shadow: var(--bld-shadow-sm);
+}
+body.bld-easy #friendlyInspector .fi-empty--v2 button:hover:not(:disabled) {
+  border-color: var(--bld-accent);
+  box-shadow: var(--bld-shadow-md);
+}
+
+/* ── Home screen ──────────────────────────────────────────────────── */
+body.bld-easy .bld-home__title { font-size: 28px; font-weight: 750; letter-spacing: -0.02em; }
+body.bld-easy .bld-home__subtitle { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+body.bld-easy .bld-home__next-label {
+  color: var(--bld-fg-mute);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+body.bld-easy .bld-home__next-label small {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* Wizard: an accent stripe instead of an all-round amber outline. */
+body.bld-easy .bld-wizard {
+  border: 1px solid var(--bld-line);
+  border-left: 4px solid #f5b83d;
+  border-radius: 14px;
+  box-shadow: var(--bld-shadow-md);
+}
+body.bld-easy .bld-home__kit { border-radius: 12px; }
+body.bld-easy .bld-home__kit-swatch { border-radius: 6px; }
+body.bld-easy .bld-home__kit:focus-visible,
+body.bld-easy .bld-home__card:focus-visible {
+  outline: 2px solid var(--bld-accent);
+  outline-offset: 2px;
+}
+body.bld-easy .bld-home__card { border-radius: 14px; }
+body.bld-easy .bld-home__card > i {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--bld-accent-tint);
+  color: var(--bld-accent);
+  font-size: 16px;
+}
+body.bld-easy .bld-home__card:hover { border-color: var(--bld-accent); }
+body.bld-easy .bld-home__search-input:focus {
+  border-color: var(--bld-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--bld-accent-tint);
+}
+/* Team roles: one tidy row per person (name, role, save) instead of a ragged wrap. */
+body.bld-easy .bld-home__team-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--bld-line-soft);
+}
+body.bld-easy .bld-home__team-list li:first-child { border-top: 0; }
+body.bld-easy .bld-home__team-list li > span {
+  grid-column: 1 / -1;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+body.bld-easy .bld-home__team-list select { width: 100%; }
+body.bld-easy .bld-home__team-list select {
+  min-height: 40px;
+  border: 1px solid var(--bld-line);
+  background: var(--bld-panel);
+  color: var(--bld-fg);
+  font-size: 13px;
+}
+body.bld-easy .bld-home__team-list button { min-height: 40px; }
+@media (prefers-reduced-motion: reduce) {
+  body.bld-easy .bld-guided #bldPageList .bld-page-item,
+  body.bld-easy .bld-guided .bld-outline-row,
+  body.bld-easy .bld-guided .bld-private-filter input,
+  body.bld-easy .bld-guided .bld-outline-filter input,
+  body.bld-easy .bld-guided .bld-private-filter input::after,
+  body.bld-easy .bld-guided .bld-outline-filter input::after { transition: none; }
 }

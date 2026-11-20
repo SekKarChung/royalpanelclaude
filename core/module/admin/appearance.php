@@ -935,9 +935,7 @@ elseif (route(2) == "blog"):
                         $errorText = "Operation failed.";
                     endif;
                 endif;
-            endif;
-
-            if ($_POST):
+            elseif ($_POST):
                 validateBlogCsrf();
                 $name = strip_tags($_POST["name"]);
                 $slug = permalink($name);
@@ -960,6 +958,14 @@ elseif (route(2) == "blog"):
                 endif;
             endif;
 
+            if ($_POST) {
+                $_SESSION["client"]["data"] = $error
+                    ? ["error" => 1, "errorText" => $errorText]
+                    : ["success" => 1, "successText" => $successText];
+                header("Location:" . site_url("admin/appearance/blog/categories"));
+                exit();
+            }
+
             $categories = $conn->prepare(
                 "SELECT * FROM blog_categories ORDER BY name ASC",
             );
@@ -967,32 +973,13 @@ elseif (route(2) == "blog"):
             $categories = $categories->fetchAll(PDO::FETCH_ASSOC);
         endif;
 
-        if (!function_exists('blogSanitizeHtml')) {
-            function blogSanitizeHtml(string $html): string
-            {
-                // Strip dangerous tags, keep safe formatting
-                $allowedTags = '<p><br><strong><b><em><i><u><s><del><ins><mark><sub><sup>'
-                    . '<h1><h2><h3><h4><h5><h6>'
-                    . '<ul><ol><li><dl><dt><dd>'
-                    . '<a><img><span><div><blockquote><pre><code><hr>'
-                    . '<table><thead><tbody><tfoot><tr><th><td><caption><colgroup><col>';
-                $html = strip_tags($html, $allowedTags);
+        require_once __DIR__ . "/../../lib/blog_content.php";
 
-                // Route through the shared DOM sanitizer: it strips on*/
-                // srcdoc/formaction, drops control bytes and validates every
-                // URL attribute (quoted or unquoted) instead of relying on
-                // strip_tags() attribute handling.
-                require_once __DIR__ .
-                    "/../../lib/theme_builder_html_sanitizer.php";
-                try {
-                    return themeBuilderSanitizeCustomHtmlFragment($html);
-                } catch (InvalidArgumentException $e) {
-                    return "";
-                }
-            }
-        }
-
-        if (route(3) == "edit"):
+        if (route(3) == "ai"):
+            // AI auto-blog: model connections, schedules and run log.
+            require_once __DIR__ . "/../../lib/ai_blog_admin.php";
+            $aiBlog = aiBlogAdminHandle($conn, (array) ($GLOBALS["config"] ?? []));
+        elseif (route(3) == "edit"):
             $id = route(4);
             if (!countRow(["table" => "blogs", "where" => ["id" => $id]])) {
                 header("Location:" . site_url("admin/appearance/blog"));
@@ -1038,32 +1025,7 @@ elseif (route(2) == "blog"):
 
                 $logo_newname = $post["blog_image"];
 
-                if (
-                    isset($_FILES["logo"]) &&
-                    $_FILES["logo"]["error"] == 0
-                ):
-                    $tmpPath = $_FILES["logo"]["tmp_name"];
-                    // Server-side MIME detection
-                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                    $detectedMime = finfo_file($finfo, $tmpPath);
-                    finfo_close($finfo);
-
-                    $allowedMimeMap = [
-                        "image/jpeg" => "jpg",
-                        "image/png" => "png",
-                        "image/gif" => "gif",
-                    ];
-
-                    if (!isset($allowedMimeMap[$detectedMime])) {
-                        $error = 1;
-                        $errorText = "Invalid image type. Only JPEG, PNG, and GIF are allowed.";
-                    } else {
-                        $ext = $allowedMimeMap[$detectedMime];
-                        $logo_newname = "images/blog/" . bin2hex(random_bytes(16)) . "." . $ext;
-                        move_uploaded_file($tmpPath, $logo_newname);
-                    }
-                endif;
-
+                $uploadedImage = null;
                 if (empty($content)):
                     $error = 1;
                     $errorText = "Please write a blog";
@@ -1075,8 +1037,10 @@ elseif (route(2) == "blog"):
                 else:
                     // faqs column is pre-created by migrations
 
-                    $conn->beginTransaction();
                     try {
+                        $uploadedImage = blogStoreUpload($_FILES["logo"] ?? [], PATH);
+                        $logo_newname = $uploadedImage ?? $logo_newname;
+                        $conn->beginTransaction();
                         $update = $conn->prepare(
                             "UPDATE blogs SET blog_content=:content, blog_title=:name, blog_image=:logo, blog_status=:status, meta_title=:meta_title, meta_description=:meta_description, meta_keywords=:meta_keywords, faqs=:faqs WHERE id=:id ",
                         );
@@ -1120,12 +1084,15 @@ elseif (route(2) == "blog"):
                             $error = 1;
                             $errorText = "Operation failed";
                         endif;
-                    } catch (Exception $e) {
-                        $conn->rollBack();
+                    } catch (Throwable $e) {
+                        if ($conn->inTransaction()) $conn->rollBack();
                         $error = 1;
-                        $errorText = "Operation failed";
+                        $errorText = $e instanceof RuntimeException && !($e instanceof PDOException) ? $e->getMessage() : "Operation failed";
                     }
                 endif;
+                if ($error && $uploadedImage !== null) {
+                    unlink(PATH . "/" . $uploadedImage);
+                }
             endif;
             $post = $conn->prepare(
                 "SELECT * FROM blogs WHERE id=:id ORDER BY blog_created DESC ",
@@ -1182,32 +1149,7 @@ elseif (route(2) == "blog"):
 
                 $logo_newname = "";
 
-                if (
-                    isset($_FILES["logo"]) &&
-                    $_FILES["logo"]["error"] == 0
-                ):
-                    $tmpPath = $_FILES["logo"]["tmp_name"];
-                    // Server-side MIME detection
-                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                    $detectedMime = finfo_file($finfo, $tmpPath);
-                    finfo_close($finfo);
-
-                    $allowedMimeMap = [
-                        "image/jpeg" => "jpg",
-                        "image/png" => "png",
-                        "image/gif" => "gif",
-                    ];
-
-                    if (!isset($allowedMimeMap[$detectedMime])) {
-                        $error = 1;
-                        $errorText = "Invalid image type. Only JPEG, PNG, and GIF are allowed.";
-                    } else {
-                        $ext = $allowedMimeMap[$detectedMime];
-                        $logo_newname = "images/blog/" . bin2hex(random_bytes(16)) . "." . $ext;
-                        move_uploaded_file($tmpPath, $logo_newname);
-                    }
-                endif;
-
+                $uploadedImage = null;
                 if (empty($content)):
                     $error = 1;
                     $errorText = "Please write a blog";
@@ -1219,12 +1161,14 @@ elseif (route(2) == "blog"):
                 else:
                     // faqs column is pre-created by migrations
 
-                    $conn->beginTransaction();
                     try {
+                        $uploadedImage = blogStoreUpload($_FILES["logo"] ?? [], PATH);
+                        $logo_newname = $uploadedImage ?? $logo_newname;
+                        $conn->beginTransaction();
                         $insert = $conn->prepare(
                             "INSERT INTO blogs SET blog_content=:content, blog_title=:name, blog_image=:logo, blog_created=:date, url=:url, blog_status=:status, meta_title=:meta_title, meta_description=:meta_description, meta_keywords=:meta_keywords, faqs=:faqs ",
                         );
-                        $insert = $insert->execute([
+                        $insert = blogInsertWithSlug($conn, $insert, [
                             "content" => $content,
                             "name" => $name,
                             "logo" => $logo_newname,
@@ -1254,21 +1198,18 @@ elseif (route(2) == "blog"):
                             $referrer = site_url("admin/appearance/blog");
                         else:
                             $conn->rollBack();
-                            if ($logo_newname && file_exists($logo_newname)) {
-                                unlink($logo_newname);
-                            }
                             $error = 1;
                             $errorText = "Operation failed";
                         endif;
-                    } catch (Exception $e) {
-                        $conn->rollBack();
-                        if ($logo_newname && file_exists($logo_newname)) {
-                            unlink($logo_newname);
-                        }
+                    } catch (Throwable $e) {
+                        if ($conn->inTransaction()) $conn->rollBack();
                         $error = 1;
-                        $errorText = "Operation failed";
+                        $errorText = $e instanceof RuntimeException && !($e instanceof PDOException) ? $e->getMessage() : "Operation failed";
                     }
                 endif;
+                if ($error && $uploadedImage !== null) {
+                    unlink(PATH . "/" . $uploadedImage);
+                }
             endif;
 
             $page = 1;
@@ -1277,8 +1218,9 @@ elseif (route(2) == "blog"):
             }
             $perPage = 10;
             $total = $conn->query("SELECT COUNT(*) FROM blogs")->fetchColumn();
+            $page = max(1, min($page, (int) ceil($total / $perPage)));
             $posts = $conn->prepare(
-                "SELECT * FROM blogs ORDER BY blog_created DESC LIMIT :offset, :limit",
+                "SELECT * FROM blogs ORDER BY blog_created DESC, id DESC LIMIT :offset, :limit",
             );
             $posts->bindValue(
                 ":offset",
@@ -1292,6 +1234,13 @@ elseif (route(2) == "blog"):
             $all_categories = $conn
                 ->query("SELECT * FROM blog_categories ORDER BY name ASC")
                 ->fetchAll(PDO::FETCH_ASSOC);
+            // Posts written by the AI auto-blog get a badge in the list.
+            $aiPostIds = [];
+            try {
+                $aiPostIds = array_map("intval", $conn->query("SELECT DISTINCT post_id FROM ai_blog_runs WHERE post_id IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN));
+            } catch (Throwable $e) {
+                // Tables not installed yet.
+            }
         elseif (route(3) == "delete-image"):
             validateBlogCsrf();
             $id = route(4);

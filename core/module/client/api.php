@@ -403,6 +403,19 @@ if (route(1) == "v2"):
             endif;
         elseif ($action == "poll"):
             $output = ["answer_number" => "0"];
+        elseif (in_array($action, ["ticket_add", "ticket_status", "ticket_reply"], true)):
+            // Order-ticket forwarding for child panels (see core/lib/child_panel_tickets.php).
+            require_once __DIR__ . "/../../lib/child_panel_tickets.php";
+            try {
+                $output = match ($action) {
+                    "ticket_add" => childPanelTicketApiAdd($conn, $clientDetail, $_POST),
+                    "ticket_status" => childPanelTicketApiStatus($conn, $clientDetail, $_POST),
+                    "ticket_reply" => childPanelTicketApiReply($conn, $clientDetail, $_POST),
+                };
+            } catch (Throwable $ticketApiError) {
+                Logger::error("Child panel ticket API failed", ["action" => $action, "error" => $ticketApiError->getMessage()], "tickets");
+                $output = ["error" => "Ticket request failed.", "status" => "112"];
+            }
         elseif ($action == "services"):
             $servicesRows = $conn->prepare(
                 "SELECT *, services.name_lang as name_lang FROM services INNER JOIN categories ON categories.category_id=services.category_id WHERE categories.category_type=:type2 && services.service_type=:type  ORDER BY categories.category_line,services.service_line ASC ",
@@ -432,6 +445,25 @@ if (route(1) == "v2"):
             $defaultLangRow = $langStmt->fetch(PDO::FETCH_ASSOC);
             $default_lang = $language_code["language_code"] ?? ($defaultLangRow["language_code"] ?? "ar");
 
+            // Optional: average completion time of recent orders, in seconds.
+            // Requested by child panels (average_time=1) when importing service details.
+            $apiAverageSeconds = [];
+            if ((string) ($_POST["average_time"] ?? "") === "1") {
+                $avgStmt = $conn->query(
+                    "SELECT service_id,
+                            ROUND(AVG(TIMESTAMPDIFF(SECOND, order_create, last_check))) AS avg_seconds
+                       FROM orders
+                      WHERE order_status = 'completed'
+                        AND last_check >= order_create
+                        AND order_create >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+                      GROUP BY service_id
+                     HAVING COUNT(*) >= 3",
+                );
+                foreach ($avgStmt->fetchAll(PDO::FETCH_ASSOC) as $avgRow) {
+                    $apiAverageSeconds[(int) $avgRow["service_id"]] = (int) $avgRow["avg_seconds"];
+                }
+            }
+
             foreach ($servicesRows as $serviceRow) {
                 if (
                     ($serviceRow["service_secret"] == 2 ||
@@ -457,6 +489,10 @@ if (route(1) == "v2"):
                     $s["min"] = $serviceRow["service_min"];
                     $s["max"] = $serviceRow["service_max"];
                     $s["refill"] = (int) ($serviceRow["refill_type"] ?? 1) === 2;
+                    if ((string) ($_POST["average_time"] ?? "") === "1") {
+                        $s["average_time"] = $apiAverageSeconds[(int) $serviceRow["service_id"]]
+                            ?? (isset($serviceRow["service_avg_seconds"]) ? (int) $serviceRow["service_avg_seconds"] : null);
+                    }
                     array_push($services, $s);
                 endif;
             }
@@ -756,7 +792,7 @@ if (route(1) == "v2"):
                             "SELECT order_id FROM orders
                      WHERE client_id = :cid
                        AND service_id = :sid
-                       AND order_url_norm = :url
+                       AND TRIM(TRAILING '/' FROM order_url) = :url AND order_create >= (NOW() - INTERVAL 90 DAY)
                        AND order_status IN ('pending','processing','inprogress')
                      LIMIT 1",
                         );

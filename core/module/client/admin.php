@@ -81,6 +81,36 @@ if (
         $route[1] = "index";
     }
 
+    // Child panels: hard limits that admin permissions cannot lift.
+    if (function_exists("royalpanelIsChildPanel") && royalpanelIsChildPanel()) {
+        require_once PATH . "/core/lib/child_panel_guard.php";
+        $childPanelDenial = childPanelGuardDenial(
+            $route,
+            (string) ($_SERVER["REQUEST_METHOD"] ?? "GET"),
+            $_POST,
+        );
+        if ($childPanelDenial !== null) {
+            $wantsJson =
+                (string) route(1) === "ajax_data" ||
+                ($_SERVER["REQUEST_METHOD"] ?? "GET") === "POST";
+            http_response_code(403);
+            if ($wantsJson) {
+                header("Content-Type: application/json; charset=utf-8");
+                echo json_encode([
+                    "status" => "error",
+                    "error" => $childPanelDenial,
+                    "t" => "error",
+                    "s" => "error",
+                    "m" => $childPanelDenial,
+                ]);
+            } else {
+                header("Content-Type: text/plain; charset=utf-8");
+                echo $childPanelDenial;
+            }
+            exit();
+        }
+    }
+
     require admin_controller(route(1));
 } elseif (
     !empty($_SESSION["admin_impersonation"]["admin_id"]) &&

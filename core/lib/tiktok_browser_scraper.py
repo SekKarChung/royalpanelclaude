@@ -80,9 +80,12 @@ def get_browser_ws_url():
 
     # Active endpoint first
     try:
-        active_url = f"{ADSPOWER_API_URL}/api/v1/browser/active?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}&apikey={urllib.parse.quote(ADSPOWER_API_KEY, safe='')}"
+        active_url = f"{ADSPOWER_API_URL}/api/v1/browser/active?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}"
         rate_limiter()
-        with urllib.request.urlopen(active_url, timeout=10) as resp:
+        request = urllib.request.Request(
+            active_url, headers={"Authorization": f"Bearer {ADSPOWER_API_KEY}"}
+        )
+        with urllib.request.urlopen(request, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         ws_url = data.get("data", {}).get("ws", {}).get("puppeteer", "")
         if ws_url:
@@ -98,16 +101,19 @@ def get_browser_ws_url():
 
     # Start endpoint (single attempt to conserve daily limit)
     try:
-        start_url = f"{ADSPOWER_API_URL}/api/v1/browser/start?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}&apikey={urllib.parse.quote(ADSPOWER_API_KEY, safe='')}&open_tabs=1"
+        start_url = f"{ADSPOWER_API_URL}/api/v1/browser/start?user_id={urllib.parse.quote(ADSPOWER_PROFILE_ID, safe='')}&open_tabs=1"
         rate_limiter()
-        with urllib.request.urlopen(start_url, timeout=30) as resp:
+        request = urllib.request.Request(
+            start_url, headers={"Authorization": f"Bearer {ADSPOWER_API_KEY}"}
+        )
+        with urllib.request.urlopen(request, timeout=30) as resp:
             result = json.loads(resp.read().decode("utf-8"))
         if result.get("code") == 0 and not result.get("data", {}).get("ws", {}).get(
             "puppeteer"
         ):
             time.sleep(8)
             rate_limiter()
-            with urllib.request.urlopen(start_url, timeout=30) as resp:
+            with urllib.request.urlopen(request, timeout=30) as resp:
                 result = json.loads(resp.read().decode("utf-8"))
         if result.get("code") != 0:
             return None

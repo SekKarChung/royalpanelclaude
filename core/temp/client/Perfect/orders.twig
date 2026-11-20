@@ -193,6 +193,7 @@
                       <i class="ri-information-line"></i>
                     {% endif %}
                     {{ order['status'] }}
+                    {% if order['cancel_reason'] %}<i class="ri-chat-3-line order-cancel-reason" style="cursor:help;display:inline-block;vertical-align:middle;margin-left:6px;font-size:14px;line-height:1;" title="{{ order['cancel_reason'] }}" aria-label="{{ order['cancel_reason'] }}" tabindex="0"></i>{% endif %}
                   </div>
                 </div>
               </div>
@@ -375,6 +376,7 @@
                     <td class="col-status">
                       <span class="order-status {{ statusClass }}">
                         {{ order['status'] }}
+                        {% if order['cancel_reason'] %}<i class="ri-chat-3-line order-cancel-reason" style="cursor:help;display:inline-block;vertical-align:middle;margin-left:6px;font-size:14px;line-height:1;" title="{{ order['cancel_reason'] }}" aria-label="{{ order['cancel_reason'] }}" tabindex="0"></i>{% endif %}
                       </span>
                     </td>
                     <td class="col-action">

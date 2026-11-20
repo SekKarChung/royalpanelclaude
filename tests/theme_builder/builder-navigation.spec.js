@@ -9,6 +9,38 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("#canvasLoader")).toBeHidden();
 });
 
+test("owner workflow filters private pages and leaves the outline on the active page", async ({ page }) => {
+  await page.route("**/builder/pages-status**", route => route.fulfill({
+    json: { success: true, pages: {
+      dashboard: { published: true, draft: true, has_unpublished_changes: false },
+      orders: { published: true, draft: true, has_unpublished_changes: true }
+    } }
+  }));
+  await page.goto(BASE);
+  await expect(page.locator("#canvasLoader")).toBeHidden();
+  await page.locator('[data-rail-tab="pages"]').click();
+  const list = page.locator("#bldPageList");
+  const filter = page.getByLabel("Private changes only", { exact: true });
+  const search = page.locator("#bldPageSearch");
+  await expect(list.locator('[data-page="orders"] small')).toHaveText("Saved privately");
+  await expect(list.locator('[data-page="dashboard"] small')).toHaveText("No private edits");
+  await filter.check();
+  await expect(list.locator("[data-page]")).toHaveCount(1);
+  await search.fill("dashboard");
+  await expect(list.locator("[data-page]")).toHaveCount(0);
+  await expect(page.locator("#bldPageSearchEmpty")).toContainText("Clear the search");
+  await expect(page.locator("#bldOutlinePage")).toContainText("Dashboard");
+  await expect(page.locator("#bldOnlyAdditions")).not.toBeChecked();
+  await filter.uncheck();
+  await expect(list.locator('[data-page="dashboard"]')).toHaveAttribute("aria-current", "page");
+  await search.fill("");
+  await page.frameLocator("iframe.gjs-frame").locator('[data-bld-node="dashboard.profile-title"]').click();
+  const field = page.locator('#friendlyInspector textarea[data-fi-action="content"]');
+  await field.fill((await field.inputValue()) + " local edit");
+  await field.blur();
+  await expect(list.locator('[data-page="dashboard"] small')).toHaveText("Unsaved edits");
+});
+
 test("page navigator groups and searches pages, then opens shared audience controls", async ({ page }) => {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));

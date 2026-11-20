@@ -7,6 +7,25 @@ if (($_SERVER["REQUEST_METHOD"] ?? "GET") === "HEAD") {
     exit();
 }
 
+// Load project .env (gitignored) so scraper child processes inherit ADSPOWER_* settings.
+(function () {
+    $f = __DIR__ . "/../../../../.env";
+    if (!is_readable($f)) {
+        return;
+    }
+    foreach (file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+        $line = trim($line);
+        if ($line === "" || $line[0] === "#" || strpos($line, "=") === false) {
+            continue;
+        }
+        [$k, $v] = explode("=", $line, 2);
+        $k = trim($k);
+        if (preg_match('/^[A-Z][A-Z0-9_]*$/', $k) && getenv($k) === false) {
+            putenv($k . "=" . trim($v, " 	\"'"));
+        }
+    }
+})();
+
 // Load Config
 $main_config = require_once __DIR__ . "/../../../../int/config.php";
 
@@ -128,6 +147,28 @@ if (!function_exists("_loc_backoff_minutes_for")) {
     }
 }
 
+// Admin-controlled scraper settings (mode, proxy, saved sessions) and failure alerts.
+require_once __DIR__ . "/../../../../core/lib/subscription_automation.php";
+sa_apply_env();
+$GLOBALS["sa_scrape_errors"] = [];
+$sa_notify = function ($subject, $body) use ($conn) {
+    global $settings;
+    debug_cron_log("ALERT: $subject - $body");
+    $row = $conn->query("SELECT * FROM settings WHERE id = 1")->fetch();
+    if (!is_array($row)) {
+        return;
+    }
+    $settings = $row;
+    $to = sa_config()["alert_email"] ?: (string) ($row["admin_mail"] ?? "");
+    if ($to === "") {
+        return;
+    }
+    if (!function_exists("sendMail")) {
+        require_once __DIR__ . "/../../../../int/classes/otp.php";
+    }
+    sendMail(["mail" => $to, "subject" => $subject, "body" => nl2br(htmlspecialchars($body))]);
+};
+
 // Fast ACK
 echo "OK\n";
 if (function_exists("fastcgi_finish_request")) {
@@ -160,6 +201,24 @@ if (!function_exists("debug_cron_log")) {
 }
 
 // --- SCRAPER FUNCTIONS ---
+
+function scraper_python_executable(): string
+{
+    $configured = getenv("SCRAPER_PYTHON");
+    if ($configured !== false && $configured !== "") {
+        return $configured;
+    }
+
+    $localAppData = getenv("LOCALAPPDATA");
+    if (PHP_OS_FAMILY === "Windows" && $localAppData) {
+        $python = $localAppData . "\\Programs\\Python\\Python314\\python.exe";
+        if (is_file($python)) {
+            return $python;
+        }
+    }
+
+    return "python";
+}
 
 // Configure settings in int/config.php:
 // 'scraper_proxy' => 'http://user:pass@host:port'  (optional)
@@ -311,14 +370,9 @@ function fetch_instagram_api($username, $min_posts = 50, $feed_type = "posts")
 {
     global $SCRAPER_PROXY;
 
-    $pythonPath =
-        getenv("LOCALAPPDATA") . "\\Programs\\Python\\Python314\\python.exe";
+    $pythonPath = scraper_python_executable();
     $scriptPath = __DIR__ . "/../../../../core/lib/ig_browser_scraper.py";
 
-    if (!file_exists($pythonPath)) {
-        // Fallback: try system python
-        $pythonPath = "python";
-    }
     if (!file_exists($scriptPath)) {
         debug_cron_log("Browser scraper script not found: $scriptPath");
         return ["posts" => [], "code" => 0, "error" => "script_not_found"];
@@ -371,13 +425,9 @@ function fetch_tiktok_api($username, $min_posts = 50)
 {
     global $SCRAPER_PROXY;
 
-    $pythonPath =
-        getenv("LOCALAPPDATA") . "\\Programs\\Python\\Python314\\python.exe";
+    $pythonPath = scraper_python_executable();
     $scriptPath = __DIR__ . "/../../../../core/lib/tiktok_browser_scraper.py";
 
-    if (!file_exists($pythonPath)) {
-        $pythonPath = "python";
-    }
     if (!file_exists($scriptPath)) {
         debug_cron_log("TikTok scraper script not found: $scriptPath");
         return ["posts" => [], "code" => 0, "error" => "script_not_found"];
@@ -855,13 +905,9 @@ function fetch_telegram_api($username, $min_posts = 50)
 {
     global $SCRAPER_PROXY;
 
-    $pythonPath =
-        getenv("LOCALAPPDATA") . "\\Programs\\Python\\Python314\\python.exe";
+    $pythonPath = scraper_python_executable();
     $scriptPath = __DIR__ . "/../../../../core/lib/telegram_browser_scraper.py";
 
-    if (!file_exists($pythonPath)) {
-        $pythonPath = "python";
-    }
     if (!file_exists($scriptPath)) {
         debug_cron_log("Telegram scraper script not found: $scriptPath");
         return ["posts" => [], "code" => 0, "error" => "script_not_found"];
@@ -1131,13 +1177,9 @@ function fetch_youtube_api($username, $min_posts = 50, $feed_type = "videos")
 {
     global $SCRAPER_PROXY;
 
-    $pythonPath =
-        getenv("LOCALAPPDATA") . "\\Programs\\Python\\Python314\\python.exe";
+    $pythonPath = scraper_python_executable();
     $scriptPath = __DIR__ . "/../../../../core/lib/yt_browser_scraper.py";
 
-    if (!file_exists($pythonPath)) {
-        $pythonPath = "python";
-    }
     if (!file_exists($scriptPath)) {
         debug_cron_log("YouTube scraper script not found: $scriptPath");
         return ["posts" => [], "code" => 0, "error" => "script_not_found"];
@@ -1458,7 +1500,7 @@ function get_posts_by_package($package, $username, $min_posts = 50)
 
 /**
  * Map a package id to its platform bucket for parallel dispatch.
- * Returns one of: 'ig', 'telegram', 'tiktok', 'youtube', or '' (handle inline).
+ * Return an empty string for packages that still use the synchronous path.
  */
 function platform_bucket_for_package($package)
 {
@@ -1474,8 +1516,11 @@ function platform_bucket_for_package($package)
         case 16:
         case 17:
             return "youtube";
+        case 13:
+            return getenv("SCRAPER_MODE") === "self_hosted" ? "threads" : "";
+        case 18:
+            return getenv("SCRAPER_MODE") === "self_hosted" ? "vk" : "";
         default:
-            // Threads (13), VK (18), etc. stay synchronous (fast HTTP only).
             return "";
     }
 }
@@ -1485,6 +1530,9 @@ function platform_bucket_for_package($package)
  */
 function youtube_feed_type_for_package($package)
 {
+    if ((int) $package === 17 && getenv("SCRAPER_MODE") === "self_hosted") {
+        return "streams";
+    }
     return (int) $package === 16 ? "shorts" : "videos";
 }
 
@@ -1519,14 +1567,10 @@ function scrape_posts_parallel(array $jobs_spec, int $wall_clock_budget = 75)
         return [];
     }
 
-    $pythonPath =
-        getenv("LOCALAPPDATA") . "\\Programs\\Python\\Python314\\python.exe";
-    if (!file_exists($pythonPath)) {
-        $pythonPath = "python";
-    }
+    $pythonPath = scraper_python_executable();
 
     // --- Group jobs by platform bucket ---
-    $buckets = ["ig" => [], "telegram" => [], "tiktok" => [], "youtube" => []];
+    $buckets = [];
     foreach ($jobs_spec as $sub_id => $spec) {
         $bucket = platform_bucket_for_package($spec["package"] ?? 0);
         if ($bucket === "") {
@@ -1555,235 +1599,102 @@ function scrape_posts_parallel(array $jobs_spec, int $wall_clock_budget = 75)
         if (empty($jobs)) {
             continue;
         }
-        $descriptor = [
-            0 => ["pipe", "r"], // stdin: JSON payload
-            1 => ["pipe", "w"], // stdout: result lines
-            2 => ["pipe", "w"], // stderr: diagnostics
-        ];
-        // Array form bypasses the shell, so the proc handle owns the Python child.
-        $proc = @proc_open([$pythonPath, $batch_script, $bucket], $descriptor, $pipes);
+        // Windows process pipes can block even after stream_set_blocking(false).
+        $stdout = tempnam(sys_get_temp_dir(), "rp_scraper_out_");
+        $stderr = tempnam(sys_get_temp_dir(), "rp_scraper_err_");
+        $proc = false;
+        if ($stdout !== false && $stderr !== false) {
+            $descriptor = [
+                0 => ["pipe", "r"],
+                1 => ["file", $stdout, "w"],
+                2 => ["file", $stderr, "w"],
+            ];
+            // Array form bypasses the shell and gives us the Python process handle.
+            $proc = @proc_open([$pythonPath, $batch_script, $bucket], $descriptor, $pipes);
+        }
         if (!is_resource($proc)) {
-            debug_cron_log(
-                "Parallel scraper: proc_open failed for bucket=$bucket",
-            );
+            if ($stdout !== false) {
+                @unlink($stdout);
+            }
+            if ($stderr !== false) {
+                @unlink($stderr);
+            }
+            debug_cron_log("Parallel scraper: could not start bucket=$bucket");
             continue;
         }
-        // Write the jobs JSON and close stdin so Python can start processing.
+
         @fwrite($pipes[0], json_encode($jobs));
-        @fclose($pipes[0]);
-        // Make stdout / stderr non-blocking so stream_select works cleanly.
-        @stream_set_blocking($pipes[1], false);
-        @stream_set_blocking($pipes[2], false);
-        $procs[$bucket] = [
-            "proc" => $proc,
-            "stdout" => $pipes[1],
-            "stderr" => $pipes[2],
-            "buf_out" => "",
-            "buf_err" => "",
-            "jobs_n" => count($jobs),
-        ];
-        debug_cron_log(
-            "Parallel scraper: launched bucket=$bucket with " .
-                count($jobs) .
-                " jobs",
-        );
+        fclose($pipes[0]);
+        $procs[$bucket] = ["proc" => $proc, "stdout" => $stdout, "stderr" => $stderr];
+        debug_cron_log("Parallel scraper: launched bucket=$bucket with " . count($jobs) . " jobs");
     }
 
-    if (empty($procs)) {
-        return [];
-    }
-
-    // --- Drain all stdouts concurrently via stream_select ---
     $results = [];
-    $started = microtime(true);
-    while (!empty($procs)) {
-        if (microtime(true) - $started > $wall_clock_budget) {
-            debug_cron_log(
-                "Parallel scraper: wall-clock budget ({$wall_clock_budget}s) exceeded, terminating remaining buckets: " .
-                    implode(",", array_keys($procs)),
-            );
-            break;
-        }
-        $read = [];
-        $write = null;
-        $except = null;
+    $deadline = microtime(true) + $wall_clock_budget;
+    while ($procs && microtime(true) < $deadline) {
         foreach ($procs as $bucket => $info) {
-            $read["{$bucket}_out"] = $info["stdout"];
-            $read["{$bucket}_err"] = $info["stderr"];
-        }
-        if (empty($read)) {
-            break;
-        }
-        $n = @stream_select($read, $write, $except, 2);
-        if ($n === false) {
-            debug_cron_log("Parallel scraper: stream_select failed");
-            break;
-        }
-        if ($n === 0) {
-            // Timer tick: check whether any process has finished with empty pipes
-            foreach ($procs as $bucket => $info) {
-                $status = proc_get_status($info["proc"]);
-                $eof_out = feof($info["stdout"]);
-                $eof_err = feof($info["stderr"]);
-                if (!$status["running"] && $eof_out && $eof_err) {
-                    _pr_finalize_proc($bucket, $info, $results);
-                    unset($procs[$bucket]);
-                }
-            }
-            continue;
-        }
-        foreach ($read as $key => $stream) {
-            if (strpos($key, "_out") !== false) {
-                $bucket = substr($key, 0, -4);
-                if (!isset($procs[$bucket])) {
-                    continue;
-                }
-                $chunk = @fread($stream, 65536);
-                if ($chunk === false || $chunk === "") {
-                    continue;
-                }
-                $procs[$bucket]["buf_out"] .= $chunk;
-                // Consume complete lines
-                while (
-                    ($nl = strpos($procs[$bucket]["buf_out"], "\n")) !== false
-                ) {
-                    $line = substr($procs[$bucket]["buf_out"], 0, $nl);
-                    $procs[$bucket]["buf_out"] = substr(
-                        $procs[$bucket]["buf_out"],
-                        $nl + 1,
-                    );
-                    $line = trim($line);
-                    if ($line === "") {
-                        continue;
-                    }
-                    $decoded = json_decode($line, true);
-                    if (
-                        !is_array($decoded) ||
-                        !isset($decoded["sub_id"], $decoded["result"])
-                    ) {
-                        debug_cron_log(
-                            "Parallel scraper: bad line from bucket=$bucket: " .
-                                substr($line, 0, 200),
-                        );
-                        continue;
-                    }
-                    $sid = (int) $decoded["sub_id"];
-                    $res = $decoded["result"];
-                    $results[$sid] = is_array($res["posts"] ?? null)
-                        ? $res["posts"]
-                        : [];
-                    if (!empty($res["error"])) {
-                        debug_cron_log(
-                            "Parallel scraper: bucket=$bucket sub_id=$sid error=" .
-                                $res["error"],
-                        );
-                    }
-                }
-            } elseif (strpos($key, "_err") !== false) {
-                $bucket = substr($key, 0, -4);
-                if (!isset($procs[$bucket])) {
-                    continue;
-                }
-                $chunk = @fread($stream, 65536);
-                if ($chunk === false || $chunk === "") {
-                    continue;
-                }
-                $procs[$bucket]["buf_err"] .= $chunk;
-            }
-        }
-        // Harvest finished procs
-        foreach ($procs as $bucket => $info) {
-            $status = proc_get_status($info["proc"]);
-            if (
-                !$status["running"] &&
-                feof($info["stdout"]) &&
-                feof($info["stderr"])
-            ) {
+            if (!proc_get_status($info["proc"])["running"]) {
                 _pr_finalize_proc($bucket, $info, $results);
                 unset($procs[$bucket]);
             }
         }
+        if ($procs) {
+            usleep(100000);
+        }
     }
 
-    // Terminate only children started by this invocation. Descendant lifecycle
-    // belongs to the worker supervisor; never kill processes by recycled PID.
-    foreach ($procs as $bucket => $info) {
-        $status = @proc_get_status($info["proc"]);
-        if (is_array($status) && !empty($status["running"])) {
-            @proc_terminate($info["proc"], 9);
+    if ($procs) {
+        debug_cron_log(
+            "Parallel scraper: wall-clock budget ({$wall_clock_budget}s) exceeded for: " .
+            implode(",", array_keys($procs)),
+        );
+        foreach ($procs as $info) {
+            if (proc_get_status($info["proc"])["running"]) {
+                @proc_terminate($info["proc"], 9);
+            }
         }
-        // Non-blocking drain of any remaining stderr so we can log it.
-        @stream_set_blocking($info["stderr"], false);
-        $tail_err = @stream_get_contents($info["stderr"]);
-        if ($tail_err) {
-            $info["buf_err"] .= $tail_err;
-        }
-        @fclose($info["stdout"]);
-        @fclose($info["stderr"]);
-        @proc_close($info["proc"]);
-        if (!empty($info["buf_err"])) {
-            debug_cron_log(
-                "Parallel scraper: bucket=$bucket stderr tail: " .
-                    substr($info["buf_err"], -400),
-            );
+        foreach ($procs as $bucket => $info) {
+            // Each completed job flushes a JSON line, even if a later job timed out.
+            _pr_finalize_proc($bucket, $info, $results);
         }
     }
 
     return $results;
 }
 
-/**
- * Helper: drain residual buffers of a finished proc, log diagnostics, close handles.
- * Mutates $results in place by reference.
- */
 function _pr_finalize_proc($bucket, array $info, array &$results)
 {
-    // Drain any remaining bytes
-    $tail_out = @stream_get_contents($info["stdout"]);
-    if ($tail_out) {
-        $info["buf_out"] .= $tail_out;
-    }
-    $tail_err = @stream_get_contents($info["stderr"]);
-    if ($tail_err) {
-        $info["buf_err"] .= $tail_err;
-    }
-    // Consume remaining complete lines
-    foreach (preg_split("/\r?\n/", $info["buf_out"]) as $line) {
-        $line = trim($line);
-        if ($line === "") {
-            continue;
-        }
+    proc_close($info["proc"]);
+    $lines = @file($info["stdout"], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+    $stderr = (string) @file_get_contents($info["stderr"]);
+    @unlink($info["stdout"]);
+    @unlink($info["stderr"]);
+
+    foreach ($lines as $line) {
         $decoded = json_decode($line, true);
-        if (
-            !is_array($decoded) ||
-            !isset($decoded["sub_id"], $decoded["result"])
-        ) {
+        if (!is_array($decoded) || !isset($decoded["sub_id"], $decoded["result"])) {
+            debug_cron_log("Parallel scraper: invalid result from bucket=$bucket");
             continue;
         }
         $sid = (int) $decoded["sub_id"];
-        $res = $decoded["result"];
-        if (!isset($results[$sid])) {
-            $results[$sid] = is_array($res["posts"] ?? null)
-                ? $res["posts"]
-                : [];
+        $result = $decoded["result"];
+        $results[$sid] = is_array($result["posts"] ?? null) ? $result["posts"] : [];
+        if (!empty($result["error"])) {
+            $GLOBALS["sa_scrape_errors"][$sid] = (string) $result["error"];
+            debug_cron_log("Parallel scraper: bucket=$bucket sub_id=$sid error=" . $result["error"]);
         }
     }
-    if (!empty($info["buf_err"])) {
-        debug_cron_log(
-            "Parallel scraper: bucket=$bucket stderr tail: " .
-                substr($info["buf_err"], -400),
-        );
+
+    if ($stderr !== "") {
+        debug_cron_log("Parallel scraper: bucket=$bucket stderr tail: " . substr($stderr, -400));
     }
-    @fclose($info["stdout"]);
-    @fclose($info["stderr"]);
-    @proc_close($info["proc"]);
     debug_cron_log("Parallel scraper: bucket=$bucket finished");
 }
 
 // --- MAIN LOGIC ---
 
 $conn->query(
-    "UPDATE orders SET subscriptions_status = 'expired' WHERE subscriptions_type = 2 AND subscriptions_status = 'active' AND subscriptions_expiry IS NOT NULL AND subscriptions_expiry < NOW() AND subscriptions_expiry != '1970-01-01'",
+    "UPDATE orders SET subscriptions_status = 'expired' WHERE subscriptions_type = 2 AND subscriptions_status = 'active' AND subscriptions_expiry IS NOT NULL AND subscriptions_expiry < CURDATE() AND subscriptions_expiry != '1970-01-01'",
 );
 
 $sql = "
@@ -1802,7 +1713,7 @@ $sql = "
       AND o.subscriptions_status IN ('active', 'limit')
       AND o.order_error = '-'
       AND (o.subscriptions_parentid = 0 OR o.subscriptions_parentid IS NULL)
-      AND (o.subscriptions_expiry IS NULL OR o.subscriptions_expiry > NOW() OR o.subscriptions_expiry = '1970-01-01')
+      AND (o.subscriptions_expiry IS NULL OR o.subscriptions_expiry >= CURDATE() OR o.subscriptions_expiry = '1970-01-01')
       AND (o.api_orderid IS NULL OR o.api_orderid = 0 OR o.api_orderid = '')
       -- Do NOT pick up orders meant for api_subscriptions.php
       AND (o.order_detail IS NULL OR o.order_detail = '' OR o.order_detail NOT IN ('cronpending', 'cronprocessing'))
@@ -1905,7 +1816,7 @@ if (empty($subs)) {
           AND o.order_error != '-'
           AND (o.order_extras IS NOT NULL AND o.order_extras != '')
           AND (o.subscriptions_parentid = 0 OR o.subscriptions_parentid IS NULL)
-          AND (o.subscriptions_expiry IS NULL OR o.subscriptions_expiry > NOW() OR o.subscriptions_expiry = '1970-01-01')
+          AND (o.subscriptions_expiry IS NULL OR o.subscriptions_expiry >= CURDATE() OR o.subscriptions_expiry = '1970-01-01')
           AND (o.api_orderid IS NULL OR o.api_orderid = 0 OR o.api_orderid = '')
           AND (o.order_detail IS NULL OR o.order_detail = '' OR o.order_detail NOT IN ('cronpending', 'cronprocessing'))
           AND (s.api_servicetype IS NULL OR s.api_servicetype = '' OR s.api_servicetype = '2' OR s.api_servicetype = 'Default' OR (s.api_servicetype NOT IN ('Subscription reselling', '1')))
@@ -2034,6 +1945,9 @@ try {
         if (platform_bucket_for_package($pkg) === "") {
             continue;
         }
+        if (sa_platform_paused(sa_platform_for_package($pkg))) {
+            continue;
+        }
         $old_l = $pre_logged[$sid]["old"] ?? 0;
         $new_l = $pre_logged[$sid]["new"] ?? 0;
         $lim_old = (int) $sub["subscriptions_old_posts"];
@@ -2043,6 +1957,10 @@ try {
         // scraper still has something to scroll when remaining == 0 (in which
         // case the sub is probably already done and will be finalized below).
         $min_posts_rem = max(10, $remaining + 5);
+        if (getenv("SCRAPER_MODE") === "self_hosted") {
+            // Results can include previously delivered posts from the same feed.
+            $min_posts_rem = max(10, $lim_old + $lim_new + 5);
+        }
         $jobs_spec[$sid] = [
             "username" => trim((string) $sub["subscriptions_username"]),
             "package" => $pkg,
@@ -2145,10 +2063,15 @@ foreach ($subs as $sub) {
     $limit_old = (int) $sub["subscriptions_old_posts"];
     $limit_new = (int) $sub["subscriptions_posts"];
 
-    // Task A: prefer the pre-dispatched parallel scrape result (keyed by sub
-    // order_id). Only packages mapped through platform_bucket_for_package() are
-    // bucketed; everything else (Threads=13, VK=18) falls back to the legacy
-    // synchronous path for backward compatibility.
+    $sa_platform = sa_platform_for_package($package);
+    if (sa_platform_paused($sa_platform)) {
+        // Admin disabled this platform or it is paused after repeated blocks.
+        debug_cron_log("Platform {$sa_platform} paused; skipping subscription $subId");
+        $updateCheck->execute(["oid" => $subId]);
+        continue;
+    }
+
+    // Read the pre-dispatched result for this subscription.
     if (array_key_exists((int) $sub["order_id"], $parallel_cache)) {
         $posts = $parallel_cache[(int) $sub["order_id"]];
         debug_cron_log(
@@ -2157,6 +2080,13 @@ foreach ($subs as $sub) {
                 "): " .
                 count($posts),
         );
+    } elseif (getenv("SCRAPER_MODE") === "self_hosted" ||
+        (getenv("SCRAPER_INSTAGRAM_MODE") === "self_hosted" && in_array((int) $package, [11, 12], true))
+    ) {
+        debug_cron_log("Self-hosted worker returned no result for subscription $subId");
+        sa_record_result($sa_platform, (int) $subId, false, "No result from scraper (timed out)", $sa_notify);
+        $updateCheck->execute(["oid" => $subId]);
+        continue;
     } else {
         // Calculate minimum posts needed (buffer of 10 for filtering flexibility)
         $min_posts = $limit_old + $limit_new + 10;
@@ -2165,6 +2095,13 @@ foreach ($subs as $sub) {
     }
 
     if (empty($posts)) {
+        sa_record_result(
+            $sa_platform,
+            (int) $subId,
+            false,
+            $GLOBALS["sa_scrape_errors"][(int) $subId] ?? "No posts found",
+            $sa_notify,
+        );
         // F5: track consecutive empty scrapes and apply exponential backoff.
         // This prevents a perpetually-failing order (e.g. AdsPower profile
         // logged out, profile is private, rate-limited) from hammering the
@@ -2196,6 +2133,8 @@ foreach ($subs as $sub) {
         }
         continue;
     }
+
+    sa_record_result($sa_platform, (int) $subId, true);
 
     // F5: scrape returned posts — reset the empty counter if it was set.
     $__prev_extras = (string) ($sub["order_extras"] ?? "");
@@ -2248,6 +2187,12 @@ foreach ($subs as $sub) {
     }
     debug_cron_log(
         "Total old posts available on profile: $total_old_available (requested: $limit_old)",
+    );
+    // A browser page can return a partial list, so its count cannot prove that
+    // the profile has no more old posts.
+    $canAssumeOldPostsExhausted = getenv("SCRAPER_MODE") !== "self_hosted" && !(
+        getenv("SCRAPER_INSTAGRAM_MODE") === "self_hosted" &&
+        in_array((int) $package, [11, 12], true)
     );
 
     foreach ($posts as $post) {
@@ -2470,11 +2415,11 @@ foreach ($subs as $sub) {
             // the new-post quota isn't met yet (new posts may never appear).
             $old_requirement_met =
                 $old_done >= $limit_old ||
-                ($total_old_available < $limit_old &&
+                ($canAssumeOldPostsExhausted && $total_old_available < $limit_old &&
                     $old_done >= $total_old_available);
             $new_requirement_met = $new_done >= $limit_new;
             $profile_exhausted =
-                $total_old_available < $limit_old &&
+                $canAssumeOldPostsExhausted && $total_old_available < $limit_old &&
                 $old_done >= $total_old_available;
             if (
                 $old_requirement_met &&
@@ -2537,11 +2482,11 @@ foreach ($subs as $sub) {
         // G2: waive new requirement when profile is exhausted
         $final_old_met =
             $final_old >= $limit_old ||
-            ($total_old_available < $limit_old &&
+            ($canAssumeOldPostsExhausted && $total_old_available < $limit_old &&
                 $final_old >= $total_old_available);
         $final_new_met = $final_new >= $limit_new;
         $final_exhausted =
-            $total_old_available < $limit_old &&
+            $canAssumeOldPostsExhausted && $total_old_available < $limit_old &&
             $final_old >= $total_old_available;
         if ($final_old_met && ($final_new_met || $final_exhausted)) {
             $completeStmt = $conn->prepare(

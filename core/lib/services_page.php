@@ -124,6 +124,7 @@ function servicesPageFetchCatalog(
             s.service_min,
             s.service_max,
             s.service_line,
+            s.service_avg_seconds,
             COALESCE(cp.service_price, s.service_price) AS effective_price
          FROM services s
          INNER JOIN categories c
@@ -231,8 +232,12 @@ function servicesPageFetchCatalog(
             "service_price" => servicesPageFormatRate($convertedRate),
             "service_min" => (int) $row["service_min"],
             "service_max" => (int) $row["service_max"],
+            // An average time imported from the main panel (child panels)
+            // takes precedence over this panel's own, usually thinner, data.
             "service_speed" => $showAverageTime
-                ? ($averageByService[$serviceId] ?? $notEnoughDataLabel)
+                ? (($row["service_avg_seconds"] ?? null) !== null
+                    ? servicesPageFormatDuration(max(0, (int) $row["service_avg_seconds"]))
+                    : ($averageByService[$serviceId] ?? $notEnoughDataLabel))
                 : "",
             "platform" => $platform,
             "search_text" => mb_strtolower(

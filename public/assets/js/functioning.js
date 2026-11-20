@@ -2005,6 +2005,7 @@ function renderServiceSearchResults(items) {
 }
 
 $(document).on("input", "#serviceSearchInput", function () {
+  if (window.NewOrderPage && document.getElementById("neworder-page")) return; // handled by neworder-page.js
   const q = $.trim($(this).val());
   clearTimeout(serviceSearchTimer);
   if (q.length === 0) {
@@ -2034,6 +2035,7 @@ $(document).on("input", "#serviceSearchInput", function () {
 
 // Select result → auto-select category and service, update UI
 $(document).on("click", "#serviceSearchResults .result-item", function () {
+  if (window.NewOrderPage && document.getElementById("neworder-page")) return; // handled by neworder-page.js
   const serviceId = $(this).data("service-id");
   const categoryId = $(this).data("category-id");
 
@@ -2072,6 +2074,7 @@ $(document).on("click", "#serviceSearchResults .result-item", function () {
 
 // Hide results when clicking outside
 $(document).on("click", function (e) {
+  if (window.NewOrderPage && document.getElementById("neworder-page")) return; // handled by neworder-page.js
   if (!$(e.target).closest(".service-search-group").length) {
     $("#serviceSearchResults").hide();
   }

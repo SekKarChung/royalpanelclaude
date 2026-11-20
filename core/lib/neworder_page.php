@@ -49,16 +49,24 @@ function neworderNormalizeUsername(string $value): string
     if (preg_match("#youtube\.com/@([^/?\s]+)#i", $value, $matches) === 1) {
         return $matches[1];
     }
+    // Profile URLs -> bare handle (Post URLs such as /p/, /reel/, /tv/ are left untouched).
+    if (
+        preg_match(
+            "#^(?:https?://)?(?:www\.|m\.)?(?:instagram\.com|tiktok\.com|threads\.net|t\.me)/@?([A-Za-z0-9._]+)/?(?:[?\#].*)?$#i",
+            $value,
+            $matches,
+        ) === 1 &&
+        !in_array(strtolower($matches[1]), ["p", "reel", "reels", "tv", "stories", "s"], true)
+    ) {
+        return $matches[1];
+    }
     return ltrim($value, "@");
 }
 
 function neworderNormalizeLink(string $value): string
 {
-    $value = trim($value);
-    $value = preg_replace("#^https?://#i", "", $value) ?? $value;
-    $value = preg_replace("#^www\.#i", "", $value) ?? $value;
-    $value = preg_replace('/[#?].*$/', "", $value) ?? $value;
-    return strtolower(rtrim($value, "/"));
+    // Exact-link matching: ignore only surrounding whitespace and trailing slashes.
+    return rtrim(trim($value), "/");
 }
 
 function neworderCommentLines(string $comments): array
@@ -313,6 +321,13 @@ function neworderValidateInput(
         $add("link_required", "link");
     }
 
+    if (
+        in_array($package, [1, 2, 3, 4], true) &&
+        strlen($input["link"]) > 700
+    ) {
+        $add("link_too_long", "link", ["max" => 700]);
+    }
+
     if (in_array($package, [3, 4], true) && $input["comments"] === "") {
         $add("comments_required", "comments");
     }
@@ -351,18 +366,32 @@ function neworderValidateInput(
                 "min" => $minimumDripfeedInterval,
             ]);
         }
-        if (
-            $quantity > 0 &&
-            $input["runs"] !== null &&
-            $quantity * $input["runs"] > $maximum
-        ) {
-            $add("dripfeed_total_max", "runs", ["max" => $maximum]);
+        if ($input["runs"] !== null && $input["runs"] > 1000) {
+            $add("runs_too_large", "runs", ["max" => 1000]);
+        }
+        if ($input["interval"] !== null && $input["interval"] > 44640) {
+            $add("interval_too_large", "interval", ["max" => 44640]);
         }
     }
 
     if ($package >= 11 && $package <= 19) {
+        if (
+            !in_array(
+                $input["delay"],
+                [0, 300, 600, 900, 1800, 3600, 5400],
+                true,
+            )
+        ) {
+            $add("delay_invalid", "delay");
+        }
         if ($input["username"] === "") {
             $add("username_required", "username");
+        } elseif (
+            // Subscriptions scrape an account, so anything that is not a plain handle
+            // (post/reel links, other URLs, spaces) is rejected.
+            preg_match('/^[\p{L}\p{N}._-]{1,100}$/u', (string) $input["username"]) !== 1
+        ) {
+            $add("username_invalid", "username");
         }
         if ($input["min"] === null || $input["max"] === null) {
             $add("subscription_range_required", "min");
@@ -416,6 +445,7 @@ function neworderFetchVisibleService(
 ): ?array {
     $stmt = $conn->prepare(
         "SELECT DISTINCT s.*,
+                c.category_type,
                 COALESCE(cp.service_price, s.service_price) AS effective_price
          FROM services s
          INNER JOIN categories c
@@ -447,13 +477,19 @@ function neworderFetchVisibleService(
 }
 
 /** @param PDO|LoggedPDO $conn */
-function neworderFetchVisibleServices($conn, int $clientId): array
-{
+function neworderFetchVisibleServices(
+    $conn,
+    int $clientId,
+    ?int $categoryId = null,
+): array {
     // Simple static cache to avoid repeated DB queries within same request
     static $cache = [];
-    if (isset($cache[$clientId])) {
-        return $cache[$clientId];
+    $cacheKey = $clientId . ":" . ($categoryId === null ? "all" : $categoryId);
+    if (isset($cache[$cacheKey])) {
+        return $cache[$cacheKey];
     }
+    $categoryClause =
+        $categoryId === null ? "" : " AND s.category_id = :category_id";
 
     $stmt = $conn->prepare(
         "SELECT DISTINCT
@@ -480,16 +516,22 @@ function neworderFetchVisibleServices($conn, int $clientId): array
            AND cp.client_id = :price_client_id
          WHERE s.service_type = 2
            AND (s.service_secret = 2 OR cs.client_id IS NOT NULL)
-           AND (c.category_secret = 2 OR cc.client_id IS NOT NULL)
+           AND (c.category_secret = 2 OR cc.client_id IS NOT NULL)" .
+            $categoryClause .
+            "
          ORDER BY c.category_line ASC, s.service_line ASC",
     );
-    $stmt->execute([
+    $params = [
         "service_client_id" => $clientId,
         "category_client_id" => $clientId,
         "price_client_id" => $clientId,
-    ]);
+    ];
+    if ($categoryId !== null) {
+        $params["category_id"] = $categoryId;
+    }
+    $stmt->execute($params);
     $result = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    $cache[$clientId] = $result;
+    $cache[$cacheKey] = $result;
     return $result;
 }
 
@@ -497,6 +539,8 @@ function neworderErrorMessage(array $error, array $language): string
 {
     $params = $error["params"] ?? [];
     return match ($error["code"]) {
+        "username_invalid" => $language["error.neworder.username"] ??
+            "Incorrect username",
         "terms_required" => $language["error.neworder.check"] ??
             "Accept the terms to continue.",
         "link_required",
@@ -512,7 +556,7 @@ function neworderErrorMessage(array $error, array $language): string
             (string) ($params["min"] ?? 0),
             $language["error.neworder.min"] ?? "Minimum quantity is {min}.",
         ),
-        "quantity_max", "dripfeed_total_max" => str_replace(
+        "quantity_max" => str_replace(
             "{max}",
             (string) ($params["max"] ?? 0),
             $language["error.neworder.max"] ?? "Maximum quantity is {max}.",
@@ -521,6 +565,16 @@ function neworderErrorMessage(array $error, array $language): string
             => "Quantity must be a multiple of {$params["step"]}; the first valid quantity is {$params["first"]}.",
         "dripfeed_not_supported"
             => "The selected service does not support drip-feed.",
+        "link_too_long" => "Link must be at most " .
+            (string) ($params["max"] ?? 700) .
+            " characters.",
+        "delay_invalid" => "Choose one of the listed order delay values.",
+        "runs_too_large" => "Drip-feed runs cannot exceed " .
+            (string) ($params["max"] ?? 1000) .
+            ".",
+        "interval_too_large" => "Drip-feed interval cannot exceed " .
+            (string) ($params["max"] ?? 44640) .
+            " minutes.",
         "runs_positive" => "Drip-feed runs must be at least 1.",
         "interval_minimum" => "Drip-feed interval must be at least " .
             (string)($params["min"] ?? 1) .

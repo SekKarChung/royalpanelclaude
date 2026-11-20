@@ -25,10 +25,10 @@ COPY index.php ./
 COPY int/ int/
 COPY core/ core/
 COPY db/schema.sql db/schema.sql
-COPY tools/project_paths.php tools/migration_inventory.php tools/migration_inventory_lib.php tools/schema_check.php tools/backfill_active_order_links.php tools/builder_history_audit.php tools/install.php tools/backup.php tools/cron_health.php tools/
+COPY tools/project_paths.php tools/migration_inventory.php tools/migration_inventory_lib.php tools/schema_check.php tools/backfill_active_order_links.php tools/builder_history_audit.php tools/install.php tools/backup.php tools/cron_health.php tools/child_panels.php tools/
 COPY --from=frontend /build/assets/ assets/
 COPY --from=frontend /build/public/ public/
-COPY docker/health.php docker/preflight.php docker/
+COPY docker/health.php docker/preflight.php docker/tls_check.php docker/
 COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-royalpanel.conf
 COPY docker/php.ini /usr/local/etc/php/conf.d/royalpanel.ini
 RUN mkdir -p logs uploads private images img/files assets/uploads/music core/temp/cache /var/lib/royalpanel/cron \

@@ -1,4 +1,6 @@
-<?php if (route(3) == "categories"): ?>
+<?php if (route(3) == "ai"): ?>
+    <?php include __DIR__ . '/blog-ai.php'; ?>
+<?php elseif (route(3) == "categories"): ?>
     <div class="col-md-9">
         <?php if ($success): ?>
             <div class="alert alert-success "><?php echo $successText; ?></div>
@@ -9,6 +11,7 @@
         <ul class="nav nav-tabs">
             <li class="p-b"><a href="<?php echo site_url('admin/appearance/blog'); ?>">Blog Posts</a></li>
             <li class="p-b active"><a href="<?php echo site_url('admin/appearance/blog/categories'); ?>">Categories</a></li>
+            <li class="p-b"><a href="<?php echo site_url('admin/appearance/blog/ai'); ?>"><i class="fa fa-magic"></i> AI Auto Blog</a></li>
         </ul>
         <div class="panel panel-default">
             <div class="panel-body">
@@ -57,6 +60,7 @@
         <ul class="nav nav-tabs">
             <li class="p-b active"><a href="<?php echo site_url('admin/appearance/blog'); ?>">Blog Posts</a></li>
             <li class="p-b"><a href="<?php echo site_url('admin/appearance/blog/categories'); ?>">Categories</a></li>
+            <li class="p-b"><a href="<?php echo site_url('admin/appearance/blog/ai'); ?>"><i class="fa fa-magic"></i> AI Auto Blog</a></li>
             <li class="p-b pull-right">
                 <button class="btn btn-primary" onclick="showMe('gizlebeni');">
                     <i class="fa fa-plus"></i> Create New Blog Post
@@ -164,11 +168,15 @@
             <?php foreach ($postList as $post): ?>
                 <tr>
                     <td>
-                        <?php echo htmlspecialchars($post["blog_title"], ENT_QUOTES, 'UTF-8'); ?> <a
-                                href="<?php echo site_url('blog/' . htmlspecialchars($post["url"], ENT_QUOTES, 'UTF-8')); ?>"
+                        <?php echo htmlspecialchars((string) $post["blog_title"], ENT_QUOTES, 'UTF-8'); ?> <?php if ($post['blog_status'] === 'published'): ?><a
+                                href="<?php echo site_url('blog/' . htmlspecialchars((string) $post["url"], ENT_QUOTES, 'UTF-8')); ?>"
                                 class="order-link" target="_blank">
                             <span class="fa fa-external-link"></span>
                         </a>
+                        <?php endif; ?>
+                        <?php if (in_array((int) $post["id"], $aiPostIds ?? [], true)): ?>
+                            <span class="label label-info" title="Written by AI Auto Blog">AI</span>
+                        <?php endif; ?>
                     </td>
                     <td>
                         <span class="label label-<?php echo $post['blog_status'] == 'published' ? 'success' : 'warning'; ?>">
@@ -176,7 +184,7 @@
                         </span>
                     </td>
                     <td>
-                        <?php echo htmlspecialchars($post["blog_created"], ENT_QUOTES, 'UTF-8'); ?>
+                        <?php echo htmlspecialchars((string) $post["blog_created"], ENT_QUOTES, 'UTF-8'); ?>
                     </td>
                     <td class="service-block__action">
                         <div class="dropdown pull-right">
@@ -244,7 +252,7 @@
                                     </div>
                                     <?php if ($post["blog_image"]): ?>
                                         <div class="setting-block__image" style="margin-top: 10px; position: relative;">
-                                            <img class="img-thumbnail" src="<?php echo htmlspecialchars($post["blog_image"], ENT_QUOTES, 'UTF-8'); ?>" style="max-width: 200px;">
+                                            <img class="img-thumbnail" src="<?php echo htmlspecialchars((string) $post["blog_image"], ENT_QUOTES, 'UTF-8'); ?>" style="max-width: 200px;">
                                             <div class="setting-block__image-remove" style="position: absolute; top: 5px; right: 5px;">
                                                 <a href="#" class="btn btn-danger btn-xs" data-toggle="modal" data-target="#confirmChange"
                                                    data-href="<?php echo site_url("admin/appearance/blog/delete-image/" . (int)$post['id']) ?>"><i class="fa fa-times"></i></a>
@@ -259,27 +267,27 @@
                                 <div class="panel-body">
                                     <div class="form-group">
                                         <label for="meta_title" class="control-label">Meta Title</label>
-                                        <input type="text" class="form-control" name="meta_title" value="<?php echo htmlspecialchars($post['meta_title'], ENT_QUOTES, 'UTF-8'); ?>">
+                                        <input type="text" class="form-control" name="meta_title" value="<?php echo htmlspecialchars((string) $post['meta_title'], ENT_QUOTES, 'UTF-8'); ?>">
                                     </div>
                                     <div class="form-group">
                                         <label for="meta_description" class="control-label">Meta Description</label>
-                                        <textarea class="form-control" name="meta_description" rows="3"><?php echo htmlspecialchars($post['meta_description'], ENT_QUOTES, 'UTF-8'); ?></textarea>
+                                        <textarea class="form-control" name="meta_description" rows="3"><?php echo htmlspecialchars((string) $post['meta_description'], ENT_QUOTES, 'UTF-8'); ?></textarea>
                                     </div>
                                     <div class="form-group">
                                         <label for="meta_keywords" class="control-label">Meta Keywords</label>
-                                        <input type="text" class="form-control" name="meta_keywords" value="<?php echo htmlspecialchars($post['meta_keywords'], ENT_QUOTES, 'UTF-8'); ?>">
+                                        <input type="text" class="form-control" name="meta_keywords" value="<?php echo htmlspecialchars((string) $post['meta_keywords'], ENT_QUOTES, 'UTF-8'); ?>">
                                     </div>
                                 </div>
                             </div>
                             <div class="form-group ">
                                 <label for="" class="control-label">Blog Name</label>
                                 <input type="text" class="form-control" name="name"
-                                       value="<?php echo htmlspecialchars($post["blog_title"], ENT_QUOTES, 'UTF-8'); ?>">
+                                       value="<?php echo htmlspecialchars((string) $post["blog_title"], ENT_QUOTES, 'UTF-8'); ?>">
                             </div>
                             <div class="form-group">
                                 <label class="control-label">Blog Content</label>
                                 <textarea class="form-control" id="summernote" rows="10" name="content"
-                                          placeholder=""><?php echo htmlspecialchars($post["blog_content"], ENT_QUOTES, 'UTF-8'); ?></textarea>
+                                          placeholder=""><?php echo htmlspecialchars((string) $post["blog_content"], ENT_QUOTES, 'UTF-8'); ?></textarea>
                             </div>
 
                             <div class="faq-section" style="margin-top: 20px; border: 1px solid #ddd; padding: 15px; border-radius: 4px;">
@@ -407,13 +415,15 @@
                     return;
                 }
                 var tags = val.split(',').filter(function(item) { return item.trim() !== ''; });
-                var html = '';
+                $display.empty();
                 tags.forEach(function(tag, index) {
-                    html += '<span class="label label-default" style="display: inline-block; margin-right: 5px; margin-bottom: 5px; padding: 5px 10px; border-radius: 15px; border: 1px solid #ccc; background-color: #fff; color: #333; font-weight: normal;">' +
-                            tag.trim() +
-                            ' <i class="fa fa-times remove-tag" data-index="' + index + '" style="cursor: pointer; margin-left: 5px; color: #999;"></i></span>';
+                    var chip = $('<span class="label label-default">').css({
+                        display: 'inline-block', margin: '0 5px 5px 0', padding: '5px 10px'
+                    }).text(tag.trim() + ' ');
+                    $('<i class="fa fa-times remove-tag">').attr('data-index', index)
+                        .css('cursor', 'pointer').appendTo(chip);
+                    $display.append(chip);
                 });
-                $display.html(html);
             }
 
             $display.on('click', '.remove-tag', function(e) {

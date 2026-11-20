@@ -27,7 +27,17 @@ register_shutdown_function(function() {
 // Optional but recommended: use output buffering
 ob_start();
 
-$titleAdmin = "Servisler";
+$titleAdmin = "Services";
+
+// Only these POST keys may become local variables in the legacy form handlers.
+if (!defined('SERVICES_FORM_FIELDS')) {
+    define('SERVICES_FORM_FIELDS', [
+        'category', 'package', 'min', 'max', 'mode', 'provider', 'service',
+        'secret', 'want_username', 'price', 'dripfeed', 'speed',
+        'cancel_type', 'refill_type', 'refill_time',
+        'autopost', 'autotime', 'limited_min', 'limited_price',
+    ]);
+}
 
 // Force PDO to throw exceptions so we see the real DB error
 try {
@@ -77,7 +87,8 @@ if (!route(2)) {
 $mutationRoutes = [
     "sort-services", "service-active", "service-deactive", "del-price",
     "category-active", "category-deactive", "multi-action", "duplicate",
-    "delete", "del-cate", "upload-category-icon", "get-service-add"
+    "delete", "del-cate", "upload-category-icon", "get-service-add", "get-services-add",
+    "edit-description", "edit-subscription", "bulk-edit-rates-data", "provider-capabilities"
 ];
 
 // Enforce POST + CSRF for purely-mutation routes BEFORE any action logic runs
@@ -205,6 +216,117 @@ if (!function_exists('adminServiceCurrencyContext')) {
     }
 }
 
+/**
+ * Look up one service on a provider using the 180 s catalogue cache. Never throws.
+ * 'rate' is in the PROVIDER's currency; 'currency' is its code ('' if unknown).
+ */
+if (!function_exists('svcFetchProviderServiceInfo')) {
+    function svcFetchProviderServiceInfo(array $api, string $serviceId): array
+    {
+        $out = ['found' => false, 'detail' => '', 'rate' => null, 'currency' => '',
+                'min' => 0.0, 'max' => 0.0, 'refill' => false, 'cancel' => false];
+        try {
+            require_once __DIR__ . '/../../lib/provider_api_cache.php';
+            $smmapi = new SMMApi();
+            $index = providerServicesIndex(providerApiCachedAction($smmapi, $api, 'services', 180));
+            $svc = $index[trim($serviceId)] ?? null;
+            if (!$svc) {
+                return $out;
+            }
+            $currency = '';
+            try {
+                $balance = providerApiCachedAction($smmapi, $api, 'balance', 180);
+                if (is_object($balance) && isset($balance->currency)) {
+                    $currency = strtoupper(trim((string) $balance->currency));
+                }
+            } catch (Throwable $e) {
+                // balance is optional
+            }
+            $falsy = static function ($v): bool {
+                return $v === false || $v === 0 || $v === '0' || $v === 'false' || $v === null;
+            };
+            $out['found']    = true;
+            $out['rate']     = is_numeric($svc->rate ?? null) ? (float) $svc->rate : null;
+            $out['currency'] = $currency;
+            $out['min']      = (float) ($svc->min ?? 0);
+            $out['max']      = (float) ($svc->max ?? 0);
+            $out['refill']   = !$falsy($svc->refill ?? false);
+            $out['cancel']   = !$falsy($svc->cancel ?? false);
+            $out['detail']   = json_encode([
+                'min' => $svc->min ?? 0, 'max' => $svc->max ?? 0,
+                'rate' => $svc->rate ?? 0, 'currency' => $currency,
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } catch (Throwable $e) {
+            error_log('[services] provider lookup failed: ' . $e->getMessage());
+        }
+        return $out;
+    }
+}
+
+/** Convert a provider-currency amount into the site base currency. */
+if (!function_exists('svcConvertProviderRate')) {
+    function svcConvertProviderRate(float $rate, string $providerCurrency, array $currencyMap, array $defaultCurrency): float
+    {
+        $code = strtoupper(trim($providerCurrency));
+        if ($code === '' || $code === strtoupper((string) ($defaultCurrency['name'] ?? '')) || !isset($currencyMap[$code])) {
+            return $rate;
+        }
+        $inverse = (float) $currencyMap[$code]['inverse'];
+        return $inverse > 0 ? $rate * $inverse : $rate;
+    }
+}
+
+/** price = base + fixed + base * percent / 100, rounded to store precision, never below one unit of it. */
+if (!function_exists('svcComputeAutoPrice')) {
+    function svcComputeAutoPrice(float $baseSitePrice, float $fixed, float $percent): float
+    {
+        $precision = settingPrecision('rate_rounding_precision', 4, 4);
+        $price = $baseSitePrice + $fixed + ($baseSitePrice * $percent / 100.0);
+        $floor = $precision > 0 ? 1 / (10 ** $precision) : 1.0;
+        return max($floor, round($price, $precision));
+    }
+}
+
+if (!function_exists('svcCategoryExists')) {
+    function svcCategoryExists($conn, $id): bool
+    {
+        $s = $conn->prepare("SELECT 1 FROM categories WHERE category_id = :id LIMIT 1");
+        $s->execute(['id' => (int) $id]);
+        return (bool) $s->fetchColumn();
+    }
+}
+if (!function_exists('svcProviderExists')) {
+    function svcProviderExists($conn, $id): bool
+    {
+        $s = $conn->prepare("SELECT 1 FROM service_api WHERE id = :id LIMIT 1");
+        $s->execute(['id' => (int) $id]);
+        return (bool) $s->fetchColumn();
+    }
+}
+
+/** service_line = 1..n for the given ids in order. Caller owns the transaction. */
+if (!function_exists('svcRenumber')) {
+    function svcRenumber($conn, array $orderedServiceIds): void
+    {
+        $upd = $conn->prepare("UPDATE services SET service_line = :l WHERE service_id = :id");
+        $n = 1;
+        foreach ($orderedServiceIds as $sid) {
+            $upd->execute(['l' => $n, 'id' => (int) $sid]);
+            $n++;
+        }
+    }
+}
+
+/** Close gaps / repair negative lines of one category. Caller owns the transaction. */
+if (!function_exists('svcReindexCategory')) {
+    function svcReindexCategory($conn, int $categoryId): void
+    {
+        $s = $conn->prepare("SELECT service_id FROM services WHERE category_id = :c ORDER BY service_line ASC, service_id ASC");
+        $s->execute(['c' => $categoryId]);
+        svcRenumber($conn, $s->fetchAll(PDO::FETCH_COLUMN));
+    }
+}
+
 // =====================================================
 // SORT SERVICES ACTION BLOCK (Handled immediately)
 // =====================================================
@@ -219,24 +341,18 @@ if (isset($action) && $action == "sort-services") {
         exit();
     }
 
+    if (!in_array($sort, ['rate-asc', 'rate-desc'], true)) {
+        echo json_encode(['success' => false, 'message' => 'Invalid sort option']);
+        exit();
+    }
     $order = ($sort === "rate-asc") ? "ASC" : "DESC";
 
     try {
         $conn->beginTransaction();
 
-        $stmt = $conn->prepare("SELECT service_id FROM services WHERE category_id = :category ORDER BY service_price $order");
+        $stmt = $conn->prepare("SELECT service_id FROM services WHERE category_id = :category ORDER BY service_price $order, service_id ASC");
         $stmt->execute(['category' => $categoryId]);
-        $servicesSorted = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        $line = 1;
-        foreach ($servicesSorted as $service) {
-            $updateStmt = $conn->prepare("UPDATE services SET service_line = :line WHERE service_id = :service_id");
-            $updateStmt->execute([
-                'line'       => $line,
-                'service_id' => $service['service_id']
-            ]);
-            $line++;
-        }
+        svcRenumber($conn, $stmt->fetchAll(PDO::FETCH_COLUMN));
 
         $conn->commit();
 
@@ -297,7 +413,9 @@ if (empty($action)):
     $where_params = [];
 
     // Service Type Filter
-    if ($service_type !== 'all' && in_array($service_type, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16', '17'])) {
+    if ($service_type === 'subs') {
+        $where_extra .= ' AND services.service_package BETWEEN 11 AND 19';
+    } elseif ($service_type !== 'all' && in_array($service_type, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], true)) {
         $where_extra .= ' AND services.service_package = :service_package';
         $where_params[':service_package'] = $service_type;
     }
@@ -321,13 +439,12 @@ if (empty($action)):
     if ($service_name_filter !== 'all') {
         if ($service_name_filter === 'Other') {
             $notLikeClauses = [];
-            foreach ($platforms as $platform) {
-                $notLikeClauses[] = "services.service_name NOT LIKE '%" . $platform . "%'";
+            foreach ($platforms as $i => $platform) {
+                $notLikeClauses[] = "services.service_name NOT LIKE :other_platform_{$i}";
+                $where_params[":other_platform_{$i}"] = '%' . $platform . '%';
             }
-            if (!empty($notLikeClauses)) {
-                $where_extra .= ' AND (' . implode(' AND ', $notLikeClauses) . ')';
-            }
-        } else {
+            $where_extra .= ' AND (' . implode(' AND ', $notLikeClauses) . ')';
+        } elseif (in_array($service_name_filter, $platforms, true)) {
             $where_extra .= ' AND services.service_name LIKE :service_name';
             $where_params[':service_name'] = '%' . $service_name_filter . '%';
         }
@@ -337,6 +454,12 @@ if (empty($action)):
     $totalServices = $conn->query("SELECT COUNT(*) FROM services")->fetchColumn();
 
     $serviceTypeCounts = $conn->query("SELECT service_package, COUNT(*) as count FROM services GROUP BY service_package")->fetchAll(PDO::FETCH_KEY_PAIR);
+    $serviceTypeCounts['subs'] = 0;
+    foreach ($serviceTypeCounts as $pkg => $cnt) {
+        if (is_numeric($pkg) && (int) $pkg >= 11 && (int) $pkg <= 19) {
+            $serviceTypeCounts['subs'] += (int) $cnt;
+        }
+    }
 
     $providerCountsResult = $conn->query("SELECT s.service_api, sa.api_name, COUNT(*) as count
                                            FROM services s
@@ -355,48 +478,43 @@ if (empty($action)):
 
     $statusCounts = $conn->query("SELECT service_type, COUNT(*) as count FROM services GROUP BY service_type")->fetchAll(PDO::FETCH_KEY_PAIR);
 
-    // --- Service Name Filter Counts ---
-    $platforms = [
-        'TikTok', 'Instagram', 'Facebook', 'Telegram', 'Youtube', 'Twitter',
-        'Threads', 'Shopee', 'Linkedin', 'Backlink', 'Spotify', 'SoundCloud',
-        'Pinterest', 'Discord', 'Twitch', 'Google'
-    ];
-
-    $platformCounts = [];
-    $otherCount = (int)$totalServices;
-
-    foreach ($platforms as $platform) {
-        $stmt = $conn->prepare("SELECT COUNT(*) FROM services WHERE service_name LIKE :platform");
-        $stmt->execute([':platform' => '%' . $platform . '%']);
-        $count = $stmt->fetchColumn();
-        $platformCounts[$platform] = $count;
-        $otherCount -= $count;
+    // --- Service Name Filter Counts (single query) ---
+    $selectParts = [];
+    $countParams = [];
+    $anyParts = [];
+    foreach ($platforms as $i => $platform) {
+        $selectParts[] = "COALESCE(SUM(service_name LIKE :cp{$i}), 0) AS p{$i}";
+        $countParams[":cp{$i}"] = '%' . $platform . '%';
+        $anyParts[] = "service_name LIKE :cq{$i}";
+        $countParams[":cq{$i}"] = '%' . $platform . '%';
     }
-    $platformCounts['Other'] = max(0, $otherCount); // Ensure 'Other' is not negative
+    $selectParts[] = "COALESCE(SUM(NOT (" . implode(' OR ', $anyParts) . ")), 0) AS other_count";
+    $countStmt = $conn->prepare("SELECT " . implode(', ', $selectParts) . " FROM services");
+    $countStmt->execute($countParams);
+    $platformCountRow = $countStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $platformCounts = [];
+    foreach ($platforms as $i => $platform) {
+        $platformCounts[$platform] = (int) ($platformCountRow["p{$i}"] ?? 0);
+    }
+    $platformCounts['Other'] = (int) ($platformCountRow['other_count'] ?? 0);
 
 
     $providers = $conn->query("SELECT id, api_name FROM service_api ORDER BY api_name ASC")->fetchAll(PDO::FETCH_ASSOC);
 
-    $query = $conn->query("SELECT * FROM settings", PDO::FETCH_ASSOC);
-    $siraal = '';
-    if ($query->rowCount()):
-        foreach ($query as $row):
-            if (isset($row['servis_siralama'])) {
-                $siraal = $row['servis_siralama'];
-            }
-        endforeach;
-    endif;
 
     $services_query = "SELECT * FROM services
                        RIGHT JOIN categories ON categories.category_id = services.category_id
                        LEFT JOIN service_api ON service_api.id = services.service_api
                        WHERE 1=1 {$where_extra}
-                       ORDER BY categories.category_line, services.service_line";
+                       ORDER BY categories.category_line, categories.category_id, services.service_line, services.service_id";
 
     $services = $conn->prepare($services_query);
     $services->execute($where_params);
     $services = $services->fetchAll(PDO::FETCH_ASSOC);
-    $serviceList = array_group_by($services, 'category_name');
+    $serviceList = [];
+    foreach ($services as $svcRow) {
+        $serviceList[(int) $svcRow['category_id']][] = $svcRow;
+    }
 
     $currencyContext = adminServiceCurrencyContext($conn, $settings);
     $currencies = $currencyContext['currencies'];
@@ -412,9 +530,7 @@ elseif ($action == "new-service"):
         $language = $conn->prepare("SELECT * FROM languages WHERE default_language=:default");
         $language->execute(array("default" => 1));
         $language = $language->fetch(PDO::FETCH_ASSOC);
-        foreach ($_POST as $key => $value) {
-            $$key = $value;
-        }
+        extract(array_merge(array_fill_keys(SERVICES_FORM_FIELDS, null), array_intersect_key($_POST, array_flip(SERVICES_FORM_FIELDS))), EXTR_OVERWRITE);
 
         $cat = intval(isset($_POST["category"]) ? $_POST["category"] : 0);
 
@@ -445,49 +561,61 @@ elseif ($action == "new-service"):
         if ($package == 2): $max = $min; endif;
 
         if (empty($name)):
-            $error = 1; $errorText = "Ürün adı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Service name is required."; $icon = "error";
         elseif (empty($package)):
-            $error = 1; $errorText = "Ürün paketi boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Service type is required."; $icon = "error";
         elseif (empty($category)):
-            $error = 1; $errorText = "Ürün kategori boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Category is required."; $icon = "error";
         elseif (!is_numeric($min)):
-            $error = 1; $errorText = "Minimum sipariş miktarı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Minimum order must be a number."; $icon = "error";
         elseif ($package != 2 && !is_numeric($max)):
-            $error = 1; $errorText = "Maksimum sipariş miktarı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Maximum order must be a number."; $icon = "error";
         elseif ($min > $max):
-            $error = 1; $errorText = "Minimum sipariş miktarı maksimum sipariş miktarından fazla olamaz"; $icon = "error";
+            $error = 1; $errorText = "Minimum order cannot exceed maximum order."; $icon = "error";
         elseif ($mode != 1 && empty($provider)):
-            $error = 1; $errorText = "Servis sağlayıcı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Provider is required."; $icon = "error";
         elseif ($mode != 1 && empty($service)):
-            $error = 1; $errorText = "Servis sağlayıcı servis bilgisi boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Provider service is required."; $icon = "error";
         elseif (empty($secret)):
-            $error = 1; $errorText = "Servis gizliliği boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Visibility is required."; $icon = "error";
         elseif (empty($want_username)):
-            $error = 1; $errorText = "Sipariş bağlantısı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Order link type is required."; $icon = "error";
         elseif (!is_numeric($price) || (float) $price <= 0):
             $error = 1; $errorText = "Product price must be greater than zero"; $icon = "error";
         elseif ((float) $price > 1000000):
             $error = 1; $errorText = "Product price is unrealistically high (maximum 1,000,000)."; $icon = "error";
+        elseif ((float) $min > (float) $max):
+            $error = 1; $errorText = "Minimum order quantity cannot exceed the maximum."; $icon = "error";
+        elseif (!svcCategoryExists($conn, $cat)):
+            $error = 1; $errorText = "Selected category does not exist."; $icon = "error";
+        elseif ($mode != 1 && !svcProviderExists($conn, $provider)):
+            $error = 1; $errorText = "Selected provider does not exist."; $icon = "error";
         else:
             $api = $conn->prepare("SELECT * FROM service_api WHERE id=:id ");
             $api->execute(array("id" => $provider));
             $api = $api->fetch(PDO::FETCH_ASSOC);
+            $detail = "";
+            $providerRate = null;
+            $providerCurrencyCode = '';
+            if ($mode == 2 && $api && (int) $api["api_type"] === 1):
+                $info = svcFetchProviderServiceInfo($api, (string) $service);
+                if ($info['found']) {
+                    $detail = $info['detail'];
+                    $providerRate = $info['rate'];
+                    $providerCurrencyCode = $info['currency'];
+                    if (!$info['refill'] && ($_POST['refill_type'] ?? '1') === '2') { $_POST['refill_type'] = '1'; $refill_type = '1'; }
+                    if (!$info['cancel'] && ($_POST['cancel_type'] ?? '1') === '2') { $_POST['cancel_type'] = '1'; $cancel_type = '1'; }
+                }
+            endif;
             if ($mode == 1): $provider = 0; $service = 0; endif;
-            if ($mode == 2 && $api["api_type"] == 1):
-                $smmapi = new SMMApi();
-                $services = $smmapi->action(array('key' => $api["api_key"], 'action' => 'services'), $api["api_url"]);
-                $balance = $smmapi->action(array('key' => $api["api_key"], 'action' => 'balance'), $api["api_url"]);
-                foreach ($services as $apiService):
-                    if ($service == $apiService->service):
-                        $detail["min"] = $apiService->min;
-                        $detail["max"] = $apiService->max;
-                        $detail["rate"] = $apiService->rate;
-                        $detail["currency"] = $balance->currency;
-                        $detail = json_encode($detail);
-                    endif;
-                endforeach;
-            else:
-                $detail = "";
+
+            // Server-side auto price (same formula as the modal JS and edit-service)
+            if ($auto_price && $providerRate !== null):
+                $ctx = adminServiceCurrencyContext($conn, $settings);
+                $basePrice = svcConvertProviderRate((float) $providerRate, $providerCurrencyCode, $ctx['currencyMap'], $ctx['defaultCurrency']);
+                if ($basePrice > 0) {
+                    $price = svcComputeAutoPrice($basePrice, (float) $fix_amount_increment, (float) $percentage_increment);
+                }
             endif;
             $rowStmt = $conn->prepare("SELECT service_line FROM services WHERE category_id = :cat ORDER BY service_line DESC LIMIT 1");
             $rowStmt->execute(["cat" => $cat]);
@@ -550,7 +678,12 @@ elseif ($action == "new-service"):
                 price_type=:price_type,
                 price_cal=:price_cal,
                 start_count=:start_count,
-                instagram_private=:instagram_private
+                instagram_private=:instagram_private,
+                fix_amount_increment=:fix_amount,
+                percentage_increment=:percentage,
+                deny_duplicates=:deny_duplicates,
+                qty_increment=:qty_increment,
+                overflow_pct=:overflow_pct
             ");
             $params = array(
                 "secret" => $secret,
@@ -582,7 +715,12 @@ elseif ($action == "new-service"):
                 "price_type" => 'normal',
                 "price_cal" => '',
                 "start_count" => 'none',
-                "instagram_private" => '2'
+                "instagram_private" => '2',
+                "fix_amount" => $fix_amount_increment,
+                "percentage" => $percentage_increment,
+                "deny_duplicates" => $deny_duplicates,
+                "qty_increment" => $qty_increment,
+                "overflow_pct" => $overflow_pct
             );
 
             // Execute insert
@@ -592,10 +730,10 @@ elseif ($action == "new-service"):
             if ($insertOk):
                 $conn->commit();
                 $referrer = site_url("admin/services");
-                $error = 1; $errorText = "İşlem başarılı"; $icon = "success";
+                $error = 1; $errorText = "Saved successfully"; $icon = "success";
             else:
                 if ($conn->inTransaction()) { $conn->rollBack(); }
-                $error = 1; $errorText = "İşlem başarısız"; $icon = "error";
+                $error = 1; $errorText = "Save failed"; $icon = "error";
             endif;
         endif;
         $resp = ["t" => $icon, "m" => $errorText, "s" => $icon, "r" => $referrer ?? null];
@@ -695,84 +833,40 @@ elseif ($action == "edit-service"):
         elseif (!is_numeric($price) || $price <= 0):
             $error = 1; $errorText = "Price must be a valid positive number."; $icon = "error";
         else:
-            // Check provider capabilities for refill and cancel and enforce lockout
-            $api = $conn->prepare("SELECT * FROM service_api WHERE id=:id ");
-            $api->execute(array("id" => $provider));
-            $api = $api->fetch(PDO::FETCH_ASSOC);
+            $detail = "";
+            $providerRate = null;
+            $providerCurrencyCode = '';
+            $api = false;
 
-            if ($mode == 2 && $api["api_type"] == 1):
-                $smmapi = new SMMApi();
-                $servicesList = $smmapi->action(['key' => $api["api_key"], 'action' => 'services'], $api["api_url"]);
-
-                // Find the specific service to check provider capabilities
-                $providerRefillSupport = false;
-                $providerCancelSupport = false;
-                $providerMin = 0;
-                $providerMax = 0;
-
-                foreach ($servicesList as $apiService):
-                    if ($service == $apiService->service):
-                        // Normalize boolean values for various vendor formats
-                        $refillRaw = isset($apiService->refill) ? $apiService->refill : false;
-                        $cancelRaw = isset($apiService->cancel) ? $apiService->cancel : false;
-
-                        $providerRefillSupport = !($refillRaw === false || $refillRaw === 0 || $refillRaw === "0" || $refillRaw === "false");
-                        $providerCancelSupport = !($cancelRaw === false || $cancelRaw === 0 || $cancelRaw === "0" || $cancelRaw === "false");
-
-                        $providerMin = $apiService->min;
-                        $providerMax = $apiService->max;
-                        break;
-                    endif;
-                endforeach;
-
-                // Validate manual min/max values against provider limits
-                if ($auto_min == 0 && $min < $providerMin):
-                    $error = 1;
-                    $errorText = "Minimum value cannot be less than provider's minimum ({$providerMin}).";
-                    $icon = "error";
-                elseif ($auto_max == 0 && $max > $providerMax):
-                    $error = 1;
-                    $errorText = "Maximum value cannot exceed provider's maximum ({$providerMax}).";
-                    $icon = "error";
-                endif;
-
-                // ENFORCE provider capabilities by overriding user settings
-                if (!$providerRefillSupport && $refill_type == 2):
-                    $refill_type = 1; // Force to Disabled
-                endif;
-                if (!$providerCancelSupport && $cancel_type == 2):
-                    $cancel_type = 1; // Force to Disabled
-                endif;
-            endif;
+            if ($mode == 2) {
+                $stmtApi = $conn->prepare("SELECT * FROM service_api WHERE id = :id");
+                $stmtApi->execute(["id" => $provider]);
+                $api = $stmtApi->fetch(PDO::FETCH_ASSOC);
+                if (!$api) {
+                    $error = 1; $errorText = "Selected provider does not exist."; $icon = "error";
+                } elseif ((int) $api["api_type"] === 1) {
+                    $info = svcFetchProviderServiceInfo($api, (string) $service);
+                    if ($info['found']) {
+                        $detail = $info['detail'];
+                        $providerRate = $info['rate'];
+                        $providerCurrencyCode = $info['currency'];
+                        if ($auto_min == 0 && (float) $min < $info['min']) {
+                            $error = 1; $errorText = "Minimum value cannot be less than provider's minimum ({$info['min']})."; $icon = "error";
+                        } elseif ($auto_max == 0 && (float) $max > $info['max']) {
+                            $error = 1; $errorText = "Maximum value cannot exceed provider's maximum ({$info['max']})."; $icon = "error";
+                        }
+                        if (!$info['refill'] && $refill_type == 2) { $refill_type = 1; }
+                        if (!$info['cancel'] && $cancel_type == 2) { $cancel_type = 1; }
+                    }
+                }
+            }
+            if (!svcCategoryExists($conn, $category)) {
+                $error = 1; $errorText = "Selected category does not exist."; $icon = "error";
+            }
 
             if (!$error):
-                $stmt = $conn->prepare("SELECT * FROM service_api WHERE id = :id");
-                $stmt->execute(["id" => $provider]);
-                $api = $stmt->fetch(PDO::FETCH_ASSOC);
-
                 if ($mode == 1): $provider = 0; $service = 0; endif;
 
-                if ($mode == 2 && $api["api_type"] == 1):
-                    $smmapi = new SMMApi();
-                    $servicesList = $smmapi->action(['key' => $api["api_key"], 'action' => 'services'], $api["api_url"]);
-                    $balance = $smmapi->action(['key' => $api["api_key"], 'action' => 'balance'], $api["api_url"]);
-                    $providerRate = null;
-                    foreach ($servicesList as $apiService):
-                        if ($service == $apiService->service):
-                            $providerRate = $apiService->rate;
-                            $detail = [
-                                "min"      => $apiService->min,
-                                "max"      => $apiService->max,
-                                "rate"     => $apiService->rate,
-                                "currency" => $balance->currency
-                            ];
-                            $detail = json_encode($detail);
-                        endif;
-                    endforeach;
-                else:
-                    $detail = "";
-                    $providerRate = null;
-                endif;
 
                 if ($serviceInfo["category_id"] != $category):
                     $rowStmt = $conn->prepare("SELECT service_line FROM services WHERE category_id = :cat ORDER BY service_line DESC LIMIT 1");
@@ -788,20 +882,18 @@ elseif ($action == "edit-service"):
                 endif;
 
                 if ($auto_price):
-                    // Recalculate server-side: use provider rate if available, never trust browser-submitted values
-                    if ($providerRate !== null && is_numeric($providerRate)):
-                        $price_api = floatval($providerRate);
-                    elseif (!empty($price_api) && is_numeric($price_api)):
-                        // Fallback: manual mode uses the submitted price_api
-                        $price_api = floatval($price_api);
-                    else:
-                        $price_api = 0;
-                    endif;
-                    $percent_amount = $price_api * ($percentage_increment / 100);
-                    $sync_amount = $price_api * ((float)$sync_rate / 100);
-                    $fix_amount = floatval($fix_amount_increment);
-                    $price = $price_api + $fix_amount + $percent_amount + $sync_amount;
-                    $price = max(0.01, round($price, 2));
+                    // Same formula as the modal JS: price = base + fixed + base * percent / 100
+                    $ctx = adminServiceCurrencyContext($conn, $settings);
+                    if ($providerRate !== null) {
+                        $basePrice = svcConvertProviderRate((float) $providerRate, $providerCurrencyCode, $ctx['currencyMap'], $ctx['defaultCurrency']);
+                    } elseif (is_numeric($price_api) && (float) $price_api > 0) {
+                        $basePrice = (float) $price_api; // modal already converts to site currency
+                    } else {
+                        $basePrice = 0.0;
+                    }
+                    if ($basePrice > 0) {
+                        $price = svcComputeAutoPrice($basePrice, (float) $fix_amount_increment, (float) $percentage_increment);
+                    }
                 endif;
 
                 $conn->beginTransaction();
@@ -836,8 +928,9 @@ elseif ($action == "edit-service"):
                         overflow_pct = :overflow_pct
                     WHERE service_id = :id");
 
-                $secret = $_POST["secret"] ?? 2;
+                $secret = in_array((string) ($_POST["secret"] ?? '2'), ['1', '2'], true) ? (string) $_POST["secret"] : '2';
 
+                try {
                 $updateResult = $update->execute([
                     "id"            => $service_id,
                     "multiName"     => $multiName,
@@ -869,22 +962,26 @@ elseif ($action == "edit-service"):
                     "qty_increment"   => $qty_increment,
                     "overflow_pct"    => $overflow_pct
                 ]);
+                } catch (Throwable $e) {
+                    if ($conn->inTransaction()) { $conn->rollBack(); }
+                    error_log("[services] edit-service update failed: " . $e->getMessage());
+                    $updateResult = false;
+                    $error = 1; $errorText = "A database error occurred."; $icon = "error";
+                }
 
                 if ($updateResult):
                     $conn->commit();
 
-                    // Update service line ordering if category changed
+                    // Close the gap left in the previous category
                     if ($serviceInfo["category_id"] != $category):
-                        $rowsStmt = $conn->prepare("SELECT * FROM services WHERE category_id = :c_id AND service_line >= :line");
-                        $rowsStmt->execute(["c_id" => $last_category, "line" => $last_line]);
-                        $rows = $rowsStmt->fetchAll(PDO::FETCH_ASSOC);
-                        foreach ($rows as $row):
-                            $updateLine = $conn->prepare("UPDATE services SET service_line = :line WHERE service_id = :id");
-                            $updateLine->execute([
-                                "line" => $row["service_line"] - 1,
-                                "id"   => $row["service_id"]
-                            ]);
-                        endforeach;
+                        try {
+                            $conn->beginTransaction();
+                            svcReindexCategory($conn, (int) $last_category);
+                            $conn->commit();
+                        } catch (Throwable $e) {
+                            if ($conn->inTransaction()) { $conn->rollBack(); }
+                            error_log("[services] reindex failed: " . $e->getMessage());
+                        }
                     endif;
 
                     $error = 1;
@@ -892,7 +989,7 @@ elseif ($action == "edit-service"):
                     $icon = "success";
                     $referrer = site_url("admin/services");
                 else:
-                    $conn->rollBack();
+                    if ($conn->inTransaction()) { $conn->rollBack(); }
                     $error = 1;
                     $errorText = "Update failed";
                     $icon = "error";
@@ -911,28 +1008,31 @@ elseif ($action == "edit-service"):
     endif;
 
 elseif ($action == "edit-description"):
-    $service_id = route(3);
+    $service_id = (int) route(3);
     if (!countRow(["table" => "services", "where" => ["service_id" => $service_id]])): header("Location:" . site_url("admin/services")); exit(); endif;
     if ($_POST):
+        $require_csrf();
+        header('Content-Type: application/json; charset=utf-8');
         $language = $conn->prepare("SELECT * FROM languages WHERE default_language=:default");
         $language->execute(array("default" => 1));
         $language = $language->fetch(PDO::FETCH_ASSOC);
-        foreach ($_POST as $key => $value) {
-            $$key = $value;
+        $descInput = $_POST["description"] ?? [];
+        if (!is_array($descInput)) {
+            $descInput = [$language["language_code"] => (string) $descInput];
         }
-        $description = $_POST["description"][$language["language_code"]];
-        $multiDesc = json_encode($_POST["description"]);
+        $descInput = array_map('strval', $descInput);
+        $description = $descInput[$language["language_code"]] ?? '';
+        $multiDesc = json_encode($descInput, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        $conn->beginTransaction();
-        $update = $conn->prepare("UPDATE services SET service_description=:description, description_lang=:multi WHERE service_id=:id ");
-        $update = $update->execute(array("id" => route(3), "multi" => $multiDesc, "description" => $description));
-        if ($update):
-            $conn->commit();
-            $error = 1; $errorText = "İşlem başarılı"; $icon = "success";
-        else:
-            $conn->rollBack();
-            $error = 1; $errorText = "İşlem başarısız"; $icon = "error";
-        endif;
+        try {
+            $update = $conn->prepare("UPDATE services SET service_description=:description, description_lang=:multi WHERE service_id=:id ");
+            $ok = $update->execute(array("id" => $service_id, "multi" => $multiDesc, "description" => $description));
+            $errorText = $ok ? "Description saved" : "Save failed";
+            $icon = $ok ? "success" : "error";
+        } catch (Throwable $e) {
+            error_log("[services] edit-description failed: " . $e->getMessage());
+            $errorText = "A database error occurred."; $icon = "error";
+        }
         echo json_encode(["t" => $icon, "m" => $errorText, "s" => $icon]);
         exit;
     endif;
@@ -945,7 +1045,7 @@ elseif ($action == "new-category"):
         $category_position = $_POST["category_position"] ?? "Bottom";
 
         if (empty($name)):
-            $error = 1; $errorText = "Kategori adı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Category name is required."; $icon = "error";
         else:
             try {
                 $language = $conn->prepare("SELECT * FROM languages WHERE default_language=:default");
@@ -993,11 +1093,11 @@ elseif ($action == "new-category"):
                 if ($insert):
                     $conn->commit();
                     unset($_SESSION["data"]);
-                    $error = 1; $errorText = "İşlem başarılı"; $icon = "success";
+                    $error = 1; $errorText = "Saved successfully"; $icon = "success";
                     $referrer = site_url("admin/services");
                 else:
                     $conn->rollBack();
-                    $error = 1; $errorText = "İşlem başarısız"; $icon = "error";
+                    $error = 1; $errorText = "Save failed"; $icon = "error";
                 endif;
             } catch (PDOException $e) {
                 $conn->rollBack();
@@ -1019,7 +1119,7 @@ elseif ($action == "edit-category"):
         $category_icon = $_POST["category_icon"] ?? null;
 
         if (empty($name)):
-            $error = 1; $errorText = "Kategori adı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Category name is required."; $icon = "error";
         else:
             $language = $conn->prepare("SELECT * FROM languages WHERE default_language=:default");
             $language->execute(array("default" => 1));
@@ -1043,10 +1143,10 @@ elseif ($action == "edit-category"):
             if ($update):
                 $conn->commit();
                 $referrer = site_url("admin/services");
-                $error = 1; $errorText = "İşlem başarılı"; $icon = "success";
+                $error = 1; $errorText = "Saved successfully"; $icon = "success";
             else:
                 $conn->rollBack();
-                $error = 1; $errorText = "İşlem başarısız"; $icon = "error";
+                $error = 1; $errorText = "Save failed"; $icon = "error";
             endif;
         endif;
         echo json_encode([
@@ -1066,45 +1166,43 @@ elseif ($action == "new-subscription"):
         $require_csrf();
         debug_subscription_log("[NEW-SUBSCRIPTION] Request received", $_POST);
 
-        error_log("[NEW-SUBSCRIPTION] Request received. POST data: " . json_encode($_POST, JSON_UNESCAPED_UNICODE));
         try {
             $language = $conn->prepare("SELECT * FROM languages WHERE default_language=:default");
         $language->execute(array("default" => 1));
         $language = $language->fetch(PDO::FETCH_ASSOC);
-        foreach ($_POST as $key => $value) {
-            $$key = $value;
-        }
+        extract(array_merge(array_fill_keys(SERVICES_FORM_FIELDS, null), array_intersect_key($_POST, array_flip(SERVICES_FORM_FIELDS))), EXTR_OVERWRITE);
+        $detail = "";
         $cat = intval(isset($_POST["category"]) ? $_POST["category"] : 0);
         if (!$cat) $cat = $category;
         $name = mb_convert_encoding($_POST["name"][$language["language_code"]], "UTF-8", "UTF-8");
         $multiName = json_encode($_POST["name"]);
 
         if (empty($name)):
-            $error = 1; $errorText = "Ürün adı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Service name is required."; $icon = "error";
         elseif (empty($package)):
-            $error = 1; $errorText = "Ürün paketi boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Service type is required."; $icon = "error";
         elseif (empty($category)):
-            $error = 1; $errorText = "Ürün kategori boş olamaz"; $icon = "error";
-        elseif (empty($provider)):
-            $error = 1; $errorText = "Servis sağlayıcı boş olamaz"; $icon = "error";
-        elseif (empty($service)):
-            $error = 1; $errorText = "Servis sağlayıcı servis bilgisi boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Category is required."; $icon = "error";
+        elseif (($mode ?? 2) != 1 && empty($provider)):
+            $error = 1; $errorText = "Provider is required."; $icon = "error";
+        elseif (($mode ?? 2) != 1 && empty($service)):
+            $error = 1; $errorText = "Provider service is required."; $icon = "error";
         elseif (empty($secret)):
-            $error = 1; $errorText = "Servis gizliliği boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Visibility is required."; $icon = "error";
         elseif (($package == 11 || $package == 12 || $package == 13) && !is_numeric($price)):
-            $error = 1; $errorText = "Ürün fiyatı rakamlardan oluşmalı"; $icon = "error";
+            $error = 1; $errorText = "Price must be a number."; $icon = "error";
         elseif (($package == 11 || $package == 12 || $package == 13) && !is_numeric($min)):
-            $error = 1; $errorText = "Minimum sipariş miktarı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Minimum order must be a number."; $icon = "error";
         elseif (($package == 11 || $package == 12 || $package == 13) && !is_numeric($max)):
-            $error = 1; $errorText = "Maksimum sipariş miktarı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Maximum order must be a number."; $icon = "error";
         elseif (($package == 11 || $package == 12 || $package == 13) && $min > $max):
-            $error = 1; $errorText = "Minimum sipariş miktarı maksimum sipariş miktarından fazla olamaz"; $icon = "error";
+            $error = 1; $errorText = "Minimum order cannot exceed maximum order."; $icon = "error";
         elseif (($package == 14 || $package == 15 || $package == 16) && !is_numeric($autopost)):
-            $error = 1; $errorText = "Gönderi miktarı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Post quantity is required."; $icon = "error";
         elseif (($package == 14 || $package == 15 || $package == 16) && !is_numeric($limited_min)):
-            $error = 1; $errorText = "Sipariş tutarı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Order amount is required."; $icon = "error";
         elseif (($package == 14 || $package == 15 || $package == 16) && !is_numeric($autotime)):
-            $error = 1; $errorText = "Paket süresi boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Package duration is required."; $icon = "error";
         else:
             error_log("[NEW-SUBSCRIPTION] Validation passed. Processing logic...");
 
@@ -1133,11 +1231,12 @@ elseif ($action == "new-subscription"):
                 if (is_array($services) || is_object($services)) {
                     foreach ($services as $apiService) {
                         if ($service == $apiService->service) {
-                            $detail["min"] = $apiService->min;
-                            $detail["max"] = $apiService->max;
-                            $detail["rate"] = $apiService->rate;
-                            $detail["currency"] = $balance->currency ?? '';
-                            $detail = json_encode($detail);
+                            $detail = json_encode([
+                                "min" => $apiService->min,
+                                "max" => $apiService->max,
+                                "rate" => $apiService->rate,
+                                "currency" => $balance->currency ?? '',
+                            ]);
                         }
                     }
                 }
@@ -1223,7 +1322,7 @@ elseif ($action == "new-subscription"):
                 "api_service" => $service,
                 "category" => $cat,
                 "line" => (isset($row["service_line"]) ? $row["service_line"] + 1 : 1),
-                "api_servicetype" => $api_servicetype ?? 2,
+                "api_servicetype" => 2,
                 "service_type" => 2,
                 "package" => $package,
                 "name" => $name,
@@ -1260,11 +1359,11 @@ elseif ($action == "new-subscription"):
             if ($insertOk):
                 $conn->commit();
                 error_log("[NEW-SUBSCRIPTION] Success!");
-                $error = 1; $errorText = "İşlem başarılı"; $referrer = site_url("admin/services"); $icon = "success";
+                $error = 1; $errorText = "Saved successfully"; $referrer = site_url("admin/services"); $icon = "success";
             else:
                 $conn->rollBack();
                 error_log("[NEW-SUBSCRIPTION] Insert Failed.");
-                $error = 1; $errorText = "İşlem başarısız"; $icon = "error";
+                $error = 1; $errorText = "Save failed"; $icon = "error";
             endif;
         endif;
         echo json_encode(["t" => $icon, "m" => $errorText, "s" => $icon, "r" => $referrer ?? null]);
@@ -1280,13 +1379,14 @@ elseif ($action == "new-subscription"):
 
 elseif ($action == "edit-subscription"):
     if ($_POST):
+        $require_csrf();
+        header('Content-Type: application/json; charset=utf-8');
         debug_subscription_log("[EDIT-SUBSCRIPTION] Request received", $_POST);
         $language = $conn->prepare("SELECT * FROM languages WHERE default_language=:default");
         $language->execute(array("default" => 1));
         $language = $language->fetch(PDO::FETCH_ASSOC);
-        foreach ($_POST as $key => $value) {
-            $$key = $value;
-        }
+        extract(array_merge(array_fill_keys(SERVICES_FORM_FIELDS, null), array_intersect_key($_POST, array_flip(SERVICES_FORM_FIELDS))), EXTR_OVERWRITE);
+        $detail = "";
         $cat = intval(@$_POST["category"]);
         $name = $_POST["name"][$language["language_code"]];
         $multiName = json_encode($_POST["name"]);
@@ -1303,29 +1403,29 @@ elseif ($action == "edit-subscription"):
         $package = isset($package) ? (int)$package : (int)$serviceInfo["service_package"];
 
         if (empty($name)):
-            $error = 1; $errorText = "Ürün adı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Service name is required."; $icon = "error";
         elseif (empty($category)):
-            $error = 1; $errorText = "Ürün kategori boş olamaz"; $icon = "error";
-        elseif (empty($provider)):
-            $error = 1; $errorText = "Servis sağlayıcı boş olamaz"; $icon = "error";
-        elseif (empty($service)):
-            $error = 1; $errorText = "Servis sağlayıcı servis bilgisi boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Category is required."; $icon = "error";
+        elseif (($mode ?? 2) != 1 && empty($provider)):
+            $error = 1; $errorText = "Provider is required."; $icon = "error";
+        elseif (($mode ?? 2) != 1 && empty($service)):
+            $error = 1; $errorText = "Provider service is required."; $icon = "error";
         elseif (empty($secret)):
-            $error = 1; $errorText = "Servis gizliliği boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Visibility is required."; $icon = "error";
         elseif (($package == 11 || $package == 12 || $package == 13) && !is_numeric($price)):
-            $error = 1; $errorText = "Ürün fiyatı rakamlardan oluşmalı"; $icon = "error";
+            $error = 1; $errorText = "Price must be a number."; $icon = "error";
         elseif (($package == 11 || $package == 12 || $package == 13) && !is_numeric($min)):
-            $error = 1; $errorText = "Minimum sipariş miktarı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Minimum order must be a number."; $icon = "error";
         elseif (($package == 11 || $package == 12 || $package == 13) && !is_numeric($max)):
-            $error = 1; $errorText = "Maksimum sipariş miktarı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Maximum order must be a number."; $icon = "error";
         elseif (($package == 11 || $package == 12 || $package == 13) && $min > $max):
-            $error = 1; $errorText = "Minimum sipariş miktarı maksimum sipariş miktarından fazla olamaz"; $icon = "error";
+            $error = 1; $errorText = "Minimum order cannot exceed maximum order."; $icon = "error";
         elseif (($package == 14 || $package == 15 || $package == 16) && !is_numeric($autopost)):
-            $error = 1; $errorText = "Gönderi miktarı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Post quantity is required."; $icon = "error";
         elseif (($package == 14 || $package == 15 || $package == 16) && !is_numeric($limited_min)):
-            $error = 1; $errorText = "Sipariş tutarı boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Order amount is required."; $icon = "error";
         elseif (($package == 14 || $package == 15 || $package == 16) && !is_numeric($autotime)):
-            $error = 1; $errorText = "Paket süresi boş olamaz"; $icon = "error";
+            $error = 1; $errorText = "Package duration is required."; $icon = "error";
         else:
             // Process auto-pricing fields
             $fix_amount_increment = $_POST["fix_amount_increment"] ?? "0";
@@ -1345,11 +1445,12 @@ elseif ($action == "edit-subscription"):
                 $balance = $smmapi->action(array('key' => $api["api_key"], 'action' => 'balance'), $api["api_url"]);
                 foreach ($services as $apiService):
                     if ($service == $apiService->service):
-                        $detail["min"] = $apiService->min;
-                        $detail["max"] = $apiService->max;
-                        $detail["rate"] = $apiService->rate;
-                        $detail["currency"] = $balance->currency;
-                        $detail = json_encode($detail);
+                        $detail = json_encode([
+                            "min" => $apiService->min,
+                            "max" => $apiService->max,
+                            "rate" => $apiService->rate,
+                            "currency" => $balance->currency ?? '',
+                        ]);
                     endif;
                 endforeach;
             else:
@@ -1413,7 +1514,7 @@ elseif ($action == "edit-subscription"):
                 WHERE service_id=:id ");
             $params = array(
                 "id" => route(3),
-                "type" => $api_servicetype ?? 2,
+                "type" => 2,
                 "speed" => $speed,
                 "detail" => $detail,
                 "api" => $provider,
@@ -1454,10 +1555,10 @@ elseif ($action == "edit-subscription"):
                         $update->execute(array("line" => $row["service_line"] - 1, "id" => $row["service_id"]));
                     endforeach;
                 }
-                $error = 1; $errorText = "İşlem başarılı"; $referrer = site_url("admin/services"); $icon = "success";
+                $error = 1; $errorText = "Saved successfully"; $referrer = site_url("admin/services"); $icon = "success";
             else:
                 $conn->rollBack();
-                $error = 1; $errorText = "İşlem başarısız"; $icon = "error";
+                $error = 1; $errorText = "Save failed"; $icon = "error";
             endif;
         endif;
         echo json_encode(["t" => $icon, "m" => $errorText, "s" => $icon, "r" => $referrer ?? null]);
@@ -1542,11 +1643,11 @@ elseif ($action == "service-active"):
     }
 
     $update = $conn->prepare("UPDATE services SET service_type=:type WHERE service_id=:id ");
-    $update->execute(array("type" => 2, "id" => $service_id));
+    $okExec = $update->execute(array("type" => 2, "id" => $service_id));
 
     if(isset($_GET['ajax'])) {
         header('Content-Type: application/json');
-        if ($update) {
+        if ($okExec) {
              echo json_encode(['success'=>true, 'message'=>'Service activated']);
         } else {
              echo json_encode(['success'=>false, 'message'=>'Failed to activate service']);
@@ -1554,12 +1655,12 @@ elseif ($action == "service-active"):
         exit();
     }
 
-    if ($update):
+    if ($okExec):
         $_SESSION["client"]["data"]["success"] = 1;
-        $_SESSION["client"]["data"]["successText"] = "İşlem başarılı";
+        $_SESSION["client"]["data"]["successText"] = "Saved successfully";
     else:
         $_SESSION["client"]["data"]["error"] = 1;
-        $_SESSION["client"]["data"]["errorText"] = "İşlem başarısız";
+        $_SESSION["client"]["data"]["errorText"] = "Save failed";
     endif;
     header("Location:" . site_url("admin/services"));
     exit();
@@ -1573,11 +1674,11 @@ elseif ($action == "service-deactive"):
         header("Location:" . site_url("admin/services")); exit();
     }
     $update = $conn->prepare("UPDATE services SET service_type=:type WHERE service_id=:id ");
-    $update->execute(array("type" => 1, "id" => $service_id));
+    $okExec = $update->execute(array("type" => 1, "id" => $service_id));
 
     if(isset($_GET['ajax'])) {
         header('Content-Type: application/json');
-        if ($update) {
+        if ($okExec) {
              echo json_encode(['success'=>true, 'message'=>'Service deactivated']);
         } else {
              echo json_encode(['success'=>false, 'message'=>'Failed to deactivate service']);
@@ -1585,30 +1686,30 @@ elseif ($action == "service-deactive"):
         exit();
     }
 
-    if ($update):
+    if ($okExec):
         $_SESSION["client"]["data"]["success"] = 1;
-        $_SESSION["client"]["data"]["successText"] = "İşlem başarılı";
+        $_SESSION["client"]["data"]["successText"] = "Saved successfully";
     else:
         $_SESSION["client"]["data"]["error"] = 1;
-        $_SESSION["client"]["data"]["errorText"] = "İşlem başarısız";
+        $_SESSION["client"]["data"]["errorText"] = "Save failed";
     endif;
     header("Location:" . site_url("admin/services"));
     exit();
 
-elseif ($action == "del_price"):
+elseif ($action == "del-price"):
     $service_id = route(3);
     if (!countRow(["table" => "clients_price", "where" => ["service_id" => $service_id]])):
         if(isset($_GET['ajax'])) {
              echo json_encode(['success'=>false, 'message'=>'Servise ait fiyatlandırma bulunamadı.']); exit();
         }
-        $_SESSION["client"]["data"]["error"] = 1; $_SESSION["client"]["data"]["errorText"] = "Servise ait fiyatlandırma bulunamadı."; header("Location:" . site_url("admin/services")); exit();
+        $_SESSION["client"]["data"]["error"] = 1; $_SESSION["client"]["data"]["errorText"] = "No custom prices found for this service."; header("Location:" . site_url("admin/services")); exit();
     endif;
     $delete = $conn->prepare("DELETE FROM clients_price  WHERE service_id=:id ");
-    $delete->execute(array("id" => $service_id));
+    $okExec = $delete->execute(array("id" => $service_id));
 
     if(isset($_GET['ajax'])) {
         header('Content-Type: application/json');
-        if ($delete) {
+        if ($okExec) {
              echo json_encode(['success'=>true, 'message'=>'Discounts reset']);
         } else {
              echo json_encode(['success'=>false, 'message'=>'Failed to reset discounts']);
@@ -1616,12 +1717,12 @@ elseif ($action == "del_price"):
         exit();
     }
 
-    if ($delete):
+    if ($okExec):
         $_SESSION["client"]["data"]["success"] = 1;
-        $_SESSION["client"]["data"]["successText"] = "İşlem başarılı";
+        $_SESSION["client"]["data"]["successText"] = "Saved successfully";
     else:
         $_SESSION["client"]["data"]["error"] = 1;
-        $_SESSION["client"]["data"]["errorText"] = "İşlem başarısız";
+        $_SESSION["client"]["data"]["errorText"] = "Save failed";
     endif;
     header("Location:" . site_url("admin/services"));
     exit();
@@ -1629,13 +1730,13 @@ elseif ($action == "del_price"):
 elseif ($action == "category-active"):
     $category_id = route(3);
     $update = $conn->prepare("UPDATE categories SET category_type=:type WHERE category_id=:id ");
-    $update->execute(array("type" => 2, "id" => $category_id));
-    if ($update):
+    $okExec = $update->execute(array("type" => 2, "id" => $category_id));
+    if ($okExec):
         $_SESSION["client"]["data"]["success"] = 1;
-        $_SESSION["client"]["data"]["successText"] = "İşlem başarılı";
+        $_SESSION["client"]["data"]["successText"] = "Saved successfully";
     else:
         $_SESSION["client"]["data"]["error"] = 1;
-        $_SESSION["client"]["data"]["errorText"] = "İşlem başarısız";
+        $_SESSION["client"]["data"]["errorText"] = "Save failed";
     endif;
 
     if (isset($_REQUEST['ajax'])) {
@@ -1653,13 +1754,13 @@ elseif ($action == "category-active"):
 elseif ($action == "category-deactive"):
     $category_id = route(3);
     $update = $conn->prepare("UPDATE categories SET category_type=:type WHERE category_id=:id ");
-    $update->execute(array("type" => 1, "id" => $category_id));
-    if ($update):
+    $okExec = $update->execute(array("type" => 1, "id" => $category_id));
+    if ($okExec):
         $_SESSION["client"]["data"]["success"] = 1;
-        $_SESSION["client"]["data"]["successText"] = "İşlem başarılı";
+        $_SESSION["client"]["data"]["successText"] = "Saved successfully";
     else:
         $_SESSION["client"]["data"]["error"] = 1;
-        $_SESSION["client"]["data"]["errorText"] = "İşlem başarısız";
+        $_SESSION["client"]["data"]["errorText"] = "Save failed";
     endif;
 
     if (isset($_REQUEST['ajax'])) {
@@ -1672,6 +1773,7 @@ elseif ($action == "category-deactive"):
     }
 
     header("Location:" . site_url("admin/services"));
+    exit();
 
 elseif ($action == "multi-action"):
     // Prefer clearer variable name for selected services
@@ -1687,16 +1789,33 @@ elseif ($action == "multi-action"):
     }
 
     // keep backward-compatibility for existing loops below
-    $services = $selectedServices;
+    $services = [];
+    foreach ((array) $selectedServices as $rawId => $_unused) {
+        $sidClean = (int) $rawId;
+        if ($sidClean > 0) {
+            $services[$sidClean] = 1;
+        }
+    }
+    if (count($services) > 2000) {
+        $_SESSION["client"]["data"]["error"] = 1;
+        $_SESSION["client"]["data"]["errorText"] = "Too many services selected (maximum 2000).";
+        $bulk = '__blocked__';
+    }
+    $bulkWritesData = in_array($bulk, ['active','deactive','secret','desecret','del_price','del_service','assign_category','bulk_drip','bulk_sort','bulk_edit_rates','bulk_edit_rates_commit'], true);
+    if ($bulkWritesData) { $conn->beginTransaction(); }
+    try {
 
     switch ($bulk) {
         case 'active':
-            $stmt = $conn->prepare("UPDATE services SET service_type = :type WHERE service_id = :id");
+            $stmt = $conn->prepare("UPDATE services SET service_type = 2 WHERE service_id = :id AND NOT (service_api <> 0 AND api_servicetype = 1)");
+            $activated = 0;
             foreach ($services as $id => $_) {
-                $stmt->execute([":type" => 2, ":id" => (int)$id]);
+                $stmt->execute([":id" => (int)$id]);
+                $activated += $stmt->rowCount();
             }
+            $skipped = count($services) - $activated;
             $_SESSION["client"]["data"]["success"] = 1;
-            $_SESSION["client"]["data"]["successText"] = "Services activated.";
+            $_SESSION["client"]["data"]["successText"] = "Services activated: {$activated}." . ($skipped > 0 ? " Skipped {$skipped} (already active or removed by provider)." : "");
             break;
 
         case 'deactive':
@@ -1746,6 +1865,9 @@ elseif ($action == "multi-action"):
                     $insert = $conn->prepare("INSERT INTO guard_log SET client_id=:c_id, action=:action, date=:date, ip=:ip ");
                     $insert->execute(["c_id" => $user["client_id"], "action" => "<strong>Servis silme</strong> İşlemi yapıldığı için oturumu sonlandırıldı.", "date" => date("Y-m-d H:i:s"), "ip" => GetIP()]);
                 }
+                $_SESSION["client"]["data"]["error"] = 1;
+                $_SESSION["client"]["data"]["errorText"] = "Deletion blocked by the Guard security module.";
+                break;
             } else {
                 $ids = array_map("intval", array_keys($services));
                 if (!empty($ids)) {
@@ -1763,9 +1885,11 @@ elseif ($action == "multi-action"):
                     $softDisableStmt = $conn->prepare("UPDATE services SET service_type=1, api_servicetype=1 WHERE service_id=:id");
 
                     $deleteIds = [];
+                    $disabledIds = [];
                     foreach ($ids as $sid) {
                         if (isset($referencedIds[$sid])) {
                             $softDisableStmt->execute(["id" => $sid]);
+                            $disabledIds[] = $sid;
                         } else {
                             $deleteIds[] = $sid;
                         }
@@ -1797,6 +1921,7 @@ elseif ($action == "multi-action"):
             }
             $_SESSION["client"]["data"]["success"] = 1;
             $_SESSION["client"]["data"]["successText"] = "Services processed. Services referenced by orders were disabled instead of deleted.";
+            $_SESSION["client"]["data"]["disabled_ids"] = $disabledIds ?? [];
             break;
 
         case 'assign_category':
@@ -1807,6 +1932,11 @@ elseif ($action == "multi-action"):
                 break;
             }
 
+            if (!svcCategoryExists($conn, $targetCategory)) {
+                $_SESSION["client"]["data"]["error"] = 1;
+                $_SESSION["client"]["data"]["errorText"] = "Target category does not exist.";
+                break;
+            }
             $rowStmt = $conn->prepare("SELECT service_line FROM services WHERE category_id = :cat ORDER BY service_line DESC LIMIT 1");
             $rowStmt->execute(["cat" => (int)$targetCategory]);
             $row = $rowStmt->fetch(PDO::FETCH_ASSOC);
@@ -1838,17 +1968,9 @@ elseif ($action == "multi-action"):
 
             unset($sourceCategories[$targetCategory]);
             foreach (array_keys($sourceCategories) as $srcCatId) {
-                $stmt = $conn->prepare("SELECT service_id FROM services WHERE category_id = :c ORDER BY service_line ASC, service_id ASC");
-                $stmt->execute([":c" => $srcCatId]);
-                $remainingSids = $stmt->fetchAll(PDO::FETCH_COLUMN);
-
-                $upd = $conn->prepare("UPDATE services SET service_line = :l WHERE service_id = :id");
-                $newLine = 1.0;
-                foreach ($remainingSids as $remainingSid) {
-                    $upd->execute([":l" => $newLine, ":id" => $remainingSid]);
-                    $newLine += 1.0;
-                }
+                svcReindexCategory($conn, (int) $srcCatId);
             }
+            svcReindexCategory($conn, (int) $targetCategory);
             $_SESSION["client"]["data"]["success"] = 1;
             $_SESSION["client"]["data"]["successText"] = "Services moved to the selected category.";
             break;
@@ -1882,12 +2004,7 @@ elseif ($action == "multi-action"):
                     // Sort in DB
                     $stmt = $conn->prepare("SELECT service_id FROM services WHERE category_id = :c ORDER BY service_price $order, service_id ASC");
                     $stmt->execute([":c" => (int)$catId]);
-                    $rank = 1;
-                    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                        $conn->prepare("UPDATE services SET service_line = :line WHERE service_id = :sid")
-                             ->execute([":line" => $rank, ":sid" => (int)$row["service_id"]]);
-                        $rank++;
-                    }
+                    svcRenumber($conn, $stmt->fetchAll(PDO::FETCH_COLUMN));
 
                     // Fetch Render
                     $stmt = $conn->prepare("SELECT services.*, categories.category_name, service_api.api_name FROM services LEFT JOIN categories ON categories.category_id = services.category_id LEFT JOIN service_api ON service_api.id = services.service_api WHERE services.category_id = :cat ORDER BY services.service_line ASC");
@@ -1927,11 +2044,16 @@ elseif ($action == "multi-action"):
                 exit();
             }
 
+            if (!in_array($op, ['set','inc_percent','dec_percent','inc_amount','dec_amount'], true)) {
+                $_SESSION["client"]["data"]["error"] = 1;
+                $_SESSION["client"]["data"]["errorText"] = "Unknown rate operation.";
+                break;
+            }
             $val = (float)$val;
 
-            $selStmt = $conn->prepare("SELECT service_price FROM services WHERE service_id = :id");
+            $selStmt = $conn->prepare("SELECT service_name, service_price FROM services WHERE service_id = :id");
             $updStmt = $conn->prepare("UPDATE services SET service_price = :p WHERE service_id = :id");
-            foreach ($selectedServices as $id => $_) {
+            foreach ($services as $id => $_) {
                 $sid = (int)$id;
 
                 $selStmt->execute([":id" => $sid]);
@@ -1954,6 +2076,7 @@ elseif ($action == "multi-action"):
                 if ($price < 0.01) $price = 0.01;
 
                 $updStmt->execute([":p" => $price, ":id" => $sid]);
+                logServiceUpdate($conn, $sid, $row["service_name"], ((float)$row["service_price"] < $price) ? "price_increased" : "price_decreased", $row["service_price"], $price);
             }
             $_SESSION["client"]["data"]["success"] = 1;
             $_SESSION["client"]["data"]["successText"] = "Prices updated for selected services.";
@@ -1968,6 +2091,7 @@ elseif ($action == "multi-action"):
                 break;
             }
 
+            $count = 0;
             $sids = array_map("intval", array_keys($rates));
             if (!empty($sids)) {
                 $inClause = implode(',', array_fill(0, count($sids), '?'));
@@ -1979,7 +2103,6 @@ elseif ($action == "multi-action"):
                 }
 
                 $upd = $conn->prepare("UPDATE services SET service_price = :p WHERE service_id = :id");
-                $count = 0;
                 foreach ($rates as $id => $p) {
                     $sid = (int)$id;
                     if ($sid <= 0 || !isset($origServices[$sid])) {
@@ -2020,6 +2143,20 @@ elseif ($action == "multi-action"):
             $_SESSION["client"]["data"]["errorText"] = "Unknown bulk action.";
             break;
     }
+    if (!empty($bulkWritesData) && $conn->inTransaction()) {
+        if (!empty($_SESSION["client"]["data"]["error"]) && empty($_SESSION["client"]["data"]["success"])) {
+            $conn->rollBack();
+        } else {
+            $conn->commit();
+        }
+    }
+    } catch (Throwable $bulkErr) {
+        if ($conn->inTransaction()) { $conn->rollBack(); }
+        error_log("[services] bulk failed: " . $bulkErr->getMessage());
+        $_SESSION["client"]["data"]["error"] = 1;
+        $_SESSION["client"]["data"]["errorText"] = "Bulk action failed; no changes were saved.";
+        unset($_SESSION["client"]["data"]["success"]);
+    }
 
     if (isset($_REQUEST['ajax'])) {
         header('Content-Type: application/json');
@@ -2027,11 +2164,12 @@ elseif ($action == "multi-action"):
         $error = $_SESSION["client"]["data"]["error"] ?? 0;
         $msg = $_SESSION["client"]["data"]["successText"] ?? $_SESSION["client"]["data"]["errorText"] ?? 'Action completed';
         $updates = $_SESSION["client"]["data"]["updates"] ?? null;
+        $disabledIdsOut = $_SESSION["client"]["data"]["disabled_ids"] ?? [];
 
         // Clear flash data
-        unset($_SESSION["client"]["data"]["success"], $_SESSION["client"]["data"]["successText"], $_SESSION["client"]["data"]["error"], $_SESSION["client"]["data"]["errorText"], $_SESSION["client"]["data"]["updates"]);
+        unset($_SESSION["client"]["data"]["success"], $_SESSION["client"]["data"]["successText"], $_SESSION["client"]["data"]["error"], $_SESSION["client"]["data"]["errorText"], $_SESSION["client"]["data"]["updates"], $_SESSION["client"]["data"]["disabled_ids"]);
 
-        echo json_encode(['success' => ($success == 1), 'message' => $msg, 'updates' => $updates]);
+        echo json_encode(['success' => ($success == 1), 'message' => $msg, 'updates' => $updates, 'disabled_ids' => $disabledIdsOut]);
         exit();
     }
 
@@ -2697,7 +2835,7 @@ if ($action == "get-service-add"):
             }
             $calculatedPrice = floatval($price);
 
-            $pricePrecision = settingPrecision('rate', 4);
+            $pricePrecision = settingPrecision('rate_rounding_precision', 4, 4);
             $calculatedPrice = round($calculatedPrice, $pricePrecision);
 
             try {
@@ -2959,7 +3097,9 @@ if ($action == "get-service-add"):
 endif;
 
 if ($action == "get-services-add"):
-    $services     = $_POST["servicesList"];
+    $services     = $_POST["servicesList"] ?? [];
+    if (!is_array($services)) { $services = []; }
+    header('Content-Type: application/json; charset=utf-8');
     $provider_id  = $_POST["provider"];
     $smmapi       = new SMMApi();
     $provider     = $conn->prepare("SELECT * FROM service_api WHERE id=:id");
@@ -3053,7 +3193,7 @@ if ($action == "get-services-add"):
                 if ($detail["currency"] != abcus("id", $currency["site_currency"], "name")) {
                     $priceVal = $priceVal * abcus("name", $detail["currency"], "inverse_value");
                 }
-                $pricePrecision2 = settingPrecision('rate', 4);
+                $pricePrecision2 = settingPrecision('rate_rounding_precision', 4, 4);
                 $priceVal = round($priceVal, $pricePrecision2);
 
                 $insert = $conn->prepare("INSERT INTO services SET
@@ -3136,10 +3276,10 @@ if ($action == "get-services-add"):
                 pdo_exec_debug($insert, $params, 'get_services_add:insert:package11');
             endif;
         endforeach;
-        echo json_encode(["t" => "success", "m" => "İşlem başarılı", "s" => "success", "r" => site_url("admin/services"), "time" => 0]);
+        echo json_encode(["t" => "success", "m" => "Saved successfully", "s" => "success", "r" => site_url("admin/services"), "time" => 0]);
         exit;
     else:
-        echo json_encode(["t" => "error", "m" => "Lütfen eklemek istediğiniz en az 1 servisi seçin", "s" => "error"]);
+        echo json_encode(["t" => "error", "m" => "Please select at least one service to add.", "s" => "error"]);
         exit;
     endif;
 endif;
@@ -3154,6 +3294,13 @@ if (route(2) == "delete"):
         } elseif ($settings["guard_services_type"] == 1) {
             guardLogout();
         }
+        if (isset($_REQUEST['ajax'])) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'message' => 'Deletion blocked by the Guard security module.']);
+        } else {
+            header("Location:" . site_url("admin/services"));
+        }
+        exit();
     } else {
         $id = (int) route(3);
 
@@ -3171,7 +3318,7 @@ if (route(2) == "delete"):
             $disabledMessage = "Service is referenced by orders and was disabled instead of deleted.";
             if (isset($_REQUEST['ajax'])) {
                 header('Content-Type: application/json');
-                echo json_encode(['success' => true, 'message' => $disabledMessage]);
+                echo json_encode(['success' => true, 'message' => $disabledMessage, 'disabled' => true]);
                 exit();
             }
             $_SESSION["client"]["data"]["success"] = 1;
@@ -3194,6 +3341,7 @@ if (route(2) == "delete"):
             $delete->execute(array("id" => $id));
 
             $conn->commit();
+            logServiceUpdate($conn, $id, "", "deleted");
         } catch (Throwable $e) {
             try { if ($conn->inTransaction()) { $conn->rollBack(); } } catch (Throwable $er2) {}
             error_log("[services] delete failed for service_id=$id: " . $e->getMessage());
@@ -3309,13 +3457,13 @@ if ($action == "upload-category-icon"):
             if (!mkdir($targetDir, 0755, true)) {
                 $parentDir = dirname($targetDir);
                 if (!is_writable($parentDir)) {
-                    throw new RuntimeException('Cannot create upload directory. Parent directory (' . htmlspecialchars($parentDir) . ') is not writable.');
+                    throw new RuntimeException('Cannot create upload directory.');
                 }
-                throw new RuntimeException('Failed to create upload directory: ' . htmlspecialchars($targetDir));
+                throw new RuntimeException('Failed to create upload directory.');
             }
         }
         if (!is_writable($targetDir)) {
-            throw new RuntimeException('Upload directory is not writable: ' . htmlspecialchars($targetDir));
+            throw new RuntimeException('Upload directory is not writable.');
         }
         if (!isset($_FILES['file'])) {
             throw new RuntimeException('No file uploaded.');
@@ -3336,20 +3484,14 @@ if ($action == "upload-category-icon"):
             throw new RuntimeException('File too large (max 512 KB).');
         }
         $allowed = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/gif' => 'gif'];
-        $ext = null;
-        if (class_exists('finfo')) {
-            $finfo = new finfo(FILEINFO_MIME_TYPE);
-            $mime = $finfo->file($f['tmp_name']);
-            if (isset($allowed[$mime])) $ext = $allowed[$mime];
+        if (!class_exists('finfo')) {
+            throw new RuntimeException('Server cannot verify image type (fileinfo extension missing).');
         }
-        if ($ext === null) {
-            $name = strtolower($f['name'] ?? '');
-            if (preg_match('/\.(png|jpe?g|gif)$/', $name, $m)) {
-                $ext = ($m[1] === 'jpeg') ? 'jpg' : $m[1];
-            }
-        }
-        if ($ext === null) {
-            throw new RuntimeException('Only PNG/JPG/GIF allowed.');
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file($f['tmp_name']);
+        $ext = $allowed[$mime] ?? null;
+        if ($ext === null || @getimagesize($f['tmp_name']) === false) {
+            throw new RuntimeException('Only PNG/JPG/GIF images are allowed.');
         }
         $slug = bin2hex(random_bytes(8));
         $filename = $slug . '.' . $ext;
@@ -3357,12 +3499,7 @@ if ($action == "upload-category-icon"):
         if (!move_uploaded_file($f['tmp_name'], $path)) {
             throw new RuntimeException('Failed to save file.');
         }
-        $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'] ?? '';
-        if ($host === '') {
-            throw new RuntimeException('Cannot determine host.');
-        }
-        $url = $scheme . '://' . $host . '/uploads/category-icons/' . rawurlencode($filename);
+        $url = rtrim(site_url(), '/') . '/uploads/category-icons/' . rawurlencode($filename);
 
         // Save to files table
         $stmt = $conn->prepare("INSERT INTO files (link, `date`) VALUES (:link, :date)");
@@ -3371,7 +3508,7 @@ if ($action == "upload-category-icon"):
         echo json_encode(['ok' => true, 'url' => $url]);
     } catch (Throwable $e) {
         error_log('Upload script error: ' . $e->getMessage());
-        echo json_encode(['ok' => false, 'msg' => $e->getMessage()]);
+        echo json_encode(['ok' => false, 'msg' => ($e instanceof RuntimeException) ? $e->getMessage() : 'Upload failed.']);
     }
     exit;
 endif;
@@ -3392,70 +3529,4 @@ if ($action == "list-category-icons"):
         echo json_encode(['files' => [], 'error' => $e->getMessage()]);
     }
     exit;
-endif;
-
-if ($action == "new-category"):
-    if ($_POST):
-        $name = $_POST["name"];
-        $category_icon = $_POST["category_icon"] ?? null;
-        $category_position = $_POST["category_position"] ?? "Bottom";
-
-        if (empty($name)):
-            $error = 1; $errorText = "Kategori adı boş olamaz"; $icon = "error";
-        else:
-            try {
-                $line = 1; // Default line
-                switch ($category_position) {
-                    case "Top":
-                        $top_row = $conn->query("SELECT category_line FROM categories ORDER BY category_line ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-                        $line = $top_row ? $top_row["category_line"] - 1 : 0;
-                        break;
-                    case "Bottom":
-                        $bottom_row = $conn->query("SELECT category_line FROM categories ORDER BY category_line DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-                        $line = $bottom_row ? $bottom_row["category_line"] + 1 : 1;
-                        break;
-                    // You can add a case for "Other" if you want to handle it differently.
-                    // For now, it will default to the bottom.
-                }
-
-                $conn->beginTransaction();
-
-                $insert = $conn->prepare("INSERT INTO categories SET
-                    category_name=:name,
-                    category_icon=:category_icon,
-                    name_lang=:name_lang,
-                    category_line=:line,
-                    category_type=:category_type,
-                    category_secret=:category_secret,
-                    category_position=:category_position
-                ");
-
-                $insert = $insert->execute(array(
-                    "name" => $name,
-                    "category_icon" => $category_icon,
-                    "name_lang" => $name,
-                    "line" => $line,
-                    "category_type" => "2",
-                    "category_secret" => "2",
-                    "category_position" => $category_position
-                ));
-
-                if ($insert):
-                    $conn->commit();
-                    unset($_SESSION["data"]);
-                    $error = 1; $errorText = "İşlem başarılı"; $icon = "success";
-                    $referrer = site_url("admin/services");
-                else:
-                    $conn->rollBack();
-                    $error = 1; $errorText = "İşlem başarısız"; $icon = "error";
-                endif;
-            } catch (PDOException $e) {
-                $conn->rollBack();
-                // You can log the error message for debugging: error_log($e->getMessage());
-                $error = 1; $errorText = "A database error occurred."; $icon = "error";
-            }
-        endif;
-        echo json_encode(["t" => $icon, "m" => $errorText, "s" => $icon, "r" => $referrer ?? null]);
-        exit;
-    endif;
 endif;

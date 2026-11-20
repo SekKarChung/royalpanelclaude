@@ -239,7 +239,7 @@ if (!empty($_SESSION["client"]["data"])):
     unset($_SESSION["client"]);
 endif;
 
-$menuList = ["General" => "general", "Providers" => "providers", "Payment methods" => "payment-methods", "Modules" => "modules", "Integrations" => "integrations", "Notifications" => "alert", "Bonuses" => "payment-bonuses","Fake Order" => "site_count","Currency"=>"currency","Auto Reply"=>"subject" ];
+$menuList = ["General" => "general", "Providers" => "providers", "Payment methods" => "payment-methods", "Modules" => "modules", "Integrations" => "integrations", "Notifications" => "alert", "Bonuses" => "payment-bonuses","Fake Order" => "site_count","Currency"=>"currency","Auto Reply"=>"subject", "Subscription Automation" => "subscription-automation" ];
 
 if (route(2) == "general"):
 
@@ -1473,6 +1473,59 @@ elseif (route(2) == "providers"):
             endif;
             echo json_encode(["status" => ($icon === "success" ? "success" : "error"), "m" => $errorText, "s" => $icon, "r" => $referrer, "time" => 0]);
             exit();
+        elseif (route(3) == "sync-details" && $_SERVER["REQUEST_METHOD"] === "POST"):
+            // Child panels: copy descriptions / average times from the main panel.
+            header("Content-Type: application/json; charset=utf-8");
+            if (!is_string($_SESSION["csrf_token"] ?? null) || !is_string($_POST["csrf_token"] ?? null) || !hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"])) {
+                echo json_encode(["status" => "error", "m" => "CSRF token is invalid."]);
+                exit();
+            }
+            if (!royalpanelIsChildPanel()) {
+                echo json_encode(["status" => "error", "m" => "Only available on a child panel."]);
+                exit();
+            }
+            try {
+                require_once PATH . "/core/lib/child_panel_tickets.php";
+                require_once PATH . "/core/lib/child_panel_service_import.php";
+                $mainProvider = childPanelTicketParentProvider($conn, royalpanelTenantParentUrl());
+                if ($mainProvider === null) {
+                    throw new RuntimeException("The main panel provider is missing.");
+                }
+                $wantDescriptions = !empty($_POST["descriptions"]);
+                $wantAverageTimes = !empty($_POST["average_times"]);
+                if (!$wantDescriptions && !$wantAverageTimes) {
+                    throw new DomainException("Choose what to import.");
+                }
+                $detailsApi = new SMMApi();
+                $detailsResponse = json_decode((string) json_encode($detailsApi->action(
+                    ["key" => $mainProvider["api_key"], "action" => "services", "average_time" => "1"],
+                    $mainProvider["api_url"],
+                )), true);
+                if (!is_array($detailsResponse) || isset($detailsResponse["error"]) || !array_is_list($detailsResponse)) {
+                    throw new RuntimeException("The main panel did not return its service list.");
+                }
+                $defaultLanguageRow = $conn->prepare("SELECT language_code FROM languages WHERE default_language = 1 LIMIT 1");
+                $defaultLanguageRow->execute();
+                $defaultLanguageCode = (string) ($defaultLanguageRow->fetchColumn() ?: ($settings["site_language"] ?? "en"));
+                $importStats = childPanelServiceImportApply(
+                    $conn,
+                    (int) $mainProvider["id"],
+                    childPanelServiceImportIndex($detailsResponse),
+                    $wantDescriptions,
+                    $wantAverageTimes,
+                    $defaultLanguageCode,
+                );
+                echo json_encode([
+                    "status" => "success",
+                    "m" => "Matched {$importStats["matched"]} services. Descriptions updated: {$importStats["descriptions"]}. Average times updated: {$importStats["average_times"]}.",
+                ]);
+            } catch (DomainException $e) {
+                echo json_encode(["status" => "error", "m" => $e->getMessage()]);
+            } catch (Throwable $e) {
+                Logger::error("Child panel service detail import failed", ["error" => $e->getMessage()], "app");
+                echo json_encode(["status" => "error", "m" => "Import failed. Please try again."]);
+            }
+            exit();
         elseif (!route(3)):
             // Generate CSRF token for the session if it doesn't exist
             if (empty($_SESSION["csrf_token"])) {
@@ -1642,6 +1695,131 @@ elseif (route(2) == "bank-accounts"):
     endif;
     if (route(5)):
         header("Location:" . site_url("admin/settings/bank-accounts"));
+    endif;
+elseif (route(2) == "subscription-automation"):
+    $titleAdmin = "Subscription Automation";
+    $access = !empty($user["access"]["subscriptions"]) || !empty($user["access"]["general_settings"]);
+    if ($access):
+        require_once PATH . '/core/lib/subscription_automation.php';
+        sa_load_dotenv();
+
+        $saBack = site_url("admin/settings/subscription-automation");
+        $saFlash = function (bool $ok, string $text) {
+            $_SESSION["sa_flash"] = ["ok" => $ok, "text" => $text];
+        };
+
+        if (($_SERVER["REQUEST_METHOD"] ?? "GET") === "POST") {
+            $csrfOk = is_string($_POST["csrf_token"] ?? null) && is_string($_SESSION["csrf_token"] ?? null)
+                && hash_equals($_SESSION["csrf_token"], $_POST["csrf_token"]);
+            if (!$csrfOk) {
+                $saFlash(false, "Invalid CSRF token. Please try again.");
+                header("Location:" . $saBack);
+                exit;
+            }
+            $saAction = (string) ($_POST["sa_action"] ?? "");
+            $saPlatform = (string) ($_POST["platform"] ?? "");
+            $saPlatformKnown = isset(sa_platforms()[$saPlatform]);
+
+            if ($saAction === "save") {
+                [$newCfg, $cfgErrors] = sa_sanitize_config($_POST);
+                if ($cfgErrors) {
+                    $saFlash(false, implode(" ", $cfgErrors));
+                } else {
+                    sa_update_state(function (array $st) use ($newCfg) {
+                        $st["config"] = $newCfg;
+                        return $st;
+                    });
+                    $saFlash(true, "Settings saved. The next cron run uses them.");
+                }
+            } elseif ($saAction === "upload_session" && in_array($saPlatform, sa_session_platforms(), true)) {
+                $file = $_FILES["session_file"] ?? null;
+                if (!$file || ($file["error"] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($file["tmp_name"])) {
+                    $saFlash(false, "Choose a session file to upload.");
+                } else {
+                    $problem = sa_store_session($saPlatform, (string) file_get_contents($file["tmp_name"]));
+                    $saFlash($problem === null, $problem ?? (sa_platforms()[$saPlatform]["label"] . " session saved."));
+                }
+            } elseif ($saAction === "delete_session" && in_array($saPlatform, sa_session_platforms(), true)) {
+                sa_delete_session($saPlatform);
+                $saFlash(true, sa_platforms()[$saPlatform]["label"] . " session removed.");
+            } elseif ($saAction === "resume" && $saPlatformKnown) {
+                sa_update_state(function (array $st) use ($saPlatform) {
+                    if (isset($st["health"][$saPlatform])) {
+                        $st["health"][$saPlatform]["paused_until"] = 0;
+                        $st["health"][$saPlatform]["consecutive_failures"] = 0;
+                    }
+                    return $st;
+                });
+                $saFlash(true, sa_platforms()[$saPlatform]["label"] . " resumed.");
+            } elseif ($saAction === "retry_sub") {
+                $subId = (int) ($_POST["order_id"] ?? 0);
+                $sel = $conn->prepare("SELECT order_extras FROM orders WHERE order_id = :id AND subscriptions_type = 2 AND subscriptions_status IN ('active','limit')");
+                $sel->execute(["id" => $subId]);
+                $row = $sel->fetch(PDO::FETCH_ASSOC);
+                $reset = 0;
+                if ($row) {
+                    // Drop the cron's empty-scrape counter so the retry starts with no back-off.
+                    $extras = preg_replace('/^__loc_empty=\d+\R?/', '', (string) $row["order_extras"]);
+                    $upd = $conn->prepare("UPDATE orders SET last_check = DATE_SUB(NOW(), INTERVAL 1 DAY), order_extras = :extras WHERE order_id = :id");
+                    $upd->execute(["extras" => $extras, "id" => $subId]);
+                    $reset = $upd->rowCount();
+                }
+                sa_update_state(function (array $st) use ($subId) {
+                    unset($st["subs"][(string) $subId]);
+                    return $st;
+                });
+                $saFlash($row !== false && $row !== null, $row ? "Subscription #$subId will be retried on the next cron run." : "Subscription #$subId is not active.");
+            } elseif ($saAction === "clear_alerts") {
+                sa_update_state(function (array $st) {
+                    $st["alerts"] = [];
+                    return $st;
+                });
+                $saFlash(true, "Alerts cleared.");
+            } elseif ($saAction === "test" && $saPlatformKnown) {
+                @set_time_limit(130);
+                $res = sa_run_test($saPlatform, trim((string) ($_POST["test_username"] ?? "")));
+                $_SESSION["sa_test"] = $res + ["platform" => $saPlatform, "username" => trim((string) ($_POST["test_username"] ?? ""))];
+                $saFlash($res["ok"], $res["ok"]
+                    ? "Test passed: {$res["posts"]} posts found in {$res["seconds"]}s."
+                    : "Test failed: " . $res["error"]);
+            } else {
+                $saFlash(false, "Unknown action.");
+            }
+            header("Location:" . $saBack);
+            exit;
+        }
+
+        $saState = sa_read_state();
+        $saCfg = sa_config($saState);
+        $saSessions = [];
+        foreach (sa_session_platforms() as $p) {
+            $saSessions[$p] = sa_session_info($p);
+        }
+        $saProblemSubs = [];
+        $saIds = array_map('intval', array_keys($saState["subs"]));
+        if ($saIds) {
+            $in = implode(",", array_fill(0, count($saIds), "?"));
+            $q = $conn->prepare("SELECT order_id, subscriptions_username, subscriptions_status FROM orders WHERE order_id IN ($in)");
+            $q->execute($saIds);
+            $byId = [];
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $byId[(int) $r["order_id"]] = $r;
+            }
+            foreach ($saState["subs"] as $id => $sub) {
+                $row = $byId[(int) $id] ?? null;
+                if ($row && in_array($row["subscriptions_status"], ["active", "limit"], true)) {
+                    $saProblemSubs[] = $sub + ["order_id" => (int) $id, "username" => $row["subscriptions_username"]];
+                }
+            }
+            usort($saProblemSubs, fn($a, $b) => $b["fails"] <=> $a["fails"]);
+        }
+        $saFlashData = $_SESSION["sa_flash"] ?? null;
+        $saTest = $_SESSION["sa_test"] ?? null;
+        unset($_SESSION["sa_flash"], $_SESSION["sa_test"]);
+        $saCronAge = (function () {
+            $log = PATH . '/logs/debug_cron_local_subs.log';
+            return is_file($log) ? (time() - filemtime($log)) : null;
+        })();
     endif;
 elseif (route(2) == "alert"):
     $titleAdmin = "Bildirimler";

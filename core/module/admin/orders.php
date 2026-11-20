@@ -9,6 +9,17 @@ endif;
 // GET parameters are already decoded by index.php manual parsing (Task 1 fix)
 // No additional decoding needed here.
 
+// "Created" filter defaults to the last 90 days. "all" (All time) disables it. Searches and
+// subscription / drip-feed drill-downs are not narrowed by the default.
+if (
+    (!isset($_GET["date_range_select"]) || $_GET["date_range_select"] === "") &&
+    !(isset($_GET["search_type"], $_GET["search"]) && $_GET["search"] !== "") &&
+    !isset($_GET["subscription"]) &&
+    !isset($_GET["dripfeed"])
+) {
+    $_GET["date_range_select"] = "last90";
+}
+
 $smmapi = new SMMApi();
 $fapi = new socialsmedia_api();
 
@@ -19,6 +30,283 @@ if (!function_exists('adminOrderProviderCurrencyFactor')) {
         return currencyConvertCodes($conn, 1.0, $providerCode, siteCurrencyCode());
     }
 }
+
+/*
+ * ==============================================
+ * Advanced order filters (filter chip bar)
+ * Created / Provider / Service / Mode / Profit / Charge / Source / Quantity / Fail reason
+ * Every value is cast or whitelisted before it is inlined into SQL, so these
+ * fragments never need bound parameters (avoids placeholder-name clashes with
+ * the search branches below).
+ * ==============================================
+ */
+function adminOrdersListParam(string $key): array
+{
+    if (!isset($_GET[$key])) {
+        return [];
+    }
+    $v = $_GET[$key];
+    if (!is_array($v)) {
+        $v = explode(",", (string) $v);
+    }
+    $out = [];
+    foreach ($v as $item) {
+        if (is_array($item)) {
+            continue;
+        }
+        $item = trim((string) $item);
+        if ($item !== "") {
+            $out[] = $item;
+        }
+    }
+    return array_values(array_unique($out));
+}
+
+function adminOrdersNumberParam(string $key): ?float
+{
+    if (!isset($_GET[$key]) || is_array($_GET[$key])) {
+        return null;
+    }
+    $raw = trim((string) $_GET[$key]);
+    if ($raw === "" || !is_numeric($raw)) {
+        return null;
+    }
+    $f = (float) $raw;
+    return is_finite($f) ? $f : null;
+}
+
+function adminOrdersSqlNumber(float $n): string
+{
+    return rtrim(rtrim(number_format($n, 8, ".", ""), "0"), ".") ?: "0";
+}
+
+/** Fail reason key => [label, LIKE patterns matched against the provider error text]. */
+function adminOrdersFailReasons(): array
+{
+    return [
+        "balance" => [
+            "Not enough provider balance",
+            ["%not enough%balance%", "%not enough%fund%", "%insufficient%balance%", "%insufficient%fund%", "%low balance%"],
+        ],
+        "api_key" => [
+            "Invalid provider API key",
+            ["%invalid%key%", "%incorrect%key%", "%wrong%key%", "%key%invalid%"],
+        ],
+        "min" => [
+            "Quantity below minimum allowed",
+            ["%less than min%", "%below min%", "%under min%", "%quantity%minimum%", "%min%quantity%"],
+        ],
+        "max" => [
+            "Quantity exceeds maximum allowed",
+            ["%more than max%", "%exceed%max%", "%above max%", "%greater than max%", "%quantity%maximum%"],
+        ],
+        "increment" => [
+            "Quantity does not match provider increment",
+            ["%increment%"],
+        ],
+        "duplicate" => [
+            "Link duplicate. Order with this link already in progress",
+            ["%duplicate%", "%already in progress%", "%active order%", "%same link%"],
+        ],
+    ];
+}
+
+function adminOrdersFailReasonSql(string $key): string
+{
+    $map = adminOrdersFailReasons();
+    if (!isset($map[$key])) {
+        return "1=0";
+    }
+    $hay = "LOWER(CONCAT(orders.order_error, ' ', orders.order_detail))";
+    $likes = [];
+    foreach ($map[$key][1] as $pattern) {
+        $likes[] = "$hay LIKE '$pattern'";
+    }
+    return "(" . adminOrdersFailHasErrorSql() . " AND (" . implode(" OR ", $likes) . "))";
+}
+
+function adminOrdersFailHasErrorSql(): string
+{
+    return "(orders.order_error NOT IN ('', '-') OR orders.order_detail LIKE '%\"error\"%')";
+}
+
+/** Order source => SQL condition. These replace the default dripfeed/subscription condition. */
+function adminOrdersSourceMap(): array
+{
+    return [
+        "site" => ["New order form", "(orders.order_where='site' AND orders.dripfeed='1' AND orders.subscriptions_type='1')"],
+        "api" => ["API", "(orders.order_where='api' AND orders.dripfeed='1' AND orders.subscriptions_type='1')"],
+        "subscription" => ["Subscription", "(orders.subscriptions_type='2')"],
+        "dripfeed" => ["Drip-feed", "(orders.dripfeed='2')"],
+    ];
+}
+
+function adminOrdersSourceSql(): string
+{
+    $map = adminOrdersSourceMap();
+    $parts = [];
+    foreach (adminOrdersListParam("source") as $key) {
+        if (isset($map[$key])) {
+            $parts[] = $map[$key][1];
+        }
+    }
+    return $parts ? "(" . implode(" OR ", $parts) . ")" : "";
+}
+
+/** Provider / profit / charge / quantity / fail-reason filters, as " AND ..." SQL. */
+function adminOrdersAdvancedFilters(): string
+{
+    $sql = "";
+
+    $providerIds = array_values(array_unique(array_filter(
+        array_map("intval", adminOrdersListParam("provider")),
+        fn($v) => $v > 0,
+    )));
+    if ($providerIds) {
+        $sql .= " AND orders.service_id IN (SELECT services.service_id FROM services WHERE services.service_api IN (" .
+            implode(",", $providerIds) . ")) ";
+    }
+
+    // Cost is stored in order_profit (see reports.php: profit = charge - SUM(order_profit)).
+    $profitExpr = "(COALESCE(orders.order_charge,0) - COALESCE(orders.order_profit,0))";
+    $min = adminOrdersNumberParam("profit_min");
+    $max = adminOrdersNumberParam("profit_max");
+    if ($min !== null) {
+        $sql .= " AND $profitExpr >= " . adminOrdersSqlNumber($min) . " ";
+    }
+    if ($max !== null) {
+        $sql .= " AND $profitExpr <= " . adminOrdersSqlNumber($max) . " ";
+    }
+    if (!empty($_GET["profit_neg"]) && $_GET["profit_neg"] !== "0") {
+        $sql .= " AND $profitExpr < 0 ";
+    }
+
+    foreach (["charge" => "orders.order_charge", "qty" => "orders.order_quantity"] as $param => $col) {
+        $min = adminOrdersNumberParam($param . "_min");
+        $max = adminOrdersNumberParam($param . "_max");
+        if ($min !== null) {
+            $sql .= " AND $col >= " . adminOrdersSqlNumber($min) . " ";
+        }
+        if ($max !== null) {
+            $sql .= " AND $col <= " . adminOrdersSqlNumber($max) . " ";
+        }
+    }
+
+    $failParts = [];
+    foreach (adminOrdersListParam("fail") as $key) {
+        if (isset(adminOrdersFailReasons()[$key])) {
+            $failParts[] = adminOrdersFailReasonSql($key);
+        }
+    }
+    if ($failParts) {
+        $sql .= " AND (" . implode(" OR ", $failParts) . ") ";
+    }
+
+    return $sql;
+}
+
+/** Date range SQL for the option counts: [sql, params]. */
+function adminOrdersCountDateSql(): array
+{
+    $range = $_GET["date_range_select"] ?? "";
+    $days = ["last7" => 7, "last30" => 30, "last90" => 90];
+    if (isset($days[$range])) {
+        return [" AND orders.order_create >= DATE_SUB(NOW(), INTERVAL " . $days[$range] . " DAY)", []];
+    }
+    if ($range === "lastYear") {
+        return [" AND orders.order_create >= DATE_SUB(NOW(), INTERVAL 1 YEAR)", []];
+    }
+    if ($range === "custom" && !empty($_GET["custom_date_range"])) {
+        $custom = urldecode(trim((string) $_GET["custom_date_range"]));
+        if (strpos($custom, " to ") !== false) {
+            [$s, $e] = array_map("trim", explode(" to ", $custom, 2));
+            if (strtotime($s) && strtotime($e)) {
+                if (strtotime($s) > strtotime($e)) {
+                    [$s, $e] = [$e, $s];
+                }
+                return [
+                    " AND orders.order_create >= :cs AND orders.order_create < DATE_ADD(:ce, INTERVAL 1 DAY)",
+                    [":cs" => $s, ":ce" => $e],
+                ];
+            }
+        }
+    }
+    return ["", []];
+}
+
+// Option lists + counts for the filter chips (Provider / Service / Mode / Source / Fail reason).
+if (route(2) == "filter_options"):
+    header("Content-Type: application/json; charset=utf-8");
+    header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+    [$optDateSql, $optDateParams] = adminOrdersCountDateSql();
+
+    $runCount = function (string $extraSql) use ($conn, $optDateSql, $optDateParams): int {
+        $st = $conn->prepare("SELECT COUNT(*) FROM orders WHERE 1=1 $optDateSql $extraSql");
+        $st->execute($optDateParams);
+        return (int) $st->fetchColumn();
+    };
+
+    // Providers (count orders by the provider their service is mapped to)
+    $provCounts = [];
+    $st = $conn->prepare(
+        "SELECT services.service_api AS pid, COUNT(*) AS c
+         FROM orders INNER JOIN services ON services.service_id = orders.service_id
+         WHERE services.service_api <> 0 $optDateSql
+         GROUP BY services.service_api",
+    );
+    $st->execute($optDateParams);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $provCounts[(int) $r["pid"]] = (int) $r["c"];
+    }
+    $providers = [];
+    foreach ($conn->query("SELECT id, api_name FROM service_api ORDER BY api_name ASC")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $providers[] = [
+            "id" => (int) $r["id"],
+            "name" => (string) $r["api_name"],
+            "count" => $provCounts[(int) $r["id"]] ?? 0,
+        ];
+    }
+
+    $services = [];
+    foreach ($conn->query("SELECT service_id, service_name, service_type FROM services ORDER BY service_id ASC")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $services[] = [
+            "id" => (int) $r["service_id"],
+            "name" => (string) $r["service_name"],
+            "disabled" => (string) $r["service_type"] === "1",
+        ];
+    }
+
+    $sources = [];
+    foreach (adminOrdersSourceMap() as $key => [$label, $cond]) {
+        $sources[] = ["key" => $key, "label" => $label, "count" => $runCount(" AND $cond")];
+    }
+
+    $failRows = [];
+    $failSelect = [];
+    foreach (adminOrdersFailReasons() as $key => [$label]) {
+        $failSelect[] = "SUM(CASE WHEN " . adminOrdersFailReasonSql($key) . " THEN 1 ELSE 0 END) AS `f_$key`";
+    }
+    $st = $conn->prepare(
+        "SELECT " . implode(",", $failSelect) . " FROM orders WHERE " . adminOrdersFailHasErrorSql() . " $optDateSql",
+    );
+    $st->execute($optDateParams);
+    $failCounts = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+    foreach (adminOrdersFailReasons() as $key => [$label]) {
+        $failRows[] = ["key" => $key, "label" => $label, "count" => (int) ($failCounts["f_$key"] ?? 0)];
+    }
+
+    echo json_encode([
+        "providers" => $providers,
+        "services" => $services,
+        "modes" => [
+            ["key" => "auto", "label" => "Auto", "count" => $runCount(" AND orders.order_api > 0 AND orders.api_serviceid > 0")],
+            ["key" => "manuel", "label" => "Manual", "count" => $runCount(" AND orders.order_api = 0 AND orders.api_serviceid = 0")],
+        ],
+        "sources" => $sources,
+        "fail" => $failRows,
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit();
+endif;
 
 // Handle service counter dropdown requests
 // In your orders.php controller where you handle the counter endpoint
@@ -36,9 +324,11 @@ if (route(2) == "counter"):
         $_GET["date_range_select"] !== ""
     ) {
         $range = $_GET["date_range_select"];
-        if ($range === "last90") {
+        if (in_array($range, ["last7", "last30", "last90"], true)) {
             $dateFilterSQL .=
-                " AND orders.order_create >= DATE_SUB(NOW(), INTERVAL 90 DAY)";
+                " AND orders.order_create >= DATE_SUB(NOW(), INTERVAL " .
+                (int) substr($range, 4) .
+                " DAY)";
         } elseif ($range === "lastYear") {
             $dateFilterSQL .=
                 " AND orders.order_create >= DATE_SUB(NOW(), INTERVAL 1 YEAR)";
@@ -259,6 +549,13 @@ $isSearchActive =
 // Build the default condition string to be used in queries.
 $defaultCondition = "orders.dripfeed='{$dripfeedParam}' AND orders.subscriptions_type='{$subParam}'";
 
+// "Source" filter chip: an explicit source selection replaces the default
+// dripfeed/subscription condition (so Subscription / Drip-feed parents can be listed).
+$sourceFilterSql = adminOrdersSourceSql();
+if ($sourceFilterSql !== "") {
+    $defaultCondition = $sourceFilterSql;
+}
+
 // If user is searching, do not force the default dripfeed/subscription filter
 $defaultConditionEffective = $isSearchActive ? "1=1" : $defaultCondition;
 
@@ -298,10 +595,12 @@ $mainDateParams = [];
 // Apply date filters regardless of search
 if (isset($_GET["date_range_select"]) && $_GET["date_range_select"] !== "") {
     $range = $_GET["date_range_select"];
-    if ($range === "last90") {
-        // Orders created within the last 90 days
+    if (in_array($range, ["last7", "last30", "last90"], true)) {
+        // Orders created within the last 7 / 30 / 90 days
         $defaultConditionEffective .=
-            " AND orders.order_create >= DATE_SUB(NOW(), INTERVAL 90 DAY)";
+            " AND orders.order_create >= DATE_SUB(NOW(), INTERVAL " .
+            (int) substr($range, 4) .
+            " DAY)";
     } elseif ($range === "lastYear") {
         // Orders created within the last year
         $defaultConditionEffective .=
@@ -376,6 +675,21 @@ function buildOrdersSearchLink(array $overrides = []): string
     // Preserve mode filter
     if (!empty($_GET['mode'])) {
         $parts[] = 'mode=' . urlencode($_GET['mode']);
+    }
+
+    if (!empty($_GET['per_page']) && !is_array($_GET['per_page'])) {
+        $parts[] = 'per_page=' . urlencode($_GET['per_page']);
+    }
+    // Preserve filter-chip params (arrays and scalars)
+    foreach (['provider', 'service_id', 'source', 'fail'] as $arrKey) {
+        foreach (adminOrdersListParam($arrKey) as $item) {
+            $parts[] = $arrKey . '[]=' . urlencode($item);
+        }
+    }
+    foreach (['profit_min', 'profit_max', 'profit_neg', 'charge_min', 'charge_max', 'qty_min', 'qty_max'] as $numKey) {
+        if (isset($_GET[$numKey]) && !is_array($_GET[$numKey]) && $_GET[$numKey] !== '') {
+            $parts[] = $numKey . '=' . urlencode($_GET[$numKey]);
+        }
     }
 
     // Preserve service filter
@@ -498,6 +812,9 @@ function buildModeServiceFilters($conn, $selectedServices)
         $filterSql .= $svcSql;
         $filterParams = array_merge($filterParams, $svcParams);
     }
+
+    // Provider / profit / charge / quantity / fail-reason chips (inlined, validated SQL)
+    $filterSql .= adminOrdersAdvancedFilters();
 
     return [$filterSql, $filterParams];
 }
@@ -1079,16 +1396,8 @@ if (isset($_GET["search_type"], $_GET["search"]) && $_GET["search"] !== "") {
         $mainDateParams ?? [],
     );
 } elseif ($status != "all") {
-    if (isset($_GET["mode"]) && $_GET["mode"] == "manuel") {
-        $search_link = "?mode=" . $_GET["mode"];
-    } elseif (isset($_GET["mode"]) && $_GET["mode"] == "auto") {
-        $search_link = "?mode=" . $_GET["mode"];
-    } elseif (!empty($selectedServices)) {
-        $pairs = array_map(function ($v) {
-            return "service_id[]=" . (int) $v;
-        }, $selectedServices);
-        $search_link = "?" . implode("&", $pairs);
-    }
+    // $search_link is rebuilt from the full query string below so every active
+    // filter chip survives pagination.
 
     [$modeServiceSql, $modeServiceParams] = buildModeServiceFilters(
         $conn,
@@ -1109,16 +1418,8 @@ if (isset($_GET["search_type"], $_GET["search"]) && $_GET["search"] !== "") {
     $count->execute($badgeParams);
     $count = (int) $count->fetchColumn();
 } elseif ($status == "all") {
-    if (isset($_GET["mode"]) && $_GET["mode"] == "manuel") {
-        $search_link = "?mode=" . $_GET["mode"];
-    } elseif (isset($_GET["mode"]) && $_GET["mode"] == "auto") {
-        $search_link = "?mode=" . $_GET["mode"];
-    } elseif (!empty($selectedServices)) {
-        $pairs = array_map(function ($v) {
-            return "service_id[]=" . (int) $v;
-        }, $selectedServices);
-        $search_link = "?" . implode("&", $pairs);
-    }
+    // $search_link is rebuilt from the full query string below so every active
+    // filter chip survives pagination.
 
     [$modeServiceSql, $modeServiceParams] = buildModeServiceFilters(
         $conn,
@@ -1153,7 +1454,9 @@ if (!isset($search_link) || $search_link === "") {
     }
 }
 
-$to = 100;
+$to = isset($_GET["per_page"]) && in_array((int) $_GET["per_page"], [100, 200, 500, 1000], true)
+    ? (int) $_GET["per_page"]
+    : 100;
 $pageCount = ceil($count / $to);
 if ($page > $pageCount) {
     $page = 1;
@@ -1169,7 +1472,7 @@ $paginationArr = [
 // Then later in your query:
 // S-RT-03: history survives a deleted/disabled service — fall back to a stable label.
 $finalSQL =
-    "SELECT \n    orders.*, \n    clients.*, \n    services.*, \n    COALESCE(services.service_name, CONCAT('Service #', orders.service_id)) AS service_name, \n    service_api.api_name, \n    " .
+    "SELECT \n    orders.*, \n    clients.*, \n    services.*, \n    COALESCE(services.service_name, CONCAT('Service #', orders.service_id)) AS service_name, \n    service_api.api_name, \n    (SELECT COUNT(*) FROM tasks WHERE tasks.task_type = 1 AND tasks.task_status = 'pending' AND tasks.order_id = orders.order_id) AS cancel_requested, \n    (SELECT COUNT(*) FROM refill_status WHERE refill_status.order_id = orders.order_id AND LOWER(refill_status.refill_status) IN ('pending','refilling','inprogress')) AS refill_requested, \n    " .
     effectiveStatusCaseSql() .
     " AS effective_status \n  FROM orders \n  INNER JOIN clients ON clients.client_id = orders.client_id \n  LEFT JOIN services ON services.service_id = orders.service_id \n  LEFT JOIN service_api ON service_api.id = services.service_api \n  $search \n  ORDER BY orders.order_id DESC \n  LIMIT $where, $to";
 
@@ -1309,6 +1612,10 @@ if ($_POST):
         "order_complete",
         "order_inprogress",
         "order_processing",
+        "order_pending",
+        "order_refill_disable",
+        "order_refill_enable",
+        "order_sync",
         "order_resend",
     ], true)):
 
@@ -1381,93 +1688,6 @@ if ($_POST):
         exit();
     endif;
 
-    // AJAX bulk start-count update (displayed start count only, no provider call)
-    if (route(2) == "bulk_start_count"):
-        $ids = $_POST["ids"] ?? [];
-        $startRaw = $_POST["start_count"] ?? null;
-        if (!is_array($ids)) {
-            $ids = [];
-        }
-        $ids = array_values(
-            array_filter(array_map("intval", $ids), function ($id) {
-                return $id > 0;
-            }),
-        );
-        if (empty($ids)) {
-            echo json_encode([
-                "success" => false,
-                "message" => "No orders selected.",
-            ]);
-            exit();
-        }
-        // Only a plain decimal integer is accepted: is_numeric() also passes
-        // scientific notation ("1e999"), which cast to (int) 0 and stored silently.
-        $startCanon = is_int($startRaw) ? (string) $startRaw : trim((string) $startRaw);
-        if (
-            $startRaw === null ||
-            $startRaw === "" ||
-            !preg_match("/^\d{1,10}$/", $startCanon) ||
-            (int) $startCanon > 2147483647
-        ) {
-            echo json_encode([
-                "success" => false,
-                "message" => "Enter a whole number of 0 or more for the start count.",
-            ]);
-            exit();
-        }
-        $startCount = (int) $startCanon;
-        $placeholders = implode(",", array_fill(0, count($ids), "?"));
-        $update = $conn->prepare(
-            "UPDATE orders
-             SET order_start = ?
-             WHERE order_id IN ($placeholders)
-               AND order_status != 'canceled'",
-        );
-        $updated = false;
-        try {
-            $updated = $update->execute(
-                array_merge([$startCount], $ids),
-            );
-        } catch (Throwable $bulkStartError) {
-            error_log(
-                "[admin:orders] bulk start count failed: " .
-                    $bulkStartError->getMessage(),
-            );
-        }
-        $updatedCount = $updated ? $update->rowCount() : 0;
-        if ($updated && $updatedCount > 0) {
-            try {
-                $auditStmt = $conn->prepare(
-                    "INSERT INTO admin_logs (admin_id, action, detail, ip_address)
-                     VALUES (:aid, 'bulk_update_start_count', :detail, :ip)",
-                );
-                $auditStmt->execute([
-                    "aid" => (int) $user["client_id"],
-                    "detail" =>
-                        "Set start count to {$startCount} for {$updatedCount} order(s): " .
-                        implode(",", array_slice($ids, 0, 200)),
-                    "ip" => GetIP(),
-                ]);
-            } catch (Throwable $auditError) {
-                error_log(
-                    "[admin:orders] bulk start count audit failed: " .
-                        $auditError->getMessage(),
-                );
-            }
-        }
-        echo json_encode([
-            "success" => (bool) $updated,
-            "updated" => $updatedCount,
-            "start_count" => $startCount,
-            "message" => !$updated
-                ? "The start count could not be updated."
-                : ($updatedCount > 0
-                    ? "Start count updated for {$updatedCount} order(s)."
-                    : "No active orders were updated (canceled orders are skipped)."),
-        ]);
-        exit();
-    endif;
-
     // AJAX bulk cancel & refund
     if (route(2) == "bulk_cancel"):
         $ids = $_POST["ids"] ?? [];
@@ -1491,6 +1711,10 @@ if ($_POST):
                 }
                 // BUG 15 FIX: Skip already-canceled orders to prevent double refund
                 if ($order["order_status"] == "canceled") {
+                    continue;
+                }
+                // Delivered orders must not be refunded in full.
+                if ($order["order_status"] == "completed") {
                     continue;
                 }
                 // Drop the provider linkage too, so cron cannot poll or complete an
@@ -1559,6 +1783,239 @@ if ($_POST):
             }
         }
         echo json_encode(["success" => true]);
+        exit();
+    endif;
+
+    // AJAX bulk "Request refill" / "Request cancel": forwards the request to the
+    // provider API for orders whose service has refill / cancel enabled.
+    if (route(2) == "bulk_request_refill" || route(2) == "bulk_request_cancel"):
+        $isRefillRequest = route(2) == "bulk_request_refill";
+        $ids = $_POST["ids"] ?? [];
+        if (!is_array($ids)) {
+            $ids = [];
+        }
+        $ids = array_slice(
+            array_values(array_unique(array_filter(array_map("intval", $ids), fn($id) => $id > 0))),
+            0,
+            200,
+        );
+        if (empty($ids)) {
+            echo json_encode(["success" => false, "message" => "No orders selected."]);
+            exit();
+        }
+        @set_time_limit(300);
+
+        $reqSent = 0;
+        $reqSkipped = 0;
+        $reqFailed = 0;
+        $reqDetails = [];
+        $addDetail = function (int $oid, string $msg) use (&$reqDetails) {
+            if (count($reqDetails) < 25) {
+                $reqDetails[] = "#{$oid}: {$msg}";
+            }
+        };
+
+        $orderStmt = $conn->prepare(
+            "SELECT o.*, s.service_name, s.refill_type, s.cancel_type, sa.api_key, sa.api_url
+             FROM orders o
+             LEFT JOIN services s ON s.service_id = o.service_id
+             LEFT JOIN service_api sa ON sa.id = o.order_api
+             WHERE o.order_id = :id
+             LIMIT 1",
+        );
+
+        foreach ($ids as $oid) {
+            $orderStmt->execute(["id" => $oid]);
+            $o = $orderStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$o) {
+                $reqSkipped++;
+                $addDetail($oid, "order not found");
+                continue;
+            }
+            if (
+                empty($o["api_key"]) ||
+                empty($o["api_url"]) ||
+                (int) $o["api_orderid"] <= 0 ||
+                (int) $o["order_api"] <= 0
+            ) {
+                $reqSkipped++;
+                $addDetail($oid, "not sent to a provider (manual or not yet submitted)");
+                continue;
+            }
+            if ($o["order_status"] === "canceled") {
+                $reqSkipped++;
+                $addDetail($oid, "order is already canceled");
+                continue;
+            }
+            if ($isRefillRequest && (int) $o["refill_type"] !== 2) {
+                $reqSkipped++;
+                $addDetail($oid, "refill is not enabled for this service");
+                continue;
+            }
+            if ($isRefillRequest && adminOrderRefillDisabled($o)) {
+                $reqSkipped++;
+                $addDetail($oid, "refill was disabled for this order");
+                continue;
+            }
+            if (
+                !$isRefillRequest &&
+                (
+                    (int) $o["cancel_type"] !== 2 ||
+                    !in_array($o["order_status"], ["pending", "processing", "inprogress"], true) ||
+                    $o["order_detail"] === "cronpending"
+                )
+            ) {
+                $reqSkipped++;
+                $addDetail($oid, "cancel is not enabled for this service or the order status does not allow it");
+                continue;
+            }
+
+            // Serialize per order so a double click cannot send the request twice.
+            $lockName = ($isRefillRequest ? "admin:request_refill:" : "admin:request_cancel:") . $oid;
+            $locked = (int) $conn
+                ->query("SELECT GET_LOCK(" . $conn->quote($lockName) . ", 5)")
+                ->fetchColumn();
+            if ($locked !== 1) {
+                $reqSkipped++;
+                $addDetail($oid, "another request is already running for this order");
+                continue;
+            }
+
+            try {
+                if ($isRefillRequest) {
+                    $dup = $conn->prepare(
+                        "SELECT 1 FROM refill_status
+                         WHERE order_id = :oid AND LOWER(refill_status) IN ('pending','refilling','inprogress')
+                         LIMIT 1",
+                    );
+                    $dup->execute(["oid" => $oid]);
+                    if ($dup->fetchColumn()) {
+                        $reqSkipped++;
+                        $addDetail($oid, "a refill is already in progress");
+                        continue;
+                    }
+                } else {
+                    $dup = $conn->prepare(
+                        "SELECT 1 FROM tasks WHERE task_type = 1 AND task_status = 'pending' AND order_id = :oid LIMIT 1",
+                    );
+                    $dup->execute(["oid" => $oid]);
+                    if ($dup->fetchColumn()) {
+                        $reqSkipped++;
+                        $addDetail($oid, "a cancel request is already pending");
+                        continue;
+                    }
+                }
+
+                $providerRes = $smmapi->action(
+                    [
+                        "key" => $o["api_key"],
+                        "action" => $isRefillRequest ? "refill" : "cancel",
+                        "order" => $o["api_orderid"],
+                    ],
+                    $o["api_url"],
+                );
+
+                // Normalise: single object, or the v2 list form [{order, cancel|refill}]
+                $first = $providerRes;
+                if (is_array($providerRes)) {
+                    $first = isset($providerRes[0]) ? $providerRes[0] : (object) $providerRes;
+                }
+                if (is_array($first)) {
+                    $first = (object) $first;
+                }
+                $providerError = null;
+                if (is_object($first)) {
+                    if (isset($first->error) && $first->error !== "" && $first->error !== false) {
+                        $providerError = is_scalar($first->error) ? (string) $first->error : json_encode($first->error);
+                    } else {
+                        $inner = $isRefillRequest ? ($first->refill ?? null) : ($first->cancel ?? null);
+                        if (is_object($inner) && isset($inner->error)) {
+                            $providerError = (string) $inner->error;
+                        } elseif (is_array($inner) && isset($inner["error"])) {
+                            $providerError = (string) $inner["error"];
+                        } elseif ($isRefillRequest && ($inner === null || $inner === false || $inner === "")) {
+                            $providerError = "unexpected provider response";
+                        }
+                    }
+                } else {
+                    $providerError = "unexpected provider response";
+                }
+
+                if ($providerError !== null) {
+                    $reqFailed++;
+                    $addDetail($oid, "provider said: " . mb_substr($providerError, 0, 160));
+                    continue;
+                }
+
+                $now = date("Y-m-d H:i:s");
+                if ($isRefillRequest) {
+                    $refillId = is_scalar($first->refill ?? null) ? (string) $first->refill : null;
+                    $ins = $conn->prepare(
+                        "INSERT INTO refill_status
+                            (client_id, order_id, refill_apiid, order_apiid, refill_status, creation_date, ending_date, order_url, service_name)
+                         VALUES
+                            (:cid, :oid, :rid, :oapi, 'Pending', :cd, :ed, :url, :sname)",
+                    );
+                    $ins->execute([
+                        "cid" => $o["client_id"],
+                        "oid" => $oid,
+                        "rid" => $refillId,
+                        "oapi" => $o["api_orderid"],
+                        "cd" => $now,
+                        "ed" => date("Y-m-d H:i:s", time() + (defined("ORDERS_REFILL_COOLDOWN_SECONDS") ? ORDERS_REFILL_COOLDOWN_SECONDS : 86400)),
+                        "url" => $o["order_url"],
+                        "sname" => $o["service_name"],
+                    ]);
+                } else {
+                    $ins = $conn->prepare(
+                        "INSERT INTO tasks (client_id, order_id, service_id, task_type, task_date, res, service_mode)
+                         VALUES (:cid, :oid, :sid, 1, :td, :res, 'automatic')",
+                    );
+                    $ins->execute([
+                        "cid" => $o["client_id"],
+                        "oid" => $oid,
+                        "sid" => $o["service_id"],
+                        "td" => $now,
+                        "res" => json_encode($providerRes),
+                    ]);
+                }
+                $reqSent++;
+            } catch (Throwable $requestError) {
+                $reqFailed++;
+                $addDetail($oid, "request failed");
+                error_log("[admin:orders] " . route(2) . " #{$oid} failed: " . $requestError->getMessage());
+            } finally {
+                $conn->exec("SELECT RELEASE_LOCK(" . $conn->quote($lockName) . ")");
+            }
+        }
+
+        if ($reqSent > 0) {
+            try {
+                $auditStmt = $conn->prepare(
+                    "INSERT INTO admin_logs (admin_id, action, detail, ip_address)
+                     VALUES (:aid, :action, :detail, :ip)",
+                );
+                $auditStmt->execute([
+                    "aid" => (int) $user["client_id"],
+                    "action" => $isRefillRequest ? "bulk_request_refill" : "bulk_request_cancel",
+                    "detail" => ($isRefillRequest ? "Refill" : "Cancel") .
+                        " requested at provider for {$reqSent} order(s): " . implode(",", array_slice($ids, 0, 200)),
+                    "ip" => GetIP(),
+                ]);
+            } catch (Throwable $auditError) {
+                error_log("[admin:orders] bulk request audit failed: " . $auditError->getMessage());
+            }
+        }
+
+        $noun = $isRefillRequest ? "refill" : "cancel";
+        echo json_encode([
+            "success" => $reqSent > 0 || ($reqFailed === 0 && $reqSkipped === 0),
+            "sent" => $reqSent,
+            "skipped" => $reqSkipped,
+            "failed" => $reqFailed,
+            "details" => $reqDetails,
+            "message" => "Provider {$noun} request sent for {$reqSent} order(s); {$reqSkipped} skipped, {$reqFailed} failed.",
+        ]);
         exit();
     endif;
 
@@ -1729,6 +2186,75 @@ if ($_POST):
             "success" => true,
             "message" => "Resent: $resend_ok, Failed: $resend_fail",
         ]);
+        exit();
+    endif;
+
+    // Admin-written reason shown to the client on a canceled order (stored in order_extras JSON).
+    if (route(2) == "set_cancel_reason"):
+        $id = (int) route(3);
+        $reason = trim((string) ($_POST["cancel_reason"] ?? ""));
+        $reason = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $reason);
+        if (mb_strlen($reason) > 255) {
+            echo json_encode(["t" => "error", "m" => "The cancel reason can be at most 255 characters.", "s" => "error", "success" => false]);
+            exit();
+        }
+        $q = $conn->prepare("SELECT order_status, order_extras FROM orders WHERE order_id = :id");
+        $q->execute(["id" => $id]);
+        $row = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$row || $row["order_status"] !== "canceled") {
+            echo json_encode(["t" => "error", "m" => "Cancel reason can only be set on a canceled order.", "s" => "error", "success" => false]);
+            exit();
+        }
+        $raw = trim((string) $row["order_extras"]);
+        $arr = $raw === "" ? [] : json_decode($raw, true);
+        if (!is_array($arr)) {
+            echo json_encode(["t" => "error", "m" => "This order's extra data cannot hold a cancel reason.", "s" => "error", "success" => false]);
+            exit();
+        }
+        if ($reason === "") {
+            unset($arr["cancel_reason"]);
+        } else {
+            $arr["cancel_reason"] = $reason;
+        }
+        $conn->prepare("UPDATE orders SET order_extras = :x WHERE order_id = :id")
+            ->execute(["x" => $arr ? json_encode($arr, JSON_UNESCAPED_UNICODE) : "", "id" => $id]);
+        try {
+            $conn->prepare("INSERT INTO admin_logs (admin_id, action, detail, ip_address) VALUES (:aid, 'set_cancel_reason', :detail, :ip)")
+                ->execute(["aid" => (int) $user["client_id"], "detail" => "Cancel reason on order #{$id}: " . ($reason === "" ? "(cleared)" : $reason), "ip" => GetIP()]);
+        } catch (Throwable $e) {
+            error_log("[admin:orders] cancel reason audit failed: " . $e->getMessage());
+        }
+        echo json_encode(["success" => true, "order_id" => $id]);
+        exit();
+    endif;
+
+    // Single-order "Set start count" (modal form). Only the displayed start count is changed.
+    if (route(2) == "set_start_count"):
+        $id = (int) route(3);
+        $raw = trim((string) ($_POST["start_count"] ?? ""));
+        if ($id <= 0 || !preg_match('/^\d{1,10}$/', $raw) || (int) $raw > 2147483647) {
+            echo json_encode(["t" => "error", "m" => "Enter a whole number of 0 or more for the start count.", "s" => "error", "success" => false]);
+            exit();
+        }
+        $startCount = (int) $raw;
+        $upd = $conn->prepare("UPDATE orders SET order_start = :s WHERE order_id = :id");
+        $upd->execute(["s" => $startCount, "id" => $id]);
+        $chk = $conn->prepare("SELECT order_start FROM orders WHERE order_id = :id");
+        $chk->execute(["id" => $id]);
+        $now = $chk->fetchColumn();
+        if ($now === false || (int) $now !== $startCount) {
+            echo json_encode(["t" => "error", "m" => "The start count could not be updated (order not found).", "s" => "error", "success" => false]);
+            exit();
+        }
+        if ($upd->rowCount() > 0) {
+            try {
+                $conn->prepare("INSERT INTO admin_logs (admin_id, action, detail, ip_address) VALUES (:aid, 'update_start_count', :detail, :ip)")
+                    ->execute(["aid" => (int) $user["client_id"], "detail" => "Set start count to {$startCount} on order #{$id}", "ip" => GetIP()]);
+            } catch (Throwable $e) {
+                error_log("[admin:orders] start count audit failed: " . $e->getMessage());
+            }
+        }
+        echo json_encode(["success" => true, "order_id" => $id, "new_start_count" => (string) $startCount]);
         exit();
     endif;
 
@@ -1927,7 +2453,7 @@ if ($_POST):
                     continue;
                 endif;
                 // Idempotency guard: a canceled order has already been refunded.
-                if ($order["order_status"] == "canceled"):
+                if (in_array($order["order_status"], ["canceled", "completed"], true)):
                     $conn->rollBack();
                     continue;
                 endif;
@@ -2120,6 +2646,10 @@ if (
         "order_complete",
         "order_inprogress",
         "order_processing",
+        "order_pending",
+        "order_refill_disable",
+        "order_refill_enable",
+        "order_sync",
         "order_resend",
     ], true)
 ) {
@@ -2156,12 +2686,13 @@ if (route(2) == "order_cancel"):
     $order->execute(["id" => $id]);
     $order = $order->fetch(PDO::FETCH_ASSOC);
 
-    // BUG 15 FIX: Prevent double refund — skip if already canceled or partial
-    if (!$order || $order["order_status"] == "canceled" || $order["order_status"] == "partial") {
+    // Prevent double refund: skip if already canceled. A partial order's order_charge was
+    // already reduced by the partial refund, so cancelling refunds only what is left.
+    if (!$order || in_array($order["order_status"], ["canceled", "completed"], true)) {
         $conn->rollBack();
         echo json_encode([
             "success" => false,
-            "message" => "Order already canceled/partial or not found",
+            "message" => "Order already canceled, completed, or not found",
         ]);
         exit();
     }
@@ -2273,6 +2804,38 @@ elseif (route(2) == "order_complete"):
         "new_dropdown_html" => generate_options_dropdown($updated_order),
     ]);
     exit();
+elseif (route(2) == "order_pending"):
+    $id = route(3);
+
+    $chk = $conn->prepare("SELECT order_status FROM orders WHERE order_id=:id");
+    $chk->execute(["id" => $id]);
+    $curStatus = $chk->fetchColumn();
+    if (!$curStatus || $curStatus === "canceled" || $curStatus === "partial") {
+        echo json_encode([
+            "success" => false,
+            "message" => "Cannot set pending on a canceled or partial order",
+        ]);
+        exit();
+    }
+
+    // Same effect as the bulk "Pending" status: clear stale errors, keep the provider link.
+    $update = $conn->prepare(
+        "UPDATE orders SET order_status='pending', order_error='-', order_detail='-', order_completed_at=NULL WHERE order_id=:id",
+    );
+    $update->execute(["id" => $id]);
+
+    $order_stmt = $conn->prepare("SELECT * FROM orders WHERE order_id=:id");
+    $order_stmt->execute(["id" => $id]);
+    $updated_order = $order_stmt->fetch(PDO::FETCH_ASSOC);
+
+    echo json_encode([
+        "success" => true,
+        "order_id" => $id,
+        "new_status" => "Pending",
+        "new_mode" => ($updated_order["order_api"] == 0 && $updated_order["api_serviceid"] == 0) ? "Manual" : "Automatic",
+        "new_dropdown_html" => generate_options_dropdown($updated_order),
+    ]);
+    exit();
 elseif (route(2) == "order_inprogress"):
     $id = route(3);
 
@@ -2334,6 +2897,340 @@ elseif (route(2) == "order_processing"):
         "order_id" => $id,
         "new_status" => "Processing",
         "new_mode" => "Manual",
+        "new_dropdown_html" => generate_options_dropdown($updated_order),
+    ]);
+    exit();
+elseif (route(2) == "order_refill_disable" || route(2) == "order_refill_enable"):
+    $id = (int) route(3);
+    $disableRefill = route(2) == "order_refill_disable";
+
+    $ext = $conn->prepare("SELECT order_extras FROM orders WHERE order_id=:id");
+    $ext->execute(["id" => $id]);
+    $extRaw = $ext->fetchColumn();
+    if ($extRaw === false) {
+        echo json_encode(["success" => false, "message" => "Order not found"]);
+        exit();
+    }
+    $extRaw = trim((string) $extRaw);
+    $extArr = $extRaw === "" ? [] : json_decode($extRaw, true);
+    if (!is_array($extArr)) {
+        echo json_encode(["success" => false, "message" => "This order's extra data cannot hold the refill flag"]);
+        exit();
+    }
+    if ($disableRefill) {
+        $extArr["refill_disabled"] = true;
+    } else {
+        unset($extArr["refill_disabled"]);
+    }
+    $upd = $conn->prepare("UPDATE orders SET order_extras=:x WHERE order_id=:id");
+    $upd->execute(["x" => $extArr ? json_encode($extArr, JSON_UNESCAPED_UNICODE) : "", "id" => $id]);
+
+    try {
+        $conn->prepare("INSERT INTO admin_logs (admin_id, action, detail, ip_address) VALUES (:aid, :action, :detail, :ip)")
+            ->execute([
+                "aid" => (int) $user["client_id"],
+                "action" => $disableRefill ? "disable_refill" : "enable_refill",
+                "detail" => ($disableRefill ? "Disabled" : "Enabled") . " refill on order #{$id}",
+                "ip" => GetIP(),
+            ]);
+    } catch (Throwable $e) {
+        error_log("[admin:orders] refill toggle audit failed: " . $e->getMessage());
+    }
+
+    $order_stmt = $conn->prepare("SELECT * FROM orders WHERE order_id=:id");
+    $order_stmt->execute(["id" => $id]);
+    echo json_encode([
+        "success" => true,
+        "order_id" => $id,
+        "message" => $disableRefill ? "Refill disabled for order #{$id}." : "Refill enabled for order #{$id}.",
+        "new_dropdown_html" => generate_options_dropdown($order_stmt->fetch(PDO::FETCH_ASSOC)),
+    ]);
+    exit();
+elseif (route(2) == "order_sync"):
+    // "Update from provider": pull start count / remains / cost / status for one order.
+    // Canceled and partial results are NOT applied here because they move money.
+    $id = (int) route(3);
+    $syncStmt = $conn->prepare(
+        "SELECT o.*, sa.api_key, sa.api_url, sa.api_type
+         FROM orders o LEFT JOIN service_api sa ON sa.id = o.order_api
+         WHERE o.order_id = :id LIMIT 1",
+    );
+    $syncStmt->execute(["id" => $id]);
+    $o = $syncStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$o) {
+        echo json_encode(["success" => false, "message" => "Order not found"]);
+        exit();
+    }
+    if (empty($o["api_key"]) || empty($o["api_url"]) || (int) $o["api_orderid"] <= 0) {
+        echo json_encode(["success" => false, "message" => "This order was not sent to a provider"]);
+        exit();
+    }
+    if ((int) $o["api_type"] !== 1) {
+        echo json_encode(["success" => false, "message" => "Update from provider is not supported for this provider type"]);
+        exit();
+    }
+    if ($o["order_status"] === "canceled") {
+        echo json_encode(["success" => false, "message" => "Canceled orders cannot be updated from the provider"]);
+        exit();
+    }
+    try {
+        $res = $smmapi->action(
+            ["key" => $o["api_key"], "action" => "status", "order" => $o["api_orderid"]],
+            $o["api_url"],
+        );
+    } catch (Throwable $e) {
+        error_log("[admin:orders] order_sync #{$id}: " . $e->getMessage());
+        echo json_encode(["success" => false, "message" => "Could not reach the provider"]);
+        exit();
+    }
+    if (is_object($res)) {
+        $res = json_decode(json_encode($res), true);
+    }
+    if (!is_array($res) || !empty($res["error"]) || !isset($res["status"])) {
+        $why = is_array($res) && !empty($res["error"]) && is_scalar($res["error"]) ? mb_substr((string) $res["error"], 0, 160) : "unexpected response";
+        echo json_encode(["success" => false, "message" => "Provider said: " . $why]);
+        exit();
+    }
+
+    if ($o["order_status"] === "partial") {
+        $pRaw = strtolower(str_replace([" ", "_"], "", (string) $res["status"]));
+        if ($pRaw === "canceled" || $pRaw === "cancel") {
+            // Provider cancelled a partial order: refund only what is left of the charge
+            // (the partial refund was already paid and order_charge reduced by it).
+            try {
+                $conn->beginTransaction();
+                $lk = $conn->prepare("SELECT order_status, order_charge, order_quantity, client_id FROM orders WHERE order_id=:id FOR UPDATE");
+                $lk->execute(["id" => $id]);
+                $cur = $lk->fetch(PDO::FETCH_ASSOC);
+                if (!$cur || $cur["order_status"] !== "partial") {
+                    $conn->rollBack();
+                    echo json_encode(["success" => false, "message" => "Order is no longer partial; nothing was changed"]);
+                    exit();
+                }
+                $refund = max(0.0, (float) $cur["order_charge"]);
+                $conn->prepare("UPDATE clients SET balance = balance + :a, spent = spent - :b WHERE client_id = :cid")
+                    ->execute(["a" => $refund, "b" => $refund, "cid" => $cur["client_id"]]);
+                $conn->prepare(
+                    "UPDATE orders SET order_status='canceled', order_charge=0, api_charge=0, order_profit=0, order_remains=order_quantity, order_quantity=0, order_error='-', order_detail=:d, order_completed_at=NULL, last_check=:lc WHERE order_id=:id AND order_status='partial'",
+                )->execute(["d" => json_encode($res, JSON_UNESCAPED_UNICODE), "lc" => date("Y-m-d H:i:s"), "id" => $id]);
+                $conn->prepare("INSERT INTO admin_logs (admin_id, action, detail, ip_address) VALUES (:aid, 'sync_cancel_order_refund', :detail, :ip)")
+                    ->execute([
+                        "aid" => (int) $user["client_id"],
+                        "detail" => "Provider canceled partial order #{$id}; refunded client ID #{$cur["client_id"]} amount {$refund}",
+                        "ip" => GetIP(),
+                    ]);
+                $conn->commit();
+            } catch (Throwable $e) {
+                if ($conn->inTransaction()) {
+                    $conn->rollBack();
+                }
+                error_log("[admin:orders] order_sync cancel #{$id}: " . $e->getMessage());
+                echo json_encode(["success" => false, "message" => "Could not apply the cancellation"]);
+                exit();
+            }
+            $os = $conn->prepare("SELECT * FROM orders WHERE order_id=:id");
+            $os->execute(["id" => $id]);
+            echo json_encode([
+                "success" => true,
+                "order_id" => $id,
+                "message" => "Provider canceled order #{$id}; client refunded " . number_format($refund, 2) . ".",
+                "new_status" => "Canceled",
+                "new_remains" => (string) ($os->fetch(PDO::FETCH_ASSOC)["order_remains"] ?? 0),
+                "new_dropdown_html" => generate_options_dropdown(["order_id" => $id]),
+            ]);
+            exit();
+        }
+        // Still partial at the provider: refresh start count, cost, details and remains.
+        $startCount = max(0, (int) ($res["start_count"] ?? 0));
+        $pCharge = (float) ($res["charge"] ?? 0);
+        $remainsNote = "";
+        try {
+            $conn->beginTransaction();
+            $lk = $conn->prepare("SELECT order_status, order_charge, order_quantity, order_remains, client_id FROM orders WHERE order_id=:id FOR UPDATE");
+            $lk->execute(["id" => $id]);
+            $cur = $lk->fetch(PDO::FETCH_ASSOC);
+            if (!$cur || $cur["order_status"] !== "partial") {
+                $conn->rollBack();
+                echo json_encode(["success" => false, "message" => "Order is no longer partial; nothing was changed"]);
+                exit();
+            }
+            $qty = (int) $cur["order_quantity"];
+            $oldRemains = (int) $cur["order_remains"];
+            $newRemains = max(0, (int) ($res["remains"] ?? 0));
+            if ($qty > 0 && $newRemains > $qty) {
+                $newRemains = $qty;
+            }
+            $pSets = "order_start=:s, order_detail=:d, last_check=:lc";
+            $pBind = ["s" => $startCount, "d" => json_encode($res, JSON_UNESCAPED_UNICODE), "lc" => date("Y-m-d H:i:s"), "id" => $id];
+            if ($pCharge > 0) {
+                $pSets .= ", api_charge=:ac, order_profit=:op";
+                $pBind["ac"] = $pCharge;
+                $pBind["op"] = $pCharge * (float) $o["api_currencycharge"];
+            }
+            if ($newRemains !== $oldRemains) {
+                $delivered = $qty - $oldRemains;
+                if ($newRemains > $oldRemains && $delivered > 0) {
+                    // More undelivered than before: refund the extra at the same unit price.
+                    $unit = (float) $cur["order_charge"] / $delivered;
+                    $extra = max(0.0, round($unit * ($newRemains - $oldRemains), 2));
+                    $extra = min($extra, (float) $cur["order_charge"]);
+                    $conn->prepare("UPDATE clients SET balance = balance + :a, spent = spent - :b WHERE client_id = :cid")
+                        ->execute(["a" => $extra, "b" => $extra, "cid" => $cur["client_id"]]);
+                    $pSets .= ", order_remains=:nr, order_charge=:nc";
+                    $pBind["nr"] = $newRemains;
+                    $pBind["nc"] = (float) $cur["order_charge"] - $extra;
+                    $conn->prepare("INSERT INTO admin_logs (admin_id, action, detail, ip_address) VALUES (:aid, 'sync_partial_remains_refund', :detail, :ip)")
+                        ->execute([
+                            "aid" => (int) $user["client_id"],
+                            "detail" => "Remains of partial order #{$id} changed {$oldRemains} -> {$newRemains}; refunded client ID #{$cur["client_id"]} extra {$extra}",
+                            "ip" => GetIP(),
+                        ]);
+                    $remainsNote = " Remains {$oldRemains} -> {$newRemains}, client refunded " . number_format($extra, 2) . ".";
+                } else {
+                    $remainsNote = " Provider remains is {$newRemains} (panel has {$oldRemains}); lowering remains would charge the client again, so it was not changed.";
+                }
+            }
+            $conn->prepare("UPDATE orders SET {$pSets} WHERE order_id=:id AND order_status='partial'")->execute($pBind);
+            $conn->commit();
+        } catch (Throwable $e) {
+            if ($conn->inTransaction()) {
+                $conn->rollBack();
+            }
+            error_log("[admin:orders] order_sync partial #{$id}: " . $e->getMessage());
+            echo json_encode(["success" => false, "message" => "Could not update the partial order"]);
+            exit();
+        }
+        $os = $conn->prepare("SELECT order_remains FROM orders WHERE order_id=:id");
+        $os->execute(["id" => $id]);
+        echo json_encode([
+            "success" => true,
+            "order_id" => $id,
+            "message" => "Order #{$id} updated from provider." . $remainsNote,
+            "new_start_count" => (string) $startCount,
+            "new_remains" => (string) $os->fetchColumn(),
+        ]);
+        exit();
+    }
+
+    $statu = strtolower(str_replace([" ", "_"], "", (string) $res["status"]));
+    if ($statu === "cancel") {
+        $statu = "canceled";
+    }
+    if ($statu === "complete") {
+        $statu = "completed";
+    }
+    if ($statu === "canceled" || $statu === "partial") {
+        // Apply the provider's cancel / partial exactly like the status cron does (refund included).
+        try {
+            $conn->beginTransaction();
+            $lk = $conn->prepare("SELECT order_status, order_charge, order_quantity, client_id FROM orders WHERE order_id=:id FOR UPDATE");
+            $lk->execute(["id" => $id]);
+            $cur = $lk->fetch(PDO::FETCH_ASSOC);
+            if (!$cur || !in_array($cur["order_status"], ["pending", "inprogress", "processing", "completed"], true)) {
+                $conn->rollBack();
+                echo json_encode(["success" => false, "message" => "Order status changed meanwhile; nothing was changed"]);
+                exit();
+            }
+            $qty = (int) $cur["order_quantity"];
+            $remains = max(0, (int) ($res["remains"] ?? 0));
+            if ($qty > 0 && $remains > $qty) {
+                $remains = $qty;
+            }
+            $startCount = max(0, (int) ($res["start_count"] ?? 0));
+            $apiCharge = (float) ($res["charge"] ?? 0);
+            $detailJson = json_encode($res, JSON_UNESCAPED_UNICODE);
+            $now = date("Y-m-d H:i:s");
+            if ($statu === "canceled") {
+                $refund = max(0.0, (float) $cur["order_charge"]);
+                $newCharge = 0;
+                $apiCharge = 0;
+                $profit = 0;
+                $remains = $qty;
+            } else {
+                $unit = $qty > 0 ? (float) $cur["order_charge"] / $qty : 0.0;
+                $refund = max(0.0, round($unit * $remains, 2));
+                $newCharge = (float) $cur["order_charge"] - $refund;
+                $profit = $apiCharge * (float) $o["api_currencycharge"];
+            }
+            $conn->prepare("UPDATE clients SET balance = balance + :a, spent = spent - :b WHERE client_id = :cid")
+                ->execute(["a" => $refund, "b" => $refund, "cid" => $cur["client_id"]]);
+            $conn->prepare(
+                "UPDATE orders SET order_start=:s, order_remains=:r, order_status=:st, order_detail=:d, order_charge=:c, api_charge=:ac, order_profit=:op, order_completed_at=NULL, last_check=:lc WHERE order_id=:id",
+            )->execute([
+                "s" => $startCount, "r" => $remains, "st" => $statu, "d" => $detailJson, "c" => $newCharge,
+                "ac" => $apiCharge, "op" => $profit, "lc" => $now, "id" => $id,
+            ]);
+            $conn->prepare("INSERT INTO admin_logs (admin_id, action, detail, ip_address) VALUES (:aid, :act, :detail, :ip)")
+                ->execute([
+                    "aid" => (int) $user["client_id"],
+                    "act" => "sync_" . $statu . "_order_refund",
+                    "detail" => "Provider reported order #{$id} as {$statu}; refunded client ID #{$cur["client_id"]} amount {$refund}",
+                    "ip" => GetIP(),
+                ]);
+            $conn->commit();
+        } catch (Throwable $e) {
+            if ($conn->inTransaction()) {
+                $conn->rollBack();
+            }
+            error_log("[admin:orders] order_sync {$statu} #{$id}: " . $e->getMessage());
+            echo json_encode(["success" => false, "message" => "Could not apply the provider's {$statu} status"]);
+            exit();
+        }
+        $os = $conn->prepare("SELECT * FROM orders WHERE order_id=:id");
+        $os->execute(["id" => $id]);
+        $updated_order = $os->fetch(PDO::FETCH_ASSOC);
+        echo json_encode([
+            "success" => true,
+            "order_id" => $id,
+            "message" => "Order #{$id} is " . $statu . " at the provider; client refunded " . number_format($refund, 2) . ".",
+            "new_status" => ucfirst($statu),
+            "new_start_count" => (string) $startCount,
+            "new_remains" => (string) $remains,
+            "new_dropdown_html" => generate_options_dropdown($updated_order),
+        ]);
+        exit();
+    }
+    if (!in_array($statu, ["pending", "inprogress", "processing", "completed"], true)) {
+        echo json_encode(["success" => false, "message" => "Provider returned an unknown status: " . mb_substr((string) $res["status"], 0, 40)]);
+        exit();
+    }
+
+    $qty = (int) $o["order_quantity"];
+    $remains = $statu === "completed" ? 0 : max(0, (int) ($res["remains"] ?? 0));
+    if ($qty > 0 && $remains > $qty) {
+        $remains = $qty;
+    }
+    $startCount = max(0, (int) ($res["start_count"] ?? 0));
+    $apiCharge = (float) ($res["charge"] ?? 0);
+    $now = date("Y-m-d H:i:s");
+    $sets = "order_start=:s, order_remains=:r, order_status=:st, order_detail=:d, order_completed_at=:ca, last_check=:lc";
+    $bind = [
+        "s" => $startCount,
+        "r" => $remains,
+        "st" => $statu,
+        "d" => json_encode($res, JSON_UNESCAPED_UNICODE),
+        "ca" => $statu === "completed" ? ($o["order_completed_at"] ?: $now) : null,
+        "lc" => $now,
+        "id" => $id,
+    ];
+    if ($apiCharge > 0) {
+        $sets .= ", api_charge=:ac, order_profit=:op";
+        $bind["ac"] = $apiCharge;
+        $bind["op"] = $apiCharge * (float) $o["api_currencycharge"];
+    }
+    $conn->prepare("UPDATE orders SET {$sets} WHERE order_id=:id AND order_status NOT IN ('canceled','partial')")->execute($bind);
+
+    $order_stmt = $conn->prepare("SELECT * FROM orders WHERE order_id=:id");
+    $order_stmt->execute(["id" => $id]);
+    $updated_order = $order_stmt->fetch(PDO::FETCH_ASSOC);
+    $labels = ["pending" => "Pending", "inprogress" => "In progress", "processing" => "Processing", "completed" => "Completed"];
+    echo json_encode([
+        "success" => true,
+        "order_id" => $id,
+        "message" => "Order #{$id} updated from provider (" . $labels[$statu] . ").",
+        "new_status" => $labels[$statu],
+        "new_start_count" => (string) $startCount,
+        "new_remains" => (string) $remains,
         "new_dropdown_html" => generate_options_dropdown($updated_order),
     ]);
     exit();
@@ -2494,108 +3391,154 @@ $error = $error ?? 0;
 $successText = $successText ?? "";
 $errorText = $errorText ?? "";
 
+/** True when an admin switched refill off for this single order (flag kept in order_extras JSON). */
+function adminOrderRefillDisabled(array $o): bool
+{
+    $x = json_decode((string) ($o["order_extras"] ?? ""), true);
+    return is_array($x) && !empty($x["refill_disabled"]);
+}
+
+/**
+ * Per-row "Actions" dropdown (shared by the listing view and the AJAX refresh after a change).
+ * Pending / In progress / Processing orders get: Details, Request cancel, Set start count,
+ * Set partial, Change status, Cancel and refund.
+ */
+function adminOrderRowMenuHtml(array $o, string $eff): string
+{
+    $id = (int) $o["order_id"];
+    $st = (string) $o["order_status"];
+    $hasProvider = (int) ($o["service_api"] ?? 0) !== 0;
+    $live = ["pending", "inprogress", "processing"];
+
+    $modal = function (string $action, string $label) use ($id): string {
+        return '<li><a href="#" data-toggle="modal" data-target="#modalDiv" data-action="' . $action .
+            '" data-id="' . $id . '">' . $label . '</a></li>';
+    };
+    $ajax = function (string $path, string $label) use ($id): string {
+        return '<li><a href="#" class="ajax-action" data-action-url="' .
+            htmlspecialchars(site_url("admin/orders/" . $path . "/" . $id), ENT_QUOTES) . '">' . $label . '</a></li>';
+    };
+    // Every status except the current one, so the order can always move to any other state.
+    $statusMenu = function () use ($ajax, $st): string {
+        $targets = [
+            "pending" => ["order_pending", "Pending"],
+            "inprogress" => ["order_inprogress", "In progress"],
+            "processing" => ["order_processing", "Processing"],
+            "completed" => ["order_complete", "Completed"],
+        ];
+        $html = '<li class="dropdown dropdown-submenu"><a class="dropdown_menu" href="#" role="button" aria-haspopup="true" aria-expanded="false">Change status</a>' .
+            '<ul class="dropdown-menu submenu_drop">';
+        foreach ($targets as $key => [$path, $label]) {
+            if ($key !== $st) {
+                $html .= $ajax($path, $label);
+            }
+        }
+        return $html . "</ul></li>";
+    };
+
+    $html = '<ul class="dropdown-menu">';
+
+    if (in_array($st, $live, true) && in_array($eff, $live, true)) {
+        $html .= $modal("order_details", "Details");
+        // Only when the service has cancel enabled, the order is at a provider and no cancel is pending.
+        if (
+            (int) ($o["cancel_type"] ?? 1) === 2 &&
+            (int) ($o["order_api"] ?? 0) > 0 &&
+            (int) ($o["api_orderid"] ?? 0) > 0 &&
+            (int) ($o["cancel_requested"] ?? 0) === 0 &&
+            ($o["order_detail"] ?? "") !== "cronpending"
+        ) {
+            $html .= '<li><a href="#" class="bulk-request" data-request="cancel" data-order-id="' . $id . '">Request cancel</a></li>';
+        }
+        $html .= $modal("order_start", "Set start count");
+        $html .= $modal("order_partial", "Set partial");
+        $html .= $statusMenu();
+        $html .= $ajax("order_cancel", "Cancel and refund");
+        return $html . "</ul>";
+    }
+
+    // Completed orders: Details, Refill, Disable refill, Set start count, Set partial,
+    // Cancel and refund, Update from provider.
+    if ($st === "canceled") {
+        return $html . $modal("order_details", "Details") . $modal("order_cancel_reason", "Cancel reason") .
+            $modal("order_start", "Set start count") . "</ul>";
+    }
+
+    if ($st === "partial") {
+        $html .= $modal("order_details", "Details");
+        $html .= $modal("order_start", "Set start count");
+        $html .= $modal("order_partial", "Update remains");
+        $html .= $ajax("order_cancel", "Cancel and refund");
+        if ((int) ($o["order_api"] ?? 0) > 0 && (int) ($o["api_orderid"] ?? 0) > 0) {
+            $html .= '<li><a href="#" class="row-order-sync" data-url="' .
+                htmlspecialchars(site_url("admin/orders/order_sync/" . $id), ENT_QUOTES) .
+                '">Update from provider</a></li>';
+        }
+        return $html . "</ul>";
+    }
+
+    if ($st === "completed" && $eff === "completed") {
+        $atProvider = (int) ($o["order_api"] ?? 0) > 0 && (int) ($o["api_orderid"] ?? 0) > 0;
+        $html .= $modal("order_details", "Details");
+        if ($atProvider && (int) ($o["refill_type"] ?? 1) === 2) {
+            if (adminOrderRefillDisabled($o)) {
+                $html .= '<li><a href="#" class="row-refill-toggle" data-url="' .
+                    htmlspecialchars(site_url("admin/orders/order_refill_enable/" . $id), ENT_QUOTES) .
+                    '" data-confirm="Enable refill for order #' . $id . '?">Enable refill</a></li>';
+            } elseif ((int) ($o["refill_requested"] ?? 0) === 0) {
+                $html .= '<li><a href="#" class="bulk-request" data-request="refill" data-order-id="' . $id . '">Refill</a></li>';
+                $html .= '<li><a href="#" class="row-refill-toggle" data-url="' .
+                    htmlspecialchars(site_url("admin/orders/order_refill_disable/" . $id), ENT_QUOTES) .
+                    '" data-confirm="Disable refill for order #' . $id . '? Clients will no longer be able to request a refill.">Disable refill</a></li>';
+            }
+        }
+        $html .= $modal("order_start", "Set start count");
+        $html .= $modal("order_partial", "Set partial");
+        $html .= $ajax("order_cancel", "Cancel and refund");
+        if ($atProvider) {
+            $html .= '<li><a href="#" class="row-order-sync" data-url="' .
+                htmlspecialchars(site_url("admin/orders/order_sync/" . $id), ENT_QUOTES) .
+                '">Update from provider</a></li>';
+        }
+        return $html . "</ul>";
+    }
+
+    if ($o["order_error"] != "-" && $hasProvider) {
+        $html .= $modal("order_errors", "Error:");
+        $html .= '<li><a href="#" class="individual-resend" data-order-id="' . $id . '">Resend</a></li>';
+    }
+    if ($o["order_error"] == "-" && $hasProvider) {
+        $html .= $modal("order_details", "Detail");
+    }
+    if ($st == "partial") {
+        $html .= $modal("order_partial", "Update remains");
+    }
+    if ($st != "canceled" && $st != "partial") {
+        $html .= $modal("order_partial", "Set Partial");
+    }
+    if ($eff != "canceled" && $eff != "partial" && $eff != "completed" && $st != "completed") {
+        $html .= $statusMenu();
+    }
+    if ($eff != "canceled") {
+        $html .= $ajax("order_cancel", "Cancel and refund");
+    }
+    return $html . "</ul>";
+}
+
 function generate_options_dropdown($order)
 {
-    $dropdown_html = '<ul class="dropdown-menu">';
-
-    if ($order["order_error"] != "-" && $order["service_api"] != 0) {
-        $dropdown_html .=
-            '<li><a href="#" data-toggle="modal" data-target="#modalDiv" data-action="order_errors" data-id="' .
-            (int) $order["order_id"] .
-            '">Error:</a></li>';
-        $dropdown_html .=
-            '<li><a href="' .
-            site_url("admin/orders/order_resend/" . (int) $order["order_id"]) .
-            '">Resend</a></li>';
-    }
-
-    if ($order["order_error"] == "-" && $order["service_api"] != 0) {
-        $dropdown_html .=
-            '<li><a href="#" data-toggle="modal" data-target="#modalDiv" data-action="order_details" data-id="' .
-            (int) $order["order_id"] .
-            '">Detail</a></li>';
-    }
-
-    if ($order["order_status"] == "partial") {
-        $dropdown_html .=
-            '<li><a href="#" data-toggle="modal" data-target="#modalDiv" data-action="order_partial" data-id="' .
-            (int) $order["order_id"] .
-            '">Update remains</a></li>';
-    }
-
-    if (
-        $order["order_status"] != "canceled" &&
-        $order["order_status"] != "partial"
-    ) {
-        $dropdown_html .=
-            '<li><a href="#" data-toggle="modal" data-target="#modalDiv" data-action="order_partial" data-id="' .
-            (int) $order["order_id"] .
-            '">Set Partial</a></li>';
-    }
-
-    if (
-        $order["order_status"] != "canceled" &&
-        $order["order_status"] != "partial" &&
-        $order["order_status"] != "completed"
-    ) {
-        $dropdown_html .= '<li class="dropdown dropdown-submenu">';
-        $dropdown_html .= '<a class="dropdown_menu">Change Order Status</a>';
-        $dropdown_html .= '<ul class="dropdown-menu submenu_drop">';
-        if (
-            $order["order_status"] == "pending" ||
-            $order["order_status"] == "processing"
-        ) {
-            $dropdown_html .=
-                '<li><a href="#" class="ajax-action" data-action-url="' .
-                site_url(
-                    "admin/orders/order_inprogress/" . (int) $order["order_id"],
-                ) .
-                '">In progress</a></li>';
-        }
-        if (
-            $order["order_status"] == "pending" ||
-            $order["order_status"] == "inprogress" ||
-            $order["order_status"] == "fail"
-        ) {
-            $dropdown_html .=
-                '<li><a href="#" class="ajax-action" data-action-url="' .
-                site_url(
-                    "admin/orders/order_processing/" . (int) $order["order_id"],
-                ) .
-                '">Processing</a></li>';
-        }
-        if (
-            $order["order_status"] == "pending" ||
-            $order["order_status"] == "inprogress" ||
-            $order["order_status"] == "processing" ||
-            $order["order_status"] == "fail"
-        ) {
-            $dropdown_html .=
-                '<li><a href="#" class="ajax-action" data-action-url="' .
-                site_url(
-                    "admin/orders/order_complete/" . (int) $order["order_id"],
-                ) .
-                '">Completed</a></li>';
-        }
-        $dropdown_html .= "</ul></li>";
-    }
-
-    if (
-        $order["order_status"] == "pending" ||
-        $order["order_status"] == "inprogress" ||
-        $order["order_status"] == "completed" ||
-        $order["order_status"] == "processing" ||
-        $order["order_status"] == "partial" ||
-        $order["order_status"] == "fail"
-    ) {
-        $dropdown_html .=
-            '<li><a href="#" class="ajax-action" data-action-url="' .
-            site_url("admin/orders/order_cancel/" . (int) $order["order_id"]) .
-            '">Cancel and refund</a></li>';
-    }
-
-    $dropdown_html .= "</ul>";
-    return $dropdown_html;
+    global $conn;
+    $stmt = $conn->prepare(
+        "SELECT orders.*, services.service_api, services.cancel_type, services.refill_type,
+                (SELECT COUNT(*) FROM refill_status WHERE refill_status.order_id = orders.order_id AND LOWER(refill_status.refill_status) IN ('pending','refilling','inprogress')) AS refill_requested,
+                (SELECT COUNT(*) FROM tasks WHERE tasks.task_type = 1 AND tasks.task_status = 'pending' AND tasks.order_id = orders.order_id) AS cancel_requested, " . effectiveStatusCaseSql() . " AS effective_status
+         FROM orders LEFT JOIN services ON services.service_id = orders.service_id
+         WHERE orders.order_id = :id",
+    );
+    $stmt->execute(["id" => (int) $order["order_id"]]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: $order;
+    $eff = strtolower((string) ($row["effective_status"] ?? $row["order_status"]));
+    return adminOrderRowMenuHtml($row, $eff);
 }
 
 // Include the orders view after handling GET/POST actions so any redirects occur first

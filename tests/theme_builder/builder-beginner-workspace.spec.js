@@ -104,6 +104,11 @@ test.describe("Perfect guided workspace", () => {
     await page.locator('#builderRail [data-rail-tab="pages"]').click();
     const row = page.locator("#bldSimpleOutline .bld-outline-row")
       .filter({ hasText: "Your addition" }).last();
+    await page.getByLabel("My additions only").check();
+    await expect(row).toBeVisible();
+    await expect(page.locator("#bldSimpleOutline")).not.toContainText("Managed page content");
+    await expect(row.locator('[data-outline-action="up"]')).toHaveCount(0);
+    await page.getByLabel("My additions only").uncheck();
     await row.locator('[data-outline-action="select"]').click();
     await expect(row).toHaveClass(/is-selected/);
     await expect(page.locator("#bldEditScope")).toHaveText("This item only");
@@ -150,10 +155,36 @@ test.describe("Perfect guided workspace", () => {
     await expect(page.locator("#tbModeLabel")).toHaveText("Simple mode");
   });
 
+  test("owner workflow examples preview a task before opening it", async ({ page }) => {
+    const saves = await mockSaves(page);
+    await open(page, HOME);
+    const form = page.locator("#bldHomeSearchForm");
+    const input = form.locator("#bldHomeSearch");
+    const match = form.locator("#bldHomeSearchMatch");
+    await form.getByRole("button", { name: "Change my logo", exact: true }).click();
+    await expect(input).toHaveValue("change my logo");
+    await expect(match).toHaveText("Open site colours, fonts and logo");
+    await expect(match).toBeFocused();
+    await expect(page.locator("#bldStudioHome")).toBeVisible();
+
+    await form.getByRole("button", { name: "Add a banner", exact: true }).focus();
+    await page.keyboard.press("Space");
+    await expect(input).toHaveValue("add a banner");
+    await expect(match).toHaveText("Browse sections to add");
+    await expect(match).toBeFocused();
+    expect(saves).toHaveLength(0);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#bldContentLibrary")).toBeVisible();
+    await expect(page.locator("#bldStudioHome")).toBeHidden();
+  });
+
   test("Home add button search opens Add instead of Site style", async ({ page }) => {
     await mockSaves(page);
     await open(page, HOME);
+    await page.locator("#bldHomeSearch").fill("xyzzy");
+    await expect(page.locator("#bldHomeSearchHint")).toContainText("No matching task");
     await page.locator("#bldHomeSearch").fill("add button");
+    await expect(page.getByRole("button", { name: "Browse sections to add" })).toBeVisible();
     await page.locator("#bldHomeSearch").press("Enter");
     await expect(page.locator("#bldContentLibrary")).toBeVisible();
     await expect(page.locator("#bldColorDrawer")).not.toHaveClass(/is-open/);

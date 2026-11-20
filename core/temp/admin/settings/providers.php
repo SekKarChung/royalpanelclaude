@@ -45,7 +45,43 @@ window.csrfToken = "<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>";
 </div>
 
   <div class="settings-header__table">
+    <?php $providersLocked = function_exists('royalpanelIsChildPanel') && royalpanelIsChildPanel(); ?>
+    <?php if ($providersLocked): ?>
+      <div class="alert alert-info">This child panel is connected to the main panel as its only provider. Providers cannot be added, changed or removed here.</div>
+      <div class="panel panel-default">
+        <div class="panel-heading"><h3 class="panel-title">Import service details from the main panel</h3></div>
+        <div class="panel-body">
+          <p>Copies the main panel's descriptions and average times onto the services you imported from it. Your names and prices are not changed.</p>
+          <form id="child-sync-details" class="form-inline">
+            <label class="checkbox-inline"><input type="checkbox" name="descriptions" value="1" checked> Descriptions</label>
+            <label class="checkbox-inline"><input type="checkbox" name="average_times" value="1" checked> Average time</label>
+            <button type="submit" class="btn btn-primary" style="margin-left:12px">Import now</button>
+            <span id="child-sync-details-result" style="margin-left:12px"></span>
+          </form>
+        </div>
+      </div>
+      <script>
+      $(function () {
+        $('#child-sync-details').on('submit', function (e) {
+          e.preventDefault();
+          var $result = $('#child-sync-details-result').removeClass('text-danger text-success').text('Importing...');
+          var $button = $(this).find('button').prop('disabled', true);
+          $.ajax({
+            url: <?php echo json_encode(site_url('admin/settings/providers/sync-details')); ?>,
+            type: 'POST',
+            dataType: 'json',
+            data: $(this).serialize() + '&csrf_token=' + encodeURIComponent(window.csrfToken)
+          }).done(function (r) {
+            $result.addClass(r.status === 'success' ? 'text-success' : 'text-danger').text(r.m || 'Done.');
+          }).fail(function () {
+            $result.addClass('text-danger').text('Import failed. Please try again.');
+          }).always(function () { $button.prop('disabled', false); });
+        });
+      });
+      </script>
+    <?php else: ?>
     <button type="button" class="btn btn-default m-b" data-toggle="modal" data-target="#modalDiv" data-action="new_provider">Add New Provider</button>
+    <?php endif; ?>
   </div>
 
   <div class="panel panel-default">
@@ -92,8 +128,10 @@ window.csrfToken = "<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>";
                       Actions <span class="caret"></span>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-right">
+                      <?php if (!$providersLocked): ?>
                       <li><a href="#" data-toggle="modal" data-target="#modalDiv" data-action="edit_provider" data-id="<?php echo $provider['id']; ?>">Edit</a></li>
                       <li><a href="#" class="delete-provider" data-href="<?php echo site_url('admin/settings/providers/delete/'.$provider['id']); ?>">Delete</a></li>
+                      <?php endif; ?>
                     </ul>
                   </div>
                 </td>

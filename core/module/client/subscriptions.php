@@ -19,113 +19,52 @@ if($_SESSION["neira_userlogin"] == 1 ):
     }
     endif;
 
-    // --- State-changing actions: require POST + CSRF ---
-    if (route(1) == "pause" || route(1) == "resume" || route(1) == "stop"):
-      if ($_SERVER['REQUEST_METHOD'] !== 'POST' ||
-          !isset($_POST['csrf_token']) ||
-          !hash_equals($_SESSION['csrf_token'] ?? '', (string) $_POST['csrf_token'])) {
-          Header("Location:" . site_url('subscriptions'));
-          exit();
-      }
-      $order_id = route(2);
+    // --- State-changing actions: POST + CSRF + shared transition rules ---
+    $subs_back = 'subscriptions';
+    if (isset($_POST['return_to']) && is_string($_POST['return_to'])
+        && preg_match('#^subscriptions(/(all|active|paused|completed|expired|canceled|limit)(/[0-9]{1,6})?)?$#', $_POST['return_to'])) {
+        $subs_back = $_POST['return_to'];
+    }
 
-      if (route(1) == "pause"):
-          // Only active subscriptions are pausable; expired must not be paused
-          $row = $conn->prepare("SELECT orders.*, services.api_servicetype, services.service_api, service_api.api_url, service_api.api_key
-                                  FROM orders
-                                  LEFT JOIN services ON services.service_id = orders.service_id
-                                  LEFT JOIN service_api ON service_api.id = services.service_api
-                                  WHERE orders.order_id=:id && orders.client_id=:cid && orders.subscriptions_status=:status ");
-          $row->execute(array("id" => $order_id, "cid" => $user["client_id"], "status" => "active"));
-          if ($row->rowCount()):
-              $row = $row->fetch(PDO::FETCH_ASSOC);
+    if (in_array(route(1), ["pause", "resume", "stop"], true)):
+        $csrfPosted = (isset($_POST['csrf_token']) && is_string($_POST['csrf_token'])) ? $_POST['csrf_token'] : '';
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !hash_equals((string) ($_SESSION['csrf_token'] ?? ''), $csrfPosted)) {
+            Header("Location:" . site_url($subs_back));
+            exit();
+        }
+        require_once PATH . '/core/lib/subscription_actions.php';
 
-              // Pause is handled LOCALLY to stop cron processing.
-              // Provider API seems to reject 'pause' action, so we won't send it to avoid errors.
-              // Since our cron checks for 'active' status, setting local status to 'pause' effectively stops new orders.
+        $subs_actions = [
+            "pause"  => ["to" => "paused",   "from" => ["active"],                    "ok" => "Subscription paused successfully.",   "log" => "Subscription is paused #"],
+            "resume" => ["to" => "active",   "from" => ["paused"],                    "ok" => "Subscription resumed successfully.",  "log" => "Subscription is activated #"],
+            "stop"   => ["to" => "canceled", "from" => ["active", "paused", "limit"], "ok" => "Subscription canceled successfully.", "log" => "Subscription is canceled #"],
+        ];
+        $cfg = $subs_actions[route(1)];
+        $order_id = (int) route(2);
+        $res = subs_change_status($conn, $order_id, $cfg["to"], (int) $user["client_id"], false, $cfg["from"]);
 
-              $update = $conn->prepare("UPDATE orders SET subscriptions_status=:status WHERE order_id=:id  ");
-              $update->execute(array("id" => $order_id, "status" => "paused"));
-              $insert = $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
-              $insert = $insert->execute(array("c_id" => $user["client_id"], "action" => "Subscription is stopped #" . $row["order_id"], "ip" => GetIP(), "date" => date("Y-m-d H:i:s")));
-              $_SESSION["data"]["success"] = 1;
-              $_SESSION["data"]["successText"] = "Subscription paused successfully.";
-          endif;
-          Header("Location:" . site_url('subscriptions'));
-          exit();
-      elseif (route(1) == "resume"):
-          $row = $conn->prepare("SELECT orders.*, services.api_servicetype, services.service_api, service_api.api_url, service_api.api_key
-                                  FROM orders
-                                  LEFT JOIN services ON services.service_id = orders.service_id
-                                  LEFT JOIN service_api ON service_api.id = services.service_api
-                                  WHERE orders.order_id=:id && orders.client_id=:cid && orders.subscriptions_status=:status ");
-          $row->execute(array("id" => $order_id, "cid" => $user["client_id"], "status" => "paused"));
-          if ($row->rowCount()):
-              $row = $row->fetch(PDO::FETCH_ASSOC);
-
-              $update = $conn->prepare("UPDATE orders SET subscriptions_status=:status WHERE order_id=:id  ");
-              $update->execute(array("id" => $order_id, "status" => "active"));
-              $insert = $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
-              $insert = $insert->execute(array("c_id" => $user["client_id"], "action" => "Subscription is activated #" . $row["order_id"], "ip" => GetIP(), "date" => date("Y-m-d H:i:s")));
-              $_SESSION["data"]["success"] = 1;
-              $_SESSION["data"]["successText"] = "Subscription resumed successfully.";
-          endif;
-          Header("Location:" . site_url('subscriptions'));
-          exit();
-      elseif (route(1) == "stop"):
-          $row = $conn->prepare("SELECT orders.*, services.api_servicetype, services.service_api, service_api.api_url, service_api.api_key
-                                  FROM orders
-                                  LEFT JOIN services ON services.service_id = orders.service_id
-                                  LEFT JOIN service_api ON service_api.id = services.service_api
-                                  WHERE orders.order_id=:id && orders.client_id=:cid && ( orders.subscriptions_status=:status || orders.subscriptions_status=:status2 ) ");
-          $row->execute(array("id" => $order_id, "cid" => $user["client_id"], "status" => "paused", "status2" => "active"));
-          if ($row->rowCount()):
-              $row = $row->fetch(PDO::FETCH_ASSOC);
-
-              // Send API request for Subscription reselling services
-              $providerFailed = false;
-              if ($row['api_servicetype'] === 'Subscription reselling' && !empty($row['api_orderid'])) {
-                  $smmapi = new SmmApi();
-                  $apiData = [
-                      'key' => $row['api_key'],
-                      'action' => 'cancel',
-                      'orders' => $row['api_orderid']
-                  ];
-                  $response = $smmapi->action($apiData, $row['api_url']);
-                  // Validate provider response before changing local status
-                  if (is_object($response) && !empty($response->error)) {
-                      $providerFailed = true;
-                  } elseif (is_array($response) && !empty($response['error'])) {
-                      $providerFailed = true;
-                  }
-              }
-
-              if ($providerFailed) {
-                  $_SESSION["data"]["error"] = 1;
-                  $_SESSION["data"]["errorText"] = "Provider cancellation failed. Please try again or contact support.";
-              } else {
-                  $update = $conn->prepare("UPDATE orders SET subscriptions_status=:status WHERE order_id=:id  ");
-                  $update->execute(array("id" => $order_id, "status" => "canceled"));
-                  $insert = $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
-                  $insert = $insert->execute(array("c_id" => $user["client_id"], "action" => "Subscription is canceled #" . $row["order_id"], "ip" => GetIP(), "date" => date("Y-m-d H:i:s")));
-                  $_SESSION["data"]["success"] = 1;
-                  $_SESSION["data"]["successText"] = "Subscription canceled successfully.";
-              }
-          endif;
-          Header("Location:" . site_url('subscriptions'));
-          exit();
-      endif;
+        if ($res["ok"]) {
+            $insert = $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
+            $insert->execute(array("c_id" => $user["client_id"], "action" => $cfg["log"] . $order_id, "ip" => GetIP(), "date" => date("Y-m-d H:i:s")));
+            $_SESSION["data"]["success"] = 1;
+            $_SESSION["data"]["successText"] = $cfg["ok"];
+        } else {
+            $_SESSION["data"]["error"] = 1;
+            $_SESSION["data"]["errorText"] = $res["msg"];
+        }
+        Header("Location:" . site_url($subs_back));
+        exit();
     endif;
 
-  $status_list = ["all", "active", "completed", "canceled", "paused", "expired"];
+  $status_list = ["all", "active", "completed", "canceled", "paused", "expired", "limit"];
   $search_statu = route(1);
-  if (!route(1) || !in_array($search_statu, $status_list)):
+  if (!route(1) || !in_array($search_statu, $status_list, true)):
       $search_statu = "all";
   endif;
 
   $page = (route(2) && ctype_digit((string) route(2)) && (int) route(2) >= 1) ? (int) route(2) : 1;
 
-  $search_where = " && orders.client_id=:c_id && orders.dripfeed=:dripfeed && orders.subscriptions_type=:subs ";
+  $search_where = " && orders.client_id=:c_id && orders.dripfeed=:dripfeed && orders.subscriptions_type=:subs && (orders.subscriptions_parentid = 0 || orders.subscriptions_parentid IS NULL) ";
   $search_params = ["c_id" => $user["client_id"], "dripfeed" => 1, "subs" => 2];
 
   if ($search_statu != "all"):
@@ -133,10 +72,13 @@ if($_SESSION["neira_userlogin"] == 1 ):
       $search_params["status"] = $search_statu;
   endif;
 
-  if (!empty($_GET["search"])):
-      $search_where .= " && ( orders.order_url LIKE :search || orders.order_id LIKE :search_id ) ";
-      $search_params["search"] = "%" . $_GET["search"] . "%";
-      $search_params["search_id"] = "%" . $_GET["search"] . "%";
+  $searchRaw = (isset($_GET["search"]) && is_string($_GET["search"])) ? mb_substr(trim($_GET["search"]), 0, 100) : "";
+  if ($searchRaw !== ""):
+      $like = "%" . addcslashes($searchRaw, "\\%_") . "%";
+      $search_where .= " && ( orders.order_url LIKE :search || orders.order_id LIKE :search_id || orders.subscriptions_username LIKE :search_user ) ";
+      $search_params["search"] = $like;
+      $search_params["search_id"] = $like;
+      $search_params["search_user"] = $like;
   endif;
 
   $to = 25;
@@ -177,37 +119,51 @@ if($_SESSION["neira_userlogin"] == 1 ):
       }
   }
 
+  $fmtDateTime = function ($v) {
+      $v = (string) $v;
+      if ($v === '' || strpos($v, '0000-00-00') === 0 || strpos($v, '1970-01-01') === 0) { return ''; }
+      $ts = strtotime($v);
+      return $ts ? date("d.m.Y H:i", $ts) : '';
+  };
+  $fmtDate = function ($v) {
+      $v = (string) $v;
+      if ($v === '' || strpos($v, '0000-00-00') === 0 || strpos($v, '1970-01-01') === 0) { return ''; }
+      $ts = strtotime($v);
+      return $ts ? date("d.m.Y", $ts) : '';
+  };
+
   $ordersList = [];
   foreach ($orders as $order) {
+      $o = [];
       $o["id"] = $order["order_id"];
-      $o["date"] = date("d.m.Y H:i", strtotime($order["order_create"]));
+      $o["date"] = $fmtDateTime($order["order_create"]);
       $o["date_iso"] = date("Y-m-d H:i:s", strtotime($order["order_create"]));
-      $o["date_created"] = date("d.m.Y H:i", strtotime($order["order_create"]));
-      $o["date_updated"] = date("d.m.Y H:i", strtotime($order["last_check"]));
-      $o["date_expiry"] = date("d.m.Y H:i", strtotime($order["subscriptions_expiry"]));
-      if ($o["date_expiry"] == "01.01.1970 00:00"):
-          $o["date_expiry"] = "";
-      endif;
-      $o["link"] = $order["order_url"];
+      $o["date_created"] = $o["date"];
+      $o["date_updated"] = $fmtDateTime($order["last_check"]);
+      $o["date_expiry"] = $fmtDate($order["subscriptions_expiry"]);
+      // Username-based subscriptions store no URL; show the username instead of an empty cell.
+      $o["link"] = trim((string) ($order["order_url"] ?? "")) !== ""
+          ? $order["order_url"]
+          : (string) ($order["subscriptions_username"] ?? "");
+      $o["username"] = (string) ($order["subscriptions_username"] ?? "");
       $o["service"] = $order["service_name"];
       $o["posts"] = $order["subscriptions_posts"];
       $o["old_posts"] = $order["subscriptions_old_posts"];
-      $o["current_count"] = $order["subscriptions_delivery"];
 
-      // Use pre-fetched log counts from grouped query
       $logCounts = $logCountsByOrder[(int) $order['order_id']] ?? [];
       $o["count_old"] = (int)($logCounts['old_count'] ?? 0);
       $o["count_new"] = (int)($logCounts['new_count'] ?? 0);
       $o["current_count"] = (int)($logCounts['total'] ?? 0);
-      $o["child_orders_old"] = [];
-      $o["child_orders_new"] = [];
       $o["quantity_min"] = $order["subscriptions_min"];
       $o["quantity_max"] = $order["subscriptions_max"];
-      $o["delay"] = ($order["subscriptions_delay"] / 60);
-      if ($o["delay"] == 0):
-          $o["delay"] = "No delay";
-      endif;
-      $o["status_name"] = subscriptionstatutoTR($order["subscriptions_status"]);
+
+      $delayMin = round(((int) $order["subscriptions_delay"]) / 60, 2);
+      $o["delay"] = ($delayMin == 0)
+          ? ($languageArray["subscriptions.nodelay"] ?? "No delay")
+          : $delayMin . " " . ($languageArray["subscriptions.minutes"] ?? "min");
+
       $o["status"] = $order["subscriptions_status"];
+      $o["status_name"] = $languageArray["subscriptions.status." . $order["subscriptions_status"]]
+          ?? subscriptionstatutoTR($order["subscriptions_status"]);
       array_push($ordersList, $o);
   }

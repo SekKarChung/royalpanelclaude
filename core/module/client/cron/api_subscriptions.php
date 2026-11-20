@@ -323,6 +323,10 @@ foreach ($orders as $order) {
     $min = $order["subscriptions_min"];
     $max = $order["subscriptions_max"];
     $old_posts = (int) ($order["subscriptions_old_posts"] ?? 0);
+    // Resubmission after pause/resume: do not request old posts that were already delivered.
+    $deliveredOldStmt = $conn->prepare("SELECT COUNT(*) FROM subscription_logs WHERE subscription_id = :sid AND post_type = 'old'");
+    $deliveredOldStmt->execute(["sid" => $order["order_id"]]);
+    $old_posts = max(0, $old_posts - (int) $deliveredOldStmt->fetchColumn());
     $delay = (int) ($order["subscriptions_delay"] ?? 0);
     $api_service_id = $order["api_service_id"] ?? $order["api_service"];
 

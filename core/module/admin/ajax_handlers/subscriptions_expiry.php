@@ -11,7 +11,7 @@ try {
         exit;
     endif;
 
-    $row = $conn->prepare("SELECT * FROM orders WHERE order_id=:id ");
+    $row = $conn->prepare("SELECT * FROM orders WHERE order_id=:id AND subscriptions_type='2' AND (subscriptions_parentid = 0 OR subscriptions_parentid IS NULL)");
     $row->execute(["id" => $id]);
     $row = $row->fetch(PDO::FETCH_ASSOC);
 
@@ -20,11 +20,10 @@ try {
         exit;
     endif;
 
-    $detail = json_decode($row["order_detail"] ?? '{}', true);
 
     // Format the expiry date for display
     $expiryValue = '';
-    if( ($row["subscriptions_expiry"] ?? "1970-01-01") != "1970-01-01" ):
+    $expRaw = (string) ($row["subscriptions_expiry"] ?? ""); if( $expRaw !== "" && strpos($expRaw, "0000-00-00") !== 0 && strpos($expRaw, "1970-01-01") !== 0 ):
         $expiryValue = date("Y-m-d", strtotime($row["subscriptions_expiry"]));
     endif;
 
@@ -35,8 +34,8 @@ try {
     $return .= "        <div class=\"service-mode__block\">\r\n";
     $return .= "            <div class=\"form-group\">\r\n";
     $return .= "                <label>Subscription End Date</label>\r\n";
-    $return .= "                <input class=\"form-control\" type=\"date\" value=\"" . htmlspecialchars($expiryValue, ENT_QUOTES, 'UTF-8') . "\" name=\"expiry\" onclick=\"if(typeof this.showPicker === 'function') this.showPicker();\" required>\r\n";
-    $return .= "                <small class=\"form-text text-muted\">Leave empty to remove expiry date</small>\r\n";
+    $return .= "                <input class=\"form-control\" type=\"date\" value=\"" . htmlspecialchars($expiryValue, ENT_QUOTES, 'UTF-8') . "\" name=\"expiry\" min=\"" . date('Y-m-d') . "\" onclick=\"if(typeof this.showPicker === 'function') this.showPicker();\">\r\n";
+    $return .= "                <small class=\"form-text text-muted\">Leave empty to remove the end date. The subscription is served through the chosen day.</small>\r\n";
     $return .= "            </div>\r\n";
     $return .= "        </div>\r\n";
     $return .= "    </div>\r\n";

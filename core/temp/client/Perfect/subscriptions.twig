@@ -1,4 +1,7 @@
 {% include 'header.twig' %}
+{% set cur_status = (status in ['active', 'paused', 'completed', 'expired', 'canceled', 'limit']) ? status : 'all' %}
+{% set badge_map = {'active': 'warning', 'paused': 'info', 'completed': 'primary', 'expired': 'primary', 'canceled': 'danger', 'limit': 'info'} %}
+{% set return_to = 'subscriptions/' ~ cur_status ~ '/' ~ (pagination['current']|default(1)) %}
 <!-- BLD:CONTENT:START -->
 {{ builder_sections['page-main']['before']|default('')|raw }}
 <div data-bld-type="section" data-bld-key="page-main" data-bld-label="Page Content" class="bld-section-wrapper">
@@ -12,30 +15,34 @@
 
                                 <div class="subscriptions-filters-bar">
                                     <div data-bld-node="subscriptions.filters" class="filter-tabs">
-                                        <a href="subscriptions" class="filter-tab {% if 'all' == status %}active{% endif %}">
+                                        <a href="subscriptions" class="filter-tab {% if 'all' == cur_status %}active{% endif %}">
                                             <i class="ri-filter-3-line"></i>
                                             <span>{{ lang['subscriptions.status.all'] }}</span>
                                         </a>
-                                        <a href="subscriptions/active" class="filter-tab {% if 'active' == status %}active{% endif %}">
+                                        <a href="subscriptions/active" class="filter-tab {% if 'active' == cur_status %}active{% endif %}">
                                             <i class="ri-file-damage-line"></i>
                                             <span>{{ lang['subscriptions.status.active'] }}</span>
                                         </a>
-                                        <a href="subscriptions/paused" class="filter-tab {% if 'paused' == status %}active{% endif %}">
+                                        <a href="subscriptions/paused" class="filter-tab {% if 'paused' == cur_status %}active{% endif %}">
                                             <i class="ri-loader-2-line"></i>
                                             <span>{{ lang['subscriptions.status.paused'] }}</span>
                                         </a>
-                                        <a href="subscriptions/completed" class="filter-tab {% if 'completed' == status %}active{% endif %}">
+                                        <a href="subscriptions/completed" class="filter-tab {% if 'completed' == cur_status %}active{% endif %}">
                                             <i class="ri-checkbox-line"></i>
                                             <span>{{ lang['subscriptions.status.completed'] }}</span>
                                         </a>
-                                        <a href="subscriptions/expired" class="filter-tab {% if 'expired' == status %}active{% endif %}">
+                                        <a href="subscriptions/expired" class="filter-tab {% if 'expired' == cur_status %}active{% endif %}">
                                             <i class="ri-star-half-line"></i>
                                             <span>{{ lang['subscriptions.status.expired'] }}</span>
                                         </a>
-                                        <a href="subscriptions/canceled" class="filter-tab {% if 'canceled' == status %}active{% endif %}">
+                                        <a href="subscriptions/canceled" class="filter-tab {% if 'canceled' == cur_status %}active{% endif %}">
                                             <i class="ri-qr-scan-line"></i>
                                             <span>{{ lang['subscriptions.status.canceled'] }}</span>
                                         </a>
+<a href="subscriptions/limit" class="filter-tab {% if 'limit' == cur_status %}active{% endif %}">
+    <i class="ri-wallet-line"></i>
+    <span>{{ lang['subscriptions.status.limit']|default('Awaiting balance') }}</span>
+</a>
                                     </div>
 
                                     <div data-bld-node="subscriptions.search" class="search-section">
@@ -66,31 +73,9 @@
           <div class="op-card--top">
             <div class="row align-items-center">
               <div class="col-lg-auto col-md-auto mb-3 mb-lg-0">
-{% if order['status_name'] == lang['subscriptions.status.completed'] %}
-                <div class="op-stats op-stats-sm primary">
-                  ID {{ order['id'] }}
-                </div>
-{% endif %}
-{% if order['status_name'] == lang['subscriptions.status.paused'] %}
-                <div class="op-stats op-stats-sm info">
-                  ID {{ order['id'] }}
-                </div>
-{% endif %}
-{% if order['status_name'] == lang['subscriptions.status.expired'] %}
-                <div class="op-stats op-stats-sm primary">
-                  ID {{ order['id'] }}
-                </div>
-{% endif %}
-{% if order['status_name'] == lang['subscriptions.status.active'] %}
-                <div class="op-stats op-stats-sm warning">
-                  ID {{ order['id'] }}
-                </div>
-{% endif %}
-{% if order['status_name'] == lang['subscriptions.status.canceled'] %}
-                <div class="op-stats op-stats-sm danger">
-                  ID {{ order['id'] }}
-                </div>
-{% endif %}
+<div class="op-stats op-stats-sm {{ badge_map[order['status']]|default('info') }}">
+  ID {{ order['id'] }}
+</div>
               </div><!-- ./col (ID)  -->
               <div class="col-lg-3 col-md mb-3 mb-lg-0">
                 <h3 class="op-service-title">
@@ -120,21 +105,7 @@
                 <div class="op-date">{{ order['date'] }}</div>
               </div>
               <div class="col-lg-auto">
-                      {% if order['status_name'] == lang['subscriptions.status.completed'] %}
-                          <div class="op-stats primary">{{ order['status_name'] }}</div>
-                      {% endif %}
-                      {% if order['status_name'] == lang['subscriptions.status.paused'] %}
-                          <div class="op-stats info">{{ order['status_name'] }}</div>
-                      {% endif %}
-                      {% if order['status_name'] == lang['subscriptions.status.expired'] %}
-                          <div class="op-stats primary">{{ order['status_name'] }}</div>
-                      {% endif %}
-                      {% if order['status_name'] == lang['subscriptions.status.active'] %}
-                          <div class="op-stats warning">{{ order['status_name'] }}</div>
-                      {% endif %}
-                      {% if order['status_name'] == lang['subscriptions.status.canceled'] %}
-                          <div class="op-stats danger">{{ order['status_name'] }}</div>
-                      {% endif %}
+<div class="op-stats {{ badge_map[order['status']]|default('info') }}">{{ order['status_name'] }}</div>
               </div>
             </div>
           </div><!-- ./op-card--top -->
@@ -224,22 +195,26 @@
 
 
                                   <span data-bld-node="subscriptions.action-buttons" class="order-actions">
-                                      {% if order['status'] == "active" %}
-                                        <form method="post" action="subscriptions/pause/{{order['id']}}" style="display:inline" onsubmit="return confirm('{{ lang['subscriptions.confirm.pause']|default('Pause this subscription?') }}')">
-                                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                          <button type="submit" class="op-stats op-stats-btn me-2" style="border:none;cursor:pointer"><i class="ri-restart-line me-2"></i> <span>{{ lang['subscriptions.button.pause'] }}</span></button>
-                                        </form>
-                                      {% endif %}
-                                      {% if order['status'] == "paused" %}
-                                        <form method="post" action="subscriptions/resume/{{order['id']}}" style="display:inline" onsubmit="return confirm('{{ lang['subscriptions.confirm.resume']|default('Resume this subscription?') }}')">
-                                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                          <button type="submit" class="btn btn-xs btn-default" style="border:none;cursor:pointer">{{ lang['subscriptions.button.unpause'] }}</button>
-                                        </form>
-                                        <form method="post" action="subscriptions/stop/{{order['id']}}" style="display:inline" onsubmit="return confirm('{{ lang['subscriptions.confirm.cancel']|default('Cancel this subscription? This cannot be undone.') }}')">
-                                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                          <button type="submit" class="btn btn-xs btn-default" style="border:none;cursor:pointer">{{ lang['subscriptions.button.cancel'] }}</button>
-                                        </form>
-                                      {% endif %}
+{% if order['status'] == 'active' %}
+<form method="post" action="subscriptions/pause/{{ order['id'] }}" style="display:inline" onsubmit="return confirm('{{ lang['subscriptions.confirm.pause']|default('Pause this subscription?')|e('js') }}')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  <button type="submit" class="op-stats op-stats-btn me-2" style="border:none;cursor:pointer"><i class="ri-restart-line me-2"></i> <span>{{ lang['subscriptions.button.pause'] }}</span></button>
+</form>
+{% elseif order['status'] == 'paused' %}
+<form method="post" action="subscriptions/resume/{{ order['id'] }}" style="display:inline" onsubmit="return confirm('{{ lang['subscriptions.confirm.resume']|default('Resume this subscription?')|e('js') }}')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  <button type="submit" class="btn btn-xs btn-default" style="border:none;cursor:pointer">{{ lang['subscriptions.button.unpause'] }}</button>
+</form>
+{% endif %}
+{% if order['status'] in ['active', 'paused', 'limit'] %}
+<form method="post" action="subscriptions/stop/{{ order['id'] }}" style="display:inline" onsubmit="return confirm('{{ lang['subscriptions.confirm.cancel']|default('Cancel this subscription? This cannot be undone.')|e('js') }}')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  <button type="submit" class="btn btn-xs btn-default" style="border:none;cursor:pointer">{{ lang['subscriptions.button.cancel'] }}</button>
+</form>
+{% endif %}
                                   </span>
               </div>
             </div><!-- ./row -->
@@ -301,21 +276,26 @@
               <td data-label="{{ lang['orders.table.status']|default('Status') }}"><span class="table-status table-status-{{ status_class }}">{{ order['status_name'] }}</span></td>
               <td data-label="{{ lang['orders.table.action']|default('Actions') }}">
                 <div class="table-actions">
-                  {% if order['status'] == 'active' %}
-                    <form method="post" action="subscriptions/pause/{{ order['id'] }}" onsubmit="return confirm('{{ lang['subscriptions.confirm.pause']|default('Pause this subscription?') }}')">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                      <button type="submit" class="table-action">{{ lang['subscriptions.button.pause'] }}</button>
-                    </form>
-                  {% elseif order['status'] == 'paused' %}
-                    <form method="post" action="subscriptions/resume/{{ order['id'] }}" onsubmit="return confirm('{{ lang['subscriptions.confirm.resume']|default('Resume this subscription?') }}')">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                      <button type="submit" class="table-action">{{ lang['subscriptions.button.unpause'] }}</button>
-                    </form>
-                    <form method="post" action="subscriptions/stop/{{ order['id'] }}" onsubmit="return confirm('{{ lang['subscriptions.confirm.cancel']|default('Cancel this subscription? This cannot be undone.') }}')">
-                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                      <button type="submit" class="table-action">{{ lang['subscriptions.button.cancel'] }}</button>
-                    </form>
-                  {% endif %}
+{% if order['status'] == 'active' %}
+<form method="post" action="subscriptions/pause/{{ order['id'] }}" style="display:inline" onsubmit="return confirm('{{ lang['subscriptions.confirm.pause']|default('Pause this subscription?')|e('js') }}')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  <button type="submit" class="table-action">{{ lang['subscriptions.button.pause'] }}</button>
+</form>
+{% elseif order['status'] == 'paused' %}
+<form method="post" action="subscriptions/resume/{{ order['id'] }}" style="display:inline" onsubmit="return confirm('{{ lang['subscriptions.confirm.resume']|default('Resume this subscription?')|e('js') }}')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  <button type="submit" class="table-action">{{ lang['subscriptions.button.unpause'] }}</button>
+</form>
+{% endif %}
+{% if order['status'] in ['active', 'paused', 'limit'] %}
+<form method="post" action="subscriptions/stop/{{ order['id'] }}" style="display:inline" onsubmit="return confirm('{{ lang['subscriptions.confirm.cancel']|default('Cancel this subscription? This cannot be undone.')|e('js') }}')">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  <button type="submit" class="table-action">{{ lang['subscriptions.button.cancel'] }}</button>
+</form>
+{% endif %}
                 </div>
               </td>
             </tr>
@@ -331,7 +311,7 @@
 
           {% if pagination["current"] != 1 %}
             <li>
-              <a href="subscriptions/{{ status }}/{{ pagination["previous"] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Previous">
+              <a href="subscriptions/{{ cur_status }}/{{ pagination["previous"] }}{% if search %}?search={{ search|url_encode }}{% endif %}" aria-label="Previous">
                 <span aria-hidden="true">&laquo;</span>
               </a>
             </li>
@@ -353,13 +333,13 @@
 
           {% for page in 1..pagination["count"] %}
             {% if page >= (pagination['current']-l) and page <= (pagination['current']+r) %}
-              <li{% if page == pagination['current'] %} class="active" {%endif%}><a href="subscriptions/{{ status }}/{{ page }}{% if search %}?search={{ search }}{% endif %}">{{ page }}</a></li>
+              <li{% if page == pagination['current'] %} class="active" {%endif%}><a href="subscriptions/{{ cur_status }}/{{ page }}{% if search %}?search={{ search|url_encode }}{% endif %}">{{ page }}</a></li>
             {%endif%}
           {% endfor %}
 
           {% if pagination['current'] < pagination['count'] %}
             <li>
-              <a href="subscriptions/{{ status }}/{{ pagination['next'] }}{% if search %}?search={{ search }}{% endif %}" aria-label="Next">
+              <a href="subscriptions/{{ cur_status }}/{{ pagination['next'] }}{% if search %}?search={{ search|url_encode }}{% endif %}" aria-label="Next">
                 <span aria-hidden="true">&raquo;</span>
               </a>
             </li>

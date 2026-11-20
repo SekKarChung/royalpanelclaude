@@ -69,6 +69,15 @@ parameters:
         - core/module/admin/migrations/20261113_payment_expiry_status.php
         - core/module/admin/migrations/payments_bonus_bonus_type.php
         - core/module/admin/migrations/20261114_client_price_decimal.php
+        - core/module/admin/migrations/20261201_child_panel_tenancy.php
+        - core/module/admin/migrations/20261202_ai_blog.php
+        - core/lib/ai_blog.php
+        - core/lib/blog_content.php
+        - core/lib/tenant.php
+        - core/lib/child_panel_guard.php
+        - core/lib/child_panel_provision.php
+        - core/lib/child_panel_tickets.php
+        - core/lib/child_panel_service_import.php
     scanFiles:
         - core/lib/theme_builder_schema.php
         - core/lib/theme_builder_pages.php

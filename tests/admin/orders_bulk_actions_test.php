@@ -38,13 +38,27 @@ foreach (["pending", "inprogress", "processing", "completed", "partial", "error"
     );
 }
 ok(
-    strpos($template, 'class="bulk-start-count"') !== false,
-    "Set start count bulk action is in the menu",
+    strpos($template, 'class="bulk-start-count"') === false &&
+        strpos($module, 'bulk_start_count') === false,
+    "Set start count bulk action was removed (menu and endpoint)",
 );
 ok(
-    strpos($template, 'class="bulk-export-selected"') !== false,
-    "Export selected bulk action is in the menu",
+    strpos($template, 'class="bulk-export-selected"') === false,
+    "Export selected bulk action was removed",
 );
+// Menu order: Change status, Cancel and refund, Copy to clipboard, Request refill, Request cancel
+$orderedLabels = ["Change status", "Cancel and refund", "Copy to clipboard", "Request refill", "Request cancel"];
+$lastPos = -1;
+$inOrder = true;
+foreach ($orderedLabels as $label) {
+    $pos = strpos($template, ">" . $label . "</a>");
+    if ($pos === false || $pos < $lastPos) {
+        $inOrder = false;
+        break;
+    }
+    $lastPos = $pos;
+}
+ok($inOrder, "Actions menu follows: Change status, Cancel and refund, Copy to clipboard, Request refill, Request cancel");
 foreach (["user", "service_id", "service_name", "charge", "status"] as $copyType) {
     ok(
         strpos($template, 'class="bulk-copy" data-copy="' . $copyType . '"') !== false,
@@ -52,53 +66,31 @@ foreach (["user", "service_id", "service_name", "charge", "status"] as $copyType
     );
 }
 ok(
-    substr_count($template, 'role="separator" class="divider"') >= 2,
-    "Bulk menu groups actions with dividers",
+    substr_count($template, 'role="separator" class="divider"') >= 1,
+    "Change status / copy submenus keep their dividers",
 );
 
-echo "\n--- Set start count modal ---\n";
-foreach (["bulkStartCountModal", "bulkStartCountOrders", "bulkStartCountValue", "confirmBulkStartCountBtn"] as $id) {
-    ok(strpos($template, 'id="' . $id . '"') !== false, "Modal has #{$id}");
+echo "\n--- Request refill / request cancel ---\n";
+foreach (["bulkRequestModal", "confirmBulkRequestBtn"] as $id) {
+    ok(strpos($template, 'id="' . $id . '"') !== false, "Request modal has #{$id}");
 }
 ok(
-    strpos($template, 'type="number" class="form-control" id="bulkStartCountValue"') !== false,
-    "Start count input is a number field",
+    strpos($template, 'data-request="refill"') !== false && strpos($template, 'data-request="cancel"') !== false,
+    "Menu has Request refill and Request cancel",
 );
 ok(
-    strpos($template, "whole number of 0 or more") !== false,
-    "Client validates whole numbers before posting",
+    strpos($module, 'route(2) == "bulk_request_refill" || route(2) == "bulk_request_cancel"') !== false &&
+        strpos($module, 'bulk_request_refill') > strpos($module, '$_POST["csrf_token"]'),
+    "Request routes run after the shared CSRF check",
 );
 ok(
-    strpos($template, "site_url(\"admin/orders/bulk_start_count\")") !== false,
-    "Client posts to the bulk_start_count endpoint",
-);
-
-echo "\n--- Server endpoint ---\n";
-ok(
-    strpos($module, 'route(2) == "bulk_start_count"') !== false,
-    "bulk_start_count route exists",
+    strpos($module, '(int) $o["refill_type"] !== 2') !== false &&
+        strpos($module, '(int) $o["cancel_type"] !== 2') !== false,
+    "Requests are only sent when the service has refill / cancel enabled",
 );
 ok(
-    strpos($module, 'bulk_start_count') > strpos($module, '$_POST["csrf_token"]'),
-    "bulk_start_count runs after the shared CSRF check",
-);
-ok(
-    strpos($module, "start_count") !== false &&
-        strpos($module, "whole number of 0 or more") !== false,
-    "Server rejects empty/non-numeric/negative start counts",
-);
-ok(
-    strpos($module, 'array_fill(0, count($ids), "?")') !== false &&
-        strpos($module, 'array_merge([$startCount], $ids)') !== false,
-    "Start count update uses a prepared statement",
-);
-ok(
-    strpos($module, "order_status != 'canceled'") !== false,
-    "Start count update skips canceled orders",
-);
-ok(
-    strpos($module, "'bulk_update_start_count'") !== false,
-    "Start count change writes an admin audit log entry",
+    strpos($module, '"action" => $isRefillRequest ? "refill" : "cancel"') !== false,
+    "Requests are forwarded to the provider API",
 );
 ok(
     strpos($script, 'type === "user"') !== false &&
@@ -107,6 +99,26 @@ ok(
         strpos($script, 'type === "charge"') !== false &&
         strpos($script, 'type === "status"') !== false,
     "Copy handler supports the new field types",
+);
+
+echo "\n--- Selection totals ---\n";
+foreach (["charge", "cost", "profit", "qty", "remains"] as $total) {
+    ok(strpos($template, 'data-total="' . $total . '"') !== false, "Totals bar shows {$total}");
+}
+ok(
+    strpos($template, "addClass('has-selection')") !== false &&
+        strpos($template, "th:not(.checkAll-th) { display: none; }") !== false,
+    "Column header is hidden while orders are selected",
+);
+
+echo "\n--- Filter chips ---\n";
+foreach (["Created", "Provider", "Service", "Mode", "Profit", "Charge", "Source", "Quantity", "Fail reason"] as $chip) {
+    ok(strpos($template, "label: '" . $chip . "'") !== false, "Filter chip '{$chip}' is defined");
+}
+ok(strpos($module, 'route(2) == "filter_options"') !== false, "Filter options endpoint exists");
+ok(
+    strpos($module, '$filterSql .= adminOrdersAdvancedFilters();') !== false,
+    "Advanced filters are applied to every listing branch",
 );
 
 echo "\n--- Status whitelist hardening ---\n";
@@ -148,20 +160,6 @@ ok(
 ok(
     strpos($module, '$update->rowCount()') !== false,
     "Bulk status response reports the updated row count",
-);
-
-echo "\n--- Selected CSV export ---\n";
-ok(
-    strpos($template, "'.selectOrder:checked'") !== false,
-    "Selected export reads only checked orders",
-);
-ok(
-    strpos($template, "orders_selected_export_") !== false,
-    "Selected export uses its own filename",
-);
-ok(
-    strpos($template, "Exported ' + \$checked.length + ' selected order(s)") !== false,
-    "Selected export shows a count in the success message",
 );
 
 echo "\n";

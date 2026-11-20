@@ -1,4 +1,5 @@
 <?php ob_start(); ?>
+<?php require_once PATH . '/core/lib/subscription_actions.php'; ?>
 <style>
 /* ============================
    SUBSCRIPTIONS TABLE
@@ -161,10 +162,10 @@
 <?php $adminPageHead = ob_get_clean(); include 'header.php'; unset($adminPageHead); ?>
 <div class="container-fluid">
             <?php if( isset($success) && $success ): ?>
-          <div class="alert alert-success "><?php echo $successText; ?></div>
+          <div class="alert alert-success "><?php echo htmlspecialchars($successText, ENT_QUOTES, 'UTF-8'); ?></div>
         <?php endif; ?>
            <?php if( isset($error) && $error ): ?>
-          <div class="alert alert-danger "><?php echo $errorText; ?></div>
+          <div class="alert alert-danger "><?php echo htmlspecialchars($errorText, ENT_QUOTES, 'UTF-8'); ?></div>
         <?php endif; ?>
         <!-- Subscriptions toolbar: status buttons (left) + search form (right) -->
         <style>
@@ -261,11 +262,11 @@
             $opts = [
                 "all" => "All",
                 "active" => "Active",
-                "paused" => "Stopped",
+                "paused" => "Paused",
                 "completed" => "Completed",
                 "canceled" => "Canceled",
                 "expired" => "Expired",
-                "limit" => "Timed Packages",
+                "limit" => "Low Balance",
                 "processing" => "Processing",
             ];
             $current = strtolower($status ?? "all");
@@ -344,18 +345,10 @@
                     </button>
                     <ul class="dropdown-menu">
                       <li>
-                        <?php if( $status  ==  "active" || $status == "all" ): ?>
-                        <a class="bulkorder" data-type="paused">Stopped</a>
-                        <?php endif; ?>
-                        <?php if( $status  ==  "active" || $status  ==  "paused" || $status == "all" ): ?>
-                        <a class="bulkorder" data-type="completed">Completed</a>
-                        <?php endif; ?>
-                        <?php if( $status  ==  "active" || $status  ==  "paused" || $status == "all" ): ?>
-                        <a class="bulkorder" data-type="canceled">Canceled</a>
-                        <?php endif; ?>
-                        <?php if( $status  ==  "expired" || $status  ==  "paused" || $status  ==  "canceled" || $status == "all" ): ?>
+                        <a class="bulkorder" data-type="paused">Pause</a>
+                        <a class="bulkorder" data-type="completed">Complete</a>
+                        <a class="bulkorder" data-type="canceled">Cancel</a>
                         <a class="bulkorder" data-type="active">Activate</a>
-                        <?php endif; ?>
                       </li>
                     </ul>
                   </div>
@@ -457,78 +450,50 @@
                     <?php endif; ?>
                  </td>
                  <td>
-                   <?php
-                      $oc_timestamp = strtotime($order["order_create"] ?? 'now');
-                      if (isset($site_timezone_offset) && $site_timezone_offset !== null) {
-                          $oc_timestamp += (int) $site_timezone_offset;
-                      }
-                      echo date("Y-m-d", $oc_timestamp);
-                    ?><br><small style="font-size:12px;"><?php echo date("H:i:s", $oc_timestamp); ?></small>
+                   <?php $oc_timestamp = strtotime($order["order_create"] ?? 'now'); echo date("Y-m-d", $oc_timestamp); ?><br><small style="font-size:12px;"><?php echo date("H:i:s", $oc_timestamp); ?></small>
                  </td>
                  <td>
                    <?php
-                      $lastCheckRaw = !empty($order["last_check"]) ? strtotime($order["last_check"]) : 0;
-                      $lastCheck = $lastCheckRaw;
-                      if ($lastCheck > 0 && isset($site_timezone_offset) && $site_timezone_offset !== null) {
-                          $lastCheck += (int) $site_timezone_offset;
-                      }
-                     $ageMinutes = (time() - $lastCheckRaw) / 60;
+                     $lastCheck = !empty($order["last_check"]) ? strtotime($order["last_check"]) : 0;
+                     $ageMinutes = (time() - $lastCheck) / 60;
                      $checkClass = '';
-                     if ($ageMinutes > 30) $checkClass = 'style="color:#e74c3c"';
-                     elseif ($ageMinutes > 5) $checkClass = 'style="color:#f39c12"';
+                     if (in_array(($order["subscriptions_status"] ?? ''), ['active', 'limit'], true)) {
+                         if ($ageMinutes > 30) $checkClass = 'style="color:#e74c3c"';
+                         elseif ($ageMinutes > 5) $checkClass = 'style="color:#f39c12"';
+                     }
                      if ($lastCheck > 0): ?>
                        <span <?php echo $checkClass; ?>><?php echo date("Y-m-d", $lastCheck); ?></span><br><small style="font-size:12px;"><?php echo date("H:i:s", $lastCheck); ?></small>
                      <?php else: ?>
                        <span>Never</span>
                      <?php endif; ?>
                  </td>
-                 <td><?php if( ($order["subscriptions_expiry"] ?? "1970-01-01") != "1970-01-01" ): echo date("Y-m-d", strtotime($order["subscriptions_expiry"])); else: echo "N/A"; endif; ?></td>
+                 <td><?php $exp = (string) ($order["subscriptions_expiry"] ?? ""); if ($exp !== "" && strpos($exp, "0000-00-00") !== 0 && strpos($exp, "1970-01-01") !== 0): echo htmlspecialchars(date("Y-m-d", strtotime($exp)), ENT_QUOTES, 'UTF-8'); else: echo "N/A"; endif; ?></td>
                  <td class="service-block__action">
+                   <?php $st = (string) ($order["subscriptions_status"] ?? ''); $oid = intval($order["order_id"]); ?>
                    <div class="dropdown pull-right">
                      <button type="button" class="btn btn-default btn-xs dropdown-toggle btn-xs-caret" data-toggle="dropdown">Actions <span class="caret"></span></button>
                      <ul class="dropdown-menu">
-                       <?php if( ($order["subscriptions_status"] ?? '') == "active" ): ?>
-                         <li><form method="post" action="<?=site_url("admin/subscriptions/force-refetch")?>" style="display:none" id="form-refetch-<?=intval($order["order_id"])?>">
-                              <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8')?>">
-                              <input type="hidden" name="id" value="<?=intval($order["order_id"])?>">
-                            </form>
-                            <a href="#" onclick="if(confirm('Force refetch order #<?=intval($order["order_id"])?>?')){document.getElementById('form-refetch-<?=intval($order["order_id"])?>').submit();}return false;">Force Refetch</a></li>
+                       <?php if (in_array($st, ['active', 'limit'], true)): ?>
+                         <li><a href="#" data-toggle="modal" data-target="#confirmChange"
+                                data-post="<?= htmlspecialchars(site_url("admin/subscriptions/force-refetch/" . $oid), ENT_QUOTES, 'UTF-8') ?>"
+                                data-confirm="Force refetch order #<?= $oid ?>?">Force Refetch</a></li>
                        <?php endif; ?>
-                       <?php if( ($order["subscriptions_status"] ?? '') == "active" || ($order["subscriptions_status"] ?? '') == "paused" ): ?>
-                         <li><a href="#" data-toggle="modal" data-target="#subsDiv" data-action="subscriptions_expiry" data-subs="1" data-id="<?php echo intval($order["order_id"]); ?>">Set End Date</a></li>
+                       <?php if (in_array($st, ['active', 'paused', 'limit', 'expired'], true)): ?>
+                         <li><a href="#" data-toggle="modal" data-target="#subsDiv" data-action="subscriptions_expiry" data-subs="1" data-id="<?= $oid ?>">Set End Date</a></li>
                        <?php endif; ?>
-                       <?php if( ($order["subscriptions_status"] ?? '') == "active" ): ?>
-                         <li>
-                           <form method="post" action="<?=site_url("admin/subscriptions/subscriptions_pause/".intval($order["order_id"]))?>" style="display:none" id="form-pause-<?=intval($order["order_id"])?>">
-                             <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8')?>">
-                           </form>
-                           <a href="#" data-toggle="modal" data-target="#confirmChange" data-form="form-pause-<?=intval($order["order_id"])?>">Stop</a>
-                         </li>
-                       <?php endif; ?>
-                       <?php if( ($order["subscriptions_status"] ?? '') == "paused" || ($order["subscriptions_status"] ?? '') == "active" ): ?>
-                         <li>
-                           <form method="post" action="<?=site_url("admin/subscriptions/subscriptions_complete/".intval($order["order_id"]))?>" style="display:none" id="form-complete-<?=intval($order["order_id"])?>">
-                             <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8')?>">
-                           </form>
-                           <a href="#" data-toggle="modal" data-target="#confirmChange" data-form="form-complete-<?=intval($order["order_id"])?>">Complete</a>
-                         </li>
-                       <?php endif; ?>
-                       <?php if( ($order["subscriptions_status"] ?? '') == "paused" || ($order["subscriptions_status"] ?? '') == "expired" || ($order["subscriptions_status"] ?? '') == "canceled" ): ?>
-                         <li>
-                           <form method="post" action="<?=site_url("admin/subscriptions/subscriptions_active/".intval($order["order_id"]))?>" style="display:none" id="form-active-<?=intval($order["order_id"])?>">
-                             <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8')?>">
-                           </form>
-                           <a href="#" data-toggle="modal" data-target="#confirmChange" data-form="form-active-<?=intval($order["order_id"])?>">Activate</a>
-                         </li>
-                       <?php endif; ?>
-                       <?php if( ($order["subscriptions_status"] ?? '') == "paused" || ($order["subscriptions_status"] ?? '') == "active" ): ?>
-                         <li>
-                           <form method="post" action="<?=site_url("admin/subscriptions/subscriptions_canceled/".intval($order["order_id"]))?>" style="display:none" id="form-canceled-<?=intval($order["order_id"])?>">
-                             <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8')?>">
-                           </form>
-                           <a href="#" data-toggle="modal" data-target="#confirmChange" data-form="form-canceled-<?=intval($order["order_id"])?>">Cancel</a>
-                         </li>
-                       <?php endif; ?>
+                       <?php
+                         $rowActions = [
+                           'paused'    => ['subscriptions_pause',    'Pause'],
+                           'completed' => ['subscriptions_complete', 'Complete'],
+                           'active'    => ['subscriptions_active',   'Activate'],
+                           'canceled'  => ['subscriptions_canceled', 'Cancel'],
+                         ];
+                         foreach ($rowActions as $toStatus => $def):
+                           if (!subs_can_transition($st, $toStatus)) { continue; } ?>
+                         <li><a href="#" data-toggle="modal" data-target="#confirmChange"
+                                data-post="<?= htmlspecialchars(site_url("admin/subscriptions/" . $def[0] . "/" . $oid), ENT_QUOTES, 'UTF-8') ?>"
+                                data-confirm="<?= htmlspecialchars($def[1] . ' subscription #' . $oid . '?', ENT_QUOTES, 'UTF-8') ?>"><?= $def[1] ?></a></li>
+                       <?php endforeach; ?>
                      </ul>
                    </div>
                  </td>
@@ -538,6 +503,7 @@
    </table>
          <input type="hidden" name="bulkStatus" id="bulkStatus" value="0">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+        <input type="hidden" name="return_to" value="<?php echo htmlspecialchars($returnTo ?? '', ENT_QUOTES, 'UTF-8'); ?>">
       </form>
    </div>
    <?php if( $paginationArr["count"] > 1 ): ?>
@@ -571,14 +537,11 @@
    <div class="modal-dialog modal-dialog-center" role="document">
       <div class="modal-content">
          <div class="modal-body text-center">
-            <h4>Do you approve the transaction?</h4>
+            <h4 id="confirmText">Do you approve the transaction?</h4>
             <div align="center">
                <form id="confirmForm" method="post" action="" style="display:inline;">
                  <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-                 <button type="submit" class="btn btn-primary">Yes</button>
-               </form>
-               <form id="confirmFormHidden" method="post" action="" style="display:none;">
-                 <input type="hidden" name="csrf_token" value="">
+                 <input type="hidden" name="return_to" value="<?php echo htmlspecialchars($returnTo ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                  <button type="submit" class="btn btn-primary">Yes</button>
                </form>
                <button type="button" class="btn btn-default" data-dismiss="modal">No</button>
@@ -587,50 +550,25 @@
       </div>
    </div>
 </div>
-
-
 <script>
-$('#confirmChange').on('show.bs.modal', function(e) {
-    var href = $(e.relatedTarget).data('href') || '';
-    var formId = $(e.relatedTarget).data('form') || '';
-    if (href) {
-        $('#confirmForm').attr('action', href);
-        $('#confirmForm').show();
-        $('#confirmFormHidden').hide();
-    } else if (formId) {
-        $('#confirmForm').hide();
-        var $hiddenForm = $('#confirmFormHidden');
-        $hiddenForm.attr('action', $('#' + formId).attr('action'));
-        $hiddenForm.find('input[name="csrf_token"]').val($('#' + formId).find('input[name="csrf_token"]').val());
-        $hiddenForm.show();
+$('#confirmChange').on('show.bs.modal', function (e) {
+    var $t = e.relatedTarget ? $(e.relatedTarget) : $();
+    var url = $t.data('post') || '';
+    $('#confirmForm').attr('action', url).data('mode', url ? 'row' : 'bulk');
+    $('#confirmText').text($t.data('confirm') || 'Do you approve the transaction?');
+});
+$('#confirmForm').on('submit', function (ev) {
+    if ($(this).data('mode') === 'bulk') {
+        ev.preventDefault();
+        if ($('.selectOrder:checked').length) {
+            document.getElementById('changebulkForm').submit();
+        } else {
+            $('#confirmChange').modal('hide');
+        }
     }
 });
 </script>
 
-<div class="modal modal-center fade" id="subsDiv" tabindex="-1" role="dialog" data-backdrop="static">
-   <div class="modal-dialog modal-dialog-center" role="document">
-      <div class="modal-content">
-         <div class="modal-header">
-            <button type="button" class="close" data-dismiss="modal">&times;</button>
-            <h4 class="modal-title">Set Subscription End Date</h4>
-         </div>
-         <form id="expiryForm" method="post" action="">
-            <div class="modal-body">
-               <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-               <div class="form-group">
-                  <label>Expiry Date</label>
-                  <input type="date" class="form-control" name="expiry" onclick="if(typeof this.showPicker === 'function') this.showPicker();">
-               </div>
-               <p class="text-muted">Set a future end date for this subscription. Leave empty and submit to remove any existing expiry.</p>
-            </div>
-            <div class="modal-footer">
-               <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
-               <button type="submit" class="btn btn-primary">Save</button>
-            </div>
-         </form>
-      </div>
-   </div>
-</div>
 <script>
 $(document).ready(function() {
   function updateBulkActions() {
@@ -639,13 +577,6 @@ $(document).ready(function() {
     $('.checkAll-th').toggleClass('bulk-actions-visible', checkedCount > 0);
   }
   $(document).on('change', '.selectOrder, #checkAll', updateBulkActions);
-});
-</script>
-<script>
-$('#subsDiv').on('show.bs.modal', function(e) {
-    var orderId = $(e.relatedTarget).data('id');
-    var action = '<?=site_url("admin/subscriptions/set_expiry/")?>' + orderId;
-    $('#expiryForm').attr('action', action);
 });
 </script>
 

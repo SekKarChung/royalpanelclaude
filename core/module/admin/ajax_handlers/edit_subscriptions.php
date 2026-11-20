@@ -138,395 +138,350 @@ foreach ($providerServices as $ps) {
     }
 }
 
+// Provider price info (for initial display)
+$convertedRate = 0;
+$initialCalculatedPrice = 0;
+if ($selectedServiceData) {
+    $convertedRate = $selectedServiceData['rate'];
+    if (!empty($providerCurrency) && isset($currMap[$providerCurrency])) {
+        $convertedRate = $selectedServiceData['rate'] * $currMap[$providerCurrency]['inv'];
+    }
+    $initialCalculatedPrice = $convertedRate + $fixInc + ($convertedRate * $percInc / 100);
+    if ($initialCalculatedPrice < 0.01) $initialCalculatedPrice = 0.01;
+}
+
+// ---- Pre-compute pieces for the form ----
+$e = static function ($v): string {
+    return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+};
+$chk = static function (bool $on): string {
+    return $on ? 'checked' : '';
+};
+
+$categoryOptions = '';
+foreach ($categories as $category) {
+    $sel = ($serviceInfo['category_id'] == $category['category_id']) ? 'selected' : '';
+    $categoryOptions .= '<option value="' . (int) $category['category_id'] . '" ' . $sel . '>' . $e($category['category_name']) . '</option>';
+}
+
+$packages = [
+    11 => 'Instagram Auto (Likes, Comments, Saves, Impressions)',
+    12 => 'Instagram Auto (Views)',
+    13 => 'Threads Auto (Likes, Comments, Shares, Reshares) Beta',
+    14 => 'Telegram Auto (Views, Reactions, Comments, Shares)',
+    19 => 'Tiktok Auto (Likes, Shares, Comments, Views)',
+    15 => 'Youtube Auto (Views, Likes. Dislikes, Comments)',
+    16 => 'Youtube Shorts Auto (Views, Likes, Dislikes, Comments)',
+    17 => 'YouTube Streams Auto (Views, Likes, Dislikes. Comments)',
+    18 => 'VK Posts Auto (Likes, Comments, Shares, Views)',
+];
+$packageOptions = '';
+foreach ($packages as $val => $label) {
+    $sel = ($serviceInfo['service_package'] == $val) ? 'selected' : '';
+    $packageOptions .= '<option value="' . $val . '" ' . $sel . '>' . $e($label) . '</option>';
+}
+
+$providerOptions = '';
+foreach ($providers as $provider) {
+    $sel = ($serviceInfo['service_api'] == $provider['id']) ? 'selected' : '';
+    $providerOptions .= '<option value="' . (int) $provider['id'] . '" ' . $sel . '>' . $e($provider['api_name']) . '</option>';
+}
+
+$isTrue = static function ($v): bool {
+    return $v === true || $v === 1 || $v === '1' || $v === 'true';
+};
+
+// Service dropdown / target-id field
+if (!empty($providerServices) && $serviceInfo['service_api'] != 0) {
+    $serviceSelectHtml = '<div class="form-group"><label>Service</label><select class="form-control" name="service" id="apiServiceSelect">';
+    foreach ($providerServices as $ps) {
+        $sel = ($ps['service'] == $serviceInfo['api_service']) ? 'selected' : '';
+        $serviceSelectHtml .= '<option value="' . $e($ps['service']) . '"'
+            . ' data-rate="' . $e($ps['rate']) . '"'
+            . ' data-min="' . $e($ps['min']) . '"'
+            . ' data-max="' . $e($ps['max']) . '"'
+            . ' data-type="' . $e($ps['type']) . '"'
+            . ' data-currency="' . $e($providerCurrency) . '"'
+            . ' data-refill="' . ($isTrue($ps['refill']) ? '1' : '0') . '"'
+            . ' data-cancel="' . ($isTrue($ps['cancel']) ? '1' : '0') . '" ' . $sel . '>'
+            . $e($ps['service']) . ' - ' . $e($ps['name']) . '</option>';
+    }
+    $serviceSelectHtml .= '</select></div>';
+} elseif ($serviceInfo['service_api'] == 0) {
+    $serviceSelectHtml = '<div class="form-group"><label>Target Service ID</label><input type="number" class="form-control" name="service" value="' . $e($serviceInfo['api_service']) . '" placeholder="Enter ID of the actual service (e.g. 50)"><small class="help-block text-muted">When a new post is detected, an order will be created using this service.</small></div>';
+} else {
+    $serviceSelectHtml = '<div class="alert alert-warning">No services loaded. Check provider settings.</div>';
+}
+
+$capsCancel = $selectedServiceData ? $isTrue($selectedServiceData['cancel']) : true;
+$cancelVal = ($serviceInfo['cancel_type'] == 2) ? '2' : '1';
+$cancelSyncOn = (($cancelVal === '2') === $capsCancel);
+
+$minSync = ($serviceInfo['sync_min'] == 1);
+$maxSync = ($serviceInfo['sync_max'] == 1);
+$minLocked = $minSync ? 'is-locked' : '';
+$maxLocked = $maxSync ? 'is-locked' : '';
+$readonlyMin = $minSync ? 'readonly' : '';
+$readonlyMax = $maxSync ? 'readonly' : '';
+
+$providerRateSub = $selectedServiceData ? ('&asymp; ' . number_format((float) $selectedServiceData['rate'], 4) . ' ' . $e($providerCurrency)) : '';
+$providerMinText = $selectedServiceData ? number_format((float) $selectedServiceData['min']) : '-';
+$providerMaxText = $selectedServiceData ? number_format((float) $selectedServiceData['max']) : '-';
+
+$csrfVal = $e($_SESSION['csrf_token'] ?? '');
+$nameVal = $e($singleNameValue);
+$langLabel = $e($defaultLangCode ?: 'en');
+$langBadge = ($langLabel === 'en') ? 'English' : ucfirst($langLabel);
+$siteSymbolEsc = $e($siteSymbol);
+$priceVal = $e($serviceInfo['service_price']);
+$fixVal = $e($serviceInfo['fix_amount_increment'] ?? '0');
+$pctVal = $e($serviceInfo['percentage_increment'] ?? '0');
+$overflowVal = $e($serviceInfo['overflow_pct'] ?? '0');
+$minVal = $e($serviceInfo['service_min']);
+$maxVal = $e($serviceInfo['service_max']);
+$denyVal = (int) ($serviceInfo['deny_duplicates'] ?? 0);
+$qtyIncVal = $e($serviceInfo['qty_increment'] ?? '');
+$calcInit = number_format($initialCalculatedPrice, 4, '.', '');
+$convInit = number_format($convertedRate, 4, '.', '');
+$secretVal = $e($serviceInfo['service_secret'] ?? '2');
+$wantUserVal = $e($serviceInfo['want_username'] ?? '1');
+$speedVal = $e($serviceInfo['service_speed'] ?? '1');
+$refillTimeVal = $e($serviceInfo['refill_time'] ?? '0');
+$dripVal = $e($serviceInfo['service_dripfeed'] ?? '1');
+$refillTypeVal = $e($serviceInfo['refill_type'] ?? '1');
+$apiTypeVal = $e($serviceInfo['api_servicetype'] ?? 'Default');
+$autoTimeVal = $e($serviceInfo['service_autotime']);
+$autoPostVal = $e($serviceInfo['service_autopost']);
+
 // Build Form
-$return = "<form class=\"form\" action=\"{$actionUrl}\" method=\"post\" id=\"editSubscriptionForm\" novalidate>
-    <input type=\"hidden\" name=\"id\" value=\"{$serviceInfo['service_id']}\">
-    <input type=\"hidden\" name=\"secret\" value=\"" . htmlspecialchars($serviceInfo['service_secret'] ?? '2') . "\">
-    <input type=\"hidden\" name=\"want_username\" value=\"" . htmlspecialchars($serviceInfo['want_username'] ?? '1') . "\">
-    <input type=\"hidden\" name=\"speed\" value=\"" . htmlspecialchars($serviceInfo['service_speed'] ?? '1') . "\">
-    <input type=\"hidden\" name=\"refill_time\" value=\"" . htmlspecialchars($serviceInfo['refill_time'] ?? '0') . "\">
-    <input type=\"hidden\" name=\"mode\" value=\"2\"> <!-- Force Auto Mode -->
-    <input type=\"hidden\" name=\"dripfeed\" value=\"" . htmlspecialchars($serviceInfo['service_dripfeed'] ?? '1') . "\">
-    <input type=\"hidden\" name=\"cancel_type\" value=\"" . htmlspecialchars($serviceInfo['cancel_type'] ?? '1') . "\">
-    <input type=\"hidden\" name=\"refill_type\" value=\"" . htmlspecialchars($serviceInfo['refill_type'] ?? '1') . "\">
-    <input type=\"hidden\" name=\"name[{$defaultLangCode}]\" id=\"hiddenNameField\" value=\"" . htmlspecialchars($singleNameValue) . "\">
+$return = <<<HTML
+<form class="form" action="{$actionUrl}" method="post" id="editSubscriptionForm" novalidate>
+    <input type="hidden" name="csrf_token" value="{$csrfVal}">
+    <input type="hidden" name="id" value="{$serviceInfo['service_id']}">
+    <input type="hidden" name="secret" value="{$secretVal}">
+    <input type="hidden" name="want_username" value="{$wantUserVal}">
+    <input type="hidden" name="speed" value="{$speedVal}">
+    <input type="hidden" name="refill_time" value="{$refillTimeVal}">
+    <input type="hidden" name="mode" value="2">
+    <input type="hidden" name="dripfeed" value="{$dripVal}">
+    <input type="hidden" name="cancel_type" id="cancelType" value="{$cancelVal}">
+    <input type="hidden" name="refill_type" value="{$refillTypeVal}">
+    <input type="hidden" name="deny_duplicates" value="{$denyVal}">
+    <input type="hidden" name="qty_increment" value="{$qtyIncVal}">
+    <input type="hidden" name="api_servicetype" id="apiServiceType" value="{$apiTypeVal}">
+    <input type="hidden" name="calculated_price" id="calculatedPrice" value="{$calcInit}">
+    <input type="hidden" name="price_api" id="priceApiInput" value="{$convInit}">
+    <input type="hidden" name="name[{$defaultLangCode}]" id="hiddenNameField" value="{$nameVal}">
 
-    <div class=\"modal-body edit-service-modal\">
-        <div id=\"clientError\" class=\"alert alert-danger\" role=\"alert\" style=\"display:none;\"></div>
+    <div class="modal-body edit-service-modal">
+        <div id="clientError" class="alert alert-danger" role="alert" style="display:none;"></div>
 
-        <!-- Section: Basic Info -->
-        <div class=\"form-section\">
-            <div class=\"section-header\">
-                <i class=\"fa fa-info-circle\"></i> Basic Information
+        <div class="form-group">
+            <label for="svcName">Service name <span class="lang-badge">{$langBadge}</span></label>
+            <input type="text" class="form-control" id="svcName" value="{$nameVal}" required placeholder="Enter subscription name">
+        </div>
+
+        <div class="form-group">
+            <label for="category">Category</label>
+            <select class="form-control" id="category" name="category" required>{$categoryOptions}</select>
+        </div>
+
+        <div class="form-group">
+            <label for="package">Subscription</label>
+            <select class="form-control grey-select" id="package" name="package" required>{$packageOptions}</select>
+        </div>
+
+        <div class="mode-box">
+            <div class="form-group">
+                <label>Mode</label>
+                <select class="form-control grey-select" disabled><option>Auto</option></select>
             </div>
-
-            <div class=\"form-group\">
-                <label for=\"svcName\">Subscription Name <span class=\"required\">*</span></label>
-                <input type=\"text\" class=\"form-control\" id=\"svcName\" value=\"" . htmlspecialchars($singleNameValue) . "\" required placeholder=\"Enter subscription name\">
+            <div class="form-group">
+                <label for="provider">Provider</label>
+                <select class="form-control" name="provider" id="provider">{$providerOptions}</select>
             </div>
+            <div id="provider_service">{$serviceSelectHtml}</div>
+        </div>
 
-            <div class=\"form-group\">
-                <label>Category <span class=\"required\">*</span></label>
-                <select class=\"form-control\" id=\"category\" name=\"category\" required>";
-    foreach ($categories as $category) {
-        $selected = ($serviceInfo['category_id'] == $category['category_id']) ? "selected" : "";
-        $return .= "<option value=\"{$category['category_id']}\" {$selected}>" . htmlspecialchars($category['category_name'], ENT_QUOTES, 'UTF-8') . "</option>";
-    }
-    $return .= "</select>
+        <div class="form-group">
+            <label>Cancel <i class="fa fa-info-circle info-i" title="Allow customers to request cancellation. Synced from the provider when the switch is on."></i></label>
+            <div class="field-row">
+                <select class="form-control" id="cancelSelect">
+                    <option value="1">Disallow</option>
+                    <option value="2">Allow</option>
+                </select>
+                <label class="sw" title="Sync with provider"><input type="checkbox" id="cancelSync" {$chk($cancelSyncOn)}><span class="sw-slider"></span></label>
             </div>
+            <small class="help-block text-warning" id="cancelHint"></small>
+        </div>
 
-            <div class=\"form-group\">
-                <label>Subscription Type</label>
-                <select class=\"form-control\" id=\"package\" name=\"package\" required>";
-    $packages = [
-        11 => 'Instagram Auto (Likes, Comments, Saves, Impressions)',
-        12 => 'Instagram Auto (Views)',
-        13 => 'Threads Auto (Likes, Comments, Shares, Reshares) Beta',
-        14 => 'Telegram Auto (Views, Reactions, Comments, Shares)',
-        19 => 'Tiktok Auto (Likes, Shares, Comments, Views)',
-        15 => 'Youtube Auto (Views, Likes. Dislikes, Comments)',
-        16 => 'Youtube Shorts Auto (Views, Likes, Dislikes, Comments)',
-        17 => 'YouTube Streams Auto (Views, Likes, Dislikes. Comments)',
-        18 => 'VK Posts Auto (Likes, Comments, Shares, Views)'
-    ];
-    foreach ($packages as $val => $label) {
-        $selected = ($serviceInfo['service_package'] == $val) ? "selected" : "";
-        $return .= "<option value=\"{$val}\" {$selected}>{$label}</option>";
-    }
-    $return .= "</select>
+        <div class="form-group">
+            <label>Rate per 1000</label>
+            <div class="field-row">
+                <div class="rate-box" id="priceAutoWrap" style="{$autoDisplay}">
+                    <div class="rate-cell"><span class="cell-label">Fixed, {$siteSymbolEsc}</span><input type="text" id="fixedAmountInput" name="fix_amount_increment" value="{$fixVal}" placeholder="0"></div>
+                    <div class="rate-cell"><span class="cell-label">Percent, %</span><input type="number" id="percentInput" name="percentage_increment" value="{$pctVal}" placeholder="0" min="0" step="1"></div>
+                    <div class="rate-cell rate-calc"><strong id="calculatedPriceDisplay">{$calcInit}</strong><small id="providerRateSub">{$providerRateSub}</small></div>
+                </div>
+                <div class="rate-box rate-manual" id="priceManualWrap" style="{$manualDisplay}">
+                    <div class="rate-cell"><span class="cell-label">Price, {$siteSymbolEsc}</span><input type="text" id="priceInput" name="price" value="{$priceVal}" placeholder="0.0000"></div>
+                </div>
+                <label class="sw" id="autoPriceToggleWrap" title="Auto-calculate from provider rate"><input id="priceCheckbox" type="checkbox" name="auto_price" {$autoChecked}><span class="sw-slider"></span></label>
             </div>
         </div>
 
-        <!-- Section: Provider Settings -->
-        <div class=\"form-section\">
-            <div class=\"section-header\">
-                <i class=\"fa fa-server\"></i> Provider Settings
-            </div>
-
-            <div class=\"row\">
-                <div class=\"col-md-12\">
-                    <div class=\"form-group\">
-                        <label>Provider</label>
-                        <select class=\"form-control\" name=\"provider\" id=\"provider\">";
-    $return .= "<option value=\"0\">Select provider...</option>";
-    foreach ($providers as $provider) {
-        $selected = ($serviceInfo['service_api'] == $provider['id']) ? "selected" : "";
-        $return .= "<option value=\"{$provider['id']}\" {$selected}>" . htmlspecialchars($provider['api_name']) . "</option>";
-    }
-    // $return .= "<option value=\"0\">Select provider...</option>"; // Manual removed
-    $return .= "</select>
+        <div id="unlimited">
+            <div class="limits-row">
+                <div class="form-group">
+                    <label>Min order</label>
+                    <div class="field-row">
+                        <div class="lim-box {$minLocked}" id="minBox">
+                            <input type="number" id="minPriceInput" name="min" value="{$minVal}" {$readonlyMin}>
+                            <small class="auto-provider" id="providerMin">{$providerMinText}</small>
+                        </div>
+                        <label class="sw auto-switch" title="Sync with provider"><input id="minPriceCheckbox" type="checkbox" name="auto_min" {$chk($minSync)}><span class="sw-slider"></span></label>
                     </div>
                 </div>
-            </div>
-            <input type=\"hidden\" name=\"api_servicetype\" id=\"apiServiceType\" value=\"" . htmlspecialchars($serviceInfo['api_servicetype'] ?? 'Default') . "\">
-
-            <div id=\"provider_service\">";
-
-    if (!empty($providerServices) && $serviceInfo['service_api'] != 0) {
-        $return .= "<div class=\"form-group\">
-                        <label>Provider Service <span class=\"required\">*</span></label>
-                        <select class=\"form-control\" name=\"service\" id=\"apiServiceSelect\">";
-        foreach ($providerServices as $ps) {
-            $selected = ($ps['service'] == $serviceInfo['api_service']) ? 'selected' : '';
-
-            // Capabilities logic
-            $refillVal = ($ps['refill'] === true || $ps['refill'] === 1 || $ps['refill'] === '1' || $ps['refill'] === 'true') ? '1' : '0';
-            $cancelVal = ($ps['cancel'] === true || $ps['cancel'] === 1 || $ps['cancel'] === '1' || $ps['cancel'] === 'true') ? '1' : '0';
-
-            $return .= "<option value=\"{$ps['service']}\"
-                            data-rate=\"{$ps['rate']}\"
-                            data-min=\"{$ps['min']}\"
-                            data-max=\"{$ps['max']}\"
-                            data-type=\"{$ps['type']}\"
-                            data-currency=\"" . htmlspecialchars($providerCurrency) . "\"
-                            data-refill=\"{$refillVal}\"
-                            data-cancel=\"{$cancelVal}\"
-                            {$selected}>[{$ps['service']}] " . htmlspecialchars($ps['name']) . "</option>";
-        }
-        $return .= "</select>
-                    </div>";
-    } elseif ($serviceInfo['service_api'] == 0) {
-        $return .= "<div class=\"form-group\">
-                        <label>Target Service ID <span class=\"required\">*</span></label>
-                        <input type=\"number\" class=\"form-control\" name=\"service\" value=\"" . htmlspecialchars($serviceInfo['api_service']) . "\" placeholder=\"Enter ID of the actual service (e.g. 50) to fulfill orders\">
-                        <small class=\"text-muted\">When a new post is detected, an order will be created using this service.</small>
-                    </div>";
-    } else {
-        $return .= "<div class=\"alert alert-warning\">No services loaded. Check provider settings.</div>";
-    }
-
-    $return .= "</div>
-        </div>
-
-        <!-- Section: Pricing -->
-        <div class=\"form-section pricing-section\">
-            <div class=\"section-header\">
-                <i class=\"fa fa-dollar-sign\"></i> Pricing
-                <div class=\"auto-price-toggle\" id=\"autoPriceToggleWrap\">
-                    <label class=\"toggle-label\">Auto-calculate</label>
-                    <label class=\"modern-switch\">
-                        <input id=\"priceCheckbox\" type=\"checkbox\" name=\"auto_price\" {$autoChecked}>
-                        <span class=\"switch-slider\"></span>
-                    </label>
-                </div>
-            </div>";
-
-    // Provider Price Info
-    $convertedRate = 0;
-    $initialCalculatedPrice = 0;
-    if ($selectedServiceData) {
-        $providerRate = $selectedServiceData['rate'];
-        $convertedRate = $providerRate;
-        if (!empty($providerCurrency) && isset($currMap[$providerCurrency])) {
-            $convertedRate = $providerRate * $currMap[$providerCurrency]['inv'];
-        }
-        $providerSymbol = isset($currMap[$providerCurrency]) ? $currMap[$providerCurrency]['symbol'] : '';
-
-        // Calculate initial price for display
-        $initialCalculatedPrice = $convertedRate + $fixInc + ($convertedRate * $percInc / 100);
-        if ($initialCalculatedPrice < 0.01) $initialCalculatedPrice = 0.01;
-
-        $return .= "<div class=\"provider-price-info\" id=\"providerPriceInfo\">
-                        <span class=\"label\">Provider rate:</span>
-                        <span class=\"value\">{$providerSymbol}" . number_format($providerRate, 4) . " <span class=\"ccode\">{$providerCurrency}</span></span>";
-        if ($providerCurrency !== ($defaultCurrency['name'] ?? '')) {
-            $return .= "<span class=\"converted\">≈ {$siteSymbol}" . number_format($convertedRate, 4) . "</span>";
-        }
-        $return .= "</div>";
-    } else {
-        $return .= "<div class=\"provider-price-info\" id=\"providerPriceInfo\" style=\"display:none\"></div>";
-    }
-
-    $return .= "<div id=\"priceManualWrap\" style=\"{$manualDisplay}\">
-                <div class=\"form-group\">
-                    <label>Rate per 1000 <span class=\"required\">*</span></label>
-                    <div class=\"input-group price-input-group\">
-                        <span class=\"input-group-addon\">{$siteSymbol}</span>
-                        <input type=\"text\" class=\"form-control\" id=\"priceInput\" name=\"price\" value=\"" . htmlspecialchars($serviceInfo['service_price']) . "\" placeholder=\"0.0000\">
-                    </div>
-                </div>
-            </div>
-
-            <div id=\"priceAutoWrap\" class=\"auto-price-wrap\" style=\"{$autoDisplay}\">
-                <div class=\"row\">
-                    <div class=\"col-sm-4\">
-                        <div class=\"form-group\">
-                            <label>Fixed Amount</label>
-                            <div class=\"input-group\">
-                                <span class=\"input-group-addon\">{$siteSymbol}</span>
-                                <input type=\"text\" class=\"form-control\" id=\"fixedAmountInput\" name=\"fix_amount_increment\" value=\"" . htmlspecialchars($serviceInfo['fix_amount_increment'] ?? '0') . "\" placeholder=\"0.00\">
-                            </div>
-                            <small class=\"text-muted\">Add fixed amount</small>
+                <div class="form-group">
+                    <label>Max order</label>
+                    <div class="field-row">
+                        <div class="lim-box {$maxLocked}" id="maxBox">
+                            <input type="number" id="maxPriceInput" name="max" value="{$maxVal}" {$readonlyMax}>
+                            <small class="auto-provider" id="providerMax">{$providerMaxText}</small>
                         </div>
-                    </div>
-                    <div class=\"col-sm-4\">
-                        <div class=\"form-group\">
-                            <label>Percentage</label>
-                            <div class=\"input-group\">
-                                <input type=\"number\" class=\"form-control\" id=\"percentInput\" name=\"percentage_increment\" value=\"" . htmlspecialchars($serviceInfo['percentage_increment'] ?? '0') . "\" placeholder=\"0\" min=\"0\" step=\"1\">
-                                <span class=\"input-group-addon\">%</span>
-                            </div>
-                            <small class=\"text-muted\">Add percentage markup</small>
-                        </div>
-                    </div>
-                    <div class=\"col-sm-4\">
-                        <div class=\"form-group\">
-                            <label>Calculated Price</label>
-                            <div class=\"calculated-price-display\">
-                                <span class=\"currency-symbol\">{$siteSymbol}</span>
-                                <strong id=\"calculatedPriceDisplay\">" . number_format($initialCalculatedPrice, 2) . "</strong>
-                            </div>
-                            <input type=\"hidden\" id=\"calculatedPrice\" name=\"calculated_price\" value=\"" . number_format($initialCalculatedPrice, 4, '.', '') . "\">
-                            <input type=\"hidden\" id=\"priceApiInput\" name=\"price_api\" value=\"" . number_format($convertedRate, 4, '.', '') . "\">
-                        </div>
+                        <label class="sw auto-switch" title="Sync with provider"><input id="maxPriceCheckbox" type="checkbox" name="auto_max" {$chk($maxSync)}><span class="sw-slider"></span></label>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Section: Quantity Limits (Unlimited Types) -->
-        <div class=\"form-section\" id=\"unlimited\">
-            <div class=\"section-header\">
-                <i class=\"fa fa-sort-numeric-up\"></i> Quantity Limits
+        <div id="limited" style="display:none">
+            <div class="limits-row">
+                <div class="form-group"><label>Package price ({$siteSymbolEsc})</label><input type="text" class="form-control" name="limited_price" value="{$priceVal}"></div>
+                <div class="form-group"><label>Package time (days)</label><input type="text" class="form-control" name="autotime" value="{$autoTimeVal}"></div>
             </div>
-
-            <div class=\"row\">
-                <div class=\"col-md-6\">
-                    <div class=\"form-group\">
-                        <div class=\"limit-header\">
-                            <label>Minimum Order <span class=\"required\">*</span></label>
-                            <div class=\"auto-sync-toggle auto-switch\" style=\"display:none\"> <!-- Sync hidden for edit currently, simple logic -->
-                                <label class=\"sync-switch\">
-                                    <input id=\"minPriceCheckbox\" type=\"checkbox\" name=\"auto_min\" " . ($serviceInfo['sync_min'] == 1 ? 'checked' : '') . ">
-                                    <span>Sync</span>
-                                </label>
-                            </div>
-                        </div>
-                        <input type=\"number\" class=\"form-control\" id=\"minPriceInput\" name=\"min\" value=\"" . htmlspecialchars($serviceInfo['service_min']) . "\" " . ($serviceInfo['sync_min'] == 1 ? 'readonly' : '') . ">
-                        <small class=\"text-muted auto-provider\" id=\"providerMin\" style=\"display:none\">Provider: -</small>
-                    </div>
-                </div>
-                <div class=\"col-md-6\">
-                    <div class=\"form-group\">
-                        <div class=\"limit-header\">
-                            <label>Maximum Order <span class=\"required\">*</span></label>
-                            <div class=\"auto-sync-toggle auto-switch\" style=\"display:none\">
-                                <label class=\"sync-switch\">
-                                    <input id=\"maxPriceCheckbox\" type=\"checkbox\" name=\"auto_max\" " . ($serviceInfo['sync_max'] == 1 ? 'checked' : '') . ">
-                                    <span>Sync</span>
-                                </label>
-                            </div>
-                        </div>
-                        <input type=\"number\" class=\"form-control\" id=\"maxPriceInput\" name=\"max\" value=\"" . htmlspecialchars($serviceInfo['service_max']) . "\" " . ($serviceInfo['sync_max'] == 1 ? 'readonly' : '') . ">
-                        <small class=\"text-muted auto-provider\" id=\"providerMax\" style=\"display:none\">Provider: -</small>
-                    </div>
-                </div>
+            <div class="limits-row">
+                <div class="form-group"><label>Posts amount</label><input type="text" class="form-control" name="autopost" value="{$autoPostVal}"></div>
+                <div class="form-group"><label>Order amount</label><input type="text" class="form-control" name="limited_min" value="{$minVal}"></div>
             </div>
         </div>
 
-        <!-- Section: Timed/Limited Settings -->
-        <div class=\"form-section\" id=\"limited\" style=\"display:none\">
-            <div class=\"section-header\">
-                <i class=\"fa fa-clock\"></i> Timed Package Settings
-            </div>
-            <div class=\"row\">
-                <div class=\"col-md-6\">
-                    <div class=\"form-group\">
-                        <label>Package Price ({$siteSymbol})</label>
-                        <input type=\"text\" class=\"form-control\" name=\"limited_price\" value=\"" . htmlspecialchars($serviceInfo['service_price']) . "\">
-                    </div>
-                </div>
-                <div class=\"col-md-6\">
-                    <div class=\"form-group\">
-                        <label>Package Time (days)</label>
-                        <input type=\"text\" class=\"form-control\" name=\"autotime\" value=\"" . htmlspecialchars($serviceInfo['service_autotime']) . "\">
-                    </div>
-                </div>
-                <div class=\"col-md-6\">
-                    <div class=\"form-group\">
-                        <label>Posts Amount</label>
-                        <input type=\"text\" class=\"form-control\" name=\"autopost\" value=\"" . htmlspecialchars($serviceInfo['service_autopost']) . "\">
-                    </div>
-                </div>
-                <div class=\"col-md-6\">
-                    <div class=\"form-group\">
-                        <label>Order Amount</label>
-                        <input type=\"text\" class=\"form-control\" name=\"limited_min\" value=\"" . htmlspecialchars($serviceInfo['service_min']) . "\">
-                    </div>
-                </div>
-            </div>
+        <div class="sync-status">
+            <label class="sw"><input type="checkbox" id="statusSync" name="sync_status" value="1" checked><span class="sw-slider"></span></label>
+            <span>Sync service status with provider</span>
         </div>
 
-        <!-- Section: Advanced Settings -->
-        <div class=\"form-section advanced-section\">
-            <div class=\"section-header collapsible collapsed\" data-toggle=\"collapse\" data-target=\"#advancedSettings\">
-                <i class=\"fa fa-cog\"></i> Advanced Settings
-                <i class=\"fa fa-chevron-down toggle-icon\"></i>
-            </div>
-            <div class=\"collapse\" id=\"advancedSettings\">
-                <div class=\"row\">
-                    <div class=\"col-md-4\">
-                        <div class=\"form-group\">
-                            <label>Deny Link Duplicates</label>
-                            <select class=\"form-control\" id=\"deny_duplicates\" name=\"deny_duplicates\">
-                                <option value=\"0\" " . (($serviceInfo['deny_duplicates'] ?? 0) == 0 ? 'selected' : '') . ">No</option>
-                                <option value=\"1\" " . (($serviceInfo['deny_duplicates'] ?? 0) == 1 ? 'selected' : '') . ">Yes</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class=\"col-md-4\">
-                        <div class=\"form-group\">
-                            <label>Quantity Increment</label>
-                            <input type=\"number\" class=\"form-control\" id=\"qty_increment\" name=\"qty_increment\" value=\"" . htmlspecialchars($serviceInfo['qty_increment'] ?? '') . "\" min=\"1\" step=\"1\" placeholder=\"e.g. 100\">
-                        </div>
-                    </div>
-                    <div class=\"col-md-4\">
-                        <div class=\"form-group\">
-                            <label>Overflow %</label>
-                            <input type=\"number\" class=\"form-control\" id=\"overflow_pct\" name=\"overflow_pct\" value=\"" . htmlspecialchars($serviceInfo['overflow_pct'] ?? '') . "\" min=\"0\" step=\"0.01\" placeholder=\"0.00\">
-                        </div>
-                    </div>
-                </div>
-            </div>
+        <div class="form-group">
+            <label for="overflow_pct">Overflow, %</label>
+            <input type="number" class="form-control" id="overflow_pct" name="overflow_pct" value="{$overflowVal}" min="0" step="0.01" placeholder="0">
         </div>
     </div>
 
-    <div class=\"modal-footer\">
-        <button type=\"button\" class=\"btn btn-default\" data-dismiss=\"modal\">Cancel</button>
-        <button type=\"submit\" class=\"btn btn-primary\">
-            <i class=\"fa fa-save\"></i> Update Subscription
-        </button>
+    <div class="modal-footer">
+        <button type="submit" class="btn btn-primary">Save changes</button>
+        <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
     </div>
-</form>";
+</form>
+HTML;
 
 // Include styles
 $return .= <<<CSS
 <style>
-/* Edit Service Modal - Modern Clean Design */
-.edit-service-modal { background: #f3f4f6; padding: 0 !important; max-height: 75vh; overflow-y: auto; }
-.edit-service-modal::-webkit-scrollbar { width: 8px; }
-.edit-service-modal::-webkit-scrollbar-track { background: #f1f1f1; }
-.edit-service-modal::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
-.edit-service-modal::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
-.form-section { background: #fff; border-radius: 12px; padding: 24px; margin: 20px; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06); border: 1px solid #e5e7eb; transition: box-shadow 0.2s ease; }
-.form-section:hover { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); }
-.form-section:first-child { margin-top: 20px; }
-.section-header { font-size: 16px; font-weight: 700; color: #111827; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid #f3f4f6; display: flex; align-items: center; gap: 10px; }
-.section-header i { color: #4f46e5; font-size: 18px; width: 24px; text-align: center; }
-.section-header.collapsible { cursor: pointer; user-select: none; }
-.section-header .toggle-icon { margin-left: auto; color: #9ca3af; transition: transform 0.2s; font-size: 14px; }
-.section-header.collapsed .toggle-icon { transform: rotate(-90deg); }
-.edit-service-modal .form-group { margin-bottom: 20px; }
-.edit-service-modal .form-group:last-child { margin-bottom: 0; }
-.edit-service-modal .form-group label { display: block; font-weight: 600; color: #374151; margin-bottom: 8px; font-size: 14px; }
-.edit-service-modal .form-group label .required { color: #dc2626; margin-left: 2px; }
-.edit-service-modal .form-control { display: block; width: 100%; border: 1px solid #d1d5db; border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 1.5; color: #111827; background-color: #fff; background-clip: padding-box; transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out; height: 42px; }
-.edit-service-modal .form-control:focus { border-color: #4f46e5; outline: 0; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1); }
-.edit-service-modal .form-control::placeholder { color: #9ca3af; }
-.edit-service-modal .form-control:disabled, .edit-service-modal .form-control[readonly] { background-color: #f9fafb; color: #6b7280; border-color: #e5e7eb; opacity: 1; }
-.edit-service-modal .input-group { position: relative; display: flex; flex-wrap: wrap; align-items: stretch; width: 100%; }
-.edit-service-modal .input-group-addon { display: flex; align-items: center; justify-content: center; padding: 10px 12px; font-size: 14px; font-weight: 500; line-height: 1.5; color: #6b7280; text-align: center; white-space: nowrap; background-color: #f9fafb; border: 1px solid #d1d5db; border-radius: 8px 0 0 8px; border-right: 0; min-width: 40px; flex-shrink: 0; }
-.edit-service-modal .input-group .form-control { position: relative; flex: 1 1 auto; width: 1%; min-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.edit-service-modal .input-group .form-control:focus { z-index: 3; }
-.edit-service-modal .input-group .input-group-addon:last-child { border-left: 0; border-right: 1px solid #d1d5db; border-radius: 0 8px 8px 0; }
-.edit-service-modal .input-group .form-control:first-child { border-radius: 8px 0 0 8px; }
-.pricing-section .section-header { justify-content: space-between; }
-.auto-price-toggle { display: flex; align-items: center; gap: 10px; background: #f3f4f6; padding: 4px 10px; border-radius: 20px; }
-.auto-price-toggle .toggle-label { color: #4b5563; font-size: 13px; font-weight: 600; margin: 0; }
-.provider-price-info { background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.provider-price-info .label { color: #1e40af; font-weight: 600; font-size: 13px; }
-.provider-price-info .value { color: #1e3a8a; font-weight: 700; font-size: 16px; }
-.provider-price-info .ccode { background-color: #2563eb; color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 600; margin-left: 4px; }
-.provider-price-info .converted { color: #64748b; font-size: 13px; font-weight: 500; }
-.auto-price-wrap { background-color: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 20px; margin-top: 15px; }
-.calculated-price-display { background-color: #ecfdf5; border: 1px solid #86efac; color: #065f46; border-radius: 8px; height: 42px; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 700; font-size: 18px; }
-.calculated-price-display .currency-symbol { font-size: 14px; opacity: 0.8; }
-.modern-switch { position: relative; display: inline-block; width: 40px; height: 22px; margin: 0; }
-.modern-switch input { opacity: 0; width: 0; height: 0; }
-.switch-slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #cbd5e1; transition: .3s; border-radius: 22px; }
-.switch-slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background-color: white; transition: .3s; border-radius: 50%; box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
-.modern-switch input:checked + .switch-slider { background-color: #4f46e5; }
-.modern-switch input:checked + .switch-slider:before { transform: translateX(18px); }
-.limit-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.sync-switch { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: #4b5563; margin: 0; }
-.sync-switch input[type="checkbox"] { width: 16px; height: 16px; border-radius: 4px; accent-color: #4f46e5; cursor: pointer; }
-.text-muted { color: #6b7280 !important; font-size: 12px; margin-top: 4px; display: block; }
-.text-warning { color: #d97706 !important; font-size: 12px; margin-top: 4px; display: block; }
-.select2-container--default .select2-selection--single { height: 42px !important; border: 1px solid #d1d5db !important; border-radius: 8px !important; outline: none; }
-.select2-container--default .select2-selection--single .select2-selection__rendered { line-height: 40px !important; padding-left: 12px !important; color: #111827 !important; }
-.select2-container--default .select2-selection--single .select2-selection__arrow { height: 40px !important; }
-.select2-dropdown { border-color: #d1d5db !important; border-radius: 8px !important; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1) !important; overflow: hidden; }
-.select2-search--dropdown .select2-search__field { border-radius: 6px !important; padding: 8px !important; }
-#editSubscriptionForm .modal-footer { background: #fff; border-top: 1px solid #e5e7eb; padding: 16px 24px; display: flex; justify-content: flex-end; gap: 12px; position: sticky; bottom: 0; z-index: 10; }
-#editSubscriptionForm .modal-footer .btn { padding: 10px 20px; font-weight: 600; border-radius: 8px; font-size: 14px; transition: all 0.2s; }
-#editSubscriptionForm .modal-footer .btn-default { background-color: #fff; border: 1px solid #d1d5db; color: #374151; }
-#editSubscriptionForm .modal-footer .btn-default:hover { background-color: #f9fafb; border-color: #9ca3af; }
-#editSubscriptionForm .modal-footer .btn-primary { background-color: #4f46e5; border: 1px solid #4f46e5; color: #fff; }
-#editSubscriptionForm .modal-footer .btn-primary:hover { background-color: #4338ca; border-color: #4338ca; box-shadow: 0 4px 6px -1px rgba(79, 70, 229, 0.2); }
-@media (max-width: 768px) { .form-section { padding: 16px; margin: 15px; } .provider-price-info { flex-direction: column; align-items: flex-start; } .col-sm-4 { margin-bottom: 15px; } .col-sm-4:last-child { margin-bottom: 0; } }
+/* Edit Subscription modal — compact layout */
+.edit-service-modal { background:#fff; padding:16px 14px !important; max-height:72vh; overflow-y:auto; }
+.edit-service-modal::-webkit-scrollbar { width:8px; }
+.edit-service-modal::-webkit-scrollbar-thumb { background:#c1c1c1; border-radius:4px; }
+.edit-service-modal .form-group { margin-bottom:16px; }
+.edit-service-modal .form-group > label,
+.edit-service-modal .limits-row label:not(.sw) { display:block; font-weight:600; color:#212529; font-size:13px; margin-bottom:6px; }
+.edit-service-modal .lang-badge { display:inline-block; background:#6c757d; color:#fff; font-size:10px; font-weight:600; padding:2px 7px; border-radius:10px; margin-left:4px; vertical-align:middle; }
+.edit-service-modal .info-i { color:#343a40; font-size:12px; margin-left:3px; cursor:help; }
+.edit-service-modal .form-control { display:block; width:100%; height:38px; border:1px solid #ced4da; border-radius:4px; padding:6px 10px; font-size:14px; color:#212529; background-color:#fff; box-shadow:none; }
+.edit-service-modal .form-control:focus { border-color:#6ea0d8; outline:0; box-shadow:0 0 0 2px rgba(61,115,184,.15); }
+.edit-service-modal .form-control:disabled,
+.edit-service-modal .form-control[readonly] { background-color:#e9ecef; color:#6c757d; opacity:1; }
+.edit-service-modal textarea.form-control { height:auto; }
+
+/* Mode / provider / service / drip-feed group */
+.edit-service-modal .mode-box { background:#ececec; border:1px solid #d9d9d9; border-radius:4px; padding:14px 12px 4px; margin-bottom:16px; }
+.edit-service-modal .mode-box .form-group > label { font-weight:700; }
+
+/* Row with control + switch */
+.edit-service-modal .field-row { display:flex; align-items:center; gap:10px; }
+.edit-service-modal .field-row > .form-control,
+.edit-service-modal .field-row > .lim-box,
+.edit-service-modal .field-row > .rate-box { flex:1 1 auto; min-width:0; }
+
+/* Switch */
+.edit-service-modal .sw { position:relative; display:inline-block; width:40px; height:22px; margin:0; flex:0 0 40px; cursor:pointer; }
+.edit-service-modal .sw input { position:absolute; opacity:0; width:0; height:0; }
+.edit-service-modal .sw-slider { position:absolute; inset:0; background:#c9ced4; border-radius:22px; transition:background .15s; }
+.edit-service-modal .sw-slider:before { content:""; position:absolute; left:3px; top:3px; width:16px; height:16px; background:#fff; border-radius:50%; transition:transform .15s; }
+.edit-service-modal .sw input:checked + .sw-slider { background:#3d73b8; }
+.edit-service-modal .sw input:checked + .sw-slider:before { transform:translateX(18px); }
+.edit-service-modal .sw input:disabled + .sw-slider { opacity:.6; cursor:not-allowed; }
+
+/* Rate per 1000 */
+.edit-service-modal .rate-box { display:flex; border:1px solid #ced4da; border-radius:4px; overflow:hidden; background:#fff; }
+.edit-service-modal .rate-cell { position:relative; flex:1 1 0; min-width:0; padding:16px 10px 4px; border-right:1px solid #ced4da; }
+.edit-service-modal .rate-cell:last-child { border-right:0; }
+.edit-service-modal .rate-cell .cell-label { position:absolute; top:3px; left:10px; font-size:10px; color:#6c757d; }
+.edit-service-modal .rate-cell input { width:100%; border:0; outline:0; background:transparent; font-size:14px; padding:0 0 4px; height:24px; color:#212529; }
+.edit-service-modal .rate-cell.rate-calc { background:#f1f3f5; display:flex; flex-direction:column; justify-content:center; padding:6px 10px; }
+.edit-service-modal .rate-calc strong { font-size:14px; font-weight:500; color:#495057; }
+.edit-service-modal .rate-calc small { font-size:10px; color:#8a9099; }
+.edit-service-modal .rate-manual .rate-cell { padding-top:16px; }
+
+/* Min / Max / Increment boxes */
+.edit-service-modal .limits-row { display:flex; gap:14px; }
+.edit-service-modal .limits-row > .form-group { flex:1 1 0; min-width:0; }
+.edit-service-modal .lim-box { border:1px solid #ced4da; border-radius:4px; background:#fff; padding:6px 10px; min-height:44px; display:flex; flex-direction:column; justify-content:center; }
+.edit-service-modal .lim-box input { border:0; outline:0; background:transparent; width:100%; font-size:14px; padding:0; height:22px; color:#212529; }
+.edit-service-modal .lim-box small { font-size:10px; color:#8a9099; line-height:1.1; }
+.edit-service-modal .lim-box.is-locked { background:#e9ecef; }
+.edit-service-modal .lim-box.is-locked input { color:#6c757d; }
+
+/* Sync status row */
+.edit-service-modal .sync-status { display:flex; align-items:center; gap:10px; margin:-4px 0 16px; font-size:13px; font-weight:600; color:#212529; }
+
+/* Refill box */
+.edit-service-modal .refill-box { border:1px solid #d9d9d9; border-radius:4px; background:#ececec; padding:10px 12px 8px; margin-bottom:6px; }
+.edit-service-modal .refill-row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+.edit-service-modal .refill-title { font-weight:700; font-size:13px; color:#212529; }
+.edit-service-modal .refill-icon { margin-left:auto; color:#495057; }
+.edit-service-modal .refill-box .form-group > label { font-weight:700; }
+
+.edit-service-modal .grey-select, .edit-service-modal select.form-control:disabled { background-color:#e9ecef; color:#495057; }
+.edit-service-modal .text-muted { color:#6c757d; }
+/* Footer */
+#editSubscriptionForm .modal-footer { padding:12px 14px; border-top:1px solid #e5e5e5; text-align:left; background:#fff; }
+#editSubscriptionForm .modal-footer .btn { border-radius:4px; font-size:14px; padding:6px 14px; font-weight:600; }
+#editSubscriptionForm .modal-footer .btn-primary { background:#3d73b8; border-color:#3d73b8; }
+#editSubscriptionForm .modal-footer .btn-primary:hover { background:#325f9a; border-color:#325f9a; }
+#editSubscriptionForm .modal-footer .btn-default { background:#fff; border:1px solid #ced4da; color:#212529; }
+
+/* Select2 */
+#editSubscriptionForm .select2-container { width:100% !important; }
+#editSubscriptionForm .select2-container--default .select2-selection--single { height:38px; border:1px solid #ced4da; border-radius:4px; background:#fff; }
+#editSubscriptionForm .select2-container--default .select2-selection--single .select2-selection__rendered { line-height:36px; padding-left:10px; color:#212529; font-size:14px; }
+#editSubscriptionForm .select2-container--default .select2-selection--single .select2-selection__arrow { height:36px; }
+#editSubscriptionForm .select2-dropdown { border:1px solid #ced4da; border-radius:4px; }
+#editSubscriptionForm .select2-search--dropdown .select2-search__field { border:1px solid #ced4da; border-radius:4px; }
+#editSubscriptionForm .select2-container.ta-active .select2-selection--single { cursor:text; }
+#editSubscriptionForm .select2-container .ta-caret { display:inline-block; width:1px; height:18px; background:#212529; vertical-align:middle; margin-right:1px; animation:taBlink 1s steps(1) infinite; }
+@keyframes taBlink { 50% { opacity:0; } }
+/* Search box stays focusable (type-to-search) but is not shown */
+#editSubscriptionForm .select2-search--dropdown { position:absolute; width:1px; height:1px; padding:0; margin:0; overflow:hidden; opacity:0; pointer-events:none; }
+#editSubscriptionForm .select2-search--dropdown .select2-search__field { width:1px; height:1px; padding:0; border:0; }
+#editSubscriptionForm .select2-results__option { font-size:13px; }
+.edit-service-modal .help-block { margin:4px 0 0; font-size:12px; }
+.edit-service-modal .is-loading { opacity:.6; }
+
+@media (max-width:480px) { .edit-service-modal .limits-row { flex-direction:column; gap:0; } }
 </style>
 CSS;
 
+$capsCancelJs = $capsCancel ? 'true' : 'false';
 $capsUrl = site_url("admin/services/provider-capabilities");
 $baseUrl = rtrim(site_url(), '/').'/';
 
@@ -553,6 +508,14 @@ $return .= <<<JS
     'use strict';
 
     var providerMinMax = { min: null, max: null };
+    var caps = { cancel: {$capsCancelJs} };
+
+    function applyCaps() {
+        var sync = $('#cancelSync').is(':checked');
+        if (sync) { $('#cancelType').val(caps.cancel ? '2' : '1'); }
+        $('#cancelSelect').val($('#cancelType').val()).prop('disabled', sync);
+        $('#cancelHint').text(!caps.cancel ? 'Provider does not support cancel' : '');
+    }
     var isInitialized = false;
 
     function toFloat(x) { var n = parseFloat(x); return isNaN(n) ? 0 : n; }
@@ -575,7 +538,7 @@ $return .= <<<JS
         var totalPrice = basePrice + fixedAmount + percentAmount;
         if (totalPrice < 0.01) totalPrice = 0.01;
         $('#calculatedPrice').val(totalPrice.toFixed(4));
-        $('#calculatedPriceDisplay').text(totalPrice.toFixed(2));
+        $('#calculatedPriceDisplay').text(totalPrice.toFixed(4));
     }
 
     function convertToDefault(rate, providerCurrency) {
@@ -594,19 +557,10 @@ $return .= <<<JS
         var res = convertToDefault(rate, currency);
         $('#priceApiInput').val(res.converted.toFixed(4));
 
-        var \$info = $('#providerPriceInfo');
         if (rate !== null && rate !== undefined) {
-            var map = window.CURRENCY_MAP || {};
-            var providerSymbol = map[currency] ? map[currency].symbol : '';
-            var html = '<span class="label">Provider rate:</span>' +
-                       '<span class="value">' + providerSymbol + toFloat(rate).toFixed(4) +
-                       ' <span class="ccode">' + (currency || '') + '</span></span>';
-            if (currency && currency !== (window.DEFAULT_CURRENCY.name || '')) {
-                html += '<span class="converted">≈ ' + (window.DEFAULT_CURRENCY.symbol || '') + res.converted.toFixed(4) + '</span>';
-            }
-            \$info.html(html).show();
+            $('#providerRateSub').text('\u2248 ' + toFloat(rate).toFixed(4) + ' ' + (currency || ''));
         } else {
-            \$info.hide();
+            $('#providerRateSub').text('');
         }
 
         calculatePrice();
@@ -634,8 +588,10 @@ $return .= <<<JS
         providerMinMax.min = pmin;
         providerMinMax.max = pmax;
 
-        $('#providerMin').text('Provider: ' + (pmin ? Number(pmin).toLocaleString() : '-'));
-        $('#providerMax').text('Provider: ' + (pmax ? Number(pmax).toLocaleString() : '-'));
+        $('#providerMin').text(pmin ? Number(pmin).toLocaleString() : '-');
+        $('#providerMax').text(pmax ? Number(pmax).toLocaleString() : '-');
+        caps.cancel = (\$opt.data('cancel') == 1);
+        applyCaps();
 
         if ($('#minPriceCheckbox').is(':checked')) $('#minPriceInput').val(pmin);
         if ($('#maxPriceCheckbox').is(':checked')) $('#maxPriceInput').val(pmax);
@@ -673,6 +629,48 @@ $return .= <<<JS
         });
     }
 
+    // Type-to-search on a focused select2 (the search box itself is hidden by CSS)
+    function enableTypeAhead(sel) {
+        // Select2 4.1 no longer focuses the search box on open; do it so typing filters immediately
+        var container = sel.next('.select2-container');
+        sel.on('select2:open', function() {
+            // Keep the shown value until the user starts typing; show a text cursor meanwhile
+            var rendered = container.find('.select2-selection__rendered');
+            var typing = false;
+            rendered.find('.ta-caret').remove();
+            rendered.prepend('<span class="ta-caret"></span>');
+            container.addClass('ta-active');
+            setTimeout(function() {
+                var field = document.querySelector('.select2-container--open .select2-search__field');
+                if (field) {
+                    field.focus();
+                    \$(field).off('input.ta').on('input.ta', function() {
+                        if (!typing && field.value !== '') {
+                            typing = true;
+                            rendered.html('<span class="ta-text"></span><span class="ta-caret"></span>');
+                        }
+                        if (typing) { rendered.find('.ta-text').text(field.value); }
+                    });
+                }
+            }, 0);
+        });
+        sel.on('select2:close', function() {
+            container.removeClass('ta-active');
+            sel.trigger('change.select2'); // re-render the selected option text
+        });
+        container.on('keydown', '.select2-selection', function(ev) {
+            if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.key.length !== 1) return;
+            if (sel.data('select2').isOpen()) return;
+            var ch = ev.key;
+            ev.preventDefault();
+            sel.select2('open');
+            setTimeout(function() {
+                var field = $('.select2-container--open .select2-search__field').last();
+                field.val(ch).trigger('input');
+            }, 0);
+        });
+    }
+
     function initSelect2OnService() {
         var \$sel = $('[name="service"]');
         if (\$sel.length && !\$sel.hasClass('select2-hidden-accessible')) {
@@ -687,6 +685,7 @@ $return .= <<<JS
                              (\$el.data('min') || 0) + ' - ' + (\$el.data('max') || 0) + ')</small></span>');
                 }
             });
+            enableTypeAhead(\$sel);
         }
     }
 
@@ -753,6 +752,8 @@ $return .= <<<JS
 
     $(document).ready(function() {
         $('#category, #provider').select2({ width: '100%', dropdownParent: $('#editSubscriptionForm') });
+        enableTypeAhead($('#category'));
+        enableTypeAhead($('#provider'));
 
         applyModeVisibility();
         toggleSubscriptionType();
@@ -779,6 +780,11 @@ $return .= <<<JS
         });
 
         $('#package').on('change', toggleSubscriptionType);
+        $('#cancelSelect').on('change', function() { $('#cancelType').val(this.value); });
+        $('#cancelSync').on('change', applyCaps);
+        applyCaps();
+        $('#minPriceCheckbox').on('change', function() { $('#minBox').toggleClass('is-locked', this.checked); });
+        $('#maxPriceCheckbox').on('change', function() { $('#maxBox').toggleClass('is-locked', this.checked); });
 
         $('#provider').on('change', function() {
             var providerId = $(this).val();

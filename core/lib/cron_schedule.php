@@ -103,12 +103,39 @@ return [
         "priority" => 15,
     ],
 
+    // Child panels. "scope" => "main" runs only for the main panel; every
+    // other job also runs once per active child panel.
+    [
+        "name" => "Child Panel Install & Billing",
+        "file" => "child_panel_provision.php",
+        "interval" => 120,
+        "priority" => 16,
+        "scope" => "main",
+    ],
+    [
+        "name" => "Child Panel Ticket Sync",
+        "file" => "child_ticket_sync.php",
+        "interval" => 120,
+        "priority" => 17,
+    ],
+
+    // AI auto-blog. Checks every 5 minutes; writes at most one post per run.
+    // A post with images can take minutes, so this job gets a longer timeout.
+    [
+        "name" => "AI Blog Generate",
+        "file" => "ai_blog_generate.php",
+        "interval" => 300,
+        "priority" => 18,
+        "timeout" => 240,
+    ],
+
     // Maintenance - log pruning
     [
         "name" => "Log Prune",
         "file" => "log_prune.php",
         "interval" => 86400, // Once per day
         "priority" => 20,
+        "scope" => "main", // log files are shared by every panel
     ],
     ],
 ];

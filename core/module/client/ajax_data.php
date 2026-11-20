@@ -96,7 +96,11 @@ Logger::ajax($action, [
 
 if ($action === "services_list") {
     $categoryId = (int) ($_POST["category"] ?? 0);
-    $rows = neworderFetchVisibleServices($conn, (int) $user["client_id"]);
+    $rows = neworderFetchVisibleServices(
+        $conn,
+        (int) $user["client_id"],
+        $categoryId,
+    );
     $services = [];
     $serviceListHtml = "";
     $hasServices = false;
@@ -137,7 +141,8 @@ if ($action === "services_list") {
             "min" => (int) $row["service_min"],
             "max" => (int) $row["service_max"],
             "qty_increment" => (int) ($row["qty_increment"] ?? 0),
-            "price_per_1000" => $baseRate,
+            "price_per_1000" => $finalRate,
+            "price_per_1000_base" => $baseRate,
             "price_formatted" => $priceFormatted,
             "link_type" => (int) ($row["want_username"] ?? 1),
             "dripfeed" => (int) $row["service_dripfeed"] === 2,
@@ -216,6 +221,16 @@ if ($action === "service_detail") {
             ? (string) $localized[$user["lang"]]
             : (string) ($service["service_description"] ?? "");
 
+    $descriptionText =
+        preg_replace("/<br\s*\/?>/i", "\n", $description) ?? $description;
+    $descriptionText = trim(
+        html_entity_decode(
+            strip_tags($descriptionText),
+            ENT_QUOTES | ENT_HTML5,
+            "UTF-8",
+        ),
+    );
+
     $timeStmt = $conn->prepare(
         "SELECT
             order_quantity,
@@ -241,6 +256,10 @@ if ($action === "service_detail") {
             : (int) round(
                 array_sum($normalizedSeconds) / count($normalizedSeconds),
             );
+    // An average time imported from the main panel (child panels) wins.
+    if (($service["service_avg_seconds"] ?? null) !== null) {
+        $averageSeconds = max(0, (int) $service["service_avg_seconds"]);
+    }
 
     $package = (int) $service["service_package"];
     $isReselling =
@@ -280,7 +299,7 @@ if ($action === "service_detail") {
                 (int) ($service["want_username"] ?? 1) === 2
                     ? "Username"
                     : "Link",
-            "description" => $description,
+            "description" => $descriptionText,
             "average_time" =>
                 $averageSeconds === null
                     ? null
@@ -388,7 +407,7 @@ if ($action === "service_price") {
         ($_POST["dripfeed"] ?? "") === "var" &&
         $package === 1 &&
         (int) $service["service_dripfeed"] === 2;
-    $runs = $dripfeed ? max(1, (int) ($_POST["runs"] ?? 1)) : 1;
+    $runs = $dripfeed ? min(1000, max(1, (int) ($_POST["runs"] ?? 1))) : 1;
 
     // Apply all client-level discounts (coustm_rate + level system) for consistent pricing
     $discounts = neworderApplyClientDiscounts($conn, (float) $service["effective_price"], $user);
@@ -414,7 +433,10 @@ if ($action === "service_price") {
     $convertedDiscount = round($discountAmount * (float) $currency["value"], 8);
 
     // Total discount percent for display (combined coustm_rate + level)
-    $totalDiscountPct = $discounts["coustmRatePct"] + $discounts["levelDiscountPct"];
+    $totalDiscountPct =
+        $originalCharge > 0
+            ? round((1 - $charge / $originalCharge) * 100, 2)
+            : 0.0;
 
     neworderJson([
         "ok" => true,
@@ -476,7 +498,10 @@ if ($action === "toggle_favorite") {
             $del->execute(["cid" => $clientId, "sid" => $serviceId]);
             neworderJson(["ok" => true, "favorited" => false]);
         } else {
-            $ins = $conn->prepare("INSERT INTO client_favorites (client_id, service_id) VALUES (:cid, :sid)");
+            if (neworderFetchVisibleService($conn, $clientId, $serviceId) === null) {
+                neworderJson(["ok" => false, "error" => "service_not_found"], 404);
+            }
+            $ins = $conn->prepare("INSERT IGNORE INTO client_favorites (client_id, service_id) VALUES (:cid, :sid)");
             $ins->execute(["cid" => $clientId, "sid" => $serviceId]);
             neworderJson(["ok" => true, "favorited" => true]);
         }

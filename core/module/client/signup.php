@@ -39,14 +39,14 @@ die();
   $terms          = htmlentities($_POST["terms"]);
   $captcha        = $_POST['g-recaptcha-response'] ?? '';
   $googlesecret   = $settings["recaptcha_secret"];
-  $captcha_enabled = isset($_SESSION['recaptcha']) && $_SESSION['recaptcha'];
+  $captcha_enabled = (int) ($settings['recaptcha'] ?? 1) === 2;
   if( $captcha_enabled ){
-    $captcha_control = robot("https://www.google.com/recaptcha/api/siteverify?secret=$googlesecret&response=" . $captcha . "&remoteip=" . $_SERVER['REMOTE_ADDR']);
+    $captcha_control = robot("https://www.google.com/recaptcha/api/siteverify?secret=" . rawurlencode((string) $googlesecret) . "&response=" . rawurlencode((string) $captcha) . "&remoteip=" . rawurlencode((string) ($_SERVER['REMOTE_ADDR'] ?? '')));
     $captcha_control = json_decode($captcha_control);
   }else{
     $captcha_control = (object)['success' => true];
   }
-  if( $captcha_enabled && (!$captcha_control || $captcha_control->success == false) ){
+  if( $captcha_enabled && (empty($googlesecret) || empty($captcha) || empty($captcha_control->success)) ){
     $error      = 1;
     $errorText  = $languageArray["error.signup.recaptcha"];
   }elseif( $settings["name_secret"] == 2 && empty($first_name) ){

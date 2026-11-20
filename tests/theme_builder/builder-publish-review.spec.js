@@ -372,6 +372,22 @@ test.describe.serial("Go-live review and publish batch (audit Step 28)", () => {
     });
   });
 
+  test("owner workflow review distinguishes individual and shared changes", async ({ page }) => {
+    const state = await installFixtures(page, {
+      pages: {
+        dashboard: { publishedChecksum: "dashboard-before" },
+        footer: { publishedChecksum: "footer-before" }
+      }
+    });
+    await openBuilder(page);
+    await openReview(page);
+    const list = page.locator("#bldGoLiveList");
+    await expect(list.locator(".bld-publish-reach")).toHaveText("1 page change and 1 shared change.");
+    await expect(list.locator("li")).toHaveCount(2);
+    await expect(page.locator("#bldGoLiveConfirm")).toHaveText("Publish 2 items");
+    expect(state.publishes).toHaveLength(0);
+  });
+
   test("editing after review open never publishes an outdated manifest", async ({
     page,
   }) => {

@@ -35,9 +35,19 @@ if (isset($_SERVER["HTTP_HOST"])) {
         $allowedHosts = explode(",", $allowedHostsEnv);
     }
     $requestedHost = $_SERVER["HTTP_HOST"];
-    if (!in_array($requestedHost, $allowedHosts, true)) {
-        header("HTTP/1.1 400 Bad Request");
-        exit("Invalid Host header");
+    // A host outside ALLOWED_HOSTS is only served when it is a provisioned
+    // child panel; that is decided below once the main database is known.
+    $tenantHost = in_array($requestedHost, $allowedHosts, true) ? null : (string) $requestedHost;
+}
+$tenantHost = $tenantHost ?? null;
+$tenantCliId = null;
+if ($isCli) {
+    $tenantCliEnv = getenv("ROYALPANEL_TENANT_ID");
+    if ($tenantCliEnv !== false && $tenantCliEnv !== "") {
+        if (!preg_match('/\A[1-9][0-9]{0,9}\z/', $tenantCliEnv)) {
+            $configFail("ROYALPANEL_TENANT_ID must be a positive integer.");
+        }
+        $tenantCliId = (int) $tenantCliEnv;
     }
 }
 
@@ -60,7 +70,7 @@ if (!defined("URL")) {
             "URL",
             ($isHttps ? "https" : "http") . "://" . $_SERVER["HTTP_HOST"],
         );
-    } else {
+    } elseif ($tenantCliId === null) {
         define("URL", "http://127.0.0.1:8005");
     }
 }
@@ -98,9 +108,66 @@ if ($isDev) {
     $db_name = $db_name ?: "chung_royalpanel";
     $db_user = $db_user ?: "root";
     $db_pass = $db_pass !== false ? $db_pass : "";
-    // Random dev-only placeholder — rotate in production via CRON_SECRET_KEY env var
-    $cronSecretKey = $cronSecretKey ?: bin2hex(random_bytes(16));
+    // Dev-only placeholder, generated once and kept in private/ (git-ignored,
+    // blocked by .htaccess) so it is stable across requests. Anything encrypted
+    // with it, such as AI blog API keys, stays readable. Production must set
+    // CRON_SECRET_KEY in the environment.
+    if ($cronSecretKey === false || $cronSecretKey === "") {
+        $devSecretFile = __DIR__ . "/../private/dev_cron_secret.key";
+        $cronSecretKey = is_readable($devSecretFile) ? trim((string) file_get_contents($devSecretFile)) : "";
+        if (strlen($cronSecretKey) < 32) {
+            $cronSecretKey = bin2hex(random_bytes(32));
+            if (!is_dir(dirname($devSecretFile))) @mkdir(dirname($devSecretFile), 0700, true);
+            if (@file_put_contents($devSecretFile, $cronSecretKey, LOCK_EX) === false) {
+                error_log("config: could not persist dev CRON_SECRET_KEY to " . $devSecretFile);
+            }
+        }
+    }
     $appTimezone = $appTimezone ?: date_default_timezone_get();
+}
+
+// --- Child-panel tenancy: swap to the child's own database and account ---
+if ($tenantHost !== null || $tenantCliId !== null) {
+    require_once __DIR__ . "/../core/lib/tenant.php";
+    try {
+        $tenant = royalpanelTenantFind(
+            ["host" => $db_host, "name" => $db_name, "user" => $db_user, "pass" => $db_pass],
+            $tenantHost,
+            $tenantCliId,
+        );
+    } catch (Throwable $tenantError) {
+        error_log("[tenant] lookup failed: " . $tenantError->getMessage());
+        $configFail("Panel lookup is temporarily unavailable.");
+    }
+    if ($tenant === null) {
+        if ($isCli) {
+            $configFail("Unknown child panel.");
+        }
+        header("HTTP/1.1 400 Bad Request");
+        exit("Invalid Host header");
+    }
+    if ((string) $tenant["panel_status"] !== "active") {
+        if ($isCli) {
+            // Suspended panels have nothing to run; this is not a cron failure.
+            echo json_encode(["status" => "ok", "skipped" => "child panel is not active"]);
+            exit(0);
+        }
+        http_response_code(503);
+        header("Content-Type: text/html; charset=utf-8");
+        header("Cache-Control: no-store");
+        exit("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Panel unavailable</title></head><body style=\"font-family:sans-serif;text-align:center;padding:4rem 1rem\"><h1>This panel is currently unavailable</h1><p>Please contact the panel owner.</p></body></html>");
+    }
+    $db_name = (string) $tenant["panel_db_name"];
+    $db_user = (string) $tenant["panel_db_user"];
+    $db_pass = (string) $tenant["db_pass"];
+    if (!defined("ROYALPANEL_TENANT_ID")) {
+        define("ROYALPANEL_TENANT_ID", (int) $tenant["id"]);
+        define("ROYALPANEL_TENANT_DOMAIN", (string) $tenant["panel_domain"]);
+    }
+    if (!defined("URL")) {
+        define("URL", "https://" . $tenant["panel_domain"]);
+    }
+    unset($tenant);
 }
 
 if (!in_array($appTimezone, timezone_identifiers_list(), true)) {

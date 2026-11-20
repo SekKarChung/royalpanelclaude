@@ -79,8 +79,8 @@ assert.equal(
   "comments"
 );
 
-// Drip-feed total max validation
-assert.equal(
+// Drip-feed: max applies per run, so total (400 x 3) may exceed it
+assert.deepEqual(
   NewOrderPage.validateFields(
     {
       package: 1,
@@ -98,8 +98,8 @@ assert.equal(
       interval: "60",
     },
     { termsRequired: false }
-  )[0].field,
-  "runs"
+  ),
+  []
 );
 
 // Terms required validation
@@ -127,3 +127,29 @@ assert.equal(
 assert.match(NewOrderPage.localIsoDate(new Date(2026, 5, 10)), /^2026-06-10$/);
 
 console.log("neworder_page_js_test: PASS");
+
+const bigDripfeedErrors = NewOrderPage.validateFields(
+  { package: 1, min: 10, max: 1000, qty_increment: 0, dripfeed: true },
+  {
+    link: "https://example.com/p",
+    quantity: "500",
+    "drip-feed": "on",
+    runs: "30",
+    interval: "30",
+  },
+  { minimumInterval: 1 }
+);
+assert.deepEqual(bigDripfeedErrors, [], "drip-feed total may exceed per-run max");
+
+const tooManyRunsErrors = NewOrderPage.validateFields(
+  { package: 1, min: 10, max: 1000, qty_increment: 0, dripfeed: true },
+  {
+    link: "https://example.com/p",
+    quantity: "500",
+    "drip-feed": "on",
+    runs: "1001",
+    interval: "30",
+  },
+  { minimumInterval: 1 }
+);
+assert.equal(tooManyRunsErrors[0].field, "runs");

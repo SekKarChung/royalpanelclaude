@@ -4,7 +4,7 @@
 Usage:
     python _batch_scraper.py <platform>
 
-Where <platform> is one of: ig, telegram, tiktok, youtube.
+Where <platform> is one of: ig, telegram, tiktok, youtube, threads, vk.
 
 Reads a single JSON array from stdin, each element of the form:
     {"sub_id": 123, "username": "x", "min_posts": 50, "feed_type": "videos"}
@@ -19,11 +19,14 @@ Errors inside an individual job are caught and reported as code=0 + error.
 All debug output goes to stderr so parent PHP can use stdout for JSON only.
 
 Parallelism is achieved by the parent PHP launching one instance of this
-script per platform at the same time (proc_open + stream_select).
+script per platform at the same time (proc_open + process polling).
 """
 import json
 import os
+import re
+import subprocess
 import sys
+import tempfile
 import time
 import traceback
 
@@ -31,6 +34,24 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+
+def _load_dotenv():
+    """Load <project>/.env into os.environ (no override) so ADSPOWER_* are set standalone too."""
+    path = os.path.join(HERE, "..", "..", ".env")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
+    except OSError:
+        pass
+
+
+_load_dotenv()
 
 
 def _eprint(msg):
@@ -64,6 +85,71 @@ def _run_ig(job):
     )
 
 
+def _run_android(platform, job):
+    serial = os.environ.get("SCRAPER_ANDROID_SERIAL", "").strip()
+    if not serial or not re.fullmatch(r"[A-Za-z0-9_.:-]+", serial):
+        return None
+    from self_hosted_scraper import account_path
+
+    feed = job.get("feed_type") or ("posts" if platform == "ig" else "videos")
+    try:
+        if platform == "ig":
+            account = job["username"].strip().strip("/@ ")
+            profile = re.match(
+                r"^(?:https?://)?(?:www\.)?instagram\.com/([A-Za-z0-9_.]+)(?:[/?#]|$)",
+                account, re.IGNORECASE,
+            )
+            if profile:
+                account = profile[1]
+        else:
+            account = account_path(platform, job["username"])
+
+        # Playwright restarts Chrome on launch. Concurrent jobs on the same
+        # phone use the existing Windows scraper while its browser is busy.
+        lock_name = "royalpanel-android-" + serial.replace(":", "_") + ".lock"
+        with open(os.path.join(tempfile.gettempdir(), lock_name), "a+b") as lock:
+            lock.seek(0)
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                _eprint(f"[{platform}] Android browser busy, using the local scraper")
+                return None
+
+            run = subprocess.run(
+                ["node", os.path.join(HERE, "android_subscription_scraper.cjs"), serial,
+                 platform, account, feed, str(max(1, int(job.get("min_posts", 10))))],
+                capture_output=True, text=True, timeout=40, check=True,
+            )
+        posts = json.loads(run.stdout)
+        if posts:
+            return {"posts": posts, "code": 200, "error": None, "source": "android_chrome"}
+    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        detail = getattr(error, "stderr", None) or str(error)
+        if isinstance(detail, bytes):
+            detail = detail.decode(errors="replace")
+        _eprint(f"[{platform}] Android scrape failed, using the local scraper: {detail.strip()}")
+    return None
+
+
+def _run_self_hosted(platform, job):
+    android = _run_android(platform, job)
+    if android:
+        return android
+    if platform == "ig":
+        return _run_ig(job)
+    from self_hosted_scraper import scrape_public_posts
+
+    return scrape_public_posts(
+        platform, job["username"], int(job.get("min_posts", 50)),
+        job.get("feed_type", "videos"),
+    )
+
+
 def _run_telegram(job):
     from telegram_browser_scraper import scrape_telegram_channel
     return scrape_telegram_channel(
@@ -94,13 +180,15 @@ def _run_youtube(job):
 
 RUNNERS = {
     "ig": _run_ig,
-    "instagram": _run_ig,
-    "tg": _run_telegram,
     "telegram": _run_telegram,
-    "tt": _run_tiktok,
     "tiktok": _run_tiktok,
-    "yt": _run_youtube,
     "youtube": _run_youtube,
+    "threads": None,
+    "vk": None,
+}
+
+PLATFORM_ALIASES = {
+    "instagram": "ig", "tg": "telegram", "tt": "tiktok", "yt": "youtube",
 }
 
 
@@ -110,8 +198,10 @@ def main():
         sys.exit(2)
 
     platform = sys.argv[1].strip().lower()
+    platform = PLATFORM_ALIASES.get(platform, platform)
+    self_hosted = os.environ.get("SCRAPER_MODE") == "self_hosted"
     runner = RUNNERS.get(platform)
-    if runner is None:
+    if platform not in RUNNERS or (runner is None and not self_hosted):
         _eprint(f"Unknown platform: {platform}")
         sys.exit(2)
 
@@ -145,7 +235,7 @@ def main():
         sub_id = job["sub_id"]
         started = time.time()
         try:
-            result = runner(job)
+            result = _run_self_hosted(platform, job) if self_hosted else runner(job)
             if not isinstance(result, dict):
                 result = {"posts": [], "code": 0, "error": "runner returned non-dict"}
             elapsed = round(time.time() - started, 2)

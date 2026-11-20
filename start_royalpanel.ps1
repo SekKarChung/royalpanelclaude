@@ -266,7 +266,10 @@ Write-Info "Router script: dev_router.php (blocks sensitive paths)"
 Write-Host ""
 
 # Start PHP built-in server in background with dev router for .htaccess-like protection
-$startCommand = "`$env:APP_ENV='development'; cd `"$ProjectRoot`" ; `"$PhpPath`" -S 127.0.0.1:$ServerPort `"$ProjectRoot\dev_router.php`""
+# APP_TIMEZONE: schedules (AI blog, scheduled orders) use this zone. Override by setting it before running.
+$appTimezone = if ($env:APP_TIMEZONE) { $env:APP_TIMEZONE } else { "Asia/Kuala_Lumpur" }
+$env:APP_TIMEZONE = $appTimezone
+$startCommand = "`$env:APP_ENV='development'; `$env:APP_TIMEZONE='$appTimezone'; cd `"$ProjectRoot`" ; `"$PhpPath`" -S 127.0.0.1:$ServerPort `"$ProjectRoot\dev_router.php`""
 $process = Start-Process powershell -ArgumentList "-NoExit", "-Command", $startCommand -PassThru -WindowStyle Normal
 
 Write-Success "PHP Web Server started (PID: $($process.Id))"

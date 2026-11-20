@@ -204,6 +204,10 @@ $panelStmt = $conn->prepare(
             cp.panel_admin_username,
             cp.panel_refund_amount,
             cp.panel_refunded_at,
+            cp.panel_db_name,
+            cp.panel_expires_at,
+            cp.panel_provision_attempts,
+            cp.panel_provision_error,
             c.username
      FROM child_panels cp
      INNER JOIN clients c ON c.client_id = cp.client_id

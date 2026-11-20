@@ -25,7 +25,7 @@ foreach ($languages as $language) {
     }
 }
 
-$return = "<form class=\"form\" action=\"" . site_url("admin/services/edit-description/" . $serviceInfo["service_id"]) . "\" method=\"post\" data-xhr=\"true\">\r\n            <div class=\"modal-body\">";
+$return = "<form class=\"form\" action=\"" . site_url("admin/services/edit-description/" . $serviceInfo["service_id"]) . "\" method=\"post\" data-xhr=\"true\"><input type=\"hidden\" name=\"csrf_token\" value=\"" . htmlspecialchars($_SESSION["csrf_token"] ?? "", ENT_QUOTES, 'UTF-8') . "\">\r\n            <div class=\"modal-body\">";
 // Only show the default language textarea (translations disabled)
 $defaultLangCode = null;
 $defaultLangName = "Default";

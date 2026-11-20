@@ -181,6 +181,8 @@ if (!in_array($action, $publicActions, true)) {
         "order_comment"        => "orders",
         "order_details"        => "orders",
         "order_partial"        => "orders",
+        "order_start"          => "orders",
+        "order_cancel_reason"  => "orders",
         // Client contact list belongs to the Clients module
         "all_numbers"          => "users",
         // Tickets
@@ -496,6 +498,10 @@ if ($action == "providers_list") {
     require_once PATH . "/core/module/admin/ajax_handlers/order_comment.php";
 } elseif ($action == "order_details") {
     require_once PATH . "/core/module/admin/ajax_handlers/order_details.php";
+} elseif ($action == "order_cancel_reason") {
+    require_once PATH . "/core/module/admin/ajax_handlers/order_cancel_reason.php";
+} elseif ($action == "order_start") {
+    require_once PATH . "/core/module/admin/ajax_handlers/order_start.php";
 } elseif ($action == "order_partial") {
     require_once PATH . "/core/module/admin/ajax_handlers/order_partial.php";
 } elseif ($action == "subscriptions_expiry") {

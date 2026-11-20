@@ -13,6 +13,9 @@ x-runtime-environment: &runtime-environment
   DB_PASS: ${DB_PASSWORD:?Set DB_PASSWORD}
   CRON_SECRET_KEY: ${CRON_SECRET_KEY:?Set CRON_SECRET_KEY}
   CHILD_PANEL_CREDENTIAL_KEY: ${CHILD_PANEL_CREDENTIAL_KEY:?Set CHILD_PANEL_CREDENTIAL_KEY}
+  # Public https origin of the main panel; child panels call its API here.
+  # Defaults to https://<first ALLOWED_HOSTS entry>.
+  CHILD_PANEL_PARENT_URL: ${CHILD_PANEL_PARENT_URL:-}
   TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
   SMTP_HOST: ${SMTP_HOST:-}
   SMTP_PORT: ${SMTP_PORT:-587}
@@ -79,7 +82,11 @@ services:
     user: www-data
     working_dir: /app
     command: ["php", "core/module/client/cron/cron_manager.php"]
-    environment: *runtime-environment
+    environment:
+      <<: *runtime-environment
+      # Only the scheduler may create child-panel databases and accounts.
+      CHILD_PANEL_DB_ADMIN_USER: root
+      CHILD_PANEL_DB_ADMIN_PASS: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD}
     volumes: *app-volumes
     depends_on:
       app:

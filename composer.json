@@ -19,6 +19,6 @@
     "phpstan/phpstan": "^2.1"
   },
   "scripts": {
-    "analyse": "php vendor/phpstan/phpstan/phpstan analyse --no-progress"
+    "analyse": "php vendor/phpstan/phpstan/phpstan analyse --no-progress --memory-limit=1G"
   }
 }

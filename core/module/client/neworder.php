@@ -204,12 +204,16 @@ if (!empty($_GET["select_service_id"])) {
 }
 
 if (empty($_POST)):
+    // The success banner is only meaningful right after placing an order; successful orders
+    // redirect to /order/{id}, so any leftover value here came from viewing an order page.
+    unset($_SESSION["data"]["order"]);
+
     // Ensure CSRF token exists for the form
     if (empty($_SESSION["csrf_token"])) {
         $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
     }
 
-    $news = $conn->prepare("SELECT * FROM news ORDER BY news_date DESC");
+    $news = $conn->prepare("SELECT * FROM news ORDER BY news_date DESC LIMIT 20");
     $news->execute([]);
     $news = $news->fetchAll(PDO::FETCH_ASSOC);
     $newsList = [];
@@ -310,6 +314,10 @@ if (empty($_POST)):
         );
         $favDetailStmt->execute($params);
         $favRows = $favDetailStmt->fetchAll(PDO::FETCH_ASSOC);
+        $favLevelDiscount = neworderResolveLevelDiscount(
+            $conn,
+            (float) ($user["spent"] ?? 0),
+        );
         foreach ($favRows as $row) {
             $localized = json_decode((string) ($row["name_lang"] ?? ""), true);
             $name = is_array($localized) && !empty($localized[$user["lang"]])
@@ -319,6 +327,7 @@ if (empty($_POST)):
                 $conn,
                 (float) $row["effective_price"],
                 $user,
+                $favLevelDiscount,
             );
             $baseRate = (float) $discounts["rate"];
             $favoriteServiceDetails[] = [
@@ -437,6 +446,9 @@ if ($_POST):
                 $_SESSION["data"][$key] = $_POST[$key];
             }
         }
+        $_SESSION["data"]["dripfeed_checked"] = isset($_POST["drip-feed"])
+            ? 1
+            : 0;
         $_SESSION["data"]["neworder_error"] = neworderErrorMessage(
             $validationErrors[0],
             $languageArray,
@@ -534,7 +546,7 @@ if ($_POST):
             'is_subscription' => (bool) $routing['is_subscription'],
             'subscriptions_type' => (int) $routing['subscriptions_type'],
             'order_detail' => (string) $routing['order_detail'],
-            'deny_duplicates' => !empty($serviceDetail['deny_duplicates']) || !empty($serviceDetail['instagram_second']),
+            'deny_duplicates' => !empty($serviceDetail['deny_duplicates']),
         ];
 
         try {
@@ -598,24 +610,21 @@ if ($_POST):
         }
 
         $operation = "duplicate_check";
-        if (
-            !empty($serviceDetail["deny_duplicates"]) ||
-            !empty($serviceDetail["instagram_second"])
-        ) {
+        if (!empty($serviceDetail["deny_duplicates"])) {
             $duplicate = $conn->prepare(
                 "SELECT order_id
                  FROM orders
                  WHERE client_id = :client_id
                    AND service_id = :service_id
-                   AND order_url_norm = :normalized_link
+                   AND TRIM(TRAILING '/' FROM order_url) = :link
                    AND order_status IN ('pending','processing','inprogress')
-                   AND (dripfeed_status IS NULL OR dripfeed_status = 'active')
+                   AND order_create >= (NOW() - INTERVAL 90 DAY)
                  LIMIT 1"
             );
             neworderExecute($duplicate, [
                 "client_id" => (int) $user["client_id"],
                 "service_id" => (int) $serviceDetail["service_id"],
-                "normalized_link" => $normalizedLink,
+                "link" => $link,
             ]);
             if ($duplicate->fetchColumn() !== false) {
                 throw new DomainException("duplicate_order");
@@ -919,7 +928,7 @@ if ($_POST):
         $driverCode = (int) ($exception->errorInfo[1] ?? 0);
         if ($exception->getCode() === "23000" && $driverCode === 1062 && $ordersHasRequestKey) {
             $existing = $conn->prepare(
-                "SELECT order_id
+                "SELECT order_id, service_id, order_url_norm, order_quantity
                  FROM orders
                  WHERE client_id = :client_id
                    AND order_request_key = :request_key
@@ -929,9 +938,25 @@ if ($_POST):
                 "client_id" => (int) $user["client_id"],
                 "request_key" => $requestKey,
             ]);
-            $existingId = (int) $existing->fetchColumn();
-            if ($existingId > 0) {
-                header("Location: " . site_url("order/" . $existingId));
+            $existingRow = $existing->fetch(PDO::FETCH_ASSOC);
+            if ($existingRow) {
+                $sameOrder =
+                    (int) $existingRow["service_id"] ===
+                        (int) $serviceDetail["service_id"] &&
+                    (string) $existingRow["order_url_norm"] === $normalizedLink &&
+                    (int) $existingRow["order_quantity"] === $quantity;
+                if ($sameOrder) {
+                    // Genuine double-submit of the same form: show the original order.
+                    header(
+                        "Location: " .
+                            site_url("order/" . (int) $existingRow["order_id"]),
+                    );
+                    exit();
+                }
+                // Same key, different order (e.g. second browser tab): do NOT pretend success.
+                $_SESSION["data"]["neworder_error"] =
+                    "This order form was already used. Reload the page and submit again.";
+                header("Location: " . neworderPageUrl());
                 exit();
             }
         }
@@ -1014,6 +1039,7 @@ if ($_POST):
             "runs",
             "interval",
             "neworder_error",
+            "dripfeed_checked",
         ]
         as $key
     ) {

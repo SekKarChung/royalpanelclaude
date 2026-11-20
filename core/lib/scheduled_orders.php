@@ -97,12 +97,12 @@ function scheduledOrdersCreate(
             return (int)$existing['schedule_id'];
         }
 
-        if (!empty($service['deny_duplicates']) || !empty($service['instagram_second'])) {
-            error_log('[SCHEDULED-LIB] Create — duplicate check enabled (deny_duplicates=' . (!empty($service['deny_duplicates']) ? 'true' : 'false') . ' instagram_second=' . (!empty($service['instagram_second']) ? 'true' : 'false') . ')');
+        if (!empty($service['deny_duplicates'])) {
+            error_log('[SCHEDULED-LIB] Create - duplicate check enabled (deny_duplicates=true)');
             $duplicate = $conn->prepare(
                 "SELECT 1 FROM orders
                   WHERE client_id = :dup_client_a AND service_id = :dup_service_a
-                    AND order_url_norm = :dup_url_a
+                    AND TRIM(TRAILING '/' FROM order_url) = :dup_url_a AND order_create >= (NOW() - INTERVAL 90 DAY)
                     AND order_status IN ('pending','processing','inprogress')
                     AND (dripfeed_status IS NULL OR dripfeed_status = 'active')
                 UNION ALL

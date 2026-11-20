@@ -35,6 +35,77 @@ CREATE TABLE IF NOT EXISTS `bank_accounts` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
+CREATE TABLE IF NOT EXISTS `ai_blog_campaigns` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `name` varchar(150) NOT NULL,
+  `status` enum('active','paused') NOT NULL DEFAULT 'active',
+  `text_provider_id` int(11) NOT NULL,
+  `image_provider_id` int(11) DEFAULT NULL,
+  `niche` varchar(255) DEFAULT NULL,
+  `topics` text DEFAULT NULL,
+  `keywords` text DEFAULT NULL,
+  `language` varchar(60) NOT NULL DEFAULT 'English',
+  `tone` varchar(60) NOT NULL DEFAULT 'Friendly and professional',
+  `word_count` int(11) NOT NULL DEFAULT 1000,
+  `faq_count` tinyint(4) NOT NULL DEFAULT 4,
+  `featured_image` tinyint(1) NOT NULL DEFAULT 1,
+  `inline_images` tinyint(4) NOT NULL DEFAULT 0,
+  `image_style` varchar(255) DEFAULT NULL,
+  `category_ids` varchar(255) DEFAULT NULL,
+  `publish_status` enum('published','draft') NOT NULL DEFAULT 'published',
+  `custom_instructions` text DEFAULT NULL,
+  `frequency` enum('daily','weekly','monthly','custom') NOT NULL DEFAULT 'daily',
+  `run_time` char(5) NOT NULL DEFAULT '09:00',
+  `weekdays` varchar(20) DEFAULT NULL,
+  `month_day` tinyint(4) NOT NULL DEFAULT 1,
+  `interval_hours` int(11) NOT NULL DEFAULT 24,
+  `next_run_at` int(10) unsigned NOT NULL DEFAULT 0,
+  `last_run_at` int(10) unsigned DEFAULT NULL,
+  `topic_cursor` int(11) NOT NULL DEFAULT 0,
+  `fail_count` int(11) NOT NULL DEFAULT 0,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_ai_blog_due` (`status`,`next_run_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE IF NOT EXISTS `ai_blog_providers` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `label` varchar(100) NOT NULL,
+  `provider` varchar(30) NOT NULL,
+  `base_url` varchar(255) DEFAULT NULL,
+  `api_key_enc` text NOT NULL,
+  `text_model` varchar(120) DEFAULT NULL,
+  `image_model` varchar(120) DEFAULT NULL,
+  `status` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE IF NOT EXISTS `ai_blog_runs` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `campaign_id` int(11) NOT NULL,
+  `trigger_type` varchar(10) NOT NULL DEFAULT 'schedule',
+  `status` enum('running','success','failed') NOT NULL DEFAULT 'running',
+  `topic` varchar(255) DEFAULT NULL,
+  `post_id` int(11) DEFAULT NULL,
+  `text_model` varchar(120) DEFAULT NULL,
+  `image_model` varchar(120) DEFAULT NULL,
+  `images_made` tinyint(4) NOT NULL DEFAULT 0,
+  `note` text DEFAULT NULL,
+  `started_at` datetime NOT NULL,
+  `finished_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_ai_blog_runs_campaign` (`campaign_id`),
+  KEY `idx_ai_blog_runs_post` (`post_id`),
+  KEY `idx_ai_blog_runs_started` (`started_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
 CREATE TABLE IF NOT EXISTS `blog_categories` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `name` varchar(255) NOT NULL,
@@ -67,7 +138,8 @@ CREATE TABLE IF NOT EXISTS `blogs` (
   `meta_description` varchar(255) DEFAULT NULL,
   `meta_keywords` varchar(255) DEFAULT NULL,
   `faqs` longtext DEFAULT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_blogs_url` (`url`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin ROW_FORMAT=COMPACT;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
@@ -102,8 +174,16 @@ CREATE TABLE IF NOT EXISTS `child_panels` (
   `panel_admin_username` varchar(64) NOT NULL,
   `panel_admin_password` text NOT NULL,
   `request_key` char(64) DEFAULT NULL,
+  `panel_db_name` varchar(64) DEFAULT NULL,
+  `panel_db_user` varchar(32) DEFAULT NULL,
+  `panel_db_pass` text DEFAULT NULL,
+  `panel_expires_at` datetime DEFAULT NULL,
+  `panel_provisioned_at` datetime DEFAULT NULL,
+  `panel_provision_attempts` int(11) NOT NULL DEFAULT 0,
+  `panel_provision_error` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_child_panels_domain_claim` (`panel_domain_claim`),
+  UNIQUE KEY `uq_child_panels_db_name` (`panel_db_name`),
   UNIQUE KEY `uq_child_panels_client_request` (`client_id`,`request_key`),
   KEY `idx_child_panels_status_id` (`panel_status`,`id`),
   KEY `idx_child_panels_client_created` (`client_id`,`panel_created`),
@@ -906,6 +986,7 @@ CREATE TABLE IF NOT EXISTS `services` (
   `qty_increment` int(11) DEFAULT NULL,
   `overflow_pct` decimal(5,2) DEFAULT NULL,
   `refill_period` int(11) NOT NULL DEFAULT 0,
+  `service_avg_seconds` int(11) DEFAULT NULL,
   PRIMARY KEY (`service_id`),
   KEY `idx_services_catalog` (`category_id`,`service_type`,`service_line`,`service_id`),
   KEY `idx_services_secret` (`service_secret`,`service_type`),
@@ -1199,6 +1280,26 @@ CREATE TABLE IF NOT EXISTS `ticket_attachments` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE IF NOT EXISTS `ticket_forwards` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `ticket_id` int(11) NOT NULL,
+  `parent_ticket_id` int(11) DEFAULT NULL,
+  `state` varchar(16) NOT NULL DEFAULT 'queued',
+  `request_type` varchar(16) NOT NULL,
+  `parent_order_ids` text NOT NULL,
+  `last_parent_reply_id` int(11) NOT NULL DEFAULT 0,
+  `last_local_reply_id` int(11) NOT NULL DEFAULT 0,
+  `attempts` int(11) NOT NULL DEFAULT 0,
+  `last_error` varchar(255) DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_ticket_forwards_ticket` (`ticket_id`),
+  KEY `idx_ticket_forwards_state` (`state`,`updated_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;

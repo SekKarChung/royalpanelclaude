@@ -1,7 +1,10 @@
 <?php
 // Expects: $service, $c, $category, $currencyMap, $defaultCurrency,
 //          $serviceDisplayCurrency
-$api_detail = json_decode($service["api_detail"], true) ?? []; ?>
+$api_detail = json_decode((string) ($service["api_detail"] ?? ""), true);
+if (!is_array($api_detail)) {
+    $api_detail = [];
+} ?>
 <?php if (empty($service["service_id"])): ?>
 <tr class="empty-category-row"><td colspan="9"></td></tr>
 <?php else: ?>
@@ -12,10 +15,8 @@ $api_detail = json_decode($service["api_detail"], true) ?? []; ?>
 endif; ?>"  data-category="category-<?= $c ?>" data-id="service-<?php echo $service[
     "service_id"
 ]; ?>" data-service="<?php echo htmlspecialchars(
-    $service["service_name"],
-); ?>" data-api-service="<?php echo $service[
-    "api_service"
-]; ?>" data-category-name="<?php echo htmlspecialchars($category); ?>">
+    $service["service_name"], ENT_QUOTES, "UTF-8"
+); ?>" data-api-service="<?php echo htmlspecialchars((string) $service["api_service"], ENT_QUOTES, "UTF-8"); ?>" data-category-name="<?php echo htmlspecialchars((string) $category, ENT_QUOTES, "UTF-8"); ?>">
     <td class="service-block__checker">
         <?php if ($service["api_servicetype"] == 1):
             echo '<div class="service-block__danger"></div>';
@@ -34,7 +35,7 @@ endif; ?>"  data-category="category-<?= $c ?>" data-id="service-<?php echo $serv
 ] ?>]" value="1">
         </label>
     </td>
-    <td class="service-block__id"><?php echo $service["service_id"]; ?></td>
+    <td class="service-block__id"><?php echo (int) $service["service_id"]; ?></td>
     <td class="service-block__service"><?php
     if ($service["service_secret"] == 1):
         echo '<small data-toggle="tooltip" data-placement="top" title="" data-original-title="secret service"><i class="fa fa-lock"></i></small> ';
@@ -143,24 +144,20 @@ endif; ?>"  data-category="category-<?= $c ?>" data-id="service-<?php echo $serv
     <td class="service-block__minorder">
         <div><span class="service-sync__wrap"><?php if (
             $service["sync_min"] == 1
-        ): ?><div class="service-sync__icon"></div><?php endif; ?><span><?= $service[
-    "service_min"
-] ?></span></span></div>
+        ): ?><div class="service-sync__icon"></div><?php endif; ?><span><?= (int) $service["service_min"] ?></span></span></div>
         <?php if ($service["sync_min"] == 0 && $service["service_api"] != 0):
             echo '<div class="service-block__provider-value">' .
-                ($api_detail["min"] ?? "") .
+                htmlspecialchars((string) ($api_detail["min"] ?? ""), ENT_QUOTES, "UTF-8") .
                 "</div>";
         endif; ?>
     </td>
     <td class="service-block__minorder">
         <div><span class="service-sync__wrap"><?php if (
             $service["sync_max"] == 1
-        ): ?><div class="service-sync__icon"></div><?php endif; ?><span><?= $service[
-    "service_max"
-] ?></span></span></div>
+        ): ?><div class="service-sync__icon"></div><?php endif; ?><span><?= (int) $service["service_max"] ?></span></span></div>
         <?php if ($service["sync_max"] == 0 && $service["service_api"] != 0):
             echo '<div class="service-block__provider-value">' .
-                ($api_detail["max"] ?? "") .
+                htmlspecialchars((string) ($api_detail["max"] ?? ""), ENT_QUOTES, "UTF-8") .
                 "</div>";
         endif; ?>
     </td>

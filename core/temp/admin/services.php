@@ -1019,10 +1019,10 @@ ini_set('error_log', 'php_errors.log');
                            <li><a href="#" class="filter-option" data-filter="service_type" data-value="5">Mentions (<?php echo $serviceTypeCounts[5] ?? 0; ?>)</a></li>
                            <li><a href="#" class="filter-option" data-filter="service_type" data-value="6">Mentions with Hashtags (<?php echo $serviceTypeCounts[6] ?? 0; ?>)</a></li>
                            <li><a href="#" class="filter-option" data-filter="service_type" data-value="7">Mentions Custom List (<?php echo $serviceTypeCounts[7] ?? 0; ?>)</a></li>
-                           <li><a href="#" class="filter-option" data-filter="service_type" data-value="8">Mentions User Followers (<?php echo $serviceTypeCounts[8] ?? 0; ?>)</a></li>
-                           <li><a href="#" class="filter-option" data-filter="service_type" data-value="9">Mentions Media Likers (<?php echo $serviceTypeCounts[9] ?? 0; ?>)</a></li>
-                           <li><a href="#" class="filter-option" data-filter="service_type" data-value="10">Subscriptions (<?php echo $serviceTypeCounts[10] ?? 0; ?>)</a></li>
-                           <li><a href="#" class="filter-option" data-filter="service_type" data-value="11">Comment Likes (<?php echo $serviceTypeCounts[11] ?? 0; ?>)</a></li>
+                           <li><a href="#" class="filter-option" data-filter="service_type" data-value="8">Mentions User Likers (<?php echo $serviceTypeCounts[8] ?? 0; ?>)</a></li>
+                           <li><a href="#" class="filter-option" data-filter="service_type" data-value="9">Mentions User Followers (<?php echo $serviceTypeCounts[9] ?? 0; ?>)</a></li>
+                           <li><a href="#" class="filter-option" data-filter="service_type" data-value="10">Mentions Media Likers (<?php echo $serviceTypeCounts[10] ?? 0; ?>)</a></li>
+                           <li><a href="#" class="filter-option" data-filter="service_type" data-value="subs">Subscriptions (<?php echo $serviceTypeCounts['subs'] ?? 0; ?>)</a></li>
                        </ul>
                    </div>
                </th>
@@ -1079,7 +1079,8 @@ if (!isset($currencyMap, $defaultCurrency, $serviceDisplayCurrency) &&
 }
 
 $c = 0;
-foreach($serviceList as $category => $services):
+foreach($serviceList as $categoryId => $services):
+    $category = (string) ($services[0]["category_name"] ?? "");
     $c++;
 ?>
                 <div class="categories" data-id="<?=$services[0]["category_id"]?>">
@@ -1214,7 +1215,7 @@ foreach($serviceList as $category => $services):
         <h4 class="modal-title">Bulk Edit Rates</h4>
       </div>
       <form id="bulkRatesSaveForm" action="<?php echo site_url('admin/services/multi-action'); ?>" method="post" style="display:block; margin:0;">
-        <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token'] ?? ''; ?>">
+        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
         <input type="hidden" name="bulkStatus" value="bulk_edit_rates_commit">
 
         <div class="modal-body">
@@ -1750,7 +1751,7 @@ function updateBatchOperations(){
       url: "<?php echo site_url('admin/services/bulk-edit-rates-data'); ?>",
       type: "POST",
       dataType: "json",
-      data: { ids: ids },
+      data: { ids: ids, csrf_token: $('meta[name="csrf-token"]').attr('content') || '' },
       success: function(res){
         if (!res || !res.success) {
           alert(res && res.message ? res.message : 'Failed to load rates.');
@@ -2134,6 +2135,17 @@ $(document).ready(function() {
 
                    if (action === 'del_service') {
                         var removedCount = 0;
+                        var disabledSet = {};
+                        $.each(res.disabled_ids || [], function(i, did) { disabledSet[String(did)] = true; });
+                        selected = $.grep(selected, function(id) {
+                            if (disabledSet[String(id)]) {
+                                var $dr = $('tr[data-id="service-' + id + '"]');
+                                $dr.addClass('grey');
+                                $dr.find('.service-block__visibility .service-block__status-text').html('<span>Disabled</span>');
+                                return false;
+                            }
+                            return true;
+                        });
                         $.each(selected, function(i, id) {
                             $('tr[data-id="service-' + id + '"]').fadeOut(300, function(){
                                 $(this).remove();
@@ -2290,7 +2302,17 @@ $(document).ready(function() {
                     dataType: 'json',
                     success: function(res) {
                         $('#confirmChange').modal('hide');
-                        if (res.success) {
+                        if (res.success && res.disabled && href.indexOf('services/delete') !== -1) {
+                            var dm = href.match(/delete\/(\d+)/);
+                            if (dm) {
+                                var $dr = $('tr[data-id="service-' + dm[1] + '"]');
+                                $dr.addClass('grey');
+                                $dr.find('.service-block__visibility .service-block__status-text').html('<span>Disabled</span>');
+                            }
+                            if (typeof $.toast === 'function') {
+                                $.toast({heading: 'Notice', text: res.message, icon: 'info', loader: true, loaderBg: '#9EC600'});
+                            }
+                        } else if (res.success) {
                             if (href.indexOf('services/delete') !== -1) {
                                 // Service delete
                                 var parts = href.split('/');

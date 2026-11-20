@@ -154,6 +154,11 @@ function ordersComputeRefillState(
         return $none;
     }
 
+    $extras = json_decode((string) ($order['order_extras'] ?? ''), true);
+    if (is_array($extras) && !empty($extras['refill_disabled'])) {
+        return $none; // an admin disabled refill for this order
+    }
+
     $now ??= new DateTimeImmutable('now');
     $completedAt = new DateTimeImmutable((string) $order['order_completed_at']);
     $periodDays = max(0, (int) ($order['refill_period'] ?? 0));

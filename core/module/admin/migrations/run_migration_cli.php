@@ -64,6 +64,15 @@ function migrationPostconditions(PDO $conn, string $file, array $spec): bool
         require_once __DIR__ . '/20261120_child_panel_claim.php';
         return childPanelClaimReady($conn);
     }
+    if ($file === '20261201_child_panel_tenancy.php') {
+        require_once __DIR__ . '/20261201_child_panel_tenancy.php';
+        return childPanelTenancyReady($conn);
+    }
+    if ($file === '20261203_blog_urls.php') return indexMatches($conn, 'blogs', 'uq_blogs_url', ['url'], true);
+    if ($file === '20261202_ai_blog.php') {
+        require_once __DIR__ . '/20261202_ai_blog.php';
+        return aiBlogTablesReady($conn);
+    }
     if ($file === '20261119_core_modules.php') {
         require_once __DIR__ . '/20261119_core_modules.php';
         return coreModulesReady($conn);

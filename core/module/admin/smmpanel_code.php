@@ -504,7 +504,7 @@ if (in_array($serviceInfo['service_package'], ['11', '12', '13', '14', '15', '16
                     if ($providerCurrencyInfo) {
                         // Convert using inverse_value
                         $convertedRate = $providerRate * $providerCurrencyInfo['inverse_value'];
-                        $convertedRate = round($convertedRate, settingPrecision('rate', 4));
+                        $convertedRate = round($convertedRate, settingPrecision('rate_rounding_precision', 4, 4));
                     }
                 } else {
                     // Same currency, no conversion needed

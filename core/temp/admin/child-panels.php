@@ -155,6 +155,13 @@
             "UTF-8",
         ) ?>
       </span>
+      <?php if (!empty($panel["panel_db_name"]) && !empty($panel["panel_expires_at"])): ?>
+        <br><small class="text-muted">Installed. Paid until <?= htmlspecialchars(substr((string) $panel["panel_expires_at"], 0, 10), ENT_QUOTES, "UTF-8") ?></small>
+      <?php elseif ((string) $panel["panel_status"] === "pending" && !empty($panel["panel_provision_error"])): ?>
+        <br><small class="text-danger">Install attempt <?= (int) $panel["panel_provision_attempts"] ?> failed: <?= htmlspecialchars((string) $panel["panel_provision_error"], ENT_QUOTES, "UTF-8") ?></small>
+      <?php elseif ((string) $panel["panel_status"] === "pending"): ?>
+        <br><small class="text-muted">Waiting for automatic install</small>
+      <?php endif; ?>
     </td>
     <td><?= htmlspecialchars(
         (string) $panel["panel_admin_username"],

@@ -31,6 +31,8 @@ for (const [query, goal] of [
   ["add button", "add"], ["add a logo", "look"], ["change my logo", "look"],
   ["Undo", "undo"], ["redo", "redo"], ["restore saved version", "history"],
   ["preview on phone", "phone"], ["go live", "publish"],
+  ["change a picture", "pages"], ["my footer", "pages"], ["pricing", "add"],
+  ["save my draft", "save"], ["view my live site", "view"],
   ["edit page text", "pages"], ["template", "makeover"],
   ["html", "pro"], ["help", "help"], ["", null],
   ["rediscover", null], ["undone", null], ["promotion", null]
