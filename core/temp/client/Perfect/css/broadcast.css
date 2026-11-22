@@ -368,3 +368,40 @@
     backdrop-filter: blur(15px) !important;
     -webkit-backdrop-filter: blur(15px) !important;
 }
+
+/* ====================================
+   Admin-selected entrance animations
+   ==================================== */
+@keyframes broadcast-anim-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes broadcast-anim-slide { from { opacity: 0; transform: translateY(-40px); } to { opacity: 1; transform: none; } }
+@keyframes broadcast-anim-zoom { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes broadcast-anim-bounce {
+    0% { opacity: 0; transform: scale(.3); }
+    50% { opacity: 1; transform: scale(1.06); }
+    70% { transform: scale(.96); }
+    100% { transform: none; }
+}
+.broadcast-entrance.broadcast-anim-fade { animation: broadcast-anim-fade .45s ease-out !important; }
+.broadcast-entrance.broadcast-anim-slide { animation: broadcast-anim-slide .45s cubic-bezier(.2, .8, .2, 1) !important; }
+.broadcast-entrance.broadcast-anim-zoom { animation: broadcast-anim-zoom .4s cubic-bezier(.2, .8, .2, 1) !important; }
+.broadcast-entrance.broadcast-anim-bounce { animation: broadcast-anim-bounce .7s cubic-bezier(.28, .84, .42, 1) !important; }
+
+/* Urgent broadcasts: red frame, no dismiss button */
+.broadcast-cyberpunk-popup.broadcast-urgent {
+    border-color: #FF0055 !important;
+    box-shadow: 0 0 30px rgba(255, 0, 85, 0.35), 0 0 60px rgba(255, 0, 85, 0.15) !important;
+}
+.broadcast-urgent .broadcast-corner-accent { border-color: #FF0055 !important; }
+
+/* Rich text from the admin editor */
+.broadcast-description p { margin: 0 0 8px; }
+.broadcast-description ul, .broadcast-description ol { display: inline-block; text-align: left; margin: 0 0 8px; padding-left: 20px; }
+.broadcast-description a { color: #00F0FF; text-decoration: underline; }
+
+/* Auto-close progress bar */
+.broadcast-cyberpunk-popup .swal2-timer-progress-bar { background: #FCEE0A !important; height: 3px; }
+.broadcast-urgent .swal2-timer-progress-bar { background: #FF0055 !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    .broadcast-entrance, .broadcast-exit { animation: none !important; }
+}

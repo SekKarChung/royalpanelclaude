@@ -499,17 +499,33 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 
 <!-- Broadcast Notification System - Cyberpunk Enhanced -->
-<link rel="stylesheet" type="text/css" href="assets/Perfect/css/broadcast.css">
+<link rel="stylesheet" type="text/css" href="{{ site['url'] }}/assets/Perfect/css/broadcast.css">
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    var BROADCAST_BASE = {{ site['url']|default('')|json_encode|raw }}.replace(/\/+$/, '');
+    var DISMISS_KEY = 'dismissedBroadcasts';
+
+    // Page key the server matches against the admin's "target pages" (last path segment).
+    function currentPageKey() {
+        var path = window.location.pathname;
+        try {
+            var basePath = new URL(BROADCAST_BASE || '/', window.location.href).pathname.replace(/\/+$/, '');
+            if (basePath && path.indexOf(basePath) === 0) path = path.slice(basePath.length);
+        } catch (e) {}
+        var parts = path.split('/').filter(Boolean);
+        return parts.length ? parts[0] : 'neworder';
+    }
+
+    function track(action, id) {
+        fetch(BROADCAST_BASE + '/broadcast_track?action=' + encodeURIComponent(action) + '&id=' + encodeURIComponent(id), { credentials: 'same-origin' }).catch(function() {});
+    }
+
     // Function to fetch and display broadcasts
     function fetchBroadcasts() {
-        const currentPage = window.location.pathname.split('/').pop() || 'neworder';
-
-        fetch('broadcast?page=' + currentPage)
+        fetch(BROADCAST_BASE + '/broadcast?page=' + encodeURIComponent(currentPageKey()), { credentials: 'same-origin' })
             .then(response => response.json())
             .then(data => {
-                if (data && data.length > 0) {
+                if (Array.isArray(data) && data.length > 0 && typeof Swal !== 'undefined') {
                     displayBroadcasts(data);
                 }
             })
@@ -528,6 +544,38 @@ document.addEventListener('DOMContentLoaded', function() {
             .replace(/'/g, '&#39;');
     }
 
+    // Titles/button text arrive HTML-encoded from the server; decode once so they are not double-escaped.
+    function decodeEntities(str) {
+        var t = document.createElement('textarea');
+        t.innerHTML = String(str || '');
+        return t.value;
+    }
+
+    function playChime() {
+        try {
+            var Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            var ctx = new Ctx();
+            [880, 1320].forEach(function(freq, i) {
+                var osc = ctx.createOscillator();
+                var gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.12);
+                gain.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + i * 0.12 + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.12 + 0.35);
+                osc.connect(gain).connect(ctx.destination);
+                osc.start(ctx.currentTime + i * 0.12);
+                osc.stop(ctx.currentTime + i * 0.12 + 0.4);
+            });
+            setTimeout(function() { ctx.close && ctx.close(); }, 1200);
+        } catch (e) {}
+    }
+
+    var POSITIONS = { 'center': 'center', 'top': 'top', 'top-right': 'top-end', 'top-left': 'top-start', 'bottom-right': 'bottom-end' };
+    var BACKDROPS = { 'dimmed': 'rgba(2, 2, 4, 0.7)', 'transparent': 'rgba(2, 2, 4, 0.2)', 'none': false };
+    var ANIMATIONS = ['fade', 'slide', 'zoom', 'bounce'];
+
     // Function to display broadcasts using SweetAlert2 with Cyberpunk theme
     function displayBroadcasts(broadcasts) {
         // Get previously dismissed broadcasts from localStorage
@@ -539,94 +587,108 @@ document.addEventListener('DOMContentLoaded', function() {
             dismissedBroadcasts = [];
         }
 
-        broadcasts.forEach((broadcast, index) => {
-            // Skip if broadcast was already dismissed
-            if (dismissedBroadcasts.includes(broadcast.id)) {
-                return;
-            }
+        function seenKey(b) { return String(b.id) + '@' + String(b.version || ''); }
+        function isSeen(b) {
+            // Plain ids are kept for entries stored before versioning existed.
+            return dismissedBroadcasts.indexOf(seenKey(b)) !== -1 ||
+                (!b.version && (dismissedBroadcasts.indexOf(b.id) !== -1 || dismissedBroadcasts.indexOf(String(b.id)) !== -1));
+        }
+        function markSeen(b) {
+            var key = seenKey(b);
+            dismissedBroadcasts = dismissedBroadcasts.filter(function(k) {
+                return String(k).split('@')[0] !== String(b.id);
+            });
+            dismissedBroadcasts.push(key);
+            try { localStorage.setItem(DISMISS_KEY, JSON.stringify(dismissedBroadcasts.slice(-200))); } catch (e) {}
+        }
 
-            // Determine icon type and color
-            let iconType = 'info';
-            let iconHtml = '';
-            if (broadcast.BROADCAST_ICON) {
-                const iconLower = broadcast.BROADCAST_ICON.toLowerCase();
-                if (['success', 'error', 'warning', 'info', 'question'].includes(iconLower)) {
-                    iconType = iconLower;
-                }
+        var queue = broadcasts.filter(function(b) { return !isSeen(b); });
 
-                // Custom cyberpunk icons
-                const iconMap = {
-                    'success': '<i class="fas fa-check-circle broadcast-icon-success"></i>',
-                    'error': '<i class="fas fa-exclamation-triangle broadcast-icon-error"></i>',
-                    'warning': '<i class="fas fa-exclamation-circle broadcast-icon-warning"></i>',
-                    'info': '<i class="fas fa-info-circle broadcast-icon-info"></i>',
-                    'question': '<i class="fas fa-question-circle broadcast-icon-question"></i>'
-                };
-                iconHtml = iconMap[iconType] || iconMap['info'];
-            } else {
-                iconHtml = '<i class="fas fa-bell broadcast-icon-info"></i>';
-            }
+        var iconMap = {
+            'success': '<i class="fas fa-check-circle broadcast-icon-success"></i>',
+            'error': '<i class="fas fa-exclamation-triangle broadcast-icon-error"></i>',
+            'warning': '<i class="fas fa-exclamation-circle broadcast-icon-warning"></i>',
+            'info': '<i class="fas fa-info-circle broadcast-icon-info"></i>',
+            'question': '<i class="fas fa-question-circle broadcast-icon-question"></i>'
+        };
 
-            // Show broadcast with delay based on index to avoid overlapping
-            setTimeout(() => {
-                // Track broadcast view
-                fetch('broadcast_track?action=view&id=' + broadcast.id).catch(() => {});
+        // SweetAlert2 shows one popup at a time, so broadcasts are shown one after another.
+        function showNext() {
+            var broadcast = queue.shift();
+            if (!broadcast) return;
 
-                const safeTitle = escapeBroadcastHtml(broadcast.BROADCAST_TITLE || 'SYSTEM NOTIFICATION');
-                Swal.fire({
-                    html: `
-                        <div class="broadcast-cyberpunk-wrapper">
-                            <div class="broadcast-icon-container">
-                                ${iconHtml}
-                            </div>
-                            <div class="broadcast-corner-accent top-left"></div>
-                            <div class="broadcast-corner-accent top-right"></div>
-                            <div class="broadcast-corner-accent bottom-left"></div>
-                            <div class="broadcast-corner-accent bottom-right"></div>
-                            <div class="broadcast-glow-effect"></div>
-                            <h2 class="broadcast-title">${safeTitle}</h2>
-                            <div class="broadcast-divider"></div>
-                            <div class="broadcast-description">${broadcast.BROADCAST_DESCRIPTION || ''}</div>
+            var iconKey = String(broadcast.BROADCAST_ICON || '').toLowerCase();
+            var iconHtml = iconMap[iconKey] || '<i class="fas fa-bell broadcast-icon-info"></i>';
+            var urgent = broadcast.priority === 'urgent';
+            var anim = ANIMATIONS.indexOf(broadcast.animation) !== -1 ? broadcast.animation : 'fade';
+            var duration = parseInt(broadcast.display_duration, 10) || 0;
+            var backdrop = Object.prototype.hasOwnProperty.call(BACKDROPS, broadcast.backdrop_style) ? BACKDROPS[broadcast.backdrop_style] : BACKDROPS.dimmed;
+
+            // Track broadcast view
+            track('view', broadcast.id);
+            if (String(broadcast.sound_alert) === '1') playChime();
+
+            const safeTitle = escapeBroadcastHtml(decodeEntities(broadcast.BROADCAST_TITLE) || 'SYSTEM NOTIFICATION');
+            Swal.fire({
+                html: `
+                    <div class="broadcast-cyberpunk-wrapper">
+                        <div class="broadcast-icon-container">
+                            ${iconHtml}
                         </div>
-                    `,
-                    showCancelButton: true,
-                    confirmButtonText: broadcast.BROADCAST_ACTION || 'PROCEED',
-                    cancelButtonText: 'DISMISS',
-                    allowOutsideClick: false,
-                    showClass: {
-                        popup: 'swal2-show broadcast-entrance',
-                        backdrop: 'swal2-backdrop-show'
-                    },
-                    hideClass: {
-                        popup: 'swal2-hide broadcast-exit'
-                    },
-                    customClass: {
-                        popup: 'broadcast-cyberpunk-popup',
-                        confirmButton: 'broadcast-btn-confirm',
-                        cancelButton: 'broadcast-btn-cancel',
-                        actions: 'broadcast-actions'
-                    },
-                    buttonsStyling: false,
-                    backdrop: 'rgba(2, 2, 4, 0.55)'
-                }).then((result) => {
-                    if (result.isConfirmed && broadcast.BROADCAST_URL) {
-                        // Track click
-                        fetch('broadcast_track?action=click&id=' + broadcast.id).catch(() => {});
-                        // Client-side URL validation: only allow http/https
-                        const url = broadcast.BROADCAST_URL;
-                        if (/^https?:\/\//i.test(url)) {
-                            window.location.href = url;
-                        }
-                    } else if (result.isDismissed) {
-                        // Track dismiss
-                        fetch('broadcast_track?action=dismiss&id=' + broadcast.id).catch(() => {});
-                        // Mark as dismissed
-                        dismissedBroadcasts.push(broadcast.id);
-                        localStorage.setItem('dismissedBroadcasts', JSON.stringify(dismissedBroadcasts));
+                        <div class="broadcast-corner-accent top-left"></div>
+                        <div class="broadcast-corner-accent top-right"></div>
+                        <div class="broadcast-corner-accent bottom-left"></div>
+                        <div class="broadcast-corner-accent bottom-right"></div>
+                        <div class="broadcast-glow-effect"></div>
+                        <h2 class="broadcast-title">${safeTitle}</h2>
+                        <div class="broadcast-divider"></div>
+                        <div class="broadcast-description">${broadcast.BROADCAST_DESCRIPTION || ''}</div>
+                    </div>
+                `,
+                position: POSITIONS[broadcast.position] || 'center',
+                showCancelButton: !urgent,
+                showCloseButton: false,
+                confirmButtonText: escapeBroadcastHtml(decodeEntities(broadcast.BROADCAST_ACTION) || 'PROCEED'),
+                cancelButtonText: 'DISMISS',
+                allowOutsideClick: false,
+                allowEscapeKey: !urgent,
+                timer: duration > 0 ? duration * 1000 : undefined,
+                timerProgressBar: duration > 0,
+                showClass: {
+                    popup: 'swal2-show broadcast-entrance broadcast-anim-' + anim,
+                    backdrop: 'swal2-backdrop-show'
+                },
+                hideClass: {
+                    popup: 'swal2-hide broadcast-exit'
+                },
+                customClass: {
+                    popup: 'broadcast-cyberpunk-popup' + (urgent ? ' broadcast-urgent' : ''),
+                    confirmButton: 'broadcast-btn-confirm',
+                    cancelButton: 'broadcast-btn-cancel',
+                    actions: 'broadcast-actions'
+                },
+                buttonsStyling: false,
+                backdrop: backdrop
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    markSeen(broadcast);
+                    const url = broadcast.BROADCAST_URL;
+                    // Client-side URL validation: only allow http/https
+                    if (url && /^https?:\/\//i.test(url)) {
+                        track('click', broadcast.id);
+                        window.location.href = url;
+                        return;
                     }
-                });
-            }, index * 600); // Delay each broadcast by 600ms
-        });
+                } else if (result.isDismissed) {
+                    // Explicit dismissals are counted; a timer close only marks it as seen.
+                    if (result.dismiss !== Swal.DismissReason.timer) track('dismiss', broadcast.id);
+                    markSeen(broadcast);
+                }
+                setTimeout(showNext, 350);
+            });
+        }
+
+        setTimeout(showNext, 400);
     }
 
     // Fetch broadcasts on page load

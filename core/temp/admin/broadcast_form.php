@@ -1,365 +1,328 @@
+<?php
+/**
+ * Shared create/edit broadcast form.
+ *
+ * Expects: $broadcastEditing (bool), $pages (rows with page_get/page_name),
+ * $notifData (edit mode) and optionally $broadcastOld (create mode, values
+ * re-filled after a failed save).
+ */
+$e = static fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+$defaults = [
+    'id' => '', 'title' => '', 'icon' => 'info', 'priority' => 'normal', 'description' => '', 'action_link' => '', 'action_text' => '',
+    'isAllPage' => 1, 'allPages' => '[]', 'isAllUser' => 0, 'position' => 'center', 'animation' => 'fade', 'backdrop_style' => 'dimmed',
+    'start_date' => '', 'expiry_date' => date('Y-m-d', strtotime('+7 days')), 'display_duration' => 0, 'sound_alert' => 0, 'status' => 1,
+];
+if ($broadcastEditing) {
+    $f = array_merge($defaults, array_filter((array) ($notifData ?? []), static fn ($v) => $v !== null));
+} else {
+    $f = array_merge($defaults, is_array($broadcastOld ?? null) ? array_filter($broadcastOld, static fn ($v) => $v !== null) : []);
+}
+$f['status'] = (string) $f['status'] === '1' ? '1' : '0';
+$sel = static fn (string $field, $value): string => ((string) $f[$field] === (string) $value) ? ' selected' : '';
+$selectedPages = json_decode((string) $f['allPages'], true) ?: [];
+$isAllPage = (string) $f['isAllPage'] === '1';
+$startValue = ($f['start_date'] && strtotime((string) $f['start_date'])) ? date('Y-m-d\TH:i', strtotime((string) $f['start_date'])) : '';
+$pages = is_array($pages ?? null) ? $pages : [];
+$titleMax = defined('BROADCAST_TITLE_MAX') ? BROADCAST_TITLE_MAX : 120;
+$iconChoices = [
+    'info' => ['Info', 'fa-circle-info'], 'success' => ['Success', 'fa-circle-check'], 'warning' => ['Warning', 'fa-circle-exclamation'],
+    'error' => ['Alert', 'fa-triangle-exclamation'], 'question' => ['Question', 'fa-circle-question'],
+];
+?>
 <?php if ($broadcastEditing): ?>
-          <form class="form-premium-layout" action="<?php echo site_url("admin/broadcasts/edit"); ?>" method="POST" id="editBroadcastForm" name="new">
+<form class="form-premium-layout" action="<?php echo site_url("admin/broadcasts/edit"); ?>" method="POST" id="editBroadcastForm" name="new" novalidate>
 <?php else: ?>
-          <form class="form-premium-layout" action="<?php echo site_url("admin/broadcasts/new"); ?>" method="POST" id="createBroadcastForm" name="new">
+<form class="form-premium-layout" action="<?php echo site_url("admin/broadcasts/new"); ?>" method="POST" id="createBroadcastForm" name="new" novalidate>
 <?php endif; ?>
-            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars((string) ($_SESSION["csrf_token"] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+  <input type="hidden" name="csrf_token" value="<?php echo $e($_SESSION["csrf_token"] ?? ''); ?>">
 <?php if ($broadcastEditing): ?>
+  <input type="hidden" name="id" value="<?php echo $e($f['id']); ?>">
+<?php endif; ?>
 
-            <input type="hidden" name="id" value="<?php echo htmlspecialchars((string) $notifData['id'], ENT_QUOTES, 'UTF-8'); ?>">
-<?php endif; ?>
+  <div class="bf-error-summary" id="bfErrorSummary" role="alert" hidden></div>
 
-            <!-- SECTION 1: Content & Details -->
-            <div class="form-section-card">
-              <div class="section-card-header">
-                <h5><i class="fa-solid fa-pen-nib"></i> 1. Content & Styling</h5>
-              </div>
-              <div class="section-card-body">
-                <!-- Title -->
-                <div class="form-group-premium">
-                  <label class="premium-label">Notification Title <span class="required-star">*</span></label>
-<?php if ($broadcastEditing): ?>
-                  <input type="text" class="premium-input-field" name="title" value="<?php echo htmlspecialchars($notifData['title']); ?>" placeholder="e.g., Scheduled Database Maintenance" required>
-<?php else: ?>
-                  <input type="text" class="premium-input-field" name="title" placeholder="e.g., Scheduled Database Maintenance" required>
-<?php endif; ?>
-                  <small class="helper-text">Appears as the main bold heading in the announcement popup.</small>
-                </div>
+  <!-- 1. Message -->
+  <section class="form-section-card" id="bf-section-message">
+    <div class="section-card-header">
+      <span class="bf-step">1</span>
+      <div>
+        <h5>Message</h5>
+        <p>What your users will read.</p>
+      </div>
+    </div>
+    <div class="section-card-body">
+      <div class="form-group-premium">
+        <label class="premium-label" for="bf-title">Title <span class="required-star">*</span>
+          <span class="bf-counter" data-counter-for="bf-title"><span>0</span>/<?php echo (int) $titleMax; ?></span>
+        </label>
+        <input type="text" class="premium-input-field" id="bf-title" name="title" value="<?php echo $e($f['title']); ?>" placeholder="e.g. Scheduled maintenance on Sunday" maxlength="<?php echo (int) $titleMax; ?>" required autocomplete="off">
+        <small class="helper-text">Shown as the bold heading of the popup.</small>
+      </div>
 
-                <div class="row">
-                  <!-- Icon selection -->
-                  <div class="col-md-6">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Icon Theme Type</label>
-                      <select class="premium-select-field" name="icon" id="icon-select" required>
-<?php if ($broadcastEditing): ?>
-                        <option value="success" <?php echo ($notifData['icon'] == 'success') ? 'selected' : ''; ?>>✓ Success (Green Check)</option>
-                        <option value="error" <?php echo ($notifData['icon'] == 'error') ? 'selected' : ''; ?>>✗ Error (Red Cross)</option>
-                        <option value="warning" <?php echo ($notifData['icon'] == 'warning') ? 'selected' : ''; ?>>⚠ Warning (Orange Triangle)</option>
-                        <option value="info" <?php echo ($notifData['icon'] == 'info' || empty($notifData['icon'])) ? 'selected' : ''; ?>>🛈 Info (Cyan)</option>
-                        <option value="question" <?php echo ($notifData['icon'] == 'question') ? 'selected' : ''; ?>>? Question (Yellow Mark)</option>
-<?php else: ?>
-                        <option value="info" selected>🛈 Info (Cyan)</option>
-                        <option value="success">✓ Success (Green Check)</option>
-                        <option value="warning">⚠ Warning (Orange Triangle)</option>
-                        <option value="error">✗ Error (Red Cross)</option>
-                        <option value="question">? Question (Yellow Mark)</option>
-<?php endif; ?>
-                      </select>
-                    </div>
-                  </div>
-                  <!-- Priority selection -->
-                  <div class="col-md-6">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Priority Level <span class="required-star">*</span></label>
-                      <select class="premium-select-field" name="priority" id="priority-select" required>
-<?php if ($broadcastEditing): ?>
-                        <option value="low" <?php echo (isset($notifData['priority']) && $notifData['priority'] == 'low') ? 'selected' : ''; ?>>Low Priority</option>
-                        <option value="normal" <?php echo (!isset($notifData['priority']) || $notifData['priority'] == 'normal') ? 'selected' : ''; ?>>Normal Priority</option>
-                        <option value="high" <?php echo (isset($notifData['priority']) && $notifData['priority'] == 'high') ? 'selected' : ''; ?>>High Priority</option>
-                        <option value="urgent" <?php echo (isset($notifData['priority']) && $notifData['priority'] == 'urgent') ? 'selected' : ''; ?>>Urgent (Non-dismissible)</option>
-<?php else: ?>
-                        <option value="low">Low Priority</option>
-                        <option value="normal" selected>Normal Priority</option>
-                        <option value="high">High Priority</option>
-                        <option value="urgent">Urgent (Non-dismissible)</option>
-<?php endif; ?>
-                      </select>
-                    </div>
-                  </div>
-                </div>
+      <div class="form-group-premium">
+        <span class="premium-label">Style</span>
+        <div class="bf-icon-picker" role="radiogroup" aria-label="Popup style">
+          <?php foreach ($iconChoices as $value => [$label, $glyph]): ?>
+            <button type="button" class="bf-icon-option type-<?php echo $value; ?><?php echo (string) $f['icon'] === $value ? ' is-active' : ''; ?>" data-bf-style="<?php echo $value; ?>" role="radio" aria-checked="<?php echo (string) $f['icon'] === $value ? 'true' : 'false'; ?>">
+              <i class="fa-solid <?php echo $glyph; ?>"></i><span><?php echo $label; ?></span>
+            </button>
+          <?php endforeach; ?>
+        </div>
+        <select class="premium-select-field bf-visually-hidden" name="icon" id="icon-select" aria-label="Popup style" tabindex="-1">
+          <?php foreach ($iconChoices as $value => [$label]): ?>
+            <option value="<?php echo $value; ?>"<?php echo $sel('icon', $value); ?>><?php echo $label; ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
 
-                <!-- Description -->
-                <div class="form-group-premium">
-                  <label class="premium-label">Description / Message Content</label>
-<?php if ($broadcastEditing): ?>
-                  <textarea class="form-control" id="summernote" rows="5" name="description" placeholder="Type notification text..." required><?php echo htmlspecialchars($notifData['description'], ENT_QUOTES, 'UTF-8'); ?></textarea>
-<?php else: ?>
-                  <textarea class="form-control" id="summernote" rows="5" name="description" placeholder="Type notification text..." required></textarea>
-<?php endif; ?>
-                  <small class="helper-text">Detailed message content shown to users. HTML formatting is supported.</small>
-                </div>
+      <div class="form-group-premium">
+        <label class="premium-label" for="summernote">Message <span class="required-star">*</span></label>
+        <textarea class="form-control" id="summernote" rows="5" name="description" placeholder="Type the announcement..."><?php echo $e($f['description']); ?></textarea>
+        <small class="helper-text">Bold, italic, lists and links are kept. Scripts, images and embeds are removed when saved.</small>
+      </div>
+    </div>
+  </section>
 
-                <div class="row">
-                  <!-- Action Link -->
-                  <div class="col-md-6">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Button Action Link <span class="optional-tag">(Optional)</span></label>
-<?php if ($broadcastEditing): ?>
-                      <input type="url" class="premium-input-field" name="action_link" id="action-link-input" value="<?php echo htmlspecialchars($notifData['action_link']); ?>" placeholder="https://example.com/action">
-<?php else: ?>
-                      <input type="url" class="premium-input-field" name="action_link" id="action-link-input" placeholder="https://example.com/action">
-<?php endif; ?>
-                      <small class="helper-text">Redirect destination when user clicks the button.</small>
-                    </div>
-                  </div>
-                  <!-- Action Button Text -->
-                  <div class="col-md-6">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Button Display Text <span class="optional-tag">(Optional)</span></label>
-<?php if ($broadcastEditing): ?>
-                      <input type="text" class="premium-input-field" name="action_text" id="action-text-input" value="<?php echo htmlspecialchars($notifData['action_text']); ?>" placeholder="e.g., Learn More" maxlength="30">
-<?php else: ?>
-                      <input type="text" class="premium-input-field" name="action_text" id="action-text-input" placeholder="e.g., Learn More" maxlength="30">
-<?php endif; ?>
-                      <small class="helper-text">Defaults to "PROCEED" if left blank.</small>
-                    </div>
-                  </div>
-                </div>
-              </div>
+  <!-- 2. Call to action -->
+  <section class="form-section-card" id="bf-section-action">
+    <div class="section-card-header">
+      <span class="bf-step">2</span>
+      <div>
+        <h5>Call to action <span class="optional-tag">Optional</span></h5>
+        <p>Send people somewhere when they press the main button.</p>
+      </div>
+    </div>
+    <div class="section-card-body">
+      <div class="row">
+        <div class="col-md-7">
+          <div class="form-group-premium">
+            <label class="premium-label" for="action-link-input">Button link</label>
+            <input type="url" class="premium-input-field" name="action_link" id="action-link-input" value="<?php echo $e($f['action_link']); ?>" placeholder="https://example.com/offer" inputmode="url">
+            <small class="helper-text">Must start with http:// or https://. Leave empty for an acknowledge-only button.</small>
+          </div>
+        </div>
+        <div class="col-md-5">
+          <div class="form-group-premium">
+            <label class="premium-label" for="action-text-input">Button text
+              <span class="bf-counter" data-counter-for="action-text-input"><span>0</span>/30</span>
+            </label>
+            <input type="text" class="premium-input-field" name="action_text" id="action-text-input" value="<?php echo $e($f['action_text']); ?>" placeholder="PROCEED" maxlength="30">
+            <div class="bf-suggestions" data-target="action-text-input">
+              <?php foreach (['Learn more', 'Shop now', 'Got it', 'View details'] as $suggestion): ?>
+                <button type="button" class="bf-suggestion"><?php echo $suggestion; ?></button>
+              <?php endforeach; ?>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-            <!-- SECTION 2: Target & Audience -->
-            <div class="form-section-card mt-4">
-              <div class="section-card-header">
-                <h5><i class="fa-solid fa-users-viewfinder"></i> 2. Target Audience & Scope</h5>
-              </div>
-              <div class="section-card-body">
-                <!-- Page Target Setting -->
-                <div class="audience-box-container">
-                  <div class="premium-checkbox-wrapper">
-                    <label class="custom-checkbox-container">
-<?php if ($broadcastEditing): ?>
-                      <input type="checkbox" id="isAllPage" name="isAllPage" value="1" <?php echo ($notifData['isAllPage'] == 1) ? 'checked' : ''; ?>>
-<?php else: ?>
-                      <input type="checkbox" id="isAllPage" name="isAllPage" value="1" checked>
-<?php endif; ?>
-                      <span class="checkmark-box"></span>
-                      <span class="checkbox-label-text"><i class="fa-solid fa-globe"></i> Display on All Pages</span>
-                    </label>
-                    <small class="checkbox-help-text">Uncheck this if you only want to display this alert on specific selected pages.</small>
-                  </div>
+  <!-- 3. Audience -->
+  <section class="form-section-card" id="bf-section-audience">
+    <div class="section-card-header">
+      <span class="bf-step">3</span>
+      <div>
+        <h5>Audience &amp; pages</h5>
+        <p>Who sees it, and where.</p>
+      </div>
+    </div>
+    <div class="section-card-body">
+      <span class="premium-label">Who should see it?</span>
+      <div class="bf-choice-grid">
+        <label class="custom-radio-container">
+          <input type="radio" name="isAllUser" value="0"<?php echo (string) $f['isAllUser'] !== '1' ? ' checked' : ''; ?>>
+          <span class="radio-mark"></span>
+          <div class="radio-text-wrapper">
+            <span class="radio-title-text"><i class="fa-solid fa-users"></i> Everyone</span>
+            <span class="radio-desc-text">Guests and logged-in members.</span>
+          </div>
+        </label>
+        <label class="custom-radio-container">
+          <input type="radio" name="isAllUser" value="1"<?php echo (string) $f['isAllUser'] === '1' ? ' checked' : ''; ?>>
+          <span class="radio-mark"></span>
+          <div class="radio-text-wrapper">
+            <span class="radio-title-text"><i class="fa-solid fa-user-lock"></i> Members only</span>
+            <span class="radio-desc-text">Only signed-in client accounts.</span>
+          </div>
+        </label>
+      </div>
 
-                  <!-- Specific Pages Selection -->
-<?php if ($broadcastEditing): ?>
-                  <div class="form-group-premium mt-3" id="allPages" <?php echo ($notifData['isAllPage'] == 1) ? 'style="display:none;"' : ''; ?>>
-<?php else: ?>
-                  <div class="form-group-premium mt-3" id="allPages" style="display:none;">
-<?php endif; ?>
-                    <label class="premium-label">Select Target Pages</label>
-                    <div class="pages-list-container">
-                      <?php
-                        $selectedPages = $broadcastEditing ? (json_decode($notifData['allPages'], true) ?: []) : [];
-                        foreach($pages as $page):
-                          $checked = in_array($page['page_get'], $selectedPages) ? 'checked' : '';
-                      ?>
-                        <div class="pages-list-item">
-                          <label class="custom-checkbox-container label-small">
-<?php if ($broadcastEditing): ?>
-                            <input type="checkbox" name="allPages[]" value="<?php echo htmlspecialchars((string) $page['page_get'], ENT_QUOTES, 'UTF-8'); ?>" <?php echo $checked; ?>>
-<?php else: ?>
-                            <input type="checkbox" name="allPages[]" value="<?php echo htmlspecialchars((string) $page['page_get'], ENT_QUOTES, 'UTF-8'); ?>">
-<?php endif; ?>
-                            <span class="checkmark-box"></span>
-                            <span class="checkbox-label-text"><?php echo htmlspecialchars($page['page_name']); ?></span>
-                          </label>
-                        </div>
-                      <?php endforeach; ?>
-                    </div>
-                  </div>
-                </div>
+      <div class="audience-box-container mt-3">
+        <label class="bf-switch">
+          <input type="checkbox" id="isAllPage" name="isAllPage" value="1"<?php echo $isAllPage ? ' checked' : ''; ?>>
+          <span class="bf-switch-track" aria-hidden="true"></span>
+          <span class="bf-switch-text"><strong>Show on every page</strong><small>Turn off to choose specific pages.</small></span>
+        </label>
 
-                <!-- Target Audience Radio Button Group -->
-                <div class="audience-box-container mt-4">
-                  <label class="premium-label">Target Users</label>
-                  <div class="row">
-                    <div class="col-md-6">
-                      <label class="custom-radio-container">
-<?php if ($broadcastEditing): ?>
-                        <input type="radio" name="isAllUser" value="0" <?php echo ($notifData['isAllUser'] == 0) ? 'checked' : ''; ?>>
-<?php else: ?>
-                        <input type="radio" name="isAllUser" value="0" checked>
-<?php endif; ?>
-                        <span class="radio-mark"></span>
-                        <div class="radio-text-wrapper">
-                          <span class="radio-title-text"><i class="fa-solid fa-users"></i> All Visitors</span>
-                          <span class="radio-desc-text">Visible to guests and logged-in members.</span>
-                        </div>
-                      </label>
-                    </div>
-                    <div class="col-md-6">
-                      <label class="custom-radio-container">
-<?php if ($broadcastEditing): ?>
-                        <input type="radio" name="isAllUser" value="1" <?php echo ($notifData['isAllUser'] == 1) ? 'checked' : ''; ?>>
-<?php else: ?>
-                        <input type="radio" name="isAllUser" value="1">
-<?php endif; ?>
-                        <span class="radio-mark"></span>
-                        <div class="radio-text-wrapper">
-                          <span class="radio-title-text"><i class="fa-solid fa-user-lock"></i> Members Only</span>
-                          <span class="radio-desc-text">Visible to authenticated client accounts only.</span>
-                        </div>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-              </div>
+        <div class="form-group-premium mt-3 mb-0" id="allPages"<?php echo $isAllPage ? ' style="display:none;"' : ''; ?>>
+          <div class="bf-pages-head">
+            <label class="premium-label mb-0">Target pages <span class="bf-pages-count" id="bfPagesCount"></span></label>
+            <div class="bf-pages-tools">
+              <button type="button" class="bf-link" data-pages="all">Select all</button>
+              <button type="button" class="bf-link" data-pages="none">Clear</button>
             </div>
-
-            <!-- SECTION 3: Controls & Timing -->
-            <div class="form-section-card mt-4">
-              <div class="section-card-header">
-                <h5><i class="fa-solid fa-sliders"></i> 3. Display Controls & Schedule</h5>
+          </div>
+          <?php if (count($pages) > 6): ?>
+            <input type="search" class="premium-input-field bf-pages-search" id="bfPagesSearch" placeholder="Filter pages..." aria-label="Filter pages">
+          <?php endif; ?>
+          <div class="pages-list-container">
+            <?php if (!$pages): ?>
+              <p class="helper-text m-0">No pages found. Create pages under Appearance › Pages first.</p>
+            <?php endif; ?>
+            <?php foreach ($pages as $page): ?>
+              <div class="pages-list-item" data-page-name="<?php echo $e(mb_strtolower((string) ($page['page_name'] ?? ''))); ?>">
+                <label class="custom-checkbox-container label-small">
+                  <input type="checkbox" name="allPages[]" value="<?php echo $e($page['page_get']); ?>"<?php echo in_array((string) $page['page_get'], array_map('strval', $selectedPages), true) ? ' checked' : ''; ?>>
+                  <span class="checkmark-box"></span>
+                  <span class="checkbox-label-text"><?php echo $e($page['page_name']); ?> <code><?php echo $e($page['page_get']); ?></code></span>
+                </label>
               </div>
-              <div class="section-card-body">
-                <div class="row">
-                  <!-- Position -->
-                  <div class="col-md-4">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Popup Position</label>
-                      <select class="premium-select-field" name="position" id="position-select">
-<?php if ($broadcastEditing): ?>
-                        <option value="center" <?php echo (!isset($notifData['position']) || $notifData['position'] == 'center') ? 'selected' : ''; ?>>Center (Default)</option>
-                        <option value="top" <?php echo (isset($notifData['position']) && $notifData['position'] == 'top') ? 'selected' : ''; ?>>Top</option>
-                        <option value="top-right" <?php echo (isset($notifData['position']) && $notifData['position'] == 'top-right') ? 'selected' : ''; ?>>Top Right</option>
-                        <option value="top-left" <?php echo (isset($notifData['position']) && $notifData['position'] == 'top-left') ? 'selected' : ''; ?>>Top Left</option>
-                        <option value="bottom-right" <?php echo (isset($notifData['position']) && $notifData['position'] == 'bottom-right') ? 'selected' : ''; ?>>Bottom Right</option>
-<?php else: ?>
-                        <option value="center" selected>Center (Default)</option>
-                        <option value="top">Top</option>
-                        <option value="top-right">Top Right</option>
-                        <option value="top-left">Top Left</option>
-                        <option value="bottom-right">Bottom Right</option>
-<?php endif; ?>
-                      </select>
-                    </div>
-                  </div>
-                  <!-- Animation -->
-                  <div class="col-md-4">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Entrance Animation</label>
-                      <select class="premium-select-field" name="animation" id="animation-select">
-<?php if ($broadcastEditing): ?>
-                        <option value="fade" <?php echo (!isset($notifData['animation']) || $notifData['animation'] == 'fade') ? 'selected' : ''; ?>>Fade (Default)</option>
-                        <option value="slide" <?php echo (isset($notifData['animation']) && $notifData['animation'] == 'slide') ? 'selected' : ''; ?>>Slide In</option>
-                        <option value="zoom" <?php echo (isset($notifData['animation']) && $notifData['animation'] == 'zoom') ? 'selected' : ''; ?>>Zoom In</option>
-                        <option value="bounce" <?php echo (isset($notifData['animation']) && $notifData['animation'] == 'bounce') ? 'selected' : ''; ?>>Bounce In</option>
-<?php else: ?>
-                        <option value="fade" selected>Fade (Default)</option>
-                        <option value="slide">Slide In</option>
-                        <option value="zoom">Zoom In</option>
-                        <option value="bounce">Bounce In</option>
-<?php endif; ?>
-                      </select>
-                    </div>
-                  </div>
-                  <!-- Backdrop Style -->
-                  <div class="col-md-4">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Backdrop overlay</label>
-                      <select class="premium-select-field" name="backdrop_style" id="backdrop-select">
-<?php if ($broadcastEditing): ?>
-                        <option value="dimmed" <?php echo (!isset($notifData['backdrop_style']) || $notifData['backdrop_style'] == 'dimmed') ? 'selected' : ''; ?>>Dimmed Dark</option>
-                        <option value="transparent" <?php echo (isset($notifData['backdrop_style']) && $notifData['backdrop_style'] == 'transparent') ? 'selected' : ''; ?>>Transparent Blur</option>
-                        <option value="none" <?php echo (isset($notifData['backdrop_style']) && $notifData['backdrop_style'] == 'none') ? 'selected' : ''; ?>>No Backdrop</option>
-<?php else: ?>
-                        <option value="dimmed" selected>Dimmed Dark</option>
-                        <option value="transparent">Transparent Blur</option>
-                        <option value="none">No Backdrop</option>
-<?php endif; ?>
-                      </select>
-                    </div>
-                  </div>
-                </div>
+            <?php endforeach; ?>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-                <div class="row">
-                  <!-- Start Date -->
-                  <div class="col-md-6">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Start Date & Time <span class="optional-tag">(Optional)</span></label>
-<?php if ($broadcastEditing): ?>
-                      <input type="datetime-local" class="premium-input-field" name="start_date" value="<?php echo (isset($notifData['start_date']) && $notifData['start_date'] ? date('Y-m-d\TH:i', strtotime($notifData['start_date'])) : ''); ?>">
-<?php else: ?>
-                      <input type="datetime-local" class="premium-input-field" name="start_date">
-<?php endif; ?>
-                      <small class="helper-text">Leave empty to activate immediately.</small>
-                    </div>
-                  </div>
-                  <!-- Expiry Date -->
-                  <div class="col-md-6">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Expiry Date <span class="required-star">*</span></label>
-<?php if ($broadcastEditing): ?>
-                      <input type="date" class="premium-input-field" name="expiry_date" value="<?php echo htmlspecialchars((string) $notifData['expiry_date'], ENT_QUOTES, 'UTF-8'); ?>" required>
-<?php else: ?>
-                      <input type="date" class="premium-input-field" name="expiry_date" required>
-<?php endif; ?>
-                      <small class="helper-text">The popup will auto-hide after this date.</small>
-                    </div>
-                  </div>
-                </div>
+  <!-- 4. Appearance -->
+  <section class="form-section-card" id="bf-section-appearance">
+    <div class="section-card-header">
+      <span class="bf-step">4</span>
+      <div>
+        <h5>Appearance &amp; behaviour</h5>
+        <p>How the popup enters, where it sits and how it closes.</p>
+      </div>
+    </div>
+    <div class="section-card-body">
+      <div class="row">
+        <div class="col-md-6">
+          <div class="form-group-premium">
+            <label class="premium-label" for="priority-select">Priority</label>
+            <select class="premium-select-field" name="priority" id="priority-select" required>
+              <option value="low"<?php echo $sel('priority', 'low'); ?>>Low</option>
+              <option value="normal"<?php echo $sel('priority', 'normal'); ?>>Normal</option>
+              <option value="high"<?php echo $sel('priority', 'high'); ?>>High (shown first)</option>
+              <option value="urgent"<?php echo $sel('priority', 'urgent'); ?>>Urgent (cannot be dismissed)</option>
+            </select>
+            <small class="helper-text" id="bfPriorityHint">Higher priority broadcasts are shown before others.</small>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-group-premium">
+            <label class="premium-label" for="position-select">Position</label>
+            <select class="premium-select-field" name="position" id="position-select">
+              <option value="center"<?php echo $sel('position', 'center'); ?>>Center</option>
+              <option value="top"<?php echo $sel('position', 'top'); ?>>Top</option>
+              <option value="top-right"<?php echo $sel('position', 'top-right'); ?>>Top right</option>
+              <option value="top-left"<?php echo $sel('position', 'top-left'); ?>>Top left</option>
+              <option value="bottom-right"<?php echo $sel('position', 'bottom-right'); ?>>Bottom right</option>
+            </select>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-group-premium">
+            <label class="premium-label" for="animation-select">Entrance animation</label>
+            <select class="premium-select-field" name="animation" id="animation-select">
+              <option value="fade"<?php echo $sel('animation', 'fade'); ?>>Fade</option>
+              <option value="slide"<?php echo $sel('animation', 'slide'); ?>>Slide in</option>
+              <option value="zoom"<?php echo $sel('animation', 'zoom'); ?>>Zoom in</option>
+              <option value="bounce"<?php echo $sel('animation', 'bounce'); ?>>Bounce in</option>
+            </select>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-group-premium">
+            <label class="premium-label" for="backdrop-select">Backdrop</label>
+            <select class="premium-select-field" name="backdrop_style" id="backdrop-select">
+              <option value="dimmed"<?php echo $sel('backdrop_style', 'dimmed'); ?>>Dimmed</option>
+              <option value="transparent"<?php echo $sel('backdrop_style', 'transparent'); ?>>Blurred</option>
+              <option value="none"<?php echo $sel('backdrop_style', 'none'); ?>>None (page stays visible)</option>
+            </select>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-group-premium">
+            <label class="premium-label" for="duration-select">Auto-close</label>
+            <select class="premium-select-field" name="display_duration" id="duration-select">
+              <option value="0"<?php echo $sel('display_duration', 0); ?>>Never (user closes it)</option>
+              <?php foreach ([3, 5, 10, 15, 30, 60] as $seconds): ?>
+                <option value="<?php echo $seconds; ?>"<?php echo $sel('display_duration', $seconds); ?>>After <?php echo $seconds; ?> seconds</option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-group-premium bf-inline-toggle">
+            <label class="bf-switch">
+              <input type="checkbox" name="sound_alert" id="sound-alert-input" value="1"<?php echo (string) $f['sound_alert'] === '1' ? ' checked' : ''; ?>>
+              <span class="bf-switch-track" aria-hidden="true"></span>
+              <span class="bf-switch-text"><strong><i class="fa-solid fa-volume-high"></i> Play a chime</strong><small>Short sound when it appears (if the browser allows).</small></span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-                <div class="row align-items-center">
-                  <!-- Auto-Dismiss -->
-                  <div class="col-md-6">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Auto-Dismiss Timer</label>
-                      <select class="premium-select-field" name="display_duration">
-<?php if ($broadcastEditing): ?>
-                        <option value="0" <?php echo (!isset($notifData['display_duration']) || $notifData['display_duration'] == 0) ? 'selected' : ''; ?>>Manual Close Only</option>
-                        <option value="3" <?php echo (isset($notifData['display_duration']) && $notifData['display_duration'] == 3) ? 'selected' : ''; ?>>3 Seconds</option>
-                        <option value="5" <?php echo (isset($notifData['display_duration']) && $notifData['display_duration'] == 5) ? 'selected' : ''; ?>>5 Seconds</option>
-                        <option value="10" <?php echo (isset($notifData['display_duration']) && $notifData['display_duration'] == 10) ? 'selected' : ''; ?>>10 Seconds</option>
-                        <option value="15" <?php echo (isset($notifData['display_duration']) && $notifData['display_duration'] == 15) ? 'selected' : ''; ?>>15 Seconds</option>
-                        <option value="30" <?php echo (isset($notifData['display_duration']) && $notifData['display_duration'] == 30) ? 'selected' : ''; ?>>30 Seconds</option>
-<?php else: ?>
-                        <option value="0" selected>Manual Close Only</option>
-                        <option value="3">3 Seconds</option>
-                        <option value="5">5 Seconds</option>
-                        <option value="10">10 Seconds</option>
-                        <option value="15">15 Seconds</option>
-                        <option value="30">30 Seconds</option>
-<?php endif; ?>
-                      </select>
-                    </div>
-                  </div>
-                  <!-- Sound Alert & Status -->
-                  <div class="col-md-6">
-                    <div class="form-group-premium pt-3">
-                      <label class="custom-checkbox-container">
-<?php if ($broadcastEditing): ?>
-                        <input type="checkbox" name="sound_alert" value="1" <?php echo (isset($notifData['sound_alert']) && $notifData['sound_alert'] == 1) ? 'checked' : ''; ?>>
-<?php else: ?>
-                        <input type="checkbox" name="sound_alert" value="1">
-<?php endif; ?>
-                        <span class="checkmark-box"></span>
-                        <span class="checkbox-label-text"><i class="fa-solid fa-volume-high"></i> Play Sound Alert</span>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="row mt-2">
-                  <div class="col-md-6">
-                    <div class="form-group-premium">
-                      <label class="premium-label">Initial Status</label>
-                      <select class="premium-select-field" name="status" required>
-<?php if ($broadcastEditing): ?>
-                        <option value="1" <?php echo ($notifData['status'] == 1) ? 'selected' : ''; ?>>✓ Active (Visible immediately)</option>
-                        <option value="0" <?php echo ($notifData['status'] == 0) ? 'selected' : ''; ?>>✗ Inactive (Hidden / Draft)</option>
-<?php else: ?>
-                        <option value="1" selected>✓ Active (Visible immediately)</option>
-                        <option value="0">✗ Inactive (Hidden / Draft)</option>
-<?php endif; ?>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </div>
+  <!-- 5. Schedule -->
+  <section class="form-section-card" id="bf-section-schedule">
+    <div class="section-card-header">
+      <span class="bf-step">5</span>
+      <div>
+        <h5>Schedule &amp; status</h5>
+        <p>When it goes live and when it stops.</p>
+      </div>
+    </div>
+    <div class="section-card-body">
+      <div class="row">
+        <div class="col-md-6">
+          <div class="form-group-premium">
+            <label class="premium-label" for="start-date-input">Start <span class="optional-tag">Optional</span></label>
+            <input type="datetime-local" class="premium-input-field" id="start-date-input" name="start_date" value="<?php echo $e($startValue); ?>">
+            <small class="helper-text">Empty = goes live as soon as it is saved.</small>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-group-premium">
+            <label class="premium-label" for="expiry-date-input">Expires after <span class="required-star">*</span></label>
+            <input type="date" class="premium-input-field" id="expiry-date-input" name="expiry_date" value="<?php echo $e($f['expiry_date']); ?>" min="<?php echo date('Y-m-d'); ?>" required>
+            <div class="bf-suggestions" id="bfExpiryPresets">
+              <button type="button" class="bf-suggestion" data-days="1">1 day</button>
+              <button type="button" class="bf-suggestion" data-days="7">1 week</button>
+              <button type="button" class="bf-suggestion" data-days="30">30 days</button>
+              <button type="button" class="bf-suggestion" data-days="90">90 days</button>
             </div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="form-group-premium mb-0">
+            <label class="premium-label" for="status-select">Status</label>
+            <select class="premium-select-field" name="status" id="status-select" required>
+              <option value="1"<?php echo $sel('status', 1); ?>>Active</option>
+              <option value="0"<?php echo $sel('status', 0); ?>>Paused (draft)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-            <!-- ACTION BUTTONS -->
-            <div class="action-footer-buttons mt-4">
-              <a href="<?php echo site_url('admin/broadcasts'); ?>" class="btn-cancel-premium">
-                <i class="fa-solid fa-xmark"></i> Cancel
-              </a>
-              <button type="submit" class="btn-submit-premium">
+  <!-- Actions -->
+  <div class="action-footer-buttons">
+    <a href="<?php echo site_url('admin/broadcasts'); ?>" class="btn-cancel-premium">Cancel</a>
+    <div class="bf-action-group">
+      <!-- Primary button comes first in the DOM so pressing Enter publishes; CSS shows it on the right. -->
+      <button type="submit" name="save_mode" value="publish" class="btn-submit-premium">
 <?php if ($broadcastEditing): ?>
-                <i class="fa-solid fa-save"></i> Update Broadcast
+        <i class="fa-solid fa-check"></i> Save changes
 <?php else: ?>
-                <i class="fa-solid fa-square-plus"></i> Create Broadcast
+        <i class="fa-solid fa-paper-plane"></i> Publish broadcast
 <?php endif; ?>
-              </button>
-            </div>
-
-          </form>
+      </button>
+      <button type="submit" name="save_mode" value="draft" class="btn-cancel-premium bf-btn-draft">
+        <i class="fa-regular fa-floppy-disk"></i> <?php echo $broadcastEditing ? 'Save &amp; pause' : 'Save as draft'; ?>
+      </button>
+    </div>
+  </div>
+</form>

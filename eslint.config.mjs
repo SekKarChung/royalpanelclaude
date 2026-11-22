@@ -36,7 +36,7 @@ export default [
     // First-party page modules. Third-party bundled libraries are excluded.
     files: [
       'assets/js/panel/perfect/{neworder,orders,services,tickets,child-panels}-page.js',
-      'assets/js/admin/{child-panels,tickets-page,broadcast-form}.js'
+      'assets/js/admin/{child-panels,tickets-page,broadcast-form,broadcasts-list}.js'
     ],
     languageOptions: {
       ecmaVersion: 2021,

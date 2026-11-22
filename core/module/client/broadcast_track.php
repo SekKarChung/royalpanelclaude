@@ -1,12 +1,12 @@
 <?php
 // Broadcast Tracking Endpoint
-header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json");
+header("Cache-Control: no-store");
 
-$action = $_REQUEST['action'] ?? '';
+$action = is_string($_REQUEST['action'] ?? null) ? $_REQUEST['action'] : '';
 $broadcast_id = (int)($_REQUEST['id'] ?? 0);
 
-if(empty($action) || empty($broadcast_id)) {
+if ($action === '' || $broadcast_id <= 0) {
     echo json_encode(['success' => false, 'message' => 'Invalid parameters']);
     exit();
 }
@@ -27,10 +27,11 @@ if (!empty($_SESSION[$session_key])) {
     exit();
 }
 
-// Rate-limit: refuse rapid repeat increments (cooldown per broadcast per IP)
-$rate_key = 'broadcast_rate_' . $broadcast_id;
+// Rate-limit rapid repeats of the same event. Keyed per action so that a view
+// followed by a click a second later still records the click.
+$rate_key = 'broadcast_rate_' . $broadcast_id . '_' . $action;
 $now = time();
-$cooldown = 5; // 5-second cooldown
+$cooldown = 5; // seconds
 if (!empty($_SESSION[$rate_key]) && ($now - $_SESSION[$rate_key]) < $cooldown) {
     echo json_encode(['success' => true, 'rate_limited' => true]);
     exit();
@@ -38,27 +39,22 @@ if (!empty($_SESSION[$rate_key]) && ($now - $_SESSION[$rate_key]) < $cooldown) {
 $_SESSION[$rate_key] = $now;
 
 $table_name = "notifications_popup";
+$columns = ['view' => 'view_count', 'click' => 'click_count', 'dismiss' => 'dismiss_count'];
+$column = $columns[$action];
 
 try {
-    if($action == 'view') {
-        $stmt = $conn->prepare("UPDATE `$table_name` SET view_count = view_count + 1 WHERE id = :id");
-        $stmt->execute(['id' => $broadcast_id]);
-    } elseif($action == 'click') {
-        $stmt = $conn->prepare("UPDATE `$table_name` SET click_count = click_count + 1 WHERE id = :id");
-        $stmt->execute(['id' => $broadcast_id]);
-    } elseif($action == 'dismiss') {
-        $stmt = $conn->prepare("UPDATE `$table_name` SET dismiss_count = dismiss_count + 1 WHERE id = :id");
-        $stmt->execute(['id' => $broadcast_id]);
-    }
+    // Only count events for broadcasts that are currently switched on.
+    $stmt = $conn->prepare("UPDATE `$table_name` SET `$column` = `$column` + 1 WHERE id = :id AND status = '1'");
+    $stmt->execute(['id' => $broadcast_id]);
 
     // Mark session as having recorded this event
     $_SESSION[$session_key] = true;
 
     echo json_encode(['success' => true]);
 
-} catch(Exception $e) {
-    echo json_encode(['success' => false, 'message' => $e->getMessage()]);
+} catch (Throwable $e) {
+    error_log('Broadcast tracking failed: ' . $e->getMessage());
+    echo json_encode(['success' => false, 'message' => 'Tracking unavailable']);
 }
 
 exit();
-?>

@@ -7,7 +7,7 @@
   },
   "scripts": {
     "lint:builder": "eslint assets/js/builder/*.js --no-warn-ignored --max-warnings=0",
-    "lint:pages": "eslint assets/js/panel/perfect/neworder-page.js assets/js/panel/perfect/orders-page.js assets/js/panel/perfect/services-page.js assets/js/panel/perfect/tickets-page.js assets/js/panel/perfect/child-panels-page.js assets/js/admin/child-panels.js assets/js/admin/tickets-page.js assets/js/admin/broadcast-form.js --max-warnings=0",
+    "lint:pages": "eslint assets/js/panel/perfect/neworder-page.js assets/js/panel/perfect/orders-page.js assets/js/panel/perfect/services-page.js assets/js/panel/perfect/tickets-page.js assets/js/panel/perfect/child-panels-page.js assets/js/admin/child-panels.js assets/js/admin/tickets-page.js assets/js/admin/broadcast-form.js assets/js/admin/broadcasts-list.js --max-warnings=0",
     "build:builder": "node build_builder_assets.cjs",
     "build:admin-vendor": "node run-admin-vendor.cjs",
     "test:builder:guided": "node project-test.cjs test:builder:guided",

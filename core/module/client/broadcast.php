@@ -1,97 +1,73 @@
 <?php
-header("Access-Control-Allow-Origin: *");
 header("Content-Type: application/json");
+header("Cache-Control: no-store");
+
+require_once __DIR__ . '/../../lib/broadcast_helpers.php';
 
 $broadcastData = [];
 
 try {
     $table_name = "notifications_popup";
-    $current_page = $_REQUEST["page"] ?? "";
+    $current_page = is_string($_REQUEST["page"] ?? null) ? trim($_REQUEST["page"]) : "";
 
-    // Fetch broadcasts with priority sorting and date filtering
     if (!is_object($conn) || !method_exists($conn, "prepare")) {
         echo json_encode(["error" => "Database not available"]);
         exit();
     }
 
+    // Live broadcasts only: active, started, not past the expiry date. Highest priority first.
     $next_broadcast = $conn->prepare("
         SELECT * FROM `$table_name`
-        WHERE expiry_date >= DATE(now())
+        WHERE expiry_date >= :today
         AND status = :status
-        AND (start_date IS NULL OR start_date <= NOW())
+        AND (start_date IS NULL OR start_date <= :now)
         ORDER BY
             FIELD(priority, 'urgent', 'high', 'normal', 'low'),
             created_at DESC
     ");
-    $next_broadcast->execute(["status" => 1]);
+    $next_broadcast->execute(["status" => 1, "today" => date("Y-m-d"), "now" => date("Y-m-d H:i:s")]);
     $next_broadcast = $next_broadcast->fetchAll(PDO::FETCH_ASSOC);
 
+    $loggedIn = isset($_SESSION["neira_userlogin"]) && $_SESSION["neira_userlogin"] == true;
+
     if ($current_page == "") {
-        if (
-            isset($_SESSION["neira_userlogin"]) &&
-            $_SESSION["neira_userlogin"] == true
-        ) {
-            $current_page = "neworder";
-        } else {
-            $current_page = "login";
-        }
+        $current_page = $loggedIn ? "neworder" : "login";
     }
 
     foreach ($next_broadcast as $broadcast) {
-        $all_pages_json = $broadcast["allPages"] ?? "";
-        $pages = @json_decode($all_pages_json, true);
-        $show = false;
+        $pages = json_decode((string) ($broadcast["allPages"] ?? ""), true);
 
-        // Check user targeting — if the broadcast is members-only (isAllUser == 1),
-        // only logged-in users should see it; if isAllUser == 0, all visitors see it.
-        $userTargetOk = false;
-        if (
-            ($broadcast["isAllUser"] ?? 0) == 1 &&
-            isset($_SESSION["neira_userlogin"]) &&
-            $_SESSION["neira_userlogin"] == true
-        ) {
-            $userTargetOk = true;
-        } elseif (($broadcast["isAllUser"] ?? 0) == 0) {
-            $userTargetOk = true;
+        // Members-only broadcasts (isAllUser == 1) need a logged-in user;
+        // isAllUser == 0 is shown to every visitor.
+        $userTargetOk = (string) ($broadcast["isAllUser"] ?? "0") !== "1" || $loggedIn;
+
+        // Page targeting: exact page match. An empty page list matches nothing.
+        $pageTargetOk = (string) ($broadcast["isAllPage"] ?? "0") === "1"
+            || (is_array($pages) && in_array($current_page, array_map("strval", $pages), true));
+
+        if (!$userTargetOk || !$pageTargetOk) {
+            continue;
         }
 
-        // Check page targeting — combine with user targeting using AND logic
-        $pageTargetOk = false;
-        if (($broadcast["isAllPage"] ?? 0) == 1) {
-            $pageTargetOk = true;
-        } elseif (
-            is_array($pages) &&
-            (in_array($current_page, $pages) ||
-                strpos($current_page, implode("", $pages)) !== false)
-        ) {
-            $pageTargetOk = true;
-        }
-
-        $show = $userTargetOk && $pageTargetOk;
-
-        // Set default action text if empty
-        if (empty($broadcast["action_text"])) {
-            $broadcast["action_text"] = "OK";
-        }
-
-        if ($show == true) {
-            $broadcastData[] = [
-                "id" => $broadcast["id"],
-                "BROADCAST_TITLE" => htmlspecialchars($broadcast["title"] ?? "", ENT_QUOTES, 'UTF-8'),
-                "BROADCAST_DESCRIPTION" => htmlspecialchars($broadcast["description"] ?? "", ENT_QUOTES, 'UTF-8'),
-                "BROADCAST_ICON" => $broadcast["icon"] ?? "",
-                "BROADCAST_URL" => $broadcast["action_link"] ?? "",
-                "BROADCAST_ACTION" => htmlspecialchars($broadcast["action_text"] ?? "OK", ENT_QUOTES, 'UTF-8'),
-                "priority" => $broadcast["priority"] ?? "normal",
-                "display_duration" => $broadcast["display_duration"] ?? 0,
-                "position" => $broadcast["position"] ?? "center",
-                "animation" => $broadcast["animation"] ?? "fade",
-                "sound_alert" => $broadcast["sound_alert"] ?? 0,
-                "backdrop_style" => $broadcast["backdrop_style"] ?? "dimmed",
-            ];
-        }
+        $broadcastData[] = [
+            "id" => (int) $broadcast["id"],
+            // Changes whenever the broadcast is edited, so an updated message is shown again.
+            "version" => (string) ($broadcast["updated_at"] ?? ""),
+            "BROADCAST_TITLE" => htmlspecialchars((string) ($broadcast["title"] ?? ""), ENT_QUOTES, 'UTF-8'),
+            // Sanitised allow-list HTML (formatting from the admin editor is preserved).
+            "BROADCAST_DESCRIPTION" => broadcast_sanitize_html((string) ($broadcast["description"] ?? "")),
+            "BROADCAST_ICON" => (string) ($broadcast["icon"] ?? ""),
+            "BROADCAST_URL" => preg_match('#^https?://#i', (string) ($broadcast["action_link"] ?? "")) ? (string) $broadcast["action_link"] : "",
+            "BROADCAST_ACTION" => htmlspecialchars((string) (($broadcast["action_text"] ?? "") !== "" ? $broadcast["action_text"] : "OK"), ENT_QUOTES, 'UTF-8'),
+            "priority" => $broadcast["priority"] ?? "normal",
+            "display_duration" => (int) ($broadcast["display_duration"] ?? 0),
+            "position" => $broadcast["position"] ?? "center",
+            "animation" => $broadcast["animation"] ?? "fade",
+            "sound_alert" => (int) ($broadcast["sound_alert"] ?? 0),
+            "backdrop_style" => $broadcast["backdrop_style"] ?? "dimmed",
+        ];
     }
-} catch (Exception $e) {
+} catch (Throwable $e) {
     // Log error and return empty broadcast list on failure
     if (class_exists("Logger", false)) {
         Logger::error(
@@ -105,4 +81,3 @@ try {
 
 echo json_encode($broadcastData);
 exit();
-?>
