@@ -71,6 +71,12 @@ parameters:
         - core/module/admin/migrations/20261114_client_price_decimal.php
         - core/module/admin/migrations/20261201_child_panel_tenancy.php
         - core/module/admin/migrations/20261202_ai_blog.php
+        - core/module/admin/migrations/20261203_blog_urls.php
+        - core/module/admin/migrations/20261204_coupon_lifecycle.php
+        - core/lib/admin_tools.php
+        - core/lib/price_update_helpers.php
+        - core/lib/coupon_helpers.php
+        - core/lib/log_viewer_helpers.php
         - core/lib/ai_blog.php
         - core/lib/blog_content.php
         - core/lib/tenant.php

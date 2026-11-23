@@ -33,4 +33,5 @@ return [
     '20261201_child_panel_tenancy.php' => ['mode' => 'function', 'columns' => ['child_panels.panel_db_name', 'child_panels.panel_expires_at', 'services.service_avg_seconds', 'ticket_forwards.ticket_id']],
     '20261202_ai_blog.php' => ['mode' => 'function', 'columns' => ['ai_blog_providers.api_key_enc', 'ai_blog_campaigns.next_run_at', 'ai_blog_runs.campaign_id']],
     '20261203_blog_urls.php' => ['mode' => 'function', 'columns' => ['blogs.url']],
+    '20261204_coupon_lifecycle.php' => ['mode' => 'function', 'columns' => ['kuponlar.is_active', 'kuponlar.expires_at', 'kuponlar.created_at', 'kupon_kullananlar.created_at']],
 ];

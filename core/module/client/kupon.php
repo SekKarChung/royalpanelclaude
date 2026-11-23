@@ -17,6 +17,8 @@ if ($settings["email_confirmation"] == 1 && $user["email_type"] == 1) {
     Header("Location:" . site_url("confirm_email"));
     exit();
 }
+require_once __DIR__ . "/../../lib/coupon_helpers.php";
+
 if (!route(1)) {
     if ($_POST) {
         // CSRF Token Validation
@@ -32,7 +34,7 @@ if (!route(1)) {
                 $_SESSION["data"][$key] = $value;
             }
 
-            $kuponadi = $_POST["kuponadi"];
+            $kuponadi = coupon_clean_code($_POST["kuponadi"] ?? "");
 
             if (empty($kuponadi)) {
                 $error = 1;
@@ -54,10 +56,11 @@ if (!route(1)) {
                         $kuponal->execute([$kuponadi]);
                         $kuponal = $kuponal->fetch(PDO::FETCH_ASSOC);
 
-                        if (!$kuponal || $kuponal["adet"] <= 0) {
+                        $blockReason = $kuponal ? coupon_block_reason($kuponal) : "Coupon not found.";
+                        if ($blockReason !== null) {
                             $conn->rollBack();
                             $error = 1;
-                            $errorText = "This coupon has been depleted.";
+                            $errorText = $blockReason;
                         } else {
                             // Check if user already used this coupon (inside transaction)
                             $kullanmismi = $conn->prepare(
@@ -108,6 +111,13 @@ if (!route(1)) {
                                         "uye_id" => $user["client_id"],
                                         "kuponadi" => $kuponal["kuponadi"],
                                         "tutar" => $kuponal["tutar"],
+                                    ]);
+                                    $conn->prepare(
+                                        "INSERT INTO client_report SET client_id=:c, action=:a, report_ip=:ip, report_date=NOW()",
+                                    )->execute([
+                                        "c" => $user["client_id"],
+                                        "a" => "Coupon " . $kuponal["kuponadi"] . " redeemed: +" . $kuponal["tutar"] . " balance",
+                                        "ip" => GetIP(),
                                     ]);
                                     $conn->commit();
 

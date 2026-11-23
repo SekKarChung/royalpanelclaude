@@ -14,6 +14,7 @@ commands = [
     ['node', 'tests/frontend/upload_routing_test.cjs'],
     ['php', 'tests/frontend/broadcast_form_test.php'],
     ['php', 'tests/frontend/broadcast_helpers_test.php'],
+    ['php', 'tests/frontend/admin_tools_helpers_test.php'],
     ['php', 'tests/infrastructure_test.php'],
     ['php', 'tests/deployment_rollback_test.php'],
     ['php', 'tests/backend/transfer_precision_test.php'],

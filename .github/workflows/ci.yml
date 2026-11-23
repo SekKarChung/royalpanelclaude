@@ -59,6 +59,7 @@ jobs:
       - run: node tests/deployment/docker_context_test.cjs
       - run: php tests/frontend/broadcast_form_test.php
       - run: php tests/frontend/broadcast_helpers_test.php
+      - run: php tests/frontend/admin_tools_helpers_test.php
       - run: npm test
       - run: npm run test:all-features
 

@@ -134,7 +134,7 @@ if (route(2) === "reveal-credential") {
              VALUES (:aid, 'reveal_child_panel_credential', :detail, :ip)",
         );
         $auditStmt->execute([
-            "aid" => (int) ($user["id"] ?? 0),
+            "aid" => (int) ($user["client_id"] ?? 0),
             "detail" => "Revealed credential for child panel ID #{$panelId}",
             "ip" => $_SERVER["REMOTE_ADDR"] ?? "",
         ]);
