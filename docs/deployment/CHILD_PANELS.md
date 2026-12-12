@@ -10,7 +10,9 @@ selected by the domain the visitor uses.
    **Child panels** and the fee is taken from their wallet. The order is saved
    as `pending`.
 2. Within about two minutes the scheduler job **Child Panel Install & Billing**
-   creates the database and MySQL account, loads `db/schema.sql`, creates the
+   creates the database and MySQL account, loads `db/schema.sql`, applies
+   every registered migration with `run_migration_cli.php --apply` (the install
+   fails and is retried if any migration fails), creates the
    admin account the client chose, copies ticket subjects, pages, menus and
    payment methods (switched off, with all credentials removed), and adds the
    main panel as the only provider using the client's API key.

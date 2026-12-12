@@ -25,7 +25,8 @@ try {
             foreach ($rows as $row) {
                 $after=(int)$row['order_id']; $needed++;
                 $normalized=neworderNormalizeLink((string)$row['order_url']);
-                if ($normalized==='' || !mb_check_encoding($normalized,'UTF-8') || mb_strlen($normalized,'UTF-8')>(int)$column) { $invalid++; continue; }
+                // A bare scheme ("http://" normalizes to "http:") is not a link.
+                if ($normalized==='' || preg_match('#^[a-z][a-z0-9+.-]*:/*$#i',$normalized) || !mb_check_encoding($normalized,'UTF-8') || mb_strlen($normalized,'UTF-8')>(int)$column) { $invalid++; continue; }
                 if ($argv[1] === '--apply') {
                     $update->execute(['normalized'=>$normalized,'id'=>$after,'original'=>$row['order_url']]);
                     if ($update->rowCount()===1) $updated++; else $changed++;

@@ -143,7 +143,8 @@ try {
     if (schemaCheckStatus($schemaCheck,true)===0 || $runBackfill('--check')!==1) throw new RuntimeException('Missing active normalized links were not detected');
     if ($runBackfill('--apply')!==1) throw new RuntimeException('Invalid normalized link was accepted');
     $row=$db->query('SELECT order_url_norm FROM orders WHERE order_id='.(int)$legacy)->fetchColumn();
-    if ($row!=='example.invalid/path') throw new RuntimeException('Legacy order link did not use canonical normalization');
+    // Owner decision (NEWORDER_AUDIT N-02): duplicate keys are the exact link, minus spaces and trailing slashes.
+    if ($row!=='https://www.Example.invalid/Path/?query=one') throw new RuntimeException('Legacy order link did not use the exact-link normalizer');
     if ($db->query('SELECT order_url_norm FROM orders WHERE order_id='.(int)$invalidLink)->fetchColumn()!==null) throw new RuntimeException('Invalid order link was changed');
     $db->exec('UPDATE orders SET order_status=\'canceled\' WHERE order_id='.(int)$invalidLink);
     if ($runBackfill('--check')!==0 || schemaCheckStatus($schemaCheck)!==0) throw new RuntimeException('Order link backfill did not clear schema gate');

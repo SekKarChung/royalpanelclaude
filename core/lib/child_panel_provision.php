@@ -96,6 +96,51 @@ function childPanelProvisionCopyTable(PDO $admin, string $mainDbName, string $ch
 }
 
 /**
+ * Apply every registered migration to a freshly loaded child database with the
+ * same CLI runner an operator uses (schema.sql alone is not the current schema),
+ * then confirm each one is recorded. Throws if any migration fails.
+ */
+function childPanelProvisionRunMigrations(array $mainDb, string $dbName, array $migrationNames, int $timeout = 900): void
+{
+    if (PHP_SAPI !== 'cli') throw new RuntimeException('Child panels can only be installed from the CLI scheduler.');
+    $runner = dirname(__DIR__) . '/module/admin/migrations/run_migration_cli.php';
+    if (!is_file($runner)) throw new RuntimeException('Migration runner is missing.');
+
+    $env = getenv();
+    $env['DB_HOST'] = (string) $mainDb['host'];
+    $env['DB_NAME'] = $dbName;
+    $env['DB_USER'] = (string) getenv('CHILD_PANEL_DB_ADMIN_USER');
+    $env['DB_PASS'] = (string) getenv('CHILD_PANEL_DB_ADMIN_PASS');
+
+    // Files, not pipes: Windows ignores non-blocking pipes and a full pipe would hang.
+    $outFile = tempnam(sys_get_temp_dir(), 'cpmig_out_');
+    $errFile = tempnam(sys_get_temp_dir(), 'cpmig_err_');
+    $proc = proc_open([PHP_BINARY, $runner, '--apply'], [0 => ['pipe', 'r'], 1 => ['file', $outFile, 'w'], 2 => ['file', $errFile, 'w']], $pipes, dirname(__DIR__, 2), $env);
+    if (!is_resource($proc)) throw new RuntimeException('Could not start the migration runner.');
+    fclose($pipes[0]);
+    $deadline = microtime(true) + $timeout;
+    $code = null;
+    while (true) {
+        $status = proc_get_status($proc);
+        if (!$status['running']) { $code = (int) $status['exitcode']; break; }
+        if (microtime(true) > $deadline) { proc_terminate($proc); $code = -1; break; }
+        usleep(100000);
+    }
+    proc_close($proc);
+    $errors = trim((string) @file_get_contents($errFile));
+    @unlink($outFile);
+    @unlink($errFile);
+    if ($code !== 0) {
+        throw new RuntimeException('Migrations failed on the new panel: ' . ($code === -1 ? 'timed out' : substr($errors, -200)));
+    }
+
+    $child = childPanelProvisionAdminConnection($mainDb, $dbName);
+    $recorded = $child->query('SELECT migration_name FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
+    $missing = array_diff($migrationNames, $recorded);
+    if ($missing) throw new RuntimeException('Migrations not recorded on the new panel: ' . implode(', ', array_slice($missing, 0, 5)));
+}
+
+/**
  * Install one paid, pending child panel. Throws on failure; the caller
  * records the error and retries on a later run.
  */
@@ -139,6 +184,9 @@ function childPanelProvisionInstall(PDO $main, array $mainDb, array $panel, stri
         $child->exec($statement);
     }
     $child->exec('SET FOREIGN_KEY_CHECKS=1');
+    // Bring the base schema up to date before any data goes in, exactly as a
+    // fresh install does (schema.sql, then run_migration_cli.php --apply).
+    childPanelProvisionRunMigrations($mainDb, $dbName, $migrationNames);
     $child->exec("SET time_zone = '" . date('P') . "'");
 
     installationBootstrap($child, (string) $owner['email'], $adminUsername, $adminPassword, $currency);
@@ -168,10 +216,6 @@ function childPanelProvisionInstall(PDO $main, array $mainDb, array $panel, stri
 
     $child->prepare("INSERT INTO service_api SET api_name = :name, api_key = :key, api_url = :url, api_limit = '0', min_balance = '0', api_type = '1', api_alert = '2'")
         ->execute(['name' => is_string($siteName) && $siteName !== '' ? $siteName : 'Main panel', 'key' => $apiKey, 'url' => $parentUrl . '/api/v2']);
-
-    $child->exec('CREATE TABLE IF NOT EXISTS schema_migrations (id INT AUTO_INCREMENT PRIMARY KEY, migration_name VARCHAR(255) NOT NULL UNIQUE, executed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
-    $record = $child->prepare('INSERT IGNORE INTO schema_migrations (migration_name) VALUES (:n)');
-    foreach ($migrationNames as $name) $record->execute(['n' => $name]);
 
     $activate = $main->prepare(
         "UPDATE child_panels

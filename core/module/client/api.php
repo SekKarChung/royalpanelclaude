@@ -553,6 +553,10 @@ if (route(1) == "v2"):
                     $subscriptions_status = "active";
                     $subscriptions = 1;
                 else:
+                    // Already checked as "" or digits above; "" (omitted, or a
+                    // subscription package) becomes 0 so the arithmetic cannot
+                    // throw a TypeError. Empty quantity is rejected below.
+                    $quantity = (int) $quantity;
                     $price =
                         (apiClientRate($serviceDetail["service_id"], $clientDetail) /
                             1000) *

@@ -14,7 +14,7 @@ INSERT INTO payment_methods VALUES (11,'other',2);
 CREATE TABLE payments (payment_id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, payment_method INT NOT NULL, payment_amount DECIMAL(20,8) NOT NULL, payment_status ENUM('1','2','3') NOT NULL DEFAULT '1') ENGINE=InnoDB;
 INSERT INTO payments (payment_method,payment_amount) VALUES (44,12.34567890);
 
-ALTER TABLE clients ADD spent DOUBLE NOT NULL DEFAULT 0, ADD debit_limit DOUBLE NOT NULL DEFAULT 0, ADD apikey VARCHAR(64) NULL;
+ALTER TABLE clients ADD spent DOUBLE NOT NULL DEFAULT 0, ADD balance_type ENUM('1','2') NOT NULL DEFAULT '2', ADD debit_limit DOUBLE NOT NULL DEFAULT 0, ADD apikey VARCHAR(64) NULL;
 CREATE TABLE orders (order_charge DOUBLE NULL, order_profit DOUBLE NULL, api_charge DOUBLE NULL, api_currencycharge DOUBLE NOT NULL DEFAULT 1, dripfeed_totalcharges DOUBLE NULL);
 INSERT INTO orders (order_charge, order_profit, api_charge, api_currencycharge, dripfeed_totalcharges) VALUES (12.34567891, 2.125, 10.5, 1, NULL);
 ALTER TABLE orders ADD `order_quantity` DOUBLE NULL, ADD `dripfeed_id` DOUBLE NULL, ADD `subscriptions_id` DOUBLE NULL, ADD `dripfeed_runs` DOUBLE NULL, ADD `dripfeed_delivery` DOUBLE NULL, ADD `dripfeed_interval` DOUBLE NULL, ADD `dripfeed_totalquantity` DOUBLE NULL, ADD `order_start` DOUBLE NULL, ADD `order_finish` DOUBLE NULL, ADD `order_remains` DOUBLE NULL, ADD `subscriptions_posts` DOUBLE NULL, ADD `subscriptions_delivery` DOUBLE NULL, ADD `subscriptions_delay` DOUBLE NULL, ADD `subscriptions_min` DOUBLE NULL, ADD `subscriptions_max` DOUBLE NULL;
@@ -122,3 +122,14 @@ CREATE TABLE IF NOT EXISTS `theme_layouts` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `idx_theme_page_status` (`theme_name`,`page_slug`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Legacy tables that predate the Nov 2026 migrations (base schema before
+-- module recovery, child-panel claim widening, tenancy, blog URLs, coupons).
+ALTER TABLE settings ADD referral ENUM('1','2') NOT NULL DEFAULT '1', ADD panel_selling INT NOT NULL DEFAULT 2, ADD free_balance INT NOT NULL DEFAULT 1, ADD ticket_system ENUM('1','2') NOT NULL DEFAULT '2', ADD guard_system_status INT NOT NULL DEFAULT 1, ADD cache INT NOT NULL DEFAULT 1;
+CREATE TABLE modules (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, ajax_name TEXT NOT NULL, status INT NOT NULL DEFAULT 2, mod_sec INT NOT NULL DEFAULT 1) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+CREATE TABLE child_panels (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, client_id INT NOT NULL, panel_domain VARCHAR(253) NOT NULL, panel_domain_claim VARCHAR(191) NULL DEFAULT NULL, panel_status VARCHAR(20) NOT NULL DEFAULT 'pending', UNIQUE KEY uq_child_panels_domain_claim (panel_domain_claim)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO child_panels (client_id,panel_domain,panel_domain_claim,panel_status) VALUES (1,'child.example.invalid','child.example.invalid','active');
+CREATE TABLE blogs (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, blog_title TEXT NULL, blog_content TEXT NULL, blog_created TEXT NOT NULL, url VARCHAR(225) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL, blog_status ENUM('published','draft') NOT NULL DEFAULT 'published') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+INSERT INTO blogs (blog_title,blog_content,blog_created,url,blog_status) VALUES ('Fixture','Body','2026-01-01','fixture-post','published');
+CREATE TABLE kuponlar (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, kuponadi VARCHAR(255) NOT NULL, adet INT NOT NULL, tutar DOUBLE NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=latin1;
+CREATE TABLE kupon_kullananlar (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, uye_id INT NOT NULL, kuponadi VARCHAR(255) NOT NULL, tutar DOUBLE NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=latin1;

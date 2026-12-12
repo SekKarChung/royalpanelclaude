@@ -1,3 +1,4 @@
+<style>.alert-toggle{background:none;border:0;padding:0;font-size:inherit;line-height:inherit;cursor:pointer}</style>
 <div class="col-md-8">
             <?php if(!empty($_SESSION["alert_settings_success"])): ?>
           <div class="alert alert-success "><?php echo htmlspecialchars($_SESSION["alert_settings_message"] ?? 'Settings updated successfully'); ?></div>
@@ -12,6 +13,8 @@
         <?php if (!empty($_SESSION["csrf_token"])): ?>
         <input type="hidden" name="csrf_token" value="<?=htmlspecialchars($_SESSION["csrf_token"], ENT_QUOTES, 'UTF-8')?>">
         <?php endif; ?>
+        <!-- Default button for Enter-key submits; must come before the toggle buttons. -->
+        <button type="submit" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">Update</button>
 
 
 <div class="settings-emails__block">
@@ -36,17 +39,17 @@
 
                           <?php if($settings["alert_apibalance"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_apibalance')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
-<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
+                       <button type="submit" formaction="<?=site_url('admin/settings/alert/off/alert_apibalance')?>" formnovalidate class="alert-toggle" aria-label="Turn off">
+<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></button>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_apibalance')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <button type="submit" formaction="<?=site_url('admin/settings/alert/on/alert_apibalance')?>" formnovalidate class="alert-toggle" aria-label="Turn on">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
-</a> </div>
+</button> </div>
                         <?php endif; ?>
                 </td>
 
@@ -63,17 +66,17 @@
 
               <?php if($settings["alert_newmanuelservice"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_newmanuelservice')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
-<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
+                       <button type="submit" formaction="<?=site_url('admin/settings/alert/off/alert_newmanuelservice')?>" formnovalidate class="alert-toggle" aria-label="Turn off">
+<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></button>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_newmanuelservice')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <button type="submit" formaction="<?=site_url('admin/settings/alert/on/alert_newmanuelservice')?>" formnovalidate class="alert-toggle" aria-label="Turn on">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
-</a> </div>
+</button> </div>
                         <?php endif; ?>
                 </td>
 
@@ -90,17 +93,17 @@
 
                  <?php if($settings["alert_newpayment"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_newpayment')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
-<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
+                       <button type="submit" formaction="<?=site_url('admin/settings/alert/off/alert_newpayment')?>" formnovalidate class="alert-toggle" aria-label="Turn off">
+<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></button>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_newpayment')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <button type="submit" formaction="<?=site_url('admin/settings/alert/on/alert_newpayment')?>" formnovalidate class="alert-toggle" aria-label="Turn on">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
-</a> </div>
+</button> </div>
                         <?php endif; ?>
                 </td>
 
@@ -116,17 +119,17 @@
 
                  <?php if($settings["alert_newbankpayment"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_newbankpayment')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
-<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
+                       <button type="submit" formaction="<?=site_url('admin/settings/alert/off/alert_newbankpayment')?>" formnovalidate class="alert-toggle" aria-label="Turn off">
+<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></button>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_newbankpayment')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <button type="submit" formaction="<?=site_url('admin/settings/alert/on/alert_newbankpayment')?>" formnovalidate class="alert-toggle" aria-label="Turn on">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
-</a> </div>
+</button> </div>
                         <?php endif; ?>
                 </td>
 
@@ -143,17 +146,17 @@
 
              <?php if($settings["alert_failorder"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_failorder')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
-<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
+                       <button type="submit" formaction="<?=site_url('admin/settings/alert/off/alert_failorder')?>" formnovalidate class="alert-toggle" aria-label="Turn off">
+<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></button>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_failorder')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <button type="submit" formaction="<?=site_url('admin/settings/alert/on/alert_failorder')?>" formnovalidate class="alert-toggle" aria-label="Turn on">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
-</a> </div>
+</button> </div>
                         <?php endif; ?>
                 </td>
 
@@ -171,17 +174,17 @@
 
                     <?php if($settings["alert_serviceapialert"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_serviceapialert')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
-<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
+                       <button type="submit" formaction="<?=site_url('admin/settings/alert/off/alert_serviceapialert')?>" formnovalidate class="alert-toggle" aria-label="Turn off">
+<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></button>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_serviceapialert')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <button type="submit" formaction="<?=site_url('admin/settings/alert/on/alert_serviceapialert')?>" formnovalidate class="alert-toggle" aria-label="Turn on">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
-</a> </div>
+</button> </div>
                         <?php endif; ?>
                 </td>
             </tr>
@@ -196,17 +199,17 @@
 
                           <?php if($settings["alert_newticket"] == 2): ?>
                   <div class="tt" style="font-size: 1.5em;">
-                       <a href="<?=site_url('admin/settings/alert/off/alert_newticket')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
-<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></a>
+                       <button type="submit" formaction="<?=site_url('admin/settings/alert/off/alert_newticket')?>" formnovalidate class="alert-toggle" aria-label="Turn off">
+<span class="text-success"><i class="fa-solid fa-toggle-on fa-lg"></i></span></button>
 </div>
                         <?php else: ?>
                          <div class="tt" style="font-size: 1.5em;">
 
- <a href="<?=site_url('admin/settings/alert/on/alert_newticket')?>" onclick="this.innerHTML='<i class=\'fa fa-spinner fa-spin\'></i>';" class="text-decoration-none">
+ <button type="submit" formaction="<?=site_url('admin/settings/alert/on/alert_newticket')?>" formnovalidate class="alert-toggle" aria-label="Turn on">
 
 <span style="color: #999;"><i class="fa-solid fa-toggle-off fa-lg"></i></span>
 
-</a> </div>
+</button> </div>
                         <?php endif; ?>
                 </td>
             </tr>
@@ -386,32 +389,7 @@ function showMe(blockId) {
      }
 }
 
-// S-ADM-06: notification on/off toggles are POST + CSRF; never put the token in a URL.
-(function () {
-    function submitPost(action) {
-        var meta = document.querySelector('meta[name="csrf-token"]');
-        var token = meta ? (meta.getAttribute("content") || "") : "";
-        var form = document.createElement("form");
-        form.method = "post";
-        form.action = action;
-        form.style.display = "none";
-        var input = document.createElement("input");
-        input.type = "hidden";
-        input.name = "csrf_token";
-        input.value = token;
-        form.appendChild(input);
-        document.body.appendChild(form);
-        form.submit();
-    }
-    window.addEventListener("click", function (e) {
-        var el = e.target;
-        while (el && el.tagName !== "A") { el = el.parentElement; }
-        if (!el) return;
-        var href = el.getAttribute("href") || "";
-        if (!/\/admin\/settings\/alert\/(on|off)\//.test(href)) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        submitPost(href);
-    }, true);
-})();
+// S-ADM-06: notification toggles are submit buttons (formaction) inside the
+// settings form, so they POST with its csrf_token even without JavaScript.
+
 </script>
