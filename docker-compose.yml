@@ -25,6 +25,10 @@ x-runtime-environment: &runtime-environment
   RAPIDAPI_KEY: ${RAPIDAPI_KEY:-}
   CRON_RUNTIME_DIR: /var/lib/royalpanel/cron
   SCRAPER_LOG_DIR: /app/logs
+  # The image has no Playwright/Chromium/AdsPower. Local Auto Orders (browser
+  # scraping) runs on the separate scraper machine instead; see
+  # docs/deployment/PRODUCTION_DEPLOYMENT.md, "Subscription scraping".
+  BROWSER_SCRAPER_ENABLED: "0"
   ADSPOWER_API_URL: ${ADSPOWER_API_URL:-http://local.adspower.net:50325}
   ADSPOWER_API_KEY: ${ADSPOWER_API_KEY:-}
   ADSPOWER_PROFILE_INSTAGRAM: ${ADSPOWER_PROFILE_INSTAGRAM:-}
@@ -96,7 +100,8 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 5m
+      # The first pass runs every scheduled job in turn; allow for it.
+      start_period: 10m
     restart: unless-stopped
 
   web:

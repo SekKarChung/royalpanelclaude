@@ -33,6 +33,12 @@ function migrationPostconditions(PDO $conn, string $file, array $spec): bool
     }
     if ($file === '20260713_rounding_and_dripfeed_settings_001.php') return roundingSettingsReady($conn);
     if ($file === '20261115_payment_method_audit.php') return paymentMethodVisibilityReady($conn) && paymentMethodAuditReady($conn);
+    // These two postconditions read method_visible, which a later migration may
+    // not have added yet: report "missing" instead of aborting --check.
+    if (in_array($file, ['20260713_retire_perfectmoney_001.php', '20261109_disable_2checkout_004.php'], true)) {
+        $q = $conn->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='payment_methods' AND COLUMN_NAME='method_visible'");
+        if ((int) $q->fetchColumn() === 0) return false;
+    }
     if ($file === '20260713_retire_perfectmoney_001.php') {
         return (int) $conn->query("SELECT COUNT(*) FROM payment_methods WHERE LOWER(method_get)='perfectmoney' AND (COALESCE(method_type,0)<>1 OR COALESCE(method_visible,1)<>0)")->fetchColumn() === 0;
     }

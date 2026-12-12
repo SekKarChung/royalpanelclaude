@@ -30,7 +30,7 @@ if (($_SERVER["REQUEST_METHOD"] ?? "GET") === "HEAD") {
 $main_config = require_once __DIR__ . "/../../../../int/config.php";
 
 // Security check
-if (empty($_GET["key"]) || $_GET["key"] !== $main_config["cron_secret_key"]) {
+if (!is_string($_GET["key"] ?? null) || $_GET["key"] === "" || !hash_equals((string) ($main_config["cron_secret_key"] ?? ""), $_GET["key"])) {
     http_response_code(401);
     exit("Unauthorized access");
 }
@@ -201,6 +201,55 @@ if (!function_exists("debug_cron_log")) {
 }
 
 // --- SCRAPER FUNCTIONS ---
+
+/**
+ * Run one Python scraper without a shell and return its stdout ("" on failure).
+ * Arguments are passed as an array, so nothing is shell-interpreted. With
+ * $stderrFallback, stderr is captured separately and returned only when stdout
+ * is empty (for diagnostics); otherwise it is inherited (the scrapers also
+ * write their own log files). Output goes to temp files because Windows
+ * ignores non-blocking pipes.
+ */
+function scraper_run(array $args, bool $stderrFallback = false, int $timeout = 150): string
+{
+    $out = tempnam(sys_get_temp_dir(), "rp_scrape_out_");
+    if ($out === false) {
+        return "";
+    }
+    $err = $stderrFallback ? tempnam(sys_get_temp_dir(), "rp_scrape_err_") : false;
+    $descriptor = [0 => ["pipe", "r"], 1 => ["file", $out, "w"]];
+    if ($err !== false) {
+        $descriptor[2] = ["file", $err, "w"];
+    }
+    $proc = @proc_open(array_map("strval", $args), $descriptor, $pipes);
+    if (!is_resource($proc)) {
+        @unlink($out);
+        if ($err !== false) {
+            @unlink($err);
+        }
+        return "";
+    }
+    fclose($pipes[0]);
+    $deadline = microtime(true) + $timeout;
+    while (proc_get_status($proc)["running"]) {
+        if (microtime(true) > $deadline) {
+            debug_cron_log("Scraper timed out after {$timeout}s: " . basename((string) ($args[1] ?? "")));
+            @proc_terminate($proc, 9);
+            break;
+        }
+        usleep(100000);
+    }
+    proc_close($proc);
+    $output = (string) @file_get_contents($out);
+    @unlink($out);
+    if ($err !== false) {
+        if (trim($output) === "") {
+            $output = (string) @file_get_contents($err);
+        }
+        @unlink($err);
+    }
+    return $output;
+}
 
 function scraper_python_executable(): string
 {
@@ -378,23 +427,14 @@ function fetch_instagram_api($username, $min_posts = 50, $feed_type = "posts")
         return ["posts" => [], "code" => 0, "error" => "script_not_found"];
     }
 
-    $cmd =
-        escapeshellarg($pythonPath) .
-        " " .
-        escapeshellarg($scriptPath) .
-        " " .
-        escapeshellarg($username);
-    $cmd .=
-        " " . escapeshellarg(!empty($SCRAPER_PROXY) ? $SCRAPER_PROXY : "none");
-    $cmd .= " " . escapeshellarg((string) $min_posts);
-    $cmd .= " " . escapeshellarg((string) $feed_type);
+    $cmd = [$pythonPath, $scriptPath, (string) $username, !empty($SCRAPER_PROXY) ? $SCRAPER_PROXY : "none", (string) $min_posts, (string) $feed_type];
 
     debug_cron_log(
         "Browser RPA scraping: $username (min_posts: $min_posts, feed_type: $feed_type)" .
             ($SCRAPER_PROXY ? " (via proxy)" : ""),
     );
 
-    $output = shell_exec($cmd . " 2>&1");
+    $output = scraper_run($cmd, true);
     if (empty($output)) {
         debug_cron_log("Browser RPA: no output from script");
         return ["posts" => [], "code" => 0, "error" => "no_output"];
@@ -433,15 +473,7 @@ function fetch_tiktok_api($username, $min_posts = 50)
         return ["posts" => [], "code" => 0, "error" => "script_not_found"];
     }
 
-    $cmd =
-        escapeshellarg($pythonPath) .
-        " " .
-        escapeshellarg($scriptPath) .
-        " " .
-        escapeshellarg($username);
-    $cmd .=
-        " " . escapeshellarg(!empty($SCRAPER_PROXY) ? $SCRAPER_PROXY : "none");
-    $cmd .= " " . escapeshellarg((string) $min_posts);
+    $cmd = [$pythonPath, $scriptPath, (string) $username, !empty($SCRAPER_PROXY) ? $SCRAPER_PROXY : "none", (string) $min_posts];
 
     debug_cron_log(
         "TikTok Browser RPA scraping: $username (min_posts: $min_posts)" .
@@ -449,7 +481,7 @@ function fetch_tiktok_api($username, $min_posts = 50)
     );
 
     // Only capture stdout (JSON); stderr goes to tiktok_scraper.log
-    $output = shell_exec($cmd);
+    $output = scraper_run($cmd);
     if (empty($output)) {
         // Check log file for diagnostic info
         $logFile = __DIR__ . "/../../../../logs/tiktok_scraper.log";
@@ -913,22 +945,14 @@ function fetch_telegram_api($username, $min_posts = 50)
         return ["posts" => [], "code" => 0, "error" => "script_not_found"];
     }
 
-    $cmd =
-        escapeshellarg($pythonPath) .
-        " " .
-        escapeshellarg($scriptPath) .
-        " " .
-        escapeshellarg($username);
-    $cmd .=
-        " " . escapeshellarg(!empty($SCRAPER_PROXY) ? $SCRAPER_PROXY : "none");
-    $cmd .= " " . escapeshellarg((string) $min_posts);
+    $cmd = [$pythonPath, $scriptPath, (string) $username, !empty($SCRAPER_PROXY) ? $SCRAPER_PROXY : "none", (string) $min_posts];
 
     debug_cron_log(
         "Telegram Browser RPA scraping: $username (min_posts: $min_posts)" .
             ($SCRAPER_PROXY ? " (via proxy)" : ""),
     );
 
-    $output = shell_exec($cmd);
+    $output = scraper_run($cmd);
     if (empty($output)) {
         $logFile = __DIR__ . "/../../../../logs/telegram_scraper.log";
         $logTail = file_exists($logFile)
@@ -1194,23 +1218,14 @@ function fetch_youtube_api($username, $min_posts = 50, $feed_type = "videos")
         ? strtolower($feed_type)
         : "videos";
 
-    $cmd =
-        escapeshellarg($pythonPath) .
-        " " .
-        escapeshellarg($scriptPath) .
-        " " .
-        escapeshellarg($username);
-    $cmd .=
-        " " . escapeshellarg(!empty($SCRAPER_PROXY) ? $SCRAPER_PROXY : "none");
-    $cmd .= " " . escapeshellarg((string) $min_posts);
-    $cmd .= " " . escapeshellarg($feed_type);
+    $cmd = [$pythonPath, $scriptPath, (string) $username, !empty($SCRAPER_PROXY) ? $SCRAPER_PROXY : "none", (string) $min_posts, (string) $feed_type];
 
     debug_cron_log(
         "YouTube Browser RPA scraping: $username (feed=$feed_type, min_posts: $min_posts)" .
             ($SCRAPER_PROXY ? " (via proxy)" : ""),
     );
 
-    $output = shell_exec($cmd);
+    $output = scraper_run($cmd);
     if (empty($output)) {
         $logFile = __DIR__ . "/../../../../logs/youtube_scraper.log";
         $logTail = file_exists($logFile)

@@ -63,9 +63,30 @@ health probes check process availability and scheduler state, not full business 
 probe may report unhealthy until its first full cycle has completed. Test
 payment callbacks, cron, uploads, sessions, and proxy handling in staging.
 The image includes Python but not browser automation dependencies or an
-AdsPower service; browser-based scraper jobs require a separately tested
-deployment. Do not enable those jobs until their dependencies and isolation
-are provided. AdsPower credentials and per-platform profiles come from the
+AdsPower service, so subscription scraping does not run in Docker: see
+"Subscription scraping" below.
+
+### Subscription scraping
+
+**Local Auto Orders** (`local_auto_orders.php`) scrapes new posts with
+Playwright browsers driven by AdsPower. `docker-compose.yml` sets
+`BROWSER_SCRAPER_ENABLED=0`, which removes that job from the container
+scheduler and from its health check. Run it instead on the scraper machine
+(the Windows host with Python, Playwright and AdsPower):
+
+1. Check out the same release there and set the same production environment
+   as the containers (`DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`,
+   `CRON_SECRET_KEY`, `APP_TIMEZONE`, `ALLOWED_HOSTS`, ...) plus
+   `ADSPOWER_API_URL`, `ADSPOWER_API_KEY` and `ADSPOWER_PROFILE_*`. Leave
+   `BROWSER_SCRAPER_ENABLED` unset.
+2. Give it database access over a private link (VPN or SSH tunnel). Never
+   publish the database port to the internet.
+3. Schedule only this job, every 2 minutes, for the main panel:
+   `php core/module/client/cron/local_auto_orders.php`. Do not run
+   `cron_manager.php` there: every other job already runs in the container.
+   Child panels sell through the main panel's API, so they need no run.
+
+AdsPower credentials and per-platform profiles come from the
 `ADSPOWER_API_KEY` and `ADSPOWER_PROFILE_*` environment variables; rotate the
 previously embedded credential and configure the new values outside the
 repository. The optional `ADSPOWER_API_URL` selects the service endpoint.

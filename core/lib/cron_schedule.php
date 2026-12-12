@@ -1,6 +1,13 @@
 <?php
-/** Authoritative scheduler job definitions and intervals in seconds. */
-return [
+/**
+ * Authoritative scheduler job definitions and intervals in seconds.
+ *
+ * A job with "requires" => "browser_scraper" drives Playwright/AdsPower browser
+ * scrapers. Set BROWSER_SCRAPER_ENABLED=0 where that runtime does not exist (the
+ * Docker image); the job is then left out for both the scheduler and the cron
+ * health check, and runs instead on the machine that has the browser runtime.
+ */
+$royalpanelCronSchedule = [
     "timeout" => 180,
     "job_delay" => 2,
     "monitor_grace" => 60,
@@ -37,6 +44,7 @@ return [
         "file" => "local_auto_orders.php",
         "interval" => 120,
         "priority" => 5,
+        "requires" => "browser_scraper",
     ],
     [
         "name" => "Check Subs Status",
@@ -139,3 +147,13 @@ return [
     ],
     ],
 ];
+
+$royalpanelBrowserScraper = getenv("BROWSER_SCRAPER_ENABLED");
+if ($royalpanelBrowserScraper !== false && in_array(strtolower(trim($royalpanelBrowserScraper)), ["0", "false", "no", "off"], true)) {
+    $royalpanelCronSchedule["jobs"] = array_values(array_filter(
+        $royalpanelCronSchedule["jobs"],
+        static fn(array $job): bool => ($job["requires"] ?? null) !== "browser_scraper",
+    ));
+}
+unset($royalpanelBrowserScraper);
+return $royalpanelCronSchedule;

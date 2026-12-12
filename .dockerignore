@@ -53,3 +53,7 @@ assets/uploads/
 public/assets/uploads/
 assets/images/bank_payments/
 public/assets/images/bank_payments/
+# Reserved theme-builder release fixture; never ship it.
+core/temp/client/FixtureTest/
+assets/FixtureTest/
+public/assets/FixtureTest/

@@ -14,7 +14,7 @@ function cronStateHealth(string $stateFile, int $now, int $staleAfter = 600, ?ar
     }
     // Each job may consume its full timeout in the single-worker scheduler.
     $grace = count($schedule['jobs']) * ($schedule['timeout'] + $schedule['job_delay']) + $schedule['monitor_grace'];
-    $healthy = 0; $failing = []; $latest = 0; $invalid = []; $missing = []; $overdue = []; $seen = [];
+    $healthy = 0; $failing = []; $latest = 0; $invalid = []; $missing = []; $overdue = []; $seen = []; $childFailing = [];
     foreach ($schedule['jobs'] as $job) {
         if (!is_array($job) || !isset($job['file'], $job['interval']) || !is_string($job['file']) || $job['file'] === '' || !is_int($job['interval']) || $job['interval'] <= 0 || isset($seen[$job['file']])) {
             return ['Cron State' => ['status' => 'WARN', 'message' => 'Scheduler job configuration is invalid']];
@@ -29,6 +29,9 @@ function cronStateHealth(string $stateFile, int $now, int $staleAfter = 600, ?ar
             || !is_int($info['last_status']) || !is_bool($info['last_success'])) {
             $invalid[] = (string) $name;
             continue;
+        }
+        foreach ((is_array($info['child_failures'] ?? null) ? $info['child_failures'] : []) as $panelId => $failure) {
+            $childFailing[] = $name . ' (child panel #' . $panelId . ')';
         }
         $latest = max($latest, $finished);
         $isOverdue = $now - $finished > $job['interval'] + $grace;
@@ -50,5 +53,6 @@ function cronStateHealth(string $stateFile, int $now, int $staleAfter = 600, ?ar
     if ($failing) $results['Cron Failing Jobs'] = ['status' => 'WARN', 'message' => implode(', ', $failing)];
     if ($missing) $results['Cron Missing Jobs'] = ['status' => 'WARN', 'message' => implode(', ', $missing)];
     if ($overdue) $results['Cron Overdue Jobs'] = ['status' => 'WARN', 'message' => implode(', ', $overdue)];
+    if ($childFailing) $results['Cron Child Panel Failures'] = ['status' => 'WARN', 'message' => implode(', ', $childFailing)];
     return $results;
 }

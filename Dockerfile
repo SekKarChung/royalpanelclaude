@@ -13,7 +13,7 @@ RUN node build_builder_assets.cjs && node tools/vendor-admin-assets.cjs && php c
 FROM composer:2 AS composer_binary
 
 FROM php:8.3-fpm-bookworm AS app
-RUN apt-get update && apt-get install -y --no-install-recommends libcurl4-openssl-dev libonig-dev libzip-dev libsodium-dev python3 python-is-python3 \
+RUN apt-get update && apt-get install -y --no-install-recommends libcurl4-openssl-dev libonig-dev libzip-dev libsodium-dev python3 python-is-python3 default-mysql-client \
     && docker-php-ext-install -j$(nproc) bcmath curl mbstring pdo_mysql sodium zip \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=composer_binary /usr/bin/composer /usr/local/bin/composer

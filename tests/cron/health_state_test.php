@@ -13,6 +13,11 @@ try {
     file_put_contents($path, json_encode(['orders.php' => ['last_run' => $now - 30, 'last_status' => 200, 'last_success' => true]]));
     $health = cronStateHealth($path, $now, 600, $schedule);
     if ($health['Cron Health']['status'] !== 'PASS' || $health['Cron Freshness']['status'] !== 'PASS') throw new RuntimeException('Recent successful run not healthy');
+    file_put_contents($path, json_encode(['orders.php' => ['last_run' => $now - 30, 'last_status' => 200, 'last_success' => true, 'child_failures' => ['7' => ['at' => $now - 30, 'response' => 'HTTP 500']]]]));
+    $child = cronStateHealth($path, $now, 600, $schedule);
+    if (($child['Cron Child Panel Failures']['status'] ?? '') !== 'WARN' || !str_contains($child['Cron Child Panel Failures']['message'], 'child panel #7')) throw new RuntimeException('Child panel failure was hidden');
+    file_put_contents($path, json_encode(['orders.php' => ['last_run' => $now - 30, 'last_status' => 200, 'last_success' => true, 'child_failures' => []]]));
+    if (isset(cronStateHealth($path, $now, 600, $schedule)['Cron Child Panel Failures'])) throw new RuntimeException('Cleared child panel failure still reported');
     touch($path, $now);
     $stale = cronStateHealth($path, $now + 601, 600, $schedule);
     if ($stale['Cron Health']['status'] !== 'WARN' || $stale['Cron Freshness']['status'] !== 'WARN') throw new RuntimeException('Stale run was reported healthy');

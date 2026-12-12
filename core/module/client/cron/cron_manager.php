@@ -348,12 +348,16 @@ if ($isCli) {
                         }
                     }
 
-                    // Run the same job for every active child panel.
+                    // Run the same job for every active child panel. Failures are
+                    // kept in the job's state (panel id => last failure) so health
+                    // checks see them; a panel's entry clears when it succeeds.
+                    $childFailures = [];
                     if (($job["scope"] ?? "all") !== "main") {
                         foreach (cm_child_panels($mainConfig["db"]) as $childPanelId) {
                             $childEnv = cm_child_env($childPanelId, $CRON_RUNTIME_DIR);
                             if ($childEnv === null) {
                                 cm_log("[ERR] $name (child panel #$childPanelId) - cannot create runtime directory");
+                                $childFailures[(string) $childPanelId] = ["at" => time(), "response" => "cannot create runtime directory"];
                                 continue;
                             }
                             $childResult = call_cron($file, $job['timeout'] ?? $cronSchedule['timeout'], $childEnv);
@@ -362,9 +366,11 @@ if ($isCli) {
                                     "[ERR] $name (child panel #$childPanelId) - {$childResult["duration"]}s - " .
                                         $childResult["response"],
                                 );
+                                $childFailures[(string) $childPanelId] = ["at" => time(), "response" => substr((string) $childResult["response"], 0, 200)];
                             }
                         }
                     }
+                    $state[$key]["child_failures"] = $childFailures;
 
                     save_state($state);
                     $ranAny = true;
