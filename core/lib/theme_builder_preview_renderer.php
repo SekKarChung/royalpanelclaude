@@ -101,6 +101,10 @@ if (!function_exists("themeBuilderRenderPreviewPane")) {
         $data = array_replace(themeBuilderPreviewData($resolved, $audience, $viewAs), $extraData);
 
         if ($resolved === "header") {
+            if (isset($data["previewLogo"])) {
+                // The preview Twig environment renders these values directly into HTML attributes.
+                $data["site"]["logo"] = htmlspecialchars($data["previewLogo"], ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8");
+            }
             $sectionVariable = "builder_header_sections";
             $overrideVariable = "builder_header_node_overrides";
         } elseif ($resolved === "footer") {

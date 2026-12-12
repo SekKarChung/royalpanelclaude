@@ -34,17 +34,35 @@ if (!function_exists("themeBuilderBrandImageColumnsReady")) {
 
 if (!function_exists("themeBuilderBrandDraftImages")) {
     /**
-     * Pending image paths from a draft row. A null entry means "no change".
+     * Pending image paths from a draft row. Null keeps the live image. An empty path restores a version without an image.
      */
     function themeBuilderBrandDraftImages(?array $draftRow): array
     {
         $logo = $draftRow["brand_logo_draft"] ?? null;
         $favicon = $draftRow["brand_favicon_draft"] ?? null;
         return [
-            "logo" => is_string($logo) && $logo !== "" ? $logo : null,
-            "favicon" => is_string($favicon) && $favicon !== "" ? $favicon : null,
+            "logo" => is_string($logo) ? $logo : null,
+            "favicon" => is_string($favicon) ? $favicon : null,
         ];
     }
+}
+
+// The colour checksum alone stays unchanged on a logo-only upload. Keep the
+// stored checksum compatible with published settings and version history.
+function themeBuilderStyleRevision(?array $draft): string
+{
+    return hash("sha256", json_encode([
+        $draft["checksum"] ?? null,
+        themeBuilderBrandDraftImages($draft),
+    ], JSON_THROW_ON_ERROR));
+}
+
+function themeBuilderStyleChanged(array $input, ?array $draft): bool
+{
+    // Older clients only send the colour checksum.
+    return array_key_exists("expected_style_revision", $input) &&
+        (!is_string($input["expected_style_revision"]) ||
+            !hash_equals(themeBuilderStyleRevision($draft), $input["expected_style_revision"]));
 }
 
 if (!function_exists("themeBuilderBrandImagesPending")) {
@@ -82,4 +100,32 @@ if (!function_exists("themeBuilderBrandLiveImages")) {
             "favicon" => is_array($row) ? (string) ($row["favicon"] ?? "") : "",
         ];
     }
+}
+
+/** Resolve logo URLs for the two header previews, including installations without image drafts. */
+function themeBuilderHeaderPreviewLogos($conn, string $theme, string $page): array
+{
+    if ($page !== "header") {
+        return ["live" => "", "draft" => ""];
+    }
+    $live = themeBuilderBrandLiveImages($conn)["logo"];
+    $draft = $live;
+    if (themeBuilderBrandImageColumnsReady($conn)) {
+        $stmt = $conn->prepare(
+            "SELECT brand_logo_draft FROM theme_builder_theme_settings
+             WHERE theme_name = :theme AND status = 'draft' LIMIT 1"
+        );
+        $stmt->execute(["theme" => $theme]);
+        $path = $stmt->fetchColumn();
+        if (is_string($path)) {
+            $draft = $path;
+        }
+    }
+    $url = static function (string $path): string {
+        if ($path === "" || preg_match('~^https?://~i', $path)) {
+            return $path;
+        }
+        return site_url(ltrim($path, "/"));
+    };
+    return ["live" => $url($live), "draft" => $url($draft)];
 }

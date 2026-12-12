@@ -85,7 +85,14 @@ def _run_ig(job):
     )
 
 
+# Android/phone scraping is turned off. Keep this False so the adb/Chrome path
+# never runs, even if SCRAPER_ANDROID_SERIAL is set in the environment.
+ANDROID_SCRAPER_ENABLED = False
+
+
 def _run_android(platform, job):
+    if not ANDROID_SCRAPER_ENABLED:
+        return None
     serial = os.environ.get("SCRAPER_ANDROID_SERIAL", "").strip()
     if not serial or not re.fullmatch(r"[A-Za-z0-9_.:-]+", serial):
         return None

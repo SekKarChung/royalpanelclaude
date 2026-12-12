@@ -196,14 +196,21 @@ function fixtureRemoveDir(string $target): void
         new RecursiveDirectoryIterator($target, FilesystemIterator::SKIP_DOTS),
         RecursiveIteratorIterator::CHILD_FIRST,
     );
-    foreach ($entries as $entry) {
-        if ($entry->isDir()) {
-            rmdir($entry->getPathname());
-        } else {
-            unlink($entry->getPathname());
+    // On Windows, a recently served file can stay locked briefly. Never
+    // continue with a partly removed fixture when the lock persists.
+    $remove = static function (string $path, bool $directory): void {
+        for ($attempt = 0; $attempt < 6; $attempt++) {
+            if ($directory ? @rmdir($path) : @unlink($path)) return;
+            clearstatcache(true, $path);
+            if (!file_exists($path)) return;
+            usleep(50000);
         }
+        throw new RuntimeException("Unable to remove fixture path: " . $path);
+    };
+    foreach ($entries as $entry) {
+        $remove($entry->getPathname(), $entry->isDir() && !$entry->isLink());
     }
-    rmdir($target);
+    $remove($target, true);
 }
 
 function fixtureLayout(string $marker, string $page, string $sectionKey = "page-main"): string

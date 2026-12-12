@@ -111,6 +111,7 @@ if (!$builderPreviewSnapshotStatus) {
     ];
 }
 $bootstrap = [
+    "accountId" => (int) ($user["client_id"] ?? 0),
     "siteUrl" => site_url(),
     "csrf" => $_SESSION["csrf_token"] ?? "",
     "csrfRefreshUrl" => site_url(
@@ -215,8 +216,6 @@ try {
 </script>
 
 <?php
-  // Designer v2 (Phase 1 redesign) is opt-in with ?designer=new. The current
-  // builder stays the default for every other request.
   // Designer v2 is the default (plan step 6.6). ?designer=classic opens the previous builder.
   $designerV2 = ($_GET["designer"] ?? "new") !== "classic";
   $guidedWorkspace = $designerV2
@@ -250,23 +249,35 @@ try {
 <?php if ($designerV2): ?>
   <section class="bld-home" id="bldStudioHome" aria-labelledby="bldHomeTitle"<?= isset($_GET["page"]) ? " hidden" : "" ?>>
     <div class="bld-home__inner">
-      <h1 class="bld-home__title" id="bldHomeTitle" data-i18n="designer.home.title">Website designer</h1>
-      <p class="bld-home__lead">Pick one task. Nothing goes live until you publish.</p>
+<?php if ($builderEasyStudio): ?>
+      <header class="bld-home__header">
+        <div>
+          <a class="bld-home__back" href="<?= htmlspecialchars($urlBack, ENT_QUOTES) ?>"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Themes</a>
+          <span class="bld-home__theme"><?= $builderThemeEsc ?></span>
+<?php endif; ?>
+      <h1 class="bld-home__title" tabindex="-1" id="bldHomeTitle" data-i18n="designer.home.title">Website designer</h1>
+<?php if ($builderEasyStudio): ?>
+        </div>
+        <button type="button" class="tb-btn tb-btn--primary" id="bldHomeContinue">Open editor <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+      </header>
+<?php else: ?>
+      <p class="bld-home__lead">Pick a task to start editing your website.</p>
+<?php endif; ?>
       <div class="bld-wizard" id="bldWizard" role="region" aria-label="Setup guide" hidden>
         <div class="bld-wizard__step" data-wizard-step="1">
-          <h2 class="bld-wizard__title">Welcome. Let&rsquo;s set your look.</h2>
-          <p class="bld-wizard__copy">Step 1 of 3. Pick a starting look. You can change it later, and nothing goes live until you publish.</p>
+          <h2 class="bld-wizard__title">Choose a starting look</h2>
+          <p class="bld-wizard__copy">Step 1 of 3. Select a palette to save it privately. You can change it any time.</p>
           <div class="bld-home__kit-grid">
-            <button type="button" class="bld-home__kit" data-kit="gold"><span class="bld-home__kit-swatch" style="background:#ffd700"></span><strong>Gold dark</strong></button>
-            <button type="button" class="bld-home__kit" data-kit="clean"><span class="bld-home__kit-swatch" style="background:#2563eb"></span><strong>Clean white</strong></button>
-            <button type="button" class="bld-home__kit" data-kit="ocean"><span class="bld-home__kit-swatch" style="background:#06b6d4"></span><strong>Ocean</strong></button>
-            <button type="button" class="bld-home__kit" data-kit="emerald"><span class="bld-home__kit-swatch" style="background:#10b981"></span><strong>Emerald</strong></button>
+            <button type="button" class="bld-home__kit" data-kit="gold"><span class="bld-home__kit-swatch" aria-hidden="true" style="background:#ffd700"></span><strong>Gold dark</strong></button>
+            <button type="button" class="bld-home__kit" data-kit="clean"><span class="bld-home__kit-swatch" aria-hidden="true" style="background:#2563eb"></span><strong>Clean white</strong></button>
+            <button type="button" class="bld-home__kit" data-kit="ocean"><span class="bld-home__kit-swatch" aria-hidden="true" style="background:#06b6d4"></span><strong>Ocean</strong></button>
+            <button type="button" class="bld-home__kit" data-kit="emerald"><span class="bld-home__kit-swatch" aria-hidden="true" style="background:#10b981"></span><strong>Emerald</strong></button>
           </div>
           <div class="bld-wizard__actions"><button type="button" class="tb-btn tb-btn--primary" data-wizard-next>Next</button><button type="button" class="tb-btn" data-wizard-skip>Skip for now</button></div>
         </div>
         <div class="bld-wizard__step" data-wizard-step="2" hidden>
           <h2 class="bld-wizard__title">Check it on a phone</h2>
-          <p class="bld-wizard__copy">Step 2 of 3. Most customers visit on a phone, so look at the phone view before you publish.</p>
+          <p class="bld-wizard__copy">Step 2 of 3. Preview your saved draft on a phone before publishing.</p>
           <div class="bld-wizard__actions"><button type="button" class="tb-btn" data-goal="phone">Open phone preview</button><button type="button" class="tb-btn tb-btn--primary" data-wizard-next>Next</button></div>
         </div>
         <div class="bld-wizard__step" data-wizard-step="3" hidden>
@@ -275,6 +286,9 @@ try {
           <div class="bld-wizard__actions"><button type="button" class="tb-btn tb-btn--primary" data-goal="publish">Publish now</button><button type="button" class="tb-btn" data-wizard-finish>Look around first</button></div>
         </div>
       </div>
+<?php if ($builderEasyStudio): ?>
+      <div class="bld-home__main">
+<?php endif; ?>
       <form class="bld-home__search" id="bldHomeSearchForm" role="search">
         <label for="bldHomeSearch" class="bld-home__search-label" data-i18n="designer.home.searchLabel">Search for what you want to do</label>
         <input type="search" id="bldHomeSearch" class="bld-home__search-input" placeholder="For example: change my logo, publish, phone, undo" data-i18n-placeholder="designer.home.searchPlaceholder" autocomplete="off" aria-describedby="bldHomeSearchHint">
@@ -288,6 +302,21 @@ try {
 <?php endif; ?>
         <p class="bld-home__search-hint" id="bldHomeSearchHint" aria-live="polite"></p>
       </form>
+      <h2 class="bld-home__subtitle" data-i18n="designer.home.question">What would you like to do?</h2>
+      <div class="bld-home__grid">
+        <button type="button" class="bld-home__card" data-goal="look"><i class="fa-solid fa-palette" aria-hidden="true"></i><strong data-i18n="designer.card.look">Change my colours and logo</strong><small>One change updates the whole site</small></button>
+        <button type="button" class="bld-home__card" data-goal="pages"><i class="fa-solid fa-file-pen" aria-hidden="true"></i><strong data-i18n="designer.card.pages">Edit a page</strong><small>Change words, pictures and sections</small></button>
+        <button type="button" class="bld-home__card" data-goal="add"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i><strong data-i18n="designer.card.add">Add an announcement or section</strong><small>Banners, pricing, FAQ and more</small></button>
+        <button type="button" class="bld-home__card" data-goal="phone"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i><strong data-i18n="designer.card.phone">See it on my phone</strong><small>Scan a code with your camera</small></button>
+        <button type="button" class="bld-home__card" data-goal="makeover"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><strong data-i18n="designer.card.makeover">Start from a ready-made page</strong><small>Answer 4 quick questions</small></button>
+        <button type="button" class="bld-home__card" data-goal="history"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><strong data-i18n="designer.card.history">Go back to an earlier version</strong><small>Restore a version you published</small></button>
+        <button type="button" class="bld-home__card" data-goal="help"><i class="fa-regular fa-circle-question" aria-hidden="true"></i><strong data-i18n="designer.card.help">Get help</strong></button>
+        <button type="button" class="bld-home__card" data-goal="pro"><i class="fa-solid fa-sliders" aria-hidden="true"></i><strong data-i18n="designer.card.pro">Pro tools (optional)</strong></button>
+      </div>
+<?php if ($builderEasyStudio): ?>
+      </div>
+      <aside class="bld-home__sidebar" aria-label="Website status and setup">
+<?php endif; ?>
       <div class="bld-home__status" id="bldHomeStatus" data-state="live" role="status">
         <span class="bld-home__dot" aria-hidden="true"></span>
         <span class="bld-home__status-text" id="bldHomeStatusText">Checking your website&hellip;</span>
@@ -303,10 +332,10 @@ try {
       <div class="bld-home__kits">
         <div class="bld-home__next-label">Start with a look <small>Saved as private changes. Nothing goes live until you publish.</small></div>
         <div class="bld-home__kit-grid">
-          <button type="button" class="bld-home__kit" data-kit="gold"><span class="bld-home__kit-swatch" style="background:#ffd700"></span><strong>Gold dark</strong><small>Bold, for sales pages</small></button>
-          <button type="button" class="bld-home__kit" data-kit="clean"><span class="bld-home__kit-swatch" style="background:#2563eb"></span><strong>Clean white</strong><small>Light and trustworthy</small></button>
-          <button type="button" class="bld-home__kit" data-kit="ocean"><span class="bld-home__kit-swatch" style="background:#06b6d4"></span><strong>Ocean</strong><small>Cool and modern</small></button>
-          <button type="button" class="bld-home__kit" data-kit="emerald"><span class="bld-home__kit-swatch" style="background:#10b981"></span><strong>Emerald</strong><small>Fresh and friendly</small></button>
+          <button type="button" class="bld-home__kit" data-kit="gold"><span class="bld-home__kit-swatch" aria-hidden="true" style="background:#ffd700"></span><strong>Gold dark</strong><small>Bold, for sales pages</small></button>
+          <button type="button" class="bld-home__kit" data-kit="clean"><span class="bld-home__kit-swatch" aria-hidden="true" style="background:#2563eb"></span><strong>Clean white</strong><small>Light and trustworthy</small></button>
+          <button type="button" class="bld-home__kit" data-kit="ocean"><span class="bld-home__kit-swatch" aria-hidden="true" style="background:#06b6d4"></span><strong>Ocean</strong><small>Cool and modern</small></button>
+          <button type="button" class="bld-home__kit" data-kit="emerald"><span class="bld-home__kit-swatch" aria-hidden="true" style="background:#10b981"></span><strong>Emerald</strong><small>Fresh and friendly</small></button>
         </div>
       </div>
       <div class="bld-home__setup">
@@ -328,17 +357,9 @@ try {
         <div class="bld-home__next-label">Recent publishes</div>
         <ul class="bld-home__activity-list" id="bldHomeActivity" aria-label="Recent publishes"><li>Loading&hellip;</li></ul>
       </div>
-      <h2 class="bld-home__subtitle" data-i18n="designer.home.question">What would you like to do?</h2>
-      <div class="bld-home__grid">
-        <button type="button" class="bld-home__card" data-goal="look"><i class="fa-solid fa-palette" aria-hidden="true"></i><strong data-i18n="designer.card.look">Change my colours and logo</strong><small>One change updates the whole site</small></button>
-        <button type="button" class="bld-home__card" data-goal="pages"><i class="fa-solid fa-file-pen" aria-hidden="true"></i><strong data-i18n="designer.card.pages">Edit a page</strong><small>Change words, pictures and sections</small></button>
-        <button type="button" class="bld-home__card" data-goal="add"><i class="fa-solid fa-bullhorn" aria-hidden="true"></i><strong data-i18n="designer.card.add">Add an announcement or section</strong><small>Banners, pricing, FAQ and more</small></button>
-        <button type="button" class="bld-home__card" data-goal="phone"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i><strong data-i18n="designer.card.phone">See it on my phone</strong><small>Scan a code with your camera</small></button>
-        <button type="button" class="bld-home__card" data-goal="makeover"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><strong data-i18n="designer.card.makeover">Start from a ready-made page</strong><small>Answer 4 quick questions</small></button>
-        <button type="button" class="bld-home__card" data-goal="history"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><strong data-i18n="designer.card.history">Go back to an earlier version</strong><small>Restore a version you published</small></button>
-        <button type="button" class="bld-home__card" data-goal="help"><i class="fa-regular fa-circle-question" aria-hidden="true"></i><strong data-i18n="designer.card.help">Get help</strong></button>
-        <button type="button" class="bld-home__card" data-goal="pro"><i class="fa-solid fa-sliders" aria-hidden="true"></i><strong data-i18n="designer.card.pro">Pro tools (optional)</strong></button>
-      </div>
+<?php if ($builderEasyStudio): ?>
+      </aside>
+<?php endif; ?>
     </div>
   </section>
 <?php endif; ?>
@@ -536,6 +557,9 @@ try {
       <button type="button" class="rail-btn" data-rail-tab="brand" title="Colours and branding for the whole site">
         <i class="fa-solid fa-palette" aria-hidden="true"></i><span>Site style</span>
       </button>
+<?php if ($builderEasyStudio): ?>
+      <button type="button" class="rail-btn" id="bldPhoneEdit" aria-label="Edit selection"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>Edit</span></button>
+<?php endif; ?>
       <button type="button" class="rail-btn" data-rail-tab="layers" title="Page structure: see every part of the page (Pro tool)">
         <i class="fa-solid fa-layer-group" aria-hidden="true"></i><span>Structure</span><em class="rail-pro-tag" title="Pro tool" aria-label="Pro tool"><i class="fa-solid fa-lock" aria-hidden="true"></i></em>
       </button>
@@ -631,6 +655,7 @@ try {
 <?php endif; ?>
         <nav id="bldPageList" class="panel-scroll bld-page-list" aria-label="Choose a website page"></nav>
         <p id="bldPageSearchEmpty" class="bld-page-empty" role="status" hidden>No pages match your search.</p>
+        <button type="button" id="bldResetPageFilters" class="tb-btn bld-page-reset" hidden>Show all pages</button>
 <?php if ($guidedWorkspace): ?>
         <section class="bld-simple-outline" aria-labelledby="bldOutlinePage">
           <h4 id="bldOutlinePage">On this page</h4>
@@ -793,7 +818,7 @@ try {
   <div class="bld-color-drawer" id="bldColorDrawer" aria-label="Brand and colours">
     <div class="bld-color-drawer__head">
       <span class="bld-color-drawer__title">Site style<small class="bld-easy-subtitle">Applies across your whole website</small></span>
-      <button type="button" id="bldColorDrawerClose" class="tb-iconbtn" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+      <button type="button" id="bldColorDrawerClose" class="tb-iconbtn" aria-label="Close site style"><i class="fa-solid fa-xmark"></i></button>
     </div>
     <div class="bld-color-drawer__body">
       <?php if ($guidedWorkspace): ?>
@@ -806,24 +831,28 @@ try {
     <p class="bld-drawer-note">Pick a ready-made look, or set your own colours below. The preview shows changes before anything is saved.</p>
 <?php if ($designerV2): ?>
       <div class="bld-easy-heading bld-easy-heading--tune">Fine-tune the colours</div>
-      <div class="bld-look-simple" aria-label="Look in three questions">
-        <div class="bld-look-q"><span class="bld-look-q__num">1</span> Light or dark background?</div>
+      <div class="bld-look-simple" role="group" aria-label="Palette controls">
+        <span class="bld-look-q">Page background</span>
         <div class="bld-look-bg" role="group" aria-label="Background">
           <button type="button" class="bld-look-choice" data-look-bg="light" aria-pressed="false">Light</button>
           <button type="button" class="bld-look-choice" data-look-bg="dark" aria-pressed="false">Dark</button>
         </div>
-        <div class="bld-look-q"><span class="bld-look-q__num">2</span> Main colour</div>
-        <input type="color" class="bld-look-input" id="bldLookMain" value="#ffd700" aria-label="Main colour">
-        <div class="bld-look-q"><span class="bld-look-q__num">3</span> Accent colour</div>
-        <input type="color" class="bld-look-input" id="bldLookAccent" value="#10b981" aria-label="Accent colour">
-        <button type="button" class="tb-btn bld-look-fix" id="bldLookFix">Fix text readability for me</button>
+        <label class="bld-look-swatch" for="bldLookMain">
+          <span>Main colour</span>
+          <input type="color" class="bld-look-input" id="bldLookMain" value="#ffd700">
+        </label>
+        <label class="bld-look-swatch" for="bldLookAccent">
+          <span>Accent colour</span>
+          <input type="color" class="bld-look-input" id="bldLookAccent" value="#10b981">
+        </label>
+        <button type="button" class="tb-btn bld-look-fix" id="bldLookFix">Improve text contrast</button>
       </div>
 <?php endif; ?>
       <div class="bld-easy-heading bld-easy-heading--presets">Pick a ready-made look</div>
       <div class="bld-color-presets" id="bldColorPresets" role="group" aria-label="Colour presets"></div>
 <?php if ($designerV2): ?>
       <details class="bld-look-advanced">
-        <summary>More options: set each colour</summary>
+        <summary>Individual colours</summary>
 <?php endif; ?>
       <label class="bld-color-row"><span>Main colour<small>Buttons and highlights</small></span><input type="color" id="cssPrimary"   value="#ffd700" data-color-var="--smm-primary"></label>
       <label class="bld-color-row"><span>Dark bands<small>Header and footer sections</small></span><input type="color" id="cssSecondary" value="#1a1a2e" data-color-var="--smm-secondary"></label>
@@ -860,12 +889,12 @@ try {
           <div class="bld-brand-upload">
             <img id="bldLogoPreview" alt="Current logo" hidden>
             <label class="tb-btn" for="bldLogoInput"><i class="fa-solid fa-upload" aria-hidden="true"></i> Upload logo</label>
-            <input type="file" id="bldLogoInput" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+            <input type="file" id="bldLogoInput" accept="image/png,image/jpeg,image/gif,image/webp" class="sr-only">
           </div>
           <div class="bld-brand-upload">
             <img id="bldFaviconPreview" alt="Current favicon" hidden>
             <label class="tb-btn" for="bldFaviconInput"><i class="fa-solid fa-upload" aria-hidden="true"></i> Favicon</label>
-            <input type="file" id="bldFaviconInput" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+            <input type="file" id="bldFaviconInput" accept="image/png,image/jpeg,image/gif,image/webp" class="sr-only">
           </div>
         </div>
 <?php if ($builderEasyStudio): ?>
@@ -881,7 +910,7 @@ try {
       <div class="bld-color-drawer__actions">
         <button type="button" id="bldColorCancel" class="tb-btn">Cancel</button>
         <button type="button" id="bldColorApply" class="tb-btn">Save colours (private)</button>
-        <button type="button" id="bldColorRevert" class="tb-btn">Discard colour changes</button>
+        <button type="button" id="bldColorRevert" class="tb-btn" hidden>Discard colour changes</button>
         <button type="button" id="bldColorPublish" class="tb-btn tb-btn--primary">Make colours live</button>
 <?php if ($guidedWorkspace): ?>
         <button type="button" id="bldReviewSiteStyle" class="tb-btn tb-btn--primary" disabled>Review saved changes</button>
@@ -979,7 +1008,7 @@ try {
   <div class="bld-modal__card bld-modal__card--history">
     <div class="bld-modal__eye">Restore</div>
     <h2 class="bld-modal__title" id="bldHistoryTitle">Restore points</h2>
-    <p class="bld-note">These are versions of this page that were put live before. Restoring brings one back as your private draft - the live site only changes when you publish.</p>
+    <p class="bld-note">Compare published designs with your saved draft. Restoring keeps changes private until you publish.</p>
     <div class="bld-history-activity" id="bldHistoryActivity" hidden></div>
     <div class="bld-modal__body bld-history-body" id="bldHistoryBody">
       <p class="bld-note bld-note--center">Loading restore points&hellip;</p>
@@ -1017,7 +1046,7 @@ try {
       <div class="bld-golive-checks" id="bldGoLiveChecks" aria-live="polite" hidden></div>
       <div class="bld-golive-compare" id="bldGoLiveCompare" hidden>
         <div class="bld-golive-compare__head">
-          <span class="bld-golive-compare__title"><i class="fa-regular fa-images" aria-hidden="true"></i> Before / after preview</span>
+          <span class="bld-golive-compare__title"><i class="fa-regular fa-images" aria-hidden="true"></i> <span id="bldCompareTitle">Before / after preview</span></span>
           <div class="bld-golive-compare__devices" role="group" aria-label="Preview device">
             <button type="button" class="is-active" data-cmp-device="desktop" aria-pressed="true">Desktop</button>
             <button type="button" data-cmp-device="phone" aria-pressed="false">Phone</button>
@@ -1025,15 +1054,16 @@ try {
         </div>
         <div class="bld-golive-compare__grid" id="bldGoLiveCompareGrid">
           <figure>
-            <figcaption><span class="dot dot--live"></span> Live now</figcaption>
+            <figcaption><span class="dot dot--live"></span> <span id="bldGoLiveLiveLabel">Live now</span></figcaption>
             <div class="bld-golive-frame"><iframe id="bldGoLiveFrameLive" title="How this page looks live right now" tabindex="-1"></iframe></div>
           </figure>
           <figure>
-            <figcaption><span class="dot dot--draft"></span> After you publish</figcaption>
+            <figcaption><span class="dot dot--draft"></span> <span id="bldGoLiveDraftLabel">After you publish</span></figcaption>
             <div class="bld-golive-frame"><iframe id="bldGoLiveFrameDraft" title="How this page will look after publishing" tabindex="-1"></iframe></div>
           </figure>
         </div>
         <p class="bld-golive-compare__hint" id="bldGoLiveCompareHint">Loading the before / after preview&hellip;</p>
+        <button type="button" id="bldGoLiveCompareRetry" class="tb-btn" hidden>Refresh review</button>
       </div>
     </div>
     <div class="bld-modal__actions bld-golive-actions">
@@ -1048,7 +1078,7 @@ try {
 <div class="bld-modal" id="bldFirstLiveModal" role="dialog" aria-modal="true" aria-labelledby="bldFirstLiveTitle" aria-hidden="true">
   <div class="bld-modal__card bld-modal__card--sm">
     <div class="bld-modal__eye">Congratulations</div>
-    <h2 class="bld-modal__title" id="bldFirstLiveTitle">Your page is live</h2>
+    <h2 class="bld-modal__title" id="bldFirstLiveTitle">Your selected changes are live</h2>
     <p class="bld-note">Visitors can see your changes now. Take a look, or share the link with the world.</p>
     <div class="bld-modal__actions">
       <button type="button" class="tb-btn" id="bldFirstLiveCopy"><i class="fa-regular fa-copy" aria-hidden="true"></i> Copy link</button>
@@ -1422,18 +1452,18 @@ try {
 <!-- Too-small viewport gate -->
 <div class="bld-too-small" role="alertdialog" aria-modal="true" aria-labelledby="tsTitle" aria-describedby="tsBody">
   <div class="bld-too-small__inner">
-    <div class="bld-too-small__eye"> -  Builder requires a wider canvas  - </div>
+    <div class="bld-too-small__eye"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Mobile preview</div>
     <h1 class="bld-too-small__title" id="tsTitle">A larger screen is needed.</h1>
     <p class="bld-too-small__body" id="tsBody">
-      Editing needs at least <strong>640&nbsp;px</strong> of width. You can still review
-      your saved draft of <em><?= $builderThemeEsc ?></em> on this device, exactly as
-      visitors will see it after you go live.
+      Editing needs at least <strong>640&nbsp;px</strong> of width. You can review the saved <strong><?= $builderThemeEsc ?></strong> draft in a new tab on this device.
     </p>
     <button type="button" class="tb-btn tb-btn--primary" id="tsReviewButton"><i class="fa-regular fa-eye" aria-hidden="true"></i> Review on this device</button>
+    <p id="tsReviewStatus" role="status"></p>
   </div>
 </div>
 <script>
 (function () {
+  if (document.body.classList.contains("bld-easy")) return;
   var viewport = window.matchMedia("(max-width: 639px)");
   var reviewButton = document.getElementById("tsReviewButton");
   var smallScreenGate = document.querySelector(".bld-too-small");

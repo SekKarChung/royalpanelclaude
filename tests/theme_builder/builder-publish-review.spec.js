@@ -162,6 +162,8 @@ async function installFixtures(page, options) {
     if (options.brandChecksum) {
       body.brand_draft_checksum = state.settings.checksum;
     }
+    body.style_revision = options.comparedStyleRevision;
+    body.can_publish = options.canPublish;
     state.comparedChecksum = body.draft_checksum || null;
     await route.fulfill({
       status: 200,
@@ -179,6 +181,7 @@ async function installFixtures(page, options) {
         color_vars: {},
         branding: { logo: "", favicon: "" },
         source: "theme-settings",
+        style_revision: options.styleRevision,
         checksum: state.settings.checksum,
         status: state.settings.status,
         updated_at: null,
@@ -388,6 +391,33 @@ test.describe.serial("Go-live review and publish batch (audit Step 28)", () => {
     expect(state.publishes).toHaveLength(0);
   });
 
+  test("selecting a single page leaves other pages and style private", async ({ page }) => {
+    const state = await installFixtures(page, {
+      pages: { dashboard: { publishedChecksum: "old" }, services: { publishedChecksum: "older" } },
+      brandChecksum: "brand-1",
+    });
+    await openBuilder(page);
+    await openReview(page);
+    const compare = page.waitForRequest(req => req.url().includes("/compare-pages?") && req.url().includes("style=live"));
+    await page.getByRole("button", { name: "This page only" }).click();
+    await compare;
+    const confirm = page.locator("#bldGoLiveConfirm");
+    const dashboard = page.locator('#bldGoLiveList input[value="dashboard"]');
+    await expect(page.locator("#bldGoLiveList input:checked")).toHaveCount(1);
+    await dashboard.uncheck();
+    await expect(confirm).toBeDisabled();
+    await dashboard.check();
+    await expect(confirm).toHaveText("Publish 1 item");
+    await confirm.click();
+    await expect.poll(() => state.publishes.map(entry => entry.slug)).toEqual(["dashboard"]);
+    await expect(page.locator("body")).not.toHaveClass(/builder-is-busy/);
+    expect(state.publishes).toHaveLength(1);
+    expect(state.settingsPublishes).toHaveLength(0);
+    if (await page.locator("#bldFirstLiveClose").isVisible()) await page.locator("#bldFirstLiveClose").click();
+    await openReview(page);
+    await expect(page.locator("#bldGoLiveList input:checked")).toHaveCount(2);
+  });
+
   test("editing after review open never publishes an outdated manifest", async ({
     page,
   }) => {
@@ -573,6 +603,26 @@ test.describe.serial("Go-live review and publish batch (audit Step 28)", () => {
     });
   });
 
+  test("a logo-only change invalidates review even when the palette is unchanged", async ({ page }) => {
+    const state = await installFixtures(page, {
+      brandChecksum: "same-colours", styleRevision: "reviewed", comparedStyleRevision: "changed",
+    });
+    await openBuilder(page);
+    await openReview(page);
+    await expect(page.locator("#bldGoLiveCompareRetry")).toBeVisible();
+    await expect(page.locator("#bldGoLiveConfirm")).toBeDisabled();
+    expect(state.settingsPublishes).toHaveLength(0);
+  });
+
+  test("a designer can compare a draft without being offered a publish action", async ({ page }) => {
+    await installFixtures(page, { brandChecksum: "brand-draft", canPublish: false });
+    await openBuilder(page);
+    await openReview(page);
+    await expect(page.locator("#bldGoLiveCompareHint")).toContainText("Ask the site owner");
+    await expect(page.locator("#bldGoLiveDraftLabel")).toContainText("Signed-in");
+    await expect(page.locator("#bldGoLiveConfirm")).toBeDisabled();
+  });
+
   test("a failed brand publish reports honestly and keeps the badge", async ({
     page,
   }) => {
@@ -617,9 +667,41 @@ test.describe.serial("Go-live review and publish batch (audit Step 28)", () => {
     await expect(page.locator("#bldGoLiveCompareHint")).toContainText(
       "could not be loaded",
     );
-    await expect(
-      page.locator("#toastWrap").getByRole("button", { name: "Retry" }),
-    ).toBeVisible();
+    const retry = page.getByRole("button", { name: "Refresh review" });
+    await expect(retry).toBeVisible();
+    // Let the fixture serve a valid comparison on the next request.
+    await page.route(/\/builder\/compare-pages\?page=/, route => route.fulfill({
+      json: { success: true, live: { html: "Live" }, draft: { html: "Draft" },
+        draft_checksum: "checksum-dashboard-1" },
+    }));
+    await retry.click();
+    await expect(page.locator("#bldGoLiveConfirm")).toBeEnabled();
+  });
+
+  test("a changed comparison stays blocked until refreshed", async ({ page }) => {
+    const state = await installFixtures(page, { pages: { dashboard: { publishedChecksum: "previous" } } });
+    await openBuilder(page);
+    await page.route(/\/builder\/compare-pages\?page=/, route => route.fulfill({
+      json: { success: true, live: {}, draft: {}, draft_checksum: "concurrent-edit" },
+    }));
+    await openReview(page);
+    await expect(page.locator("#bldGoLiveCompareRetry")).toBeVisible();
+    await expect(page.locator("#bldGoLiveConfirm")).toBeDisabled();
+    expect(state.publishes).toHaveLength(0);
+  });
+
+  test("a changed draft on another reviewed page is never submitted", async ({ page }) => {
+    const state = await installFixtures(page, { pages: {
+      dashboard: { publishedChecksum: "previous" }, services: { publishedChecksum: "previous" },
+    } });
+    await openBuilder(page);
+    await openReview(page);
+    const confirm = page.locator("#bldGoLiveConfirm");
+    await expect(confirm).toBeEnabled();
+    state.pages.services.draftChecksum = "concurrent-services-edit";
+    await confirm.click();
+    await expect(page.locator("#toastWrap")).toContainText("did not go live");
+    expect(state.publishes.map(entry => entry.slug)).toEqual(["dashboard"]);
   });
 
   test("mutation controls stay locked for the whole batch", async ({
@@ -735,7 +817,7 @@ test.describe.serial("Go-live review and publish batch (audit Step 28)", () => {
     await openReview(page);
     await expect(page.locator("#bldGoLiveList")).toContainText("Shared header");
     await expect(page.locator("#bldGoLiveList")).toContainText("Page layout:");
-    await expect(page.locator("#bldGoLiveList input[type='checkbox']")).toHaveCount(0);
+    await expect(page.locator("#bldGoLiveList input[type='checkbox']:checked")).toHaveCount(2);
     await expect(page.locator("#bldGoLiveList")).toContainText("Items publish one at a time");
     await page.locator("#bldGoLiveCancel").click();
   });

@@ -86,6 +86,55 @@ test.describe("Perfect Easy Studio", () => {
     await page.locator("#bldColorCancel").click();
   });
 
+  test("site style restores private images and keeps preset controls in sync", async ({ page }) => {
+    await page.route("**/builder/theme-settings-load", route => route.fulfill({ json: {
+      success: true, status: "draft", checksum: "a".repeat(64), has_unpublished_changes: true,
+      color_vars: {}, branding: { logo: "live.png", favicon: "icon.png" },
+      branding_draft: { logo: "private.png", favicon: null },
+    } }));
+    await open(page, BASE + "?page=header");
+    const headerLogo = page.frameLocator("iframe.gjs-frame")
+      .locator('[data-bld-node="header.logo"] img, [data-bld-node="header.public-logo"] img').first();
+    await expect(headerLogo).toHaveAttribute("src", /private\.png$/);
+    await page.locator('[data-rail-tab="brand"]').click();
+    await expect(page.locator("#bldLogoPreview")).toHaveAttribute("src", /private\.png$/);
+    await expect(page.locator("#bldFaviconPreview")).toHaveAttribute("src", /icon\.png$/);
+    const ocean = page.locator('[data-preset="ocean"]');
+    await ocean.click();
+    await expect(ocean).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#bldLookMain")).toHaveValue("#06b6d4");
+    await expect(page.locator("#bldLookAccent")).toHaveValue("#8b5cf6");
+    await page.locator(".bld-look-advanced summary").click();
+    await page.locator("#cssPrimary").fill("#123456");
+    await expect(page.locator("#bldLookMain")).toHaveValue("#123456");
+    await expect(ocean).toHaveAttribute("aria-pressed", "false");
+    await page.locator("#cssBg").fill("#ffffff");
+    await page.locator("#cssSurface").fill("#ffffff");
+    await page.locator("#cssText").fill("#eeeeee");
+    await page.locator("#bldLookFix").click();
+    await expect(page.locator("#bldColorReadability")).toContainText("Text contrast passes");
+    await expect(page.locator("#cssText")).toHaveValue("#000000");
+  });
+
+  test("a published-only site style can start a new draft without a conflict", async ({ page }) => {
+    await page.route("**/builder/theme-settings-load", route => route.fulfill({ json: {
+      success: true, status: "published", checksum: "b".repeat(64), color_vars: {},
+      has_unpublished_changes: false,
+    } }));
+    await page.route("**/builder/pages-status**", route => route.fulfill({ json: { success: true, pages: {} } }));
+    let saved;
+    await page.route("**/builder/theme-settings-save", route => {
+      saved = route.request().postDataJSON();
+      return route.fulfill({ json: { success: true, draft_checksum: "c".repeat(64), has_unpublished_changes: false } });
+    });
+    await open(page);
+    await page.locator('[data-rail-tab="brand"]').click();
+    await page.locator("#bldColorApply").click();
+    await expect(page.locator("#bldColorDrawer")).toBeHidden();
+    expect(saved.expected_checksum).toBeNull();
+    await expect(page.locator("#tbPublishCount")).toBeHidden();
+  });
+
   test("the toolbar never overflows at supported widths", async ({ page }) => {
     await mockSaves(page);
     await open(page);
@@ -105,6 +154,112 @@ test.describe("Perfect Easy Studio", () => {
       expect(metrics.foot, "footer at " + width).toBeLessThanOrEqual(1);
       expect(metrics.doc, "document at " + width).toBeLessThanOrEqual(1);
     }
+  });
+
+  test("home palette saves privately and updates the next step without leaving home", async ({ page }) => {
+    const saves = [];
+    await page.route("**/builder/pages-status**", route => route.fulfill({ json: { success: true, pages: {} } }));
+    await page.route("**/builder/theme-settings-load", route => route.fulfill({ json: {
+      success: true, status: null, color_vars: {}, style_revision: "first",
+    } }));
+    await page.route("**/builder/theme-settings-save", route => {
+      saves.push(route.request().postDataJSON());
+      return route.fulfill({ json: {
+        success: true, draft_checksum: "b".repeat(64), style_revision: "second", has_unpublished_changes: true,
+      } });
+    });
+    await open(page, BASE);
+    const kit = page.locator("#bldWizard [data-kit=ocean]");
+    await kit.click();
+    await expect(kit).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("#bldHomeStatus")).toHaveAttribute("data-state", "draft");
+    await expect(page.locator("#bldHomeStatusText")).toContainText("Saved privately");
+    await expect(page.locator("#bldHomeNextBtn")).toHaveAttribute("data-goal", "publish");
+    expect(saves).toHaveLength(1);
+    expect(saves[0].expected_style_revision).toBe("first");
+    expect(saves[0].color_vars["--smm-primary"]).toBe("#06b6d4");
+    for (const width of [1440, 1024, 900, 720, 640]) {
+      await page.setViewportSize({ width, height: 820 });
+      const overflow = await page.locator("#bldStudioHome").evaluate(node => node.scrollWidth - node.clientWidth);
+      expect(overflow, "home overflow at " + width).toBeLessThanOrEqual(1);
+    }
+    await page.locator("#bldHomeContinue").click();
+    await expect(page.locator("#bldStudioHome")).toBeHidden();
+    await expect(page.locator("#bldEasyPageButton")).toBeFocused();
+  });
+
+  test("site style survives closing and switching pages until explicitly cancelled", async ({ page }) => {
+    await page.route("**/builder/theme-settings-load", route => route.fulfill({ json: {
+      success: true, status: null, color_vars: {}, has_unpublished_changes: false,
+    } }));
+    await open(page);
+    const style = page.locator('[data-rail-tab="brand"]');
+    await style.click();
+    await expect(page.locator("#bldColorRevert")).toBeHidden();
+    await page.locator('[data-preset="ocean"]').click();
+    await page.locator('[data-pair="elegant"]').click();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#bldColorDrawer")).toBeHidden();
+    await page.locator("#bldEasyPageButton").click();
+    await page.locator('#bldPageList [data-page="orders"]').click();
+    await expect(page.locator("#bldEasyPageName")).toHaveText("Orders");
+    await expect(page.locator("#bldSaveSummary")).toHaveText("Site style not saved yet");
+    await style.click();
+    await expect(page.locator("#bldLookMain")).toHaveValue("#06b6d4");
+    await expect(page.locator('[data-pair="elegant"]')).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#bldColorCancel").click();
+    await expect(page.locator("#bldSaveSummary")).not.toHaveText("Site style not saved yet");
+    await style.click();
+    await expect(page.locator("#bldLookMain")).toHaveValue("#ffd700");
+    await expect(page.locator('[data-pair="elegant"]')).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("discarding site style requires confirmation and sends the reviewed revision", async ({ page }) => {
+    const checksum = "a".repeat(64);
+    const requests = [];
+    await page.route("**/builder/theme-settings-load", route => route.fulfill({ json: {
+      success: true, status: "draft", checksum, style_revision: "saved", has_unpublished_changes: true,
+      color_vars: { "--smm-primary": "#123456" },
+    } }));
+    await page.route("**/builder/theme-settings-revert", route => {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({ json: { success: true, data: { color_vars: {} }, style_revision: "reset" } });
+    });
+    await open(page);
+    await page.locator('[data-rail-tab="brand"]').click();
+    const discard = page.locator("#bldColorRevert");
+    await discard.click();
+    await expect(page.locator("#bldModalCancel")).toBeFocused();
+    await page.keyboard.press("Escape");
+    expect(requests).toHaveLength(0);
+    await expect(page.locator("#bldLookMain")).toHaveValue("#123456");
+    await discard.click();
+    await page.locator("#bldModalConfirm").click();
+    await expect(page.locator("#bldColorDrawer")).toBeHidden();
+    expect(requests).toEqual([{ expected_checksum: checksum, expected_style_revision: "saved" }]);
+    await page.locator('[data-rail-tab="brand"]').click();
+    await expect(discard).toBeHidden();
+    await expect(page.locator("#bldLookMain")).toHaveValue("#ffd700");
+  });
+
+  test("phone editing keeps the canvas and touch controls available", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page);
+    for (const width of [320, 375, 430, 639]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(page.locator(".builder-shell")).toBeVisible();
+      await expect(page.locator(".bld-too-small")).toBeHidden();
+      await expect(page.locator("#tbMoreToggle")).toBeInViewport({ ratio: 0.95 });
+      await expect(page.locator("#tbPublish")).toBeInViewport({ ratio: 0.95 });
+    }
+    await page.locator('[data-rail-tab="add"]').click();
+    await expect(page.locator("#blockSearch")).toBeVisible();
+    await page.locator("#bldPhoneEdit").click();
+    await expect(page.locator("#bldInspectorClose")).toBeVisible();
+    await expect(page.locator("#blockSearch")).toBeHidden();
+    await page.locator("#bldInspectorClose").click();
+    await page.locator("#tbMoreToggle").click();
+    await expect(page.locator("#tbPreviewTab")).toBeVisible();
   });
 
   test("Escape closes the menu and never leaves the editor", async ({ page }) => {

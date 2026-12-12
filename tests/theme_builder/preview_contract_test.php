@@ -306,7 +306,12 @@ try {
         "guest",
         null,
         "",
-        $guestMenuFixtures,
+        $guestMenuFixtures + ["previewLogo" => "/uploads/builder/private-logo.png"],
+    );
+    assertContains(
+        'src="/uploads/builder/private-logo.png"',
+        $guestHeader["html"],
+        "header preview renders the supplied brand logo",
     );
     assertContains(
         'data-bld-node="header.login-button"',

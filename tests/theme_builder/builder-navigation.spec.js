@@ -31,7 +31,13 @@ test("owner workflow filters private pages and leaves the outline on the active 
   await expect(page.locator("#bldPageSearchEmpty")).toContainText("Clear the search");
   await expect(page.locator("#bldOutlinePage")).toContainText("Dashboard");
   await expect(page.locator("#bldOnlyAdditions")).not.toBeChecked();
-  await filter.uncheck();
+  await page.getByRole("button", { name: "Show all pages" }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(filter).not.toBeChecked();
+  await search.fill("kupon");
+  await expect(list.locator('[data-page="kupon"]')).toContainText("Coupons");
+  await search.fill("");
   await expect(list.locator('[data-page="dashboard"]')).toHaveAttribute("aria-current", "page");
   await search.fill("");
   await page.frameLocator("iframe.gjs-frame").locator('[data-bld-node="dashboard.profile-title"]').click();
@@ -61,6 +67,20 @@ test("page navigator groups and searches pages, then opens shared audience contr
   await expect(page.locator("#bldContentLibrary")).toBeVisible();
   await expect(navigator).toBeHidden();
   expect(errors).toEqual([]);
+});
+
+test("page search supports arrow navigation, Escape and opening a single match", async ({ page }) => {
+  await page.locator("#bldEasyPageButton").click();
+  const search = page.locator("#bldPageSearch");
+  await search.press("ArrowDown");
+  await expect(page.locator('#bldPageList [data-page="header"]')).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator('#bldPageList [data-page="footer"]')).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await search.fill("login");
+  await search.press("Enter");
+  await expect(page.locator("#bldEasyPageName")).toHaveText("Login");
 });
 
 test("the empty inspector opens existing layout and site style workflows", async ({ page }) => {

@@ -506,6 +506,127 @@ test.describe.serial("Fixture endpoint integration (audit Step 24)", () => {
       await ctx.dispose();
     }
   });
+
+  test("@integration restore an earlier logo and favicon without changing live branding", async () => {
+    fixtureCli(["--seed"]);
+    const ctx = await api();
+    try {
+      const headers = { "X-CSRF-Token": await csrfToken(ctx) };
+      const load = async () => (await ctx.get(BASE + "/builder/theme-settings-load")).json();
+      const save = async (action, draft, extra = {}) => {
+        const result = await ctx.post(BASE + "/builder/theme-settings-" + action, {
+          headers, data: {
+            expected_checksum: draft.checksum, expected_style_revision: draft.style_revision, ...extra,
+          },
+        });
+        expect(result.status()).toBe(200);
+        return result.json();
+      };
+      const before = await load();
+      const initial = await save("publish", before);
+      const image = {
+        name: "small.png", mimeType: "image/png",
+        buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"),
+      };
+      const upload = await ctx.post(BASE + "/builder/save-branding", {
+        headers, multipart: { mode: "draft", logo: image, favicon: image, expected_style_revision: initial.style_revision },
+      });
+      expect(upload.status()).toBe(200);
+      const changed = await load();
+      await save("publish", changed);
+      const published = await load();
+      expect(published.branding).toEqual(changed.branding_draft);
+      await save("save", published, { restore_style_version: initial.version });
+      const restored = await load();
+      expect(restored.branding_draft).toEqual(before.branding);
+      expect(restored.branding).toEqual(published.branding);
+      expect(restored.has_unpublished_changes).toBe(true);
+      const stale = await ctx.post(BASE + "/builder/theme-settings-save", {
+        headers, data: { restore_style_version: initial.version, expected_checksum: published.checksum,
+          expected_style_revision: published.style_revision },
+      });
+      expect(stale.status()).toBe(409);
+      await save("publish", restored);
+      expect((await load()).branding).toEqual(before.branding);
+    } finally {
+      await ctx.dispose();
+      fixtureCli(["--seed"]);
+    }
+  });
+
+  test("@integration a first site style draft can be discarded and saved again", async () => {
+    fixtureCli(["--seed"]);
+    const ctx = await api();
+    try {
+      const token = await csrfToken(ctx);
+      const headers = { "X-CSRF-Token": token };
+      const image = {
+          name: "logo.png", mimeType: "image/png",
+          buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"),
+      };
+      const upload = await ctx.post(BASE + "/builder/save-branding", {
+        headers, multipart: { mode: "draft", logo: image },
+      });
+      expect(upload.status()).toBe(200);
+      const first = await upload.json();
+      const logo = first.branding_draft.logo;
+      expect(logo).toMatch(/^uploads\/builder\/logo-/);
+      for (const audience of ["guest", "auth"]) {
+        const comparison = await ctx.get(BASE + "/builder/compare-pages?page=header&audience=" + audience, { headers });
+        expect(comparison.status()).toBe(200);
+        const panes = await comparison.json();
+        expect(panes.draft.html).toContain(logo);
+        expect(panes.live.html).not.toContain(logo);
+        const withoutStyle = await ctx.get(BASE + "/builder/compare-pages?page=header&style=live&audience=" + audience, { headers });
+        expect(withoutStyle.status()).toBe(200);
+        expect((await withoutStyle.json()).draft.html).not.toContain(logo);
+      }
+      const phone = await ctx.post(BASE + "/builder/preview-link?page=header", {
+        headers, data: { page: "header", audience: "guest" },
+      });
+      expect(phone.status()).toBe(200);
+      const snapshot = await ctx.get((await phone.json()).url);
+      expect(await snapshot.text()).toContain(logo);
+      // A second editor updates only the favicon. Colours still have the same
+      // checksum, but the reviewed site style must no longer be publishable.
+      const update = await ctx.post(BASE + "/builder/save-branding", {
+        headers, multipart: { mode: "draft", favicon: image, expected_style_revision: first.style_revision },
+      });
+      expect(update.status()).toBe(200);
+      const second = await update.json();
+      expect(second.draft_checksum).toBe(first.draft_checksum);
+      expect(second.style_revision).toMatch(/^[a-f0-9]{64}$/);
+      expect(second.style_revision).not.toBe(first.style_revision);
+      const stale = { expected_checksum: first.draft_checksum, expected_style_revision: first.style_revision };
+      for (const action of ["publish", "revert", "save"]) {
+        const conflict = await ctx.post(BASE + "/builder/theme-settings-" + action, {
+          headers, data: { ...stale, color_vars: { "--smm-primary": "#654321" } },
+        });
+        expect(conflict.status(), action).toBe(409);
+      }
+      const staleImage = await ctx.post(BASE + "/builder/save-branding", {
+        headers, multipart: { mode: "draft", logo: image, expected_style_revision: first.style_revision },
+      });
+      expect(staleImage.status()).toBe(409);
+      const latest = await ctx.get(BASE + "/builder/theme-settings-load");
+      expect((await latest.json()).style_revision).toBe(second.style_revision);
+      const reverted = await ctx.post(BASE + "/builder/theme-settings-revert", {
+        headers, data: { expected_checksum: second.draft_checksum, expected_style_revision: second.style_revision },
+      });
+      expect(reverted.status()).toBe(200);
+      expect((await reverted.json()).data.branding).toHaveProperty("logo");
+      const settings = await ctx.get(BASE + "/builder/theme-settings-load");
+      expect((await settings.json()).status).toBeNull();
+      const saved = await ctx.post(BASE + "/builder/theme-settings-save", {
+        headers, data: { expected_checksum: null, color_vars: { "--smm-primary": "#123456" } },
+      });
+      expect(saved.status()).toBe(200);
+      expect((await saved.json()).has_unpublished_changes).toBe(true);
+    } finally {
+      await ctx.dispose();
+      fixtureCli(["--seed"]);
+    }
+  });
 });
 
 

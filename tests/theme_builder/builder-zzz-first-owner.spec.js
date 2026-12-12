@@ -128,7 +128,14 @@ test("first-time owner customizes, previews, saves, and publishes a page", async
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // Guided review stays closed while a site-style change is unsaved; save it privately first.
+  const styleSave = page.waitForResponse(response =>
+    response.url().endsWith("/builder/theme-settings-save") && response.request().method() === "POST",
+  );
   await page.locator("#bldColorApply").click();
+  const styleDraft = await (await styleSave).json();
+  expect(styleDraft.success).toBe(true);
+  expect(styleDraft.style_revision).toMatch(/^[a-f0-9]{64}$/);
+  await expect(page.locator("#bldColorDrawer")).toBeHidden();
   await expect(page.locator("#bldSummaryStyle")).toBeHidden();
   const saveResponsePromise = page.waitForResponse(
     (response) =>
@@ -151,11 +158,22 @@ test("first-time owner customizes, previews, saves, and publishes a page", async
     "false",
   );
   await expect(page.locator("#bldGoLiveConfirm")).toBeEnabled();
+  await expect(page.locator("#bldGoLiveList")).toContainText("Site style");
+  const stylePublish = page.waitForResponse(response =>
+    response.url().endsWith("/builder/theme-settings-publish") && response.request().method() === "POST",
+  );
   await page.locator("#bldGoLiveConfirm").click();
   const publishResponse = await publishResponsePromise;
   expect(publishResponse.status()).toBe(200);
   const publishResult = await publishResponse.json();
   expect(publishResult.success).toBe(true);
+  const styleResponse = await stylePublish;
+  expect(styleResponse.request().postDataJSON().expected_style_revision).toBe(styleDraft.style_revision);
+  expect(styleResponse.status()).toBe(200);
+  const liveStyle = await page.request.get("/admin/appearance/themes/Perfect/builder/theme-settings-load");
+  const style = await liveStyle.json();
+  expect(style.has_unpublished_changes).toBe(false);
+  expect(style.color_vars["--smm-primary"]).toBe("#06b6d4");
 
   const status = await page.request.get(
     "/admin/appearance/themes/Perfect/builder/status?page=dashboard",

@@ -1,6 +1,28 @@
 # Perfect Builder Acceptance (Comprehensive Audit, Step 39)
 
-## Latest release verification (2026-10-12)
+## Perfect Easy Studio checks (2026-12-13)
+
+The default Perfect editor supports phone editing, selective publishing, private recovery and visual history. The earlier 640 px review gate still applies to the legacy editor. The dated reports below describe earlier builds.
+
+With the fixture database environment configured, run the following command from the repository root. The runner creates a disposable database and uses one browser engine at a time.
+
+```sh
+python tests/theme_builder/run_release_fixture.py --browser all --grep "phone editing|phone page edits|selecting a single|site style recovery|a stale local|earlier logo|first site style draft"
+```
+
+The recovery tests close and reopen tabs after a local snapshot. The editor offers local copies for seven days in the same browser profile and account. Recovering writes a private draft. Older site style records without image history leave the current logo and favicon in place. New records reference uploaded files, so keep these files available when backing up or migrating the site.
+
+### Safari and touch acceptance
+
+Run these checks against a disposable site in Safari on macOS and iPhone. Playwright WebKit covers the rendering engine separately.
+
+1. Open the dashboard in portrait. Tap a heading, type with the on-screen keyboard, close the Edit panel, rotate and verify the change.
+2. Close the tab before autosave and reopen the editor. Recover the private draft and verify that the public page still shows the prior design.
+3. Save edits to another page and the site style. Choose **This page only**, confirm the comparison excludes the new style, and publish. Check that the other two items remain private.
+4. Open **More → Restore points**, compare a page, then preview and restore a version. Repeat for a site style with a different logo. Check the live site before and after publishing.
+5. Check text zoom, the keyboard, safe areas, scrolling in dialogs, and switching between portrait and landscape. Record the device, OS, browser version and any failed step.
+
+## Earlier release verification (2026-10-12)
 
 This section supersedes the historical counts below. The final authenticated fixture-backed browser suite passes **92/92** with **zero failures or skips** in 7.3 minutes. The strict save-and-switch first-click case also passes **10/10** repetitions. JS/lint, PHP and database suites pass. All **17/17** canonical/public assets match; hashes and a verification summary are recorded in `artifacts/theme-builder/`.
 

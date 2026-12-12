@@ -495,7 +495,9 @@ test.describe.serial("Viewport geometry (audit Step 30)", () => {
     const toolbar = page.locator("#bldFloatingToolbar");
 
     // The logical Desktop viewport remains 1280px at this narrow editor width.
-    expect(await frame.locator("body").evaluate((body) =>
+    await expect(page.locator('.tb-device[data-device="Mobile"]')).toHaveAttribute("aria-pressed", "true");
+    await page.locator('.tb-device[data-device="Desktop"]').click();
+    await expect.poll(() => frame.locator("body").evaluate((body) =>
       body.ownerDocument.defaultView.innerWidth,
     )).toBe(1280);
     await expect(page.locator("#tbRotateDevice")).toBeHidden();

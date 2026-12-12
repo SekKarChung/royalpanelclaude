@@ -16,7 +16,7 @@ SKIP_NODE_MODULES = False
 
 def ignore_runtime(directory, entries):
     ignored = {'.git', '.env', 'logs', 'private', 'uploads', 'artifacts', '__pycache__', '.cron_locks', '.cron_manager_state.json', 'bank_payments', '.adspower_rate_limit.json', '.telegram_rate_limit.json', '.tiktok_rate_limit.json', '.youtube_rate_limit.json', 'scraper_output.json'}
-    if Path(directory).resolve() == APP.resolve(): ignored.update(('images', 'img'))
+    if Path(directory).resolve() == APP.resolve(): ignored.update(('images', 'img', '.local_auto_orders.lock'))
     if SKIP_NODE_MODULES: ignored.add('node_modules')
     for name in entries:
         candidate = Path(directory) / name

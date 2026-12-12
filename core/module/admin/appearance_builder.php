@@ -306,6 +306,8 @@ if ($builderAction == "preview") {
         if (in_array($viewAsRequest, ["new"], true)) {
             $previewExtraData["viewAs"] = $viewAsRequest;
         }
+        $previewLogos = themeBuilderHeaderPreviewLogos($conn, $builderThemeName, $builderPageSlug);
+        $previewExtraData["previewLogo"] = $previewLogos["live"];
         $pane = themeBuilderRenderPreviewPane(
             $twig,
             $builderThemeName,
@@ -630,6 +632,56 @@ if (!function_exists("themeBuilderMockRendererData")) {
     }
 }
 
+function themeBuilderLegacyColorVars($conn, string $theme): array
+{
+    $colorVars = [];
+    $legacyStmt = $conn->prepare(
+        "SELECT layout_json
+         FROM theme_layouts
+         WHERE theme_name=:theme
+           AND status IN ('draft','published')
+         ORDER BY CASE WHEN status='draft' THEN 0 ELSE 1 END,
+                  updated_at DESC
+         LIMIT 1",
+    );
+    $legacyStmt->execute(["theme" => $theme]);
+    $legacyJson = $legacyStmt->fetchColumn();
+    if ($legacyJson) {
+        $legacyLayout = json_decode(
+            (string) $legacyJson,
+            true,
+        );
+        $legacyVars = $legacyLayout["bld-color-vars"] ?? [];
+        if (is_array($legacyVars)) {
+            foreach ($legacyVars as $name => $value) {
+                if (
+                    in_array(
+                        $name,
+                        [
+                            "--smm-primary",
+                            "--smm-secondary",
+                            "--smm-accent",
+                            "--smm-surface",
+                            "--smm-bg",
+                            "--smm-text",
+                            "--smm-border",
+                        ],
+                        true,
+                    ) &&
+                    is_string($value) &&
+                    preg_match(
+                        '/^#[0-9a-fA-F]{6}$/',
+                        $value,
+                    )
+                ) {
+                    $colorVars[$name] = $value;
+                }
+            }
+        }
+    }
+    return $colorVars;
+}
+
 if (!function_exists("themeBuilderReadPaneBrandRow")) {
     function themeBuilderReadPaneBrandRow(
         $conn,
@@ -638,7 +690,7 @@ if (!function_exists("themeBuilderReadPaneBrandRow")) {
     ): ?array {
         try {
             $stmt = $conn->prepare(
-                "SELECT color_vars_json, checksum, updated_at
+                "SELECT *
                  FROM theme_builder_theme_settings
                  WHERE theme_name=:theme AND status=:status
                  LIMIT 1",
@@ -823,13 +875,9 @@ if (!function_exists("themeBuilderLoadPreviewPaneRows")) {
 
         $draft = $fetchLayout("draft");
         $published = $fetchLayout("published");
-        $brandDraft = themeBuilderReadPaneBrand(
-            themeBuilderReadPaneBrandRow(
-                $conn,
-                $theme,
-                "draft",
-            ),
-        );
+        $brandDraftRow = themeBuilderReadPaneBrandRow($conn, $theme, "draft");
+        $brandDraft = themeBuilderReadPaneBrand($brandDraftRow);
+        $brandDraft["style_revision"] = themeBuilderStyleRevision($brandDraftRow);
         $brandPublished = themeBuilderReadPaneBrand(
             themeBuilderReadPaneBrandRow(
                 $conn,
@@ -1667,10 +1715,26 @@ if ($builderAction == "load") {
             "theme" => $builderThemeName,
             "page" => $builderPageSlug,
         ]);
-        echo json_encode([
-            "success" => true,
-            "items" => $stmt->fetchAll(PDO::FETCH_ASSOC),
-        ]);
+        $items = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $versions = $conn->prepare(
+            "SELECT version, published_at, color_vars_json FROM theme_builder_theme_setting_versions
+             WHERE theme_name=:theme ORDER BY version DESC LIMIT 50"
+        );
+        $versions->execute(["theme" => $builderThemeName]);
+        $styles = [];
+        foreach ($versions as $entry) {
+            $vars = json_decode($entry["color_vars_json"], true);
+            if (!is_array($vars)) continue;
+            $images = $vars["_branding"] ?? null;
+            unset($vars["_branding"]);
+            $styles[] = [
+                "version" => (int) $entry["version"],
+                "published_at" => $entry["published_at"],
+                "color_vars" => $vars,
+                "branding" => $images,
+            ];
+        }
+        echo json_encode(["success" => true, "items" => $items, "styles" => $styles]);
     } catch (PDOException $e) {
         error_log(
             "[builder:history] {$builderThemeName}/{$builderPageSlug}: " .
@@ -1902,6 +1966,10 @@ if ($builderAction == "load") {
                 PDO::FETCH_ASSOC,
             );
 
+            if (!$existingDraft && $expectedChecksum !== null) {
+                $conn->rollBack();
+                themeBuilderJsonError("DRAFT_CHANGED", "The draft was removed before restore.", 409);
+            }
             if ($existingDraft) {
                 if (
                     $expectedChecksum === null ||
@@ -2142,50 +2210,7 @@ if ($builderAction == "load") {
     }
 
     if (!$colorVars) {
-        $legacyStmt = $conn->prepare(
-            "SELECT layout_json
-             FROM theme_layouts
-             WHERE theme_name=:theme
-               AND status IN ('draft','published')
-             ORDER BY CASE WHEN status='draft' THEN 0 ELSE 1 END,
-                      updated_at DESC
-             LIMIT 1",
-        );
-        $legacyStmt->execute(["theme" => $builderThemeName]);
-        $legacyJson = $legacyStmt->fetchColumn();
-        if ($legacyJson) {
-            $legacyLayout = json_decode(
-                (string) $legacyJson,
-                true,
-            );
-            $legacyVars = $legacyLayout["bld-color-vars"] ?? [];
-            if (is_array($legacyVars)) {
-                foreach ($legacyVars as $name => $value) {
-                    if (
-                        in_array(
-                            $name,
-                            [
-                                "--smm-primary",
-                                "--smm-secondary",
-                                "--smm-accent",
-                                "--smm-surface",
-                                "--smm-bg",
-                                "--smm-text",
-                                "--smm-border",
-                            ],
-                            true,
-                        ) &&
-                        is_string($value) &&
-                        preg_match(
-                            '/^#[0-9a-fA-F]{6}$/',
-                            $value,
-                        )
-                    ) {
-                        $colorVars[$name] = $value;
-                    }
-                }
-            }
-        }
+        $colorVars = themeBuilderLegacyColorVars($conn, $builderThemeName);
         if ($colorVars) {
             $source = "legacy-layout";
         }
@@ -2197,21 +2222,7 @@ if ($builderAction == "load") {
 
     // Branding images live in the global settings row; the
     // Brand drawer shows them next to the colour controls.
-    $branding = ["logo" => "", "favicon" => ""];
-    try {
-        $brandStmt = $conn->query(
-            "SELECT site_logo, favicon FROM settings WHERE id = 1 LIMIT 1",
-        );
-        $brandRow = $brandStmt
-            ? $brandStmt->fetch(PDO::FETCH_ASSOC)
-            : null;
-        if ($brandRow) {
-            $branding["logo"] = (string) ($brandRow["site_logo"] ?? "");
-            $branding["favicon"] = (string) ($brandRow["favicon"] ?? "");
-        }
-    } catch (Throwable $e) {
-        // Branding is optional; colours still load without it.
-    }
+    $branding = themeBuilderBrandLiveImages($conn);
 
     // Decide pending from the server, not from draft-row
     // existence: a retained draft that is byte-identical to
@@ -2246,8 +2257,7 @@ if ($builderAction == "load") {
     $brandDraftImagesLoad = ["logo" => null, "favicon" => null];
     $brandImagesPendingLoad = false;
     if (themeBuilderBrandImageColumnsReady($conn) && $row && ($row["status"] ?? "") === "draft") {
-        $liveImagesLoad = themeBuilderBrandLiveImages($conn);
-        $brandImagesPendingLoad = themeBuilderBrandImagesPending($row, $liveImagesLoad["logo"], $liveImagesLoad["favicon"]);
+        $brandImagesPendingLoad = themeBuilderBrandImagesPending($row, $branding["logo"], $branding["favicon"]);
         $brandDraftImagesLoad = themeBuilderBrandDraftImages($row);
     }
     echo json_encode([
@@ -2259,6 +2269,7 @@ if ($builderAction == "load") {
         "status" => $row["status"] ?? null,
         "has_unpublished_changes" => $settingsHasUnpublished || $brandImagesPendingLoad,
         "branding_draft" => $brandDraftImagesLoad,
+        "style_revision" => themeBuilderStyleRevision(($row["status"] ?? "") === "draft" ? $row : null),
         "updated_at" => $row["updated_at"] ?? null,
     ]);
     exit();
@@ -2298,7 +2309,30 @@ if ($builderAction == "load") {
     ];
 
     $colorVars = $input["color_vars"] ?? null;
-    if (!is_array($colorVars) || array_is_list($colorVars)) {
+    $restoreImages = null;
+    if (isset($input["restore_style_version"])) {
+        $version = $input["restore_style_version"];
+        if (!is_int($version) || $version < 1 || !isset($input["expected_style_revision"])) {
+            themeBuilderJsonError("INVALID_VERSION", "Select a saved site style and reload before restoring.", 422);
+        }
+        $snapshot = $conn->prepare(
+            "SELECT color_vars_json FROM theme_builder_theme_setting_versions
+             WHERE theme_name=:theme AND version=:version LIMIT 1"
+        );
+        $snapshot->execute(["theme" => $builderThemeName, "version" => $version]);
+        $colorVars = json_decode((string) $snapshot->fetchColumn(), true);
+        if (!is_array($colorVars)) {
+            themeBuilderJsonError("VERSION_MISSING", "This site style is no longer available.", 404);
+        }
+        // Only server-owned snapshots may supply image paths.
+        $restoreImages = $colorVars["_branding"] ?? null;
+        unset($colorVars["_branding"]);
+        if ($restoreImages !== null && (!themeBuilderBrandImageColumnsReady($conn) ||
+            !is_string($restoreImages["logo"] ?? null) || !is_string($restoreImages["favicon"] ?? null))) {
+            themeBuilderJsonError("INVALID_BRANDING", "The saved images cannot be restored.", 422);
+        }
+    }
+    if (!is_array($colorVars) || (array_is_list($colorVars) && !($colorVars === [] && isset($input["restore_style_version"])))) {
         http_response_code(422);
         echo json_encode([
             "success" => false,
@@ -2408,7 +2442,7 @@ if ($builderAction == "load") {
         $transactionStarted = true;
 
         $settingsDraftStmt = $conn->prepare(
-            "SELECT id, checksum
+            "SELECT *
              FROM theme_builder_theme_settings
              WHERE theme_name=:theme AND status='draft'
              LIMIT 1 FOR UPDATE",
@@ -2421,11 +2455,11 @@ if ($builderAction == "load") {
         );
 
         if (
-            $settingsDraftRow &&
-            !hash_equals(
+            themeBuilderStyleChanged($input, $settingsDraftRow ?: null) ||
+            ($settingsDraftRow && !hash_equals(
                 (string) $settingsDraftRow["checksum"],
                 (string) $expectedChecksum,
-            )
+            ))
         ) {
             $conn->rollBack();
             $transactionStarted = false;
@@ -2471,6 +2505,24 @@ if ($builderAction == "load") {
             "updated_by" => $updatedBy,
         ]);
 
+        if ($restoreImages !== null) {
+            $live = themeBuilderBrandLiveImages($conn);
+            $restore = $conn->prepare(
+                "UPDATE theme_builder_theme_settings SET brand_logo_draft=:logo, brand_favicon_draft=:favicon
+                 WHERE theme_name=:theme AND status='draft'"
+            );
+            $restore->execute([
+                "theme" => $builderThemeName,
+                "logo" => $restoreImages["logo"] === $live["logo"] ? null : $restoreImages["logo"],
+                "favicon" => $restoreImages["favicon"] === $live["favicon"] ? null : $restoreImages["favicon"],
+            ]);
+            $settingsDraftStmt->execute(["theme" => $builderThemeName]);
+            $settingsDraftRow = $settingsDraftStmt->fetch(PDO::FETCH_ASSOC);
+        }
+        if (isset($input["restore_style_version"])) {
+            themeBuilderLogActivity($conn, $builderThemeName, null, "restore", $updatedBy, "site style version " . $version);
+        }
+
         $publishedSettingsStmt = $conn->prepare(
             "SELECT checksum
              FROM theme_builder_theme_settings
@@ -2493,6 +2545,11 @@ if ($builderAction == "load") {
                 $publishedSettingsChecksum,
                 $checksum,
             );
+
+        if (!$settingsHasUnpublished && $settingsDraftRow && themeBuilderBrandImageColumnsReady($conn)) {
+            $liveImages = themeBuilderBrandLiveImages($conn);
+            $settingsHasUnpublished = themeBuilderBrandImagesPending($settingsDraftRow, $liveImages["logo"], $liveImages["favicon"]);
+        }
 
         $conn->commit();
         $transactionStarted = false;
@@ -2537,6 +2594,7 @@ if ($builderAction == "load") {
     themeBuilderJsonResponse([
         "success" => true,
         "message" => "Color settings saved.",
+        "style_revision" => themeBuilderStyleRevision(["checksum" => $checksum] + ($settingsDraftRow ?: [])),
         "checksum" => $checksum,
         "draft_checksum" => $checksum,
         "published_checksum" => $publishedSettingsChecksum,
@@ -2609,6 +2667,7 @@ if ($builderAction == "load") {
         }
 
         if (
+            themeBuilderStyleChanged($input, $draft) ||
             !hash_equals(
                 (string) $draft["checksum"],
                 (string) $expectedChecksum,
@@ -2655,6 +2714,7 @@ if ($builderAction == "load") {
             themeBuilderJsonResponse([
                 "success" => true,
                 "message" => "Already live - nothing to publish",
+                "style_revision" => themeBuilderStyleRevision($draft),
                 "version" => (int) ($published["version"] ?? 0),
                 "unchanged" => true,
             ]);
@@ -2717,6 +2777,15 @@ if ($builderAction == "load") {
             ]);
         }
 
+        // Archive image paths only in version records. The published settings
+        // and their colour checksums retain the original schema.
+        $snapshot = json_decode($draft["color_vars_json"], true, 512, JSON_THROW_ON_ERROR);
+        if (isset($liveImagesPublish)) {
+            $snapshot["_branding"] = [
+                "logo" => $brandDraftImagesPublish["logo"] ?? $liveImagesPublish["logo"],
+                "favicon" => $brandDraftImagesPublish["favicon"] ?? $liveImagesPublish["favicon"],
+            ];
+        }
         $historyStmt = $conn->prepare(
             "INSERT INTO theme_builder_theme_setting_versions
                 (theme_name, version, color_vars_json, checksum, published_by, published_at)
@@ -2726,7 +2795,7 @@ if ($builderAction == "load") {
         $historyStmt->execute([
             "theme" => $builderThemeName,
             "version" => $newVersion,
-            "json" => $draft["color_vars_json"],
+            "json" => json_encode($snapshot, JSON_THROW_ON_ERROR),
             "checksum" => $draft["checksum"],
             "published_by" => $publishedBy,
         ]);
@@ -2771,6 +2840,7 @@ if ($builderAction == "load") {
         $settingsSuccessPayload = [
             "success" => true,
             "message" => "Color settings published.",
+            "style_revision" => themeBuilderStyleRevision(["checksum" => $draft["checksum"]]),
             "version" => $newVersion,
         ];
     } catch (Throwable $e) {
@@ -2819,17 +2889,28 @@ if ($builderAction == "load") {
         $settingsErrorStatus,
     );
 } elseif ($builderAction == "theme-settings-revert") {
-    $input = [];
-    $rawBody = file_get_contents("php://input");
-    if ($rawBody) {
-        $input = json_decode($rawBody, true) ?? [];
-    }
+    $input = themeBuilderReadJsonBody();
     themeBuilderRequireCsrf($input);
 
     $transactionStarted = false;
     try {
         $conn->beginTransaction();
         $transactionStarted = true;
+
+        // Lock in the same order as publish. A second editor may have saved
+        // new colours or images while the confirmation dialog was open.
+        $draftStmt = $conn->prepare(
+            "SELECT * FROM theme_builder_theme_settings
+             WHERE theme_name=:theme AND status='draft' LIMIT 1 FOR UPDATE",
+        );
+        $draftStmt->execute(["theme" => $builderThemeName]);
+        $draft = $draftStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        if (themeBuilderStyleChanged($input, $draft) ||
+            (array_key_exists("expected_checksum", $input) &&
+                $input["expected_checksum"] !== ($draft["checksum"] ?? null))) {
+            $conn->rollBack();
+            themeBuilderJsonError("DRAFT_CONFLICT", "The site style changed in another window. Reload before discarding it.", 409);
+        }
 
         $pubStmt = $conn->prepare(
             "SELECT * FROM theme_builder_theme_settings
@@ -2839,34 +2920,24 @@ if ($builderAction == "load") {
         $pubStmt->execute(["theme" => $builderThemeName]);
         $publishedRow = $pubStmt->fetch(PDO::FETCH_ASSOC);
 
-        if (!$publishedRow) {
-            $conn->rollBack();
-            $transactionStarted = false;
-            themeBuilderJsonError(
-                "NO_PUBLISHED_SETTINGS",
-                "No published color settings exist to revert to.",
-                404,
-            );
-        }
-
         $delStmt = $conn->prepare(
             "DELETE FROM theme_builder_theme_settings
              WHERE theme_name=:theme AND status='draft'",
         );
         $delStmt->execute(["theme" => $builderThemeName]);
 
+        $restored = themeBuilderReadPaneBrand($publishedRow ?: null);
+        if (!$restored["color_vars"]) {
+            $restored["color_vars"] = themeBuilderLegacyColorVars($conn, $builderThemeName);
+        }
+        $restored["branding"] = themeBuilderBrandLiveImages($conn);
         $conn->commit();
         $transactionStarted = false;
 
         themeBuilderJsonResponse([
             "success" => true,
-            "data" => [
-                "color_vars" => json_decode(
-                    (string) $publishedRow["color_vars_json"],
-                    true,
-                ),
-                "checksum" => $publishedRow["checksum"],
-            ],
+            "data" => $restored,
+            "style_revision" => themeBuilderStyleRevision(null),
         ]);
     } catch (Throwable $e) {
         if ($transactionStarted && $conn->inTransaction()) {
@@ -3312,6 +3383,9 @@ if ($builderAction == "load") {
         $previewTwig = new \Twig\Environment($previewLoader, [
             "autoescape" => false,
         ]);
+        $previewExtra = themeBuilderCustomPageExtraData($conn, $previewLinkPage);
+        $previewLogos = themeBuilderHeaderPreviewLogos($conn, $builderThemeName, $previewLinkPage);
+        $previewExtra["previewLogo"] = $previewLogos["draft"];
         $previewPane = themeBuilderRenderPreviewPane(
             $previewTwig,
             $builderThemeName,
@@ -3319,7 +3393,7 @@ if ($builderAction == "load") {
             $previewLinkAudience,
             is_array($previewLayout) ? $previewLayout : null,
             themeBuilderPaneBrandCss($previewBrandColorVars),
-            themeBuilderCustomPageExtraData($conn, $previewLinkPage),
+            $previewExtra,
         );
         $previewTitle = "Preview - " .
             (themeBuilderPageLabels()[$previewLinkPage] ??
@@ -3440,9 +3514,11 @@ if ($builderAction == "load") {
     }
 
     $cmpExtra = themeBuilderCustomPageExtraData($conn, $builderPageSlug);
+    $cmpLogos = themeBuilderHeaderPreviewLogos($conn, $builderThemeName, $builderPageSlug);
     $cmpBuildPane = function (
         ?array $layout,
         string $brandCss,
+        string $logo,
     ) use (
         $cmpTwig,
         $builderThemeName,
@@ -3458,7 +3534,7 @@ if ($builderAction == "load") {
                 $cmpAudience,
                 $layout,
                 $brandCss,
-                $cmpExtra,
+                $cmpExtra + ["previewLogo" => $logo],
             );
         } catch (Throwable $e) {
             error_log(
@@ -3484,16 +3560,27 @@ if ($builderAction == "load") {
             ? $cmpBeforeLayout
             : null,
         $cmpBeforeBrandCss,
+        $cmpLogos["live"],
     );
+    if (($_GET["layout"] ?? "") === "live") {
+        $cmpAfterLayout = $cmpBeforeLayout;
+    }
+    if (($_GET["style"] ?? "") === "live") {
+        $cmpAfterBrandCss = $cmpBeforeBrandCss;
+        $cmpLogos["draft"] = $cmpLogos["live"];
+    }
     $cmpDraft = $cmpBuildPane(
         is_array($cmpAfterLayout) ? $cmpAfterLayout : null,
         $cmpAfterBrandCss,
+        $cmpLogos["draft"],
     );
 
     themeBuilderJsonResponse([
         "success" => true,
         "page" => $builderPageSlug,
         "audience" => $cmpAudience,
+        "can_publish" => themeBuilderCanPublish($conn, $user),
+        "style_revision" => $cmpPaneRows["brand_draft"]["style_revision"] ?? null,
         "live" => $cmpLive,
         "draft" => $cmpDraft,
         "draft_checksum" =>
@@ -3641,6 +3728,9 @@ if ($builderAction == "load") {
     }
 
     try {
+        $pvExtra = themeBuilderCustomPageExtraData($conn, $builderPageSlug);
+        $pvLogos = themeBuilderHeaderPreviewLogos($conn, $builderThemeName, $builderPageSlug);
+        $pvExtra["previewLogo"] = $pvLogos["live"];
         $pvPane = themeBuilderRenderPreviewPane(
             $pvTwig,
             $builderThemeName,
@@ -3648,7 +3738,7 @@ if ($builderAction == "load") {
             $pvAudience,
             $pvLayout,
             $pvBrandCss,
-            themeBuilderCustomPageExtraData($conn, $builderPageSlug),
+            $pvExtra,
         );
     } catch (Throwable $e) {
         error_log(
@@ -3700,6 +3790,13 @@ if ($builderAction == "load") {
             "Your session token expired. Refresh the builder and retry.",
             403,
         );
+    }
+    $privateUpload = ($_POST["mode"] ?? "") === "draft";
+    if ($privateUpload && !themeBuilderBrandImageColumnsReady($conn)) {
+        themeBuilderJsonError("IMAGE_DRAFTS_UNAVAILABLE", "Private image uploads are unavailable. Your live images were left unchanged.", 503);
+    }
+    if (!$privateUpload && !themeBuilderCanPublish($conn, $user)) {
+        themeBuilderJsonError("ROLE_CANNOT_PUBLISH", "Only the site owner can change live images.", 403);
     }
     $brandingMimes = [
         "image/png" => "png",
@@ -3803,10 +3900,7 @@ if ($builderAction == "load") {
             400,
         );
     }
-    // Phase 2.1: "mode=draft" keeps the images as a private change until the
-    // brand is published. Without the migration (or without the flag) the
-    // legacy live behaviour below is used unchanged.
-    if (($_POST["mode"] ?? "") === "draft" && themeBuilderBrandImageColumnsReady($conn)) {
+    if ($privateUpload) {
         $draftLive = themeBuilderBrandLiveImages($conn);
         $transactionStartedDraft = false;
         try {
@@ -3819,6 +3913,10 @@ if ($builderAction == "load") {
             );
             $draftFetch->execute(["theme" => $builderThemeName]);
             $existingDraftRow = $draftFetch->fetch(PDO::FETCH_ASSOC);
+            if (themeBuilderStyleChanged($_POST, $existingDraftRow ?: null)) {
+                $conn->rollBack();
+                themeBuilderJsonError("DRAFT_CONFLICT", "The site style changed in another window. Reload before uploading.", 409);
+            }
             if (!$existingDraftRow) {
                 $publishedFetch = $conn->prepare(
                     "SELECT color_vars_json, checksum FROM theme_builder_theme_settings
@@ -3882,6 +3980,7 @@ if ($builderAction == "load") {
             "message" => "Saved as a private change. It goes live when you Publish.",
             "branding" => $draftLive,
             "branding_draft" => $savedDraftImages,
+            "style_revision" => themeBuilderStyleRevision($savedDraftRow ?: null),
             "draft_checksum" => $savedDraftRow ? (string) $savedDraftRow["checksum"] : null,
             "has_unpublished_changes" => true,
         ]);

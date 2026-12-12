@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--grep", help="Run matching browser cases for diagnosis; default runs the full release suite")
+    parser.add_argument("--browser", choices=("chromium", "firefox", "webkit", "all"), default="chromium",
+                        help="Playwright browser engine for the authenticated suite")
     args = parser.parse_args()
     for key in ("DB_HOST", "DB_USER", "DB_PASS"):
         if key not in os.environ:
@@ -114,12 +116,18 @@ def main():
             THEME_BUILDER_RELEASE_REQUIRED="1", THEME_BUILDER_FIXTURE_BASE_URL=base,
             THEME_BUILDER_FIXTURE_COOKIE=auth["cookie"], THEME_BUILDER_FIXTURE_CSRF=auth["csrf"],
         )
-        run("database", npm + ["run", "test:builder:db"])
+        run("database", npm + ["run", "test:builder:db"], 600)
         # The full browser suite includes the authenticated HTTP integration specs.
-        browser_command = npm + ["run", "test:builder:e2e"]
+        # Pass the filter to Playwright directly so Windows shells do not interpret regex metacharacters.
+        browser_command = ["node", str(ROOT / "node_modules/@playwright/test/cli.js"),
+                           "test", "-c", "tests/theme_builder/playwright.config.js"]
         if args.grep:
-            browser_command += ["--", "--grep", args.grep]
-        run("browser", browser_command, 2400)
+            browser_command += ["--grep", args.grep]
+        # Each engine gets its own process. Keep the mutation fixture serial.
+        engines = ("chromium", "firefox", "webkit") if args.browser == "all" else (args.browser,)
+        for engine in engines:
+            label = "browser" if engine == "chromium" else "browser-" + engine
+            run(label, browser_command + ["--browser", engine], 2400)
     finally:
         if server:
             server.terminate()
@@ -130,7 +138,11 @@ def main():
             if manifest.exists():
                 run("cleanup", ["php", "tests/theme_builder/fixture_database.php", "--cleanup"])
         finally:
-            sql(f"DROP DATABASE `{database}`")
+            try:
+                sql(f"DROP DATABASE `{database}`")
+            finally:
+                state.unlink(missing_ok=True)
+                Path(str(state) + ".auth.json").unlink(missing_ok=True)
     print(f"Release evidence: {output}")
 
 

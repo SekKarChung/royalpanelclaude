@@ -61,7 +61,7 @@
     var backLink = byId("tbBack");
     if (backLink) backLink.title = "Exit to your themes";
     var discard = byId("bldColorRevert");
-    if (discard) discard.textContent = "Discard changes";
+    if (discard) discard.textContent = "Discard saved draft";
     var chipLabels = { attention: "Attention", sell: "Sell", trust: "Trust", help: "Help", basics: "Basics" };
     Object.keys(chipLabels).forEach(function (goal) {
       var chip = document.querySelector('#bldGoalChips [data-goal="' + goal + '"]');

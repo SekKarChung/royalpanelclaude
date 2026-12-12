@@ -626,23 +626,9 @@ test.describe.serial("Builder usability V2", () => {
       document.activeElement ? document.activeElement.id : "",
     );
     await page.setViewportSize({ width: 639, height: 820 });
-    await expect(page.locator(".builder-shell")).toBeHidden();
-    await expect(page.locator(".bld-too-small")).toBeVisible();
-    await expect(page.locator(".bld-too-small")).toHaveAttribute(
-      "aria-modal",
-      "true",
-    );
-    await expect(
-      page.getByRole("alertdialog", {
-        name: "A larger screen is needed.",
-        description: /Editing needs at least 640 px of width/,
-      }),
-    ).toBeVisible();
-    await expect(page.locator("#tsReviewButton")).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.locator("#tsReviewButton")).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
-    await expect(page.locator("#tsReviewButton")).toBeFocused();
+    await expect(page.locator(".builder-shell")).toBeVisible();
+    await expect(page.locator(".bld-too-small")).toBeHidden();
+    await expect(page.locator("#bldPhoneEdit")).toBeVisible();
 
     await page.setViewportSize({ width: 720, height: 820 });
     await expect(page.locator(".bld-too-small")).toBeHidden();

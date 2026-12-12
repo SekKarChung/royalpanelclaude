@@ -32,7 +32,8 @@ function recheckLacks(string $needle, string $haystack, string $label): void
 recheckHas('function themeBuilderCustomPageExtraData', $source, "custom page helper defined");
 recheckHas('$cmpExtra,', $source, "compare-pages passes custom page data");
 recheckHas('themeBuilderCustomPageExtraData($conn, $previewLinkPage)', $source, "preview-link passes custom page data");
-recheckHas('themeBuilderCustomPageExtraData($conn, $builderPageSlug),', $source, "version-preview passes custom page data");
+recheckHas('$pvExtra = themeBuilderCustomPageExtraData($conn, $builderPageSlug);', $source, "version-preview loads custom page data");
+recheckHas('$pvExtra,', $source, "version-preview passes enriched custom page data");
 recheckHas('!is_string($expectedChecksum) ||', $source, "settings publish validates checksum type");
 recheckHas('Already live - nothing to publish', $source, "settings publish has unchanged short-circuit");
 recheckHas('$brandingWritten[] =', $source, "branding tracks written files");

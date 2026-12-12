@@ -1,3 +1,8 @@
+// Phone (Android) control is turned off for this app. Remove this guard only
+// if phone scraping is wanted again.
+console.error('Android phone scraping is disabled for RoyalPanel.');
+process.exit(1);
+
 const { _android } = require('playwright');
 
 function feedConfig(platform, account, feed) {
