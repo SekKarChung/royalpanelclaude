@@ -51,8 +51,10 @@ if (
         "ico" => "image/x-icon",
     ];
     $uploadPath = __DIR__ . "/uploads/" . ltrim($uploadRel, "/");
+    // Only the public image folders (same as docker/nginx.conf). Ticket
+    // attachments under uploads/tickets/ are private and served by tickets.php.
     if (
-        $uploadRel !== "" &&
+        preg_match('~\A/?(?:builder|category-icons)/[A-Za-z0-9_-]+\.[A-Za-z]+\z~', $uploadRel) &&
         strpos($uploadRel, "..") === false &&
         strpos($uploadRel, "\0") === false &&
         isset($uploadTypes[$uploadExt]) &&
@@ -1337,23 +1339,14 @@ if (
         ($_SESSION["neira_userlogin"] ?? false) == true &&
         isset($user["auth"])
     ) {
-        echo '<script>
-  if (window.announcekit) {
-    window.announcekit.push({
-      user: {
-        id: "' .
-            htmlspecialchars($user["client_id"], ENT_QUOTES, "UTF-8") .
-            '",
-        email: "' .
-            htmlspecialchars($user["email"], ENT_QUOTES, "UTF-8") .
-            '",
-        name: "' .
-            htmlspecialchars($user["name"], ENT_QUOTES, "UTF-8") .
-            '"
-      }
-    });
-  }
-</script>';
+        // json_encode (with HEX flags) is the safe way to embed values in a JS
+        // string; htmlspecialchars leaves backslashes and newlines unescaped.
+        $announceUser = json_encode([
+            "id" => (string) $user["client_id"],
+            "email" => (string) $user["email"],
+            "name" => (string) $user["name"],
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
+        echo '<script>if (window.announcekit) { window.announcekit.push({ user: ' . $announceUser . ' }); }</script>';
     }
 }
 

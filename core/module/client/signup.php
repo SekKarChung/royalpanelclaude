@@ -171,23 +171,6 @@ die();
                 "app",
             );
         }
-        // Insert notification for admin dashboard
-        try {
-            $notifStmt = $conn->prepare(
-                "INSERT INTO notifications (type, title, message, client_id, created_at) VALUES (:type, :title, :message, :client_id, NOW())"
-            );
-            $notifStmt->execute([
-                "type" => "registration",
-                "title" => "New User Registered",
-                "message" => "User '{$username}' ({$email}) has registered.",
-                "client_id" => $client_id,
-            ]);
-        } catch (Exception $e) {
-            // Notifications table may not exist yet — log and continue
-            if (class_exists("Logger")) {
-                Logger::warn("Failed to insert registration notification", ["error" => $e->getMessage()], "app");
-            }
-        }
         // Send admin email alert
         if (function_exists("sendMail") && !empty($settings["admin_mail"])) {
             sendMail([

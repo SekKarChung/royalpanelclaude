@@ -922,7 +922,7 @@ if (!route(1)) {
 
     header('Content-Description: File Transfer');
     header('Content-Type: ' . $mime);
-    header('Content-Disposition: attachment; filename="' . addcslashes(basename($attachment['file_name']), '"\\') . '"; filename*=UTF-8\'\'' . rawurlencode(basename($attachment['file_name'])) . '\'');
+    header('Content-Disposition: attachment; filename="' . addcslashes(basename($attachment['file_name']), '"\\') . '"; filename*=UTF-8\'\'' . rawurlencode(basename($attachment['file_name'])));
     header('Expires: 0');
     header('Cache-Control: must-revalidate');
     header('Pragma: public');

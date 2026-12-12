@@ -1,20 +1,16 @@
 <?php
-if ($panel["panel_status"] == "suspended"):
-    include "app/views/frozen.twig";
-    exit();
-endif;
-if ($panel["panel_status"] == "frozen"):
-    include "app/views/frozen.twig";
-    exit();
-endif;
 $title .= "Use Coupon";
 
 if ($_SESSION["neira_userlogin"] != 1 || $user["client_type"] == 1) {
     Header("Location:" . site_url("logout"));
     exit();
 }
-if ($settings["email_confirmation"] == 1 && $user["email_type"] == 1) {
-    Header("Location:" . site_url("confirm_email"));
+// Same verification gate as placing an order: a coupon credits the wallet.
+if ($settings["sms_verify"] == 2 && $user["sms_verify"] != 2) {
+    header("Location:" . site_url("verify/sms"));
+    exit();
+} elseif ($settings["mail_verify"] == 2 && $user["mail_verify"] != 2) {
+    header("Location:" . site_url("verify/mail"));
     exit();
 }
 require_once __DIR__ . "/../../lib/coupon_helpers.php";

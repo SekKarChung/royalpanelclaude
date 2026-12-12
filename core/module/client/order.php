@@ -3,6 +3,12 @@
 $route[0]	=	"neworder";
 $title .= $languageArray["neworder.title"];
 
+// Authenticate before reading any order.
+if( $_SESSION["neira_userlogin"] != 1  || $user["client_type"] == 1  ){
+  header("Location:".site_url('logout'));
+  exit();
+}
+
 $order	=	$conn->prepare("SELECT orders.*, services.category_id, COALESCE(services.service_name, CONCAT('Service #', orders.service_id)) AS service_name FROM orders LEFT JOIN services ON services.service_id=orders.service_id WHERE orders.client_id=:client && orders.order_id=:orderid ");
 $order-> execute(array("client"=>$user["client_id"],"orderid"=>route(1) ));
 
@@ -33,11 +39,6 @@ else:
 	$_SESSION["data"]["order"]      = $order_data;
 endif;
 
-
-if( $_SESSION["neira_userlogin"] != 1  || $user["client_type"] == 1  ){
-  header("Location:".site_url('logout'));
-  exit();
-}
 
 if($_SESSION["neira_userlogin"] == 1 ):
     if($settings["sms_verify"] == 2 && $user["sms_verify"] != 2){

@@ -2468,8 +2468,9 @@ if ($builderAction == "load") {
                 "The draft settings changed in another window.",
                 409,
                 [
+                    // No draft row yet when only the style comparison failed.
                     "current_checksum" =>
-                        $settingsDraftRow["checksum"],
+                        $settingsDraftRow ? $settingsDraftRow["checksum"] : null,
                 ],
             );
         }

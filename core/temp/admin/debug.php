@@ -175,11 +175,16 @@ require admin_view('header');
         el.textContent = html;
     }
 
+    function csrfParam() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        return 'csrf_token=' + encodeURIComponent(meta ? (meta.getAttribute('content') || '') : '');
+    }
+
     function loadStats() {
         fetch('ajax_data', {
             method: 'POST',
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'action=debug_fetch&sub_action=get_stats'
+            body: csrfParam() + '&action=debug_fetch&sub_action=get_stats'
         })
         .then(function(r) { return r.json(); })
         .then(function(data) {
@@ -213,7 +218,7 @@ require admin_view('header');
         fetch('ajax_data', {
             method: 'POST',
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'action=debug_fetch&sub_action=' + subAction + '&lines=100'
+            body: csrfParam() + '&action=debug_fetch&sub_action=' + subAction + '&lines=100'
         })
         .then(function(r) { return r.json(); })
         .then(function(data) {
@@ -232,7 +237,7 @@ require admin_view('header');
         fetch('ajax_data', {
             method: 'POST',
             headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-            body: 'action=debug_fetch&sub_action=get_query_stats'
+            body: csrfParam() + '&action=debug_fetch&sub_action=get_query_stats'
         })
         .then(function(r) { return r.json(); })
         .then(function(data) {

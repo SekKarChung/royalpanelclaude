@@ -222,10 +222,11 @@ $userDiscountPercent = 0;
 $nextLevelName = "";
 $neededForNextLevel = 0;
 $levelSystemActive = 0;
+$progressPercent = 0.0;
 
 if ($levelModule && (int)$levelModule["status"] === 2) {
     $levelSystemActive = 1;
-    $levelStmt = $conn->prepare("SELECT name, discount_percent FROM user_levels WHERE min_spent <= :spent ORDER BY min_spent DESC LIMIT 1");
+    $levelStmt = $conn->prepare("SELECT name, min_spent, discount_percent FROM user_levels WHERE min_spent <= :spent ORDER BY min_spent DESC LIMIT 1");
     $levelStmt->execute(["spent" => (float)$user["spent"]]);
     $userLevel = $levelStmt->fetch(PDO::FETCH_ASSOC);
     $currentMinSpent = 0.0;

@@ -2,6 +2,11 @@
 // S-RT-06: admin-only metadata endpoint. Require POST + CSRF, validate input,
 // and read the provider-metadata base URL from the environment (the previous
 // `SCRIPTAPI` constant was never defined, so every call died with a fatal).
+// It rewrites service descriptions, so it needs the Services permission.
+if (empty($user["access"]["services"])) {
+    http_response_code(403);
+    exit;
+}
 $idse = isset($_POST["id"]) ? (int) $_POST["id"] : 0;
 if ($idse <= 0) {
     http_response_code(400);
@@ -73,4 +78,3 @@ if (is_array($decoded_data)) {
 }
 
 echo $updated ? 'success' : 'No data to update.';
-$conn->close();

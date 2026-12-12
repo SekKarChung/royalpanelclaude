@@ -11,9 +11,11 @@ if( $_SESSION["neira_userlogin"] != 1  && ( $settings["sms_verify"] == 1 || $set
   if(!route(1)){
     if($settings["sms_verify"] == 2 && $user["sms_verify"] != 2){
         header("Location:".site_url('verify/sms'));
+        exit();
     }
     if($settings["mail_verify"] == 2 && $user["mail_verify"] != 2 ){
-        header("Location:".site_url('verify/mail')); 
+        header("Location:".site_url('verify/mail'));
+        exit();
     }
   }
 
@@ -46,7 +48,7 @@ if(route(1) == "mail" && $_POST && $user["mail_verify"] != 2 && $verifyCsrfValid
 
     $captcha        = $_POST['g-recaptcha-response'] ?? '';
     $googlesecret   = $settings["recaptcha_secret"];
-    $captcha_control= robot("https://www.google.com/recaptcha/api/siteverify?secret=$googlesecret&response=" . $captcha . "&remoteip=" . $_SERVER['REMOTE_ADDR']);
+    $captcha_control= robot("https://www.google.com/recaptcha/api/siteverify?" . http_build_query(["secret" => (string) $googlesecret, "response" => (string) $captcha, "remoteip" => (string) ($_SERVER['REMOTE_ADDR'] ?? "")]));
     $captcha_control= json_decode($captcha_control);
       if( $settings["recaptcha"] == 2 && (empty($captcha_control) || empty($captcha_control->success)) ):
         $error      = 1;
@@ -76,7 +78,7 @@ elseif(route(1) == "sms" && $_POST && $user["sms_verify"] != 2 && $verifyCsrfVal
 
     $captcha        = $_POST['g-recaptcha-response'] ?? '';
     $googlesecret   = $settings["recaptcha_secret"];
-    $captcha_control= robot("https://www.google.com/recaptcha/api/siteverify?secret=$googlesecret&response=" . $captcha . "&remoteip=" . $_SERVER['REMOTE_ADDR']);
+    $captcha_control= robot("https://www.google.com/recaptcha/api/siteverify?" . http_build_query(["secret" => (string) $googlesecret, "response" => (string) $captcha, "remoteip" => (string) ($_SERVER['REMOTE_ADDR'] ?? "")]));
     $captcha_control= json_decode($captcha_control);
       if( $settings["recaptcha"] == 2 && (empty($captcha_control) || empty($captcha_control->success)) ):
         $error      = 1;
@@ -174,5 +176,6 @@ elseif(route(1) && $search->rowCount()):
     $update->execute(array("type"=>2,"token"=>route(1) ));
     
     header("Location:".site_url());
+    exit();
 
 endif;

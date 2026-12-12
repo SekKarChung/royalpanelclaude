@@ -200,6 +200,8 @@ if (!in_array($action, $publicActions, true)) {
         "subscriptions_expiry" => "subscriptions",
         // Coupons
         "yeni_kupon"           => "kuponlar",
+        // Debug dashboard (read-only logs), same permission as the Logs page
+        "debug_fetch"          => "logs",
     ];
 
     if (!array_key_exists($action, $actionPermissions)) {

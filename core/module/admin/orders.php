@@ -2628,8 +2628,11 @@ if ($_POST):
                 ]);
             endforeach;
         endif;
-        if (!empty($_POST["redirect_url"])) {
-            header("Location: " . $_POST["redirect_url"]);
+        // Return only to a same-site orders page (the form posts REQUEST_URI);
+        // never to an absolute, protocol-relative or header-injecting URL.
+        $redirectUrl = is_string($_POST["redirect_url"] ?? null) ? $_POST["redirect_url"] : "";
+        if (preg_match('~\A/(?![/\\\\])[^\x00-\x1f\x7f\\\\]*/orders(?:[/?#][^\x00-\x1f\x7f\\\\]*)?\z~', $redirectUrl)) {
+            header("Location: " . $redirectUrl);
             exit();
         }
         header("Location:" . site_url("admin/orders"));

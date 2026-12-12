@@ -109,6 +109,7 @@ tooltip: false // Also disable tooltips in the modal
 });
 });
 
+function adminCsrfToken(){var m=document.querySelector('meta[name="csrf-token"]');return m?(m.getAttribute('content')||''):'';}
 $(".service-sortable").sortable({
     handle: '.handle',
     placeholder: 'service-sortable-placeholder',
@@ -146,7 +147,7 @@ $(".service-sortable").sortable({
             params['line'] = $(this).attr('data-line');
             array.push(params);
         });
-        $.post(site_url+'<?php echo ADMIN_URL ?>/ajax_data',{action:'service-sortable',services:array});
+        $.post(site_url+'<?php echo ADMIN_URL ?>/ajax_data',{action:'service-sortable',services:array,csrf_token:adminCsrfToken()});
     }
 });
 
@@ -160,7 +161,7 @@ params['id']   = $(this).attr('data-id');
 params['line'] = $(this).attr('data-line');
 array.push(params);
 });
-$.post(site_url+'<?php echo ADMIN_URL ?>/ajax_data',{action:'paymentmethod-sortable',methods:array});
+$.post(site_url+'<?php echo ADMIN_URL ?>/ajax_data',{action:'paymentmethod-sortable',methods:array,csrf_token:adminCsrfToken()});
 }
 });
 
@@ -185,7 +186,7 @@ $(".category-sortable").sortable({
             params['line'] = $(this).attr('data-line');
             array.push(params);
         });
-        $.post(site_url+'<?php echo ADMIN_URL ?>/ajax_data',{action:'category-sortable',categories:array});
+        $.post(site_url+'<?php echo ADMIN_URL ?>/ajax_data',{action:'category-sortable',categories:array,csrf_token:adminCsrfToken()});
     }
 });
 

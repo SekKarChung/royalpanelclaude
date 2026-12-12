@@ -52,7 +52,9 @@ if ($isCli) {
 }
 
 if (!defined("URL")) {
-    if (isset($_SERVER["HTTP_HOST"])) {
+    // A child panel (tenant host) gets https://<panel_domain> from the tenant
+    // block below instead of a URL built from the raw request.
+    if (isset($_SERVER["HTTP_HOST"]) && $tenantHost === null) {
         // Only trust X-Forwarded-Proto from trusted reverse proxies
         $trustProxy = false;
         if (function_exists("royalpanel_is_trusted_proxy")) {
@@ -70,7 +72,7 @@ if (!defined("URL")) {
             "URL",
             ($isHttps ? "https" : "http") . "://" . $_SERVER["HTTP_HOST"],
         );
-    } elseif ($tenantCliId === null) {
+    } elseif ($tenantCliId === null && $tenantHost === null) {
         define("URL", "http://127.0.0.1:8005");
     }
 }

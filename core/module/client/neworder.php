@@ -860,19 +860,24 @@ if ($_POST):
 
         if ($chargeImmediately) {
             $operation = "update_balance";
+            // A free order changes no row, and MySQL reports 0 affected rows for
+            // an unchanged row, so only a non-zero charge must update one client.
+            $isFreeOrder = (float) $price == 0.0;
             $balanceUpdate = $conn->prepare(
                 "UPDATE clients
                  SET balance = balance - :balance_price,
                      spent = spent + :spent_price
                  WHERE client_id = :client_id",
             );
-            neworderExecute($balanceUpdate, [
-                "balance_price" => $price,
-                "spent_price" => $price,
-                "client_id" => (int) $user["client_id"],
-            ]);
-            if ($balanceUpdate->rowCount() !== 1) {
-                throw new RuntimeException("balance_update_failed");
+            if (!$isFreeOrder) {
+                neworderExecute($balanceUpdate, [
+                    "balance_price" => $price,
+                    "spent_price" => $price,
+                    "client_id" => (int) $user["client_id"],
+                ]);
+                if ($balanceUpdate->rowCount() !== 1) {
+                    throw new RuntimeException("balance_update_failed");
+                }
             }
 
             $operation = "insert_client_report";

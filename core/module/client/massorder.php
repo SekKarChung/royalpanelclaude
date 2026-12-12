@@ -524,7 +524,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'service_id' => $service_id,
                         'url'        => $url,
                         'quantity'   => $quantity,
-                        'message'    => "Exception while processing API order - " . $e->getMessage()
+                        'message'    => "Could not process this API order. Please try again or contact support."
                     ];
                 }
             }
