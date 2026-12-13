@@ -10224,7 +10224,7 @@ body.bld-easy .bld-home__team-list button { min-height: 40px; }
 .bld-publish-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-block: 8px; }
 #bldPhoneEdit { display: none; }
 
-@media (max-width: 639px) {
+@media (max-width: 639px), (max-width: 960px) and (max-height: 500px) {
   body.bld-easy .bld-too-small { display: none; }
   body.bld-easy .builder-shell { display: flex !important; height: 100dvh; min-width: 0; }
   body.bld-easy .bld-guided.builder-shell .builder-topbar {
@@ -10301,7 +10301,7 @@ body.bld-easy .bld-home__team-list button { min-height: 40px; }
   body.bld-easy .bld-home__inner .bld-wizard .bld-home__kit-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
 
-@media (max-width: 390px) {
+@media (max-width: 390px), (max-width: 650px) and (max-height: 500px) {
   body.bld-easy #tbPublish > span:first-of-type { font-size: 0; }
   body.bld-easy #tbPublish > span:first-of-type::before { content: "Review"; font-size: 13px; }
   body.bld-easy #tbPublish { gap: 3px; }
@@ -10312,7 +10312,7 @@ body.bld-easy .bld-home__team-list button { min-height: 40px; }
 #bldGoLiveList li label { min-height: 44px; }
 #bldGoLiveList li label:has(:checked) strong { color: var(--bld-fg); }
 
-@media (max-width: 639px) {
+@media (max-width: 639px), (max-width: 960px) and (max-height: 500px) {
   body.bld-easy .bld-preview-banner {
     top: 8px; width: calc(100% - 16px); max-width: none; box-sizing: border-box;
     flex-wrap: wrap; justify-content: center; padding: 8px; gap: 6px;
@@ -10341,4 +10341,36 @@ body.bld-easy .bld-home__team-list button { min-height: 40px; }
   }
   body.bld-easy #bldSaveSummaryGroup #bldSaveSummary { font-size: 12px; }
   body.bld-easy .builder-topbar #bldSaveSummaryGroup #bldSummaryStyle { display: none; }
+}
+
+/* Short phone screens need a single scrollable panel. Fixed filters and
+   selection actions otherwise consume the entire height of the drawer. */
+@media (max-width: 960px) and (max-height: 500px) {
+  body.bld-easy .builder-canvas .bld-coach { display: none !important; }
+  body.bld-easy .canvas-footer:not(:has(select:not([hidden]))) { display: none; }
+  body.bld-easy .builder-panel--right,
+  body.bld-easy #bldContentLibrary { overflow-y: auto; overscroll-behavior: contain; }
+  body.bld-easy .builder-panel--right > *,
+  body.bld-easy #bldContentLibrary > * { flex: 0 0 auto; }
+  body.bld-easy .builder-panel--right > .panel-scroll,
+  body.bld-easy .bld-guided #bldPageList,
+  body.bld-easy #bldContentLibrary #blocksContainer { max-height: none; overflow: visible; }
+  body.bld-easy .builder-panel--right > .panel-head { padding-block: 6px; }
+  body.bld-easy .bld-color-drawer { top: 0; height: 100dvh; }
+  body.bld-easy .bld-color-drawer__head,
+  body.bld-easy .bld-color-drawer__actions { padding-block: 6px; }
+  body.bld-easy .bld-color-drawer__body > * { flex-shrink: 0; }
+  body.bld-easy .bld-golive-pill, body.bld-easy .bld-golive-intro { display: none; }
+  body.bld-easy .bld-golive-head { padding-top: 4px; }
+  body.bld-easy #tbMoreMenu { max-height: calc(100dvh - 116px); }
+  body.bld-easy #bldHistoryActivity { max-height: 60px; }
+}
+@media (min-width: 540px) and (max-width: 960px) and (max-height: 500px) {
+  body.bld-easy .bld-guided.builder-shell .builder-topbar {
+    grid-template-columns: auto minmax(0,1fr) auto auto;
+    grid-template-areas: "identity page device actions";
+  }
+  body.bld-easy .builder-topbar .tb-right { gap: 4px; }
+  body.bld-easy .bld-easy-page__dot { flex-shrink: 0; }
+  body.bld-easy .builder-panel--right > .panel-head .panel-eyebrow { flex-shrink: 0; }
 }

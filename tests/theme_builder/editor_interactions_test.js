@@ -230,6 +230,18 @@ near(narrowHost.scale, Math.min(1, 250 / 375, 400 / 667), "narrow fit scale");
 near(narrowHost.displayWidth, 375 * narrowHost.scale, "display width");
 near(narrowHost.displayHeight, 667 * narrowHost.scale, "display height");
 
+const shortPhone = interactions.builderViewportGeometry({
+  device: "Mobile", availableWidth: 700, availableHeight: 180, zoom: 100, fitWidth: true,
+});
+assert.equal(shortPhone.width, 375);
+assert.equal(shortPhone.scale, 1);
+assert.equal(shortPhone.displayHeight, 180);
+const narrowPhone = interactions.builderViewportGeometry({
+  device: "Mobile", availableWidth: 288, availableHeight: 260, zoom: 100, fitWidth: true,
+});
+near(narrowPhone.displayWidth, 288, "phone preview fills narrow width");
+assert.ok(narrowPhone.displayHeight <= 260 && narrowPhone.displayHeight > 259);
+
 // Requested 50% fits unchanged when the host permits it.
 const halfZoom = interactions.builderViewportGeometry({
   device: "Tablet",

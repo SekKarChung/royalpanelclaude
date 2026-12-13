@@ -204,10 +204,14 @@
       var swap = width; width = height; height = swap;
     }
     var requestedScale = Math.max(0.25, Math.min(2, input.zoom / 100));
+    var availableHeight = Math.max(1, input.availableHeight);
     var fitScale = Math.min(1,
       Math.max(1, input.availableWidth) / width,
-      Math.max(1, input.availableHeight) / height);
+      input.fitWidth ? 1 : availableHeight / height);
     var scale = Math.min(requestedScale, fitScale);
+    // On short phone screens, scroll inside the preview at a readable scale.
+    // Keep the selected breakpoint width and vary only the visible height.
+    if (input.fitWidth) height = Math.max(1, Math.floor(availableHeight / scale));
     return { width: width, height: height, scale: scale,
       displayWidth: width * scale, displayHeight: height * scale };
   }

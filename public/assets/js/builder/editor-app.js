@@ -72,6 +72,11 @@
   var initialPage = normalizePageSlug(bootstrap.initialPage || "dashboard");
   var activePage = normalizePageSlug(bootstrap.initialPage || "dashboard");
   var isAudienceSwitching = false;
+  // Keep the phone workspace active when a device rotates into a short viewport.
+  var compactViewport = window.matchMedia("(max-width: 639px), (max-width: 960px) and (max-height: 500px)");
+  function phoneEditor() {
+    return compactViewport.matches && document.body.classList.contains("bld-easy");
+  }
   // Designer v2 "View as" (Phase 5.6): sample-data state for the preview only.
   var builderViewAs = "default";
 
@@ -1326,10 +1331,6 @@
       );
     });
 
-    var phone = window.matchMedia("(max-width: 639px)");
-    function phoneEditor() {
-      return phone.matches && document.body.classList.contains("bld-easy");
-    }
     on(document.getElementById("bldPhoneEdit"), "click", function () {
       setPanelCollapsed("left", true, false);
       setPanelCollapsed("right", !document.body.classList.contains("right-panel-collapsed"), false);
@@ -1341,11 +1342,11 @@
       if (button.dataset.railTab !== "layers") setPanelCollapsed("right", true, false);
       if (!["pages", "add"].includes(button.dataset.railTab)) setPanelCollapsed("left", true, false);
     });
-    phone.addEventListener("change", function () {
+    compactViewport.addEventListener("change", function () {
       if (!document.body.classList.contains("bld-easy")) return;
       setPanelCollapsed("left", true, false);
       setPanelCollapsed("right", true, false);
-      if (phone.matches && builderReady) editor.setDevice("Mobile");
+      if (phoneEditor() && builderReady) editor.setDevice("Mobile");
     });
     function closePhonePanels() {
       if (!phoneEditor()) return;
@@ -8777,7 +8778,7 @@
       "child-panels": true, kupon: true, login: true, signup: true,
       resetpassword: true, verify: true,
     };
-    var initialDevice = isDesignerV2() && (window.innerWidth < 640 || PHONE_FIRST_PAGES[activePage] === true) ? "Mobile" : "Desktop";
+    var initialDevice = isDesignerV2() && (phoneEditor() || PHONE_FIRST_PAGES[activePage] === true) ? "Mobile" : "Desktop";
     editor.setDevice(initialDevice);
     syncDeviceUi(initialDevice);
     scheduleCanvasGeometryRefresh();
@@ -8832,6 +8833,7 @@
       landscape: deviceRotated,
       availableWidth: availableWidth,
       availableHeight: availableHeight,
+      fitWidth: phoneEditor(),
       zoom: clamp(zoomPercent, 25, 100),
     });
     // Easy Studio: the desktop preview uses all the height it has, so a page
@@ -12329,7 +12331,7 @@
         var button = event.target.closest("[data-page]");
         if (!button || pagePicker.disabled) return;
         if (button.dataset.page === activePage) {
-          if (document.body.classList.contains("bld-easy") && window.innerWidth < 640) clickBuilderControl("tbToggleBlocks");
+          if (phoneEditor()) clickBuilderControl("tbToggleBlocks");
           return;
         }
         pagePicker.value = button.dataset.page;
@@ -12491,10 +12493,10 @@
             } catch (e) {}
             if (wasCollapsed) {
               var search = document.getElementById("blockSearch");
-              if (search && window.innerWidth >= 640) search.focus();
+              if (search && !phoneEditor()) search.focus();
             }
           } else if (tabName === "pages") {
-            if (wasCurrentTab && document.body.classList.contains("bld-easy") && window.innerWidth < 640 &&
+            if (wasCurrentTab && phoneEditor() &&
                 !document.body.classList.contains("left-panel-collapsed")) {
               clickBuilderControl("tbToggleBlocks");
               return;
@@ -12505,7 +12507,7 @@
             if (contentLibrary) contentLibrary.hidden = true;
             if (pageNavigator) pageNavigator.hidden = false;
             renderPageNavigator();
-            if (pageSearch && window.innerWidth >= 640) pageSearch.focus();
+            if (pageSearch && !phoneEditor()) pageSearch.focus();
           } else if (tabName === "brand") {
             var colorBtn = document.getElementById("tbColorScheme");
             if (colorBtn) colorBtn.click();

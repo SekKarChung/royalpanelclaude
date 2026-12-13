@@ -7,10 +7,12 @@ The default Perfect editor supports phone editing, selective publishing, private
 With the fixture database environment configured, run the following command from the repository root. The runner creates a disposable database and uses one browser engine at a time.
 
 ```sh
-python tests/theme_builder/run_release_fixture.py --browser all --grep "phone editing|phone page edits|selecting a single|site style recovery|a stale local|earlier logo|first site style draft"
+python tests/theme_builder/run_release_fixture.py --browser all --grep "phone editing|phone rotation|phone page edits|selecting a single|site style recovery|a stale local|earlier logo|first site style draft"
 ```
 
 The recovery tests close and reopen tabs after a local snapshot. The editor offers local copies for seven days in the same browser profile and account. Recovering writes a private draft. Older site style records without image history leave the current logo and favicon in place. New records reference uploaded files, so keep these files available when backing up or migrating the site.
+
+The phone rotation tests use the iPhone SE and iPhone 15 Pro viewport sizes in portrait and landscape with touch enabled. They check that an edited heading survives rotation, that the page remains readable, and that the section preview and site style controls are reachable. These tests use browser emulation. Record native Safari results separately.
 
 ### Safari and touch acceptance
 

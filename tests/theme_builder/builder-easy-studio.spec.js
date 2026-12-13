@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, devices } from "@playwright/test";
 
 const storageState = process.env.THEME_BUILDER_STORAGE_STATE || "";
 test.skip(!storageState, "Set THEME_BUILDER_STORAGE_STATE to the isolated fixture state");
@@ -21,6 +21,42 @@ async function open(page, url = PAGE_URL) {
   await page.goto(url);
   await expect(page.locator("#canvasLoader")).toBeHidden();
   await expect(page.locator("#bldSaveSummary")).not.toHaveText("Opening your page…");
+}
+
+// Use touch and the usable screen sizes of each phone, including the shorter
+// landscape viewport. Native keyboard and safe-area checks still need hardware.
+for (const model of ["iPhone SE", "iPhone 15 Pro"]) {
+  test.describe(model + " viewport", () => {
+    const portrait = devices[model].viewport;
+    test.use({ viewport: portrait, hasTouch: true });
+
+    test("phone rotation keeps editing and section previews accessible", async ({ page }) => {
+      await mockSaves(page);
+      await open(page);
+      const frame = page.locator("iframe.gjs-frame");
+      const heading = frame.contentFrame().locator('[data-bld-node="dashboard.profile-title"]');
+      await heading.tap();
+      const input = page.locator("#friendlyInspector textarea[data-fi-action='content']");
+      await input.fill("Heading after rotation");
+      await expect(heading).toContainText("Heading after rotation");
+      await page.setViewportSize(devices[model + " landscape"].viewport);
+      await expect(input).toHaveValue("Heading after rotation");
+      await page.locator("#bldInspectorClose").tap();
+      await expect.poll(async () => (await frame.boundingBox()).width).toBeGreaterThan(300);
+      await expect(page.locator("#tbMoreToggle")).toBeInViewport({ ratio: 0.95 });
+      await page.locator('[data-rail-tab="add"]').tap();
+      await page.locator('[data-preview-block="hero-section"]').first().tap();
+      await expect(page.locator("#bldSectionPreviewModal")).toBeVisible();
+      await page.locator("#bldSectionPreviewClose").tap();
+      await page.locator('[data-rail-tab="brand"]').tap();
+      await expect(page.locator("#bldColorApply")).toBeInViewport({ ratio: 0.95 });
+      await page.locator("#bldColorDrawerClose").tap();
+      await page.setViewportSize(portrait);
+      await expect(heading).toContainText("Heading after rotation");
+      await expect.poll(async () => (await frame.boundingBox()).width).toBeGreaterThan(portrait.width - 45);
+      await expect(page.locator("#tbSave")).toBeInViewport({ ratio: 0.95 });
+    });
+  });
 }
 
 test.describe("Perfect Easy Studio", () => {
