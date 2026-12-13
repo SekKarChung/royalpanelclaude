@@ -1,10 +1,10 @@
 <?php
+require_once __DIR__ . '/portable_schema_helpers.php';
 /**
  * Go-Live Performance Indexes Migration
  * Adds composite indexes for commonly-queried tables to improve page load performance.
  *
  * Usage: php core/module/admin/migrations/golive_performance_001.php
- * Or run the SQL directly via phpMyAdmin/CLI.
  */
 
 // Bootstrap when run from CLI
@@ -20,26 +20,28 @@ if (!isset($conn)) {
     $cliMode = true;
 }
 
+// [table, index, columns]; an index that already exists is skipped.
 $indexes = [
     // Speeds up services listing filtered by type and category
-    "CREATE INDEX IF NOT EXISTS idx_services_visible ON services(service_type, category_id)",
+    ['services', 'idx_services_visible', 'service_type, category_id'],
 
     // Speeds up client order history and active order queries
-    "CREATE INDEX IF NOT EXISTS idx_orders_client_active ON orders(client_id, order_status, dripfeed_status)",
+    ['orders', 'idx_orders_client_active', 'client_id, order_status, dripfeed_status'],
 
     // Speeds up payment history queries for a specific client
-    "CREATE INDEX IF NOT EXISTS idx_payments_client ON payments(client_id, payment_status)",
+    ['payments', 'idx_payments_client', 'client_id, payment_status'],
 
     // Speeds up menu rendering queries
-    "CREATE INDEX IF NOT EXISTS idx_menu_tag ON menu(tag, menu_order)",
+    ['menu', 'idx_menu_tag', 'tag, menu_order'],
 ];
 
 $success = 0;
 $failed = 0;
 
-foreach ($indexes as $sql) {
+foreach ($indexes as [$table, $index, $columns]) {
+    $sql = "$table.$index ($columns)";
     try {
-        $conn->exec($sql);
+        migrationAddIndex($conn, $table, $index, $columns);
         $success++;
         if (!empty($cliMode)) {
             echo "OK: $sql\n";

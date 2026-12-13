@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/portable_schema_helpers.php';
 /**
  * Migration Runner for SMM Panel New Modules
  * Add user_levels, service_updates, invoice setting columns, and module definitions
@@ -37,11 +38,11 @@ try {
 
 // 3. Add invoice columns to settings
 try {
-    $conn->exec("ALTER TABLE settings ADD COLUMN IF NOT EXISTS invoice_prefix VARCHAR(50) DEFAULT 'INV-'");
-    $conn->exec("ALTER TABLE settings ADD COLUMN IF NOT EXISTS invoice_company_name VARCHAR(255) DEFAULT ''");
-    $conn->exec("ALTER TABLE settings ADD COLUMN IF NOT EXISTS invoice_company_address TEXT DEFAULT NULL");
-    $conn->exec("ALTER TABLE settings ADD COLUMN IF NOT EXISTS invoice_item_description VARCHAR(255) DEFAULT 'Deposit to account balance via {method_name}'");
-    $conn->exec("ALTER TABLE settings ADD COLUMN IF NOT EXISTS invoice_logo VARCHAR(255) DEFAULT NULL");
+    migrationAddColumn($conn, 'settings', 'invoice_prefix', "VARCHAR(50) DEFAULT 'INV-'");
+    migrationAddColumn($conn, 'settings', 'invoice_company_name', "VARCHAR(255) DEFAULT ''");
+    migrationAddColumn($conn, 'settings', 'invoice_company_address', "TEXT DEFAULT NULL");
+    migrationAddColumn($conn, 'settings', 'invoice_item_description', "VARCHAR(255) DEFAULT 'Deposit to account balance via {method_name}'");
+    migrationAddColumn($conn, 'settings', 'invoice_logo', "VARCHAR(255) DEFAULT NULL");
     echo "[OK] invoice columns added to settings.\n";
 } catch (Exception $e) {
     echo "[WARN] invoice columns: " . $e->getMessage() . "\n";
@@ -49,7 +50,7 @@ try {
 
 // 3b. Add company column to clients
 try {
-    $conn->exec("ALTER TABLE clients ADD COLUMN IF NOT EXISTS company VARCHAR(255) DEFAULT NULL");
+    migrationAddColumn($conn, 'clients', 'company', "VARCHAR(255) DEFAULT NULL");
     echo "[OK] company column added to clients.\n";
 } catch (Exception $e) {
     echo "[WARN] company column: " . $e->getMessage() . "\n";

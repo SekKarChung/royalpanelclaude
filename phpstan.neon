@@ -73,6 +73,7 @@ parameters:
         - core/module/admin/migrations/20261202_ai_blog.php
         - core/module/admin/migrations/20261203_blog_urls.php
         - core/module/admin/migrations/20261204_coupon_lifecycle.php
+        - core/module/admin/migrations/portable_schema_helpers.php
         - core/lib/admin_tools.php
         - core/lib/price_update_helpers.php
         - core/lib/coupon_helpers.php

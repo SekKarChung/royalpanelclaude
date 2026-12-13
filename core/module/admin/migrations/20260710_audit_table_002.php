@@ -1,10 +1,11 @@
 <?php
+require_once __DIR__ . '/portable_schema_helpers.php';
 /**
  * Create payment_method_audit and add method_visible column/indexes
  */
 
 try {
-    $conn->exec("ALTER TABLE payment_methods ADD COLUMN IF NOT EXISTS method_visible TINYINT(1) NOT NULL DEFAULT 1");
+    migrationAddColumn($conn, 'payment_methods', 'method_visible', "TINYINT(1) NOT NULL DEFAULT 1");
     echo "[OK] method_visible column exists\n";
 } catch (Exception $e) {
     echo "[WARN] method_visible: " . $e->getMessage() . "\n";
@@ -30,21 +31,21 @@ try {
 }
 
 try {
-    $conn->exec("ALTER TABLE payment_methods ADD INDEX idx_method_visible (method_visible)");
+    migrationAddIndex($conn, 'payment_methods', 'idx_method_visible', '`method_visible`');
     echo "[OK] idx_method_visible index created\n";
 } catch (Exception $e) {
     echo "[INFO] idx_method_visible: " . $e->getMessage() . "\n";
 }
 
 try {
-    $conn->exec("ALTER TABLE payment_methods ADD INDEX idx_method_type (method_type)");
+    migrationAddIndex($conn, 'payment_methods', 'idx_method_type', '`method_type`');
     echo "[OK] idx_method_type index created\n";
 } catch (Exception $e) {
     echo "[INFO] idx_method_type: " . $e->getMessage() . "\n";
 }
 
 try {
-    $conn->exec("ALTER TABLE payment_methods ADD UNIQUE INDEX idx_method_name (method_name)");
+    migrationAddIndex($conn, 'payment_methods', 'idx_method_name', '`method_name`', true);
     echo "[OK] idx_method_name unique index created\n";
 } catch (Exception $e) {
     echo "[INFO] idx_method_name: " . $e->getMessage() . "\n";

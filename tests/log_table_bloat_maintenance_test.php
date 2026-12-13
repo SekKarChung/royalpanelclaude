@@ -258,7 +258,7 @@ echo "\n--- 1F: Existing migration coverage ---\n";
 
 $subIndexMigration = file_get_contents(
     __DIR__ .
-        "/../core/module/admin/migrations/add_subscription_logs_index.sql",
+        "/../core/module/admin/migrations/add_subscription_logs_indexes.php",
 );
 
 assert_test(
@@ -446,7 +446,7 @@ echo "════════════════════════�
 
 if ($failed > 0) {
     echo "  ⚠ Some checks failed. Review the FAIL lines above.\n";
-    echo "  ⚠ Run the SQL migration in core/module/admin/migrations/add_log_table_indexes.sql\n";
+    echo "  ⚠ Run: php core/module/admin/migrations/run_log_index_migration.php\n";
     echo "  ⚠ Deploy the log rotation utility: core/lib/log_rotation.php\n";
     echo "  ⚠ Add 'log_prune.php' as a cron job in cron_manager.php\n";
 } else {

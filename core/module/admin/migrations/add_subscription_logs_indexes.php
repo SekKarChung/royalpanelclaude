@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/portable_schema_helpers.php';
 /**
  * Migration: Add indexes on subscription_logs and orders for subscription queries
  */
@@ -40,6 +41,10 @@ try {
             throw $e;
         }
     }
+
+    // Formerly add_subscription_logs_index.sql (MariaDB-only ADD INDEX IF NOT EXISTS).
+    migrationAddIndex($conn, 'subscription_logs', 'idx_sub_id_type', '`subscription_id`, `post_type`');
+    migrationAddIndex($conn, 'subscription_logs', 'idx_sub_id_url', '`subscription_id`, `post_url`(191)');
 
     error_log("Migration: Subscription indexes created successfully.");
 
