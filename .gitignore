@@ -79,3 +79,8 @@ backend-private/
 # Local load fixtures include synthetic session/API credentials
 tests/load_testing/test_users.json
 **/__pycache__/
+
+# Customer bank-transfer receipts (legacy location). Never commit them;
+# tools/migrate_bank_receipts.php moves them to private storage.
+assets/images/bank_payments/
+public/assets/images/bank_payments/
