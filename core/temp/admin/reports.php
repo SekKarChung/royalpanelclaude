@@ -524,7 +524,7 @@
 </div>
 
 <!-- Charts Initialization -->
-<script src="/vendors/Chart.js/dist/Chart.min.js"></script>
+<script src="/assets/third-party/admin/chart.min.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function() {
 

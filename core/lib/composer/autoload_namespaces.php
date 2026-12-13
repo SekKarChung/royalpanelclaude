@@ -7,7 +7,6 @@ $baseDir = dirname($vendorDir);
 
 return array(
     'Twocheckout' => array($vendorDir . '/2checkout/2checkout-php/lib'),
-    'Twig_' => array($vendorDir . '/twig/twig/lib'),
     'Shoplemo\\' => array($vendorDir . '/shoplemo/php-sdk/source'),
     'YouCan\Pay' => array($vendorDir . '/youcan'),
 );

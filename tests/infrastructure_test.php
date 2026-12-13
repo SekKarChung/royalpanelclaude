@@ -48,7 +48,8 @@ foreach ($checks as $name => $pattern) {
 }
 assertTrue(strpos($c, 'IS_CRON') === false, '.htaccess: cron cannot bypass security rules');
 assertTrue(strpos($c, '^(private|backups|') !== false && strpos($c, '^assets/images/bank_payments') !== false, '.htaccess: private and legacy receipt paths blocked');
-assertTrue(strpos($c, 'node_modules|tools|db|docs|') !== false && strpos($c, '^(?!index\.php$|public/index\.php$).*\.php$') !== false, '.htaccess: deployment tools and direct PHP blocked');
+$blockedDirs = preg_match('/^RewriteRule \^\(private\|([^)]*)\)/m', $c, $dirMatch) ? explode('|', 'private|' . $dirMatch[1]) : [];
+assertTrue(array_diff(['node_modules', 'vendor', 'tools', 'db', 'docs'], $blockedDirs) === [] && strpos($c, '^(?!index\.php$|public/index\.php$).*\.php$') !== false, '.htaccess: deployment tools, vendor/ and direct PHP blocked');
 echo "  All 9 critical .htaccess rules present\n";
 
 // ---------------------------------------------------------------------------

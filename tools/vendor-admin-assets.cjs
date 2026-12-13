@@ -13,6 +13,7 @@ const files = {
   'moment.min.js': 'moment/min/moment.min.js',
   'sweetalert.min.js': 'sweetalert/dist/sweetalert.min.js',
   'purify.min.js': 'dompurify/dist/purify.min.js',
+  'chart.min.js': 'chart.js/dist/Chart.min.js',
   'bootstrap-toggle.min.js': 'bootstrap-toggle/js/bootstrap-toggle.min.js',
   'bootstrap-toggle.min.css': 'bootstrap-toggle/css/bootstrap-toggle.min.css',
   'summernote.min.js': 'summernote/dist/summernote.min.js',
@@ -39,6 +40,7 @@ const licenses = {
   'sweetalert.txt': 'sweetalert/LICENSE.md',
   'bootstrap-toggle.txt': 'bootstrap-toggle/LICENSE',
   'summernote.txt': 'summernote/LICENSE',
+  'chart.js.txt': 'chart.js/LICENSE.md',
   'dompurify-apache.txt': 'dompurify/LICENSE',
   'dompurify-mpl.txt': 'dompurify/LICENSE-MPL',
 };
