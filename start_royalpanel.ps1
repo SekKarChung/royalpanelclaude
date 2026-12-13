@@ -244,8 +244,8 @@ if (Test-Path $dbTestScript) {
         Write-Error "Database connection failed!"
         Write-Host "Please check:" -ForegroundColor Yellow
         Write-Host "  1. MySQL is running" -ForegroundColor White
-        Write-Host "  2. Database 'chung_royalpanel' exists" -ForegroundColor White
-        Write-Host "  3. Credentials in int/config.php are correct" -ForegroundColor White
+        Write-Host "  2. The database named by DB_NAME in .env exists" -ForegroundColor White
+        Write-Host "  3. DB_HOST, DB_USER and DB_PASS in .env are correct" -ForegroundColor White
         exit 1
     }
 } else {
@@ -335,14 +335,13 @@ Write-Host "  Admin: $serverUrl/admin" -ForegroundColor White
 Write-Host ""
 Write-Host "Cron Jobs:" -ForegroundColor Cyan
 Write-Host "  Status: Running (separate window)" -ForegroundColor White
-Write-Host "  Dashboard: $serverUrl/core/module/client/cron/cron_manager.php" -ForegroundColor White
+Write-Host "  Check status: php tools\cron_health.php  (or SETUP_CRONS.bat, option 3)" -ForegroundColor White
 Write-Host ""
 Write-Host "Database:" -ForegroundColor Cyan
-Write-Host "  Status: Connected" -ForegroundColor White
-Write-Host "  Database: chung_royalpanel" -ForegroundColor White
+Write-Host "  Settings: DB_HOST / DB_NAME in .env" -ForegroundColor White
 Write-Host ""
 Write-Host "Logs:" -ForegroundColor Cyan
-Write-Host "  Cron: $ProjectRoot\cron_manager.log" -ForegroundColor White
+Write-Host "  Cron: $ProjectRoot\logs\cron_manager.log" -ForegroundColor White
 Write-Host "  PHP: Check server window" -ForegroundColor White
 Write-Host ""
 Write-Host "To stop everything:" -ForegroundColor Yellow

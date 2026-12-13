@@ -293,7 +293,7 @@ The RoyalPanel authentication and request handling architecture is constructed a
 - **Defect Root Cause & Technical Evidence**:
   1. In `.env:2`:
      ```env
-     ADSPOWER_API_KEY=REDACTED-ROTATED-SECRET
+     ADSPOWER_API_KEY=<redacted: rotate this key in AdsPower>
      ```
      A live 48-character AdsPower anti-detect browser API key is committed directly on line 2 of the repository root `.env` file.
   2. In `int/config.php:89-103`:

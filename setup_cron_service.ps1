@@ -9,7 +9,7 @@
     - Runs on system startup
     - Runs under current user (avoids permission issues with browser RPA)
     - Auto-restarts if it crashes
-    - Logs output to cron_manager.log
+    - Logs output to logs\cron_manager.log
 
 .USAGE
     Right-click PowerShell -> Run as Administrator
@@ -144,8 +144,8 @@ if ($created) {
     Write-Host "To remove:" -ForegroundColor Cyan
     Write-Host "  Unregister-ScheduledTask -TaskName '$TaskName' -Confirm:`$false" -ForegroundColor White
     Write-Host ""
-    Write-Host "Dashboard:" -ForegroundColor Cyan
-    Write-Host "  http://your-site.com/core/module/client/cron/cron_manager.php" -ForegroundColor White
+    Write-Host "Check status:" -ForegroundColor Cyan
+    Write-Host "  php tools\cron_health.php  (or SETUP_CRONS.bat, option 3)" -ForegroundColor White
     Write-Host ""
 
     $startNow = Read-Host "Start the cron manager now? (Y/n)"

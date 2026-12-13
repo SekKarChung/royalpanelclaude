@@ -86,14 +86,10 @@ goto :end
 
 :viewlogs
 echo.
-if exist "%~dp0cron_manager.log" (
+if exist "%~dp0logs\cron_manager.log" (
     echo --- Last 50 lines of cron_manager.log ---
-    type "%~dp0cron_manager.log" 2>nul | find /v "" | find /c /v "" > "%TEMP%\linecount.txt"
-    set /p lines=<"%TEMP%\linecount.txt"
-    del "%TEMP%\linecount.txt" 2>nul
-    echo Total lines: %lines%
-    echo.
-    powershell -Command "Get-Content '%~dp0cron_manager.log' -Tail 50"
+    rem One PowerShell call counts and prints: cmd cannot read a variable set inside this block.
+    powershell -NoProfile -Command "$log = '%~dp0logs\cron_manager.log'; 'Total lines: ' + (Get-Content -LiteralPath $log | Measure-Object -Line).Lines; ''; Get-Content -LiteralPath $log -Tail 50"
 ) else (
     echo [INFO] No cron_manager.log found yet.
     echo [INFO] Start the cron manager first to generate logs.

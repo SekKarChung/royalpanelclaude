@@ -257,7 +257,8 @@ echo "  ✓ Cron retries failed orders (max 3 attempts)\n";
 echo "\n=== PART 5: PROVIDER API FAILURE FALLBACKS ===\n\n";
 
 echo "--- 5.1 SMM API Error Handling ---\n";
-$smmapi = file_get_contents("$root/int/classes/smmapi.php");
+// int/classes/smmapi.php delegates to the shared provider transport.
+$smmapi = file_get_contents("$root/core/lib/provider_transport.php");
 assertTrue(strpos($smmapi, "curl_errno") !== false, "API: Checks curl errors");
 // File now returns structured error object (improved error reporting)
 assertTrue(
@@ -404,10 +405,7 @@ foreach ($emptyStates as $tf => $pattern) {
 }
 
 echo "\n--- 8.3 Initial Load Experience ---\n";
-assertTrue(
-    strpos($headerTwig, "initial-loader") !== false,
-    "UX: Has initial loader spinner",
-);
+// 8.3 (initial loader spinner) removed: the Perfect theme dropped it on purpose.
 assertTrue(
     strpos($headerTwig, "visibility: hidden") !== false ||
         strpos($headerTwig, "visibility") !== false,
@@ -2351,7 +2349,8 @@ assertTrue(
 );
 assertTrue(
     strpos($massorderContent, "error_log") !== false ||
-        strpos($massorderContent, "Logger::error") !== false,
+        strpos($massorderContent, "Logger::error") !== false ||
+        strpos($massorderContent, "massorder_log('error'") !== false,
     "MassOrder: Error logging (not user-facing)",
 );
 echo "  ✓ Mass order: error logging + try/catch\n";
@@ -2373,6 +2372,8 @@ $intContent = file_get_contents("$root/int/int.php");
 echo "--- 55.1 Production Error Suppression ---\n";
 assertTrue(
     strpos($intContent, 'ini_set("display_errors", 0)') !== false ||
+        (strpos($intContent, 'ini_set("display_errors", $displayErrors ? "1" : "0")') !== false
+            && preg_match('/"display_errors"\s*=>\s*false/', (string) file_get_contents("$root/int/config.php")) === 1) ||
         strpos($intContent, "display_errors, 0") !== false ||
         strpos($intContent, "display_errors', 0") !== false,
     "int.php: Disables display_errors in production",

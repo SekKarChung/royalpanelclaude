@@ -34,6 +34,7 @@ check('global limiter exempts payment callbacks', str_contains(src('int/int.php'
 check('api retry window exists', str_contains(src('core/module/client/api.php'), '$existingAgeSeconds'));
 check('transfer duplicate guard exists', str_contains(src('core/module/client/transferfunds.php'), 'Duplicate transfer.'));
 check('cron has no hard-coded timezone', !str_contains(src('core/module/client/cron/config.php'), 'Kuala_Lumpur'));
-check('money migration registered', str_contains(src('core/module/admin/migrations/run_migration_cli.php'), '20261110_money_decimal_008.php'));
+// run_migration_cli.php loads its list from migration_registry.php.
+check('money migration registered', array_key_exists('20261110_money_decimal_008.php', require dirname(__DIR__, 2) . '/core/module/admin/migrations/migration_registry.php'));
 
 exit($failed === 0 ? 0 : 1);

@@ -320,7 +320,7 @@ foreach ($criticalFiles as $cf) {
 }
 
 echo "\n--- 8.2 Directory Structure ---\n";
-$dirs = ['core', 'int', 'assets', 'logs', 'public', 'vendors', 'fonts'];
+$dirs = ['core', 'int', 'assets', 'logs', 'public', 'vendor', 'fonts'];
 foreach ($dirs as $d) {
     assertTrue(is_dir("$root/$d"), "Directory: {$d}/ exists");
 }

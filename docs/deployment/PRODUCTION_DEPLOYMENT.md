@@ -338,7 +338,7 @@ privileges to the production web account.
 
 ## Continuation release requirements
 
-See `docs/PRODUCTION_ACCEPTANCE.md` for the new shared-budget/builder migrations,
+See `docs/deployment/PRODUCTION_ACCEPTANCE.md` for the new shared-budget/builder migrations,
 managed Stripe/Google SDKs, authenticated browser gate, and backup command.
 The production limiter requires the migration before traffic is enabled.
 
