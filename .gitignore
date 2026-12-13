@@ -1,6 +1,10 @@
 # --- Dependencies ---
 node_modules/
 vendor/
+# Browser dependencies required by the public-root build.
+!/assets/vendor/
+!/public/assets/vendor/
+!/public/assets/js/vendor/
 
 # --- Logs ---
 logs/*

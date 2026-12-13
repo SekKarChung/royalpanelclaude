@@ -39,6 +39,8 @@ function installationBootstrap(PDO $db, string $email, string $username, string 
         $permissions=[];
         foreach (['admin_access','admins','alert_settings','bank_accounts','blog','broadcasts','child_panels','currency_settings','dripfeed','fake_order_settings','general_settings','guard_logs','kuponlar','language','logs','menu','modules','orders','pages','payments','payments_bonus','payments_settings','provider_logs','providers','refill','reports','services','subject','subscriptions','tasks','themes','tickets','users'] as $permission) $permissions[$permission]=1;
         installationInsert($db,'clients',['username'=>$username,'email'=>$email,'password'=>password_hash($password,PASSWORD_BCRYPT),'access'=>json_encode($permissions),'lang'=>'en','apikey'=>bin2hex(random_bytes(32)),'referral_code'=>bin2hex(random_bytes(8))]);
+        require_once __DIR__ . '/menu_registry.php';
+        royalpanel_menu_seed_system_rows($db);
         $db->commit();
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
     finally { $db->query("SELECT RELEASE_LOCK('royalpanel_install')"); }

@@ -100,6 +100,8 @@ def main():
         print('Running in isolated snapshot:', ' '.join(command), flush=True)
         env = os.environ.copy()
         env['ROYALPANEL_CHECK_SNAPSHOT'] = '1'
+        # Nested npm scripts should use the same working Python as this runner.
+        env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env.get('PATH', '')
         result = subprocess.run([executable, *command[1:]], cwd=stage, env=env, check=False)
         if result.returncode == 0:
             evidence = preserve_evidence(stage)

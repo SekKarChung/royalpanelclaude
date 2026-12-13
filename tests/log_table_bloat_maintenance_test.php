@@ -322,15 +322,38 @@ foreach ($logFiles as $lf) {
 
 echo "\n    Total log storage: " . round($totalLogSize / 1048576, 2) . " MB\n";
 
-assert_test(
-    "Rotated log files exist (rotation has occurred)",
-    !empty(preg_grep('/\.\d+\.log$/', $logFiles)),
-    "Log rotation has been active",
-);
+// A fresh installation has no history. Exercise the real writer on a private
+// fixture instead of requiring the deployment to have accumulated 10 MB.
+require_once __DIR__ . '/../core/lib/debug.php';
+$rotationDir = sys_get_temp_dir() . '/rp_rotation_' . bin2hex(random_bytes(8));
+if (!mkdir($rotationDir, 0700)) throw new RuntimeException('Cannot create log fixture');
+$directory = new ReflectionProperty(Logger::class, 'logDir');
+$originalDir = $directory->getValue();
+try {
+    $directory->setValue(null, $rotationDir);
+    $fixture = $rotationDir . '/app.log';
+    $handle = fopen($fixture, 'xb');
+    if (!$handle || !ftruncate($handle, 10 * 1024 * 1024 + 1)) throw new RuntimeException('Cannot seed oversized log');
+    fclose($handle);
+    file_put_contents($fixture . '.1.log', 'older');
+    (new ReflectionMethod(Logger::class, 'writeLog'))->invoke(null, 'app', 'next');
+    clearstatcache();
+    assert_test(
+        "Active log rotates before the next write and retains earlier history",
+        file_get_contents($fixture) === 'next'
+            && filesize($fixture . '.1.log') === 10 * 1024 * 1024 + 1
+            && file_get_contents($fixture . '.2.log') === 'older',
+        "New and rotated log files contain the expected data",
+    );
+} finally {
+    $directory->setValue(null, $originalDir);
+    foreach (glob($rotationDir . '/app.log*') as $file) unlink($file);
+    rmdir($rotationDir);
+}
 
 assert_test(
     "No single log file exceeds 50MB (danger zone)",
-    max(array_map("filesize", $logFiles)) < 50 * 1048576,
+    max(array_merge([0], array_map("filesize", $logFiles))) < 50 * 1048576,
     "All log files are below 50MB threshold",
 );
 

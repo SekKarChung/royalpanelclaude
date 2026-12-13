@@ -90,8 +90,8 @@ $gatewayCredentialRequirements = [
 $PaytmQR = $conn->prepare("SELECT * FROM payment_methods WHERE id=:id ");
 $PaytmQR->execute(array("id" => 14));
 $PaytmQR = $PaytmQR->fetch(PDO::FETCH_ASSOC);
-$PaytmQRimg = json_decode($PaytmQR['method_extras'], true);
-$PaytmQRimage = $PaytmQRimg["merchant_key"];
+$PaytmQRimg = json_decode($PaytmQR['method_extras'] ?? '{}', true);
+$PaytmQRimage = $PaytmQRimg["merchant_key"] ?? '';
 
 $stmt = $conn->prepare(
     'SELECT * FROM payment_methods

@@ -689,8 +689,8 @@
     // INIT: auto-focus, pre-fill phone hidden
     // ==========================================
     var firstInput = document.querySelector('.signup-form input:not([type="hidden"])');
-    if (firstInput && !firstInput.value) {
-      setTimeout(function() { firstInput.focus(); }, 300);
+    if (firstInput && !firstInput.value && document.activeElement === document.body) {
+      firstInput.focus();
     }
 
     // Initialize hidden telephone if pre-filled

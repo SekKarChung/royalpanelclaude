@@ -316,9 +316,9 @@ CREATE TABLE IF NOT EXISTS `currency` (
 CREATE TABLE IF NOT EXISTS `decoration` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `snow_fall` varchar(500) DEFAULT 'false',
-  `garlands` text DEFAULT 'false',
-  `fire_works` text DEFAULT 'false',
-  `toys` text DEFAULT 'false',
+  `garlands` text DEFAULT ('false'),
+  `fire_works` text DEFAULT ('false'),
+  `toys` text DEFAULT ('false'),
   `snowflakes` int(11) NOT NULL DEFAULT 50,
   `snow_speed` int(11) NOT NULL DEFAULT 5,
   `gar_shape` text NOT NULL,

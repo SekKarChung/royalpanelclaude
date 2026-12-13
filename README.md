@@ -16,7 +16,8 @@ RoyalPanel is an enterprise full-stack Social Media Marketing (SMM) Panel platfo
 
 ## 📚 Essential Documentation
 
-- **[Production Readiness Evaluation Report](PRODUCTION_READINESS_REPORT.md)**: Authoritative forensic evaluation covering operational readiness, security vulnerabilities, database integrity, error handling, test coverage, and code maintainability.
+- [Production retest, 14 December 2026](docs/reports/PRODUCTION_RETEST_2026-12-14.md) covers the latest local fixes, results and remaining staging checks.
+- [Earlier production readiness evaluation](PRODUCTION_READINESS_REPORT.md) records the original review.
 - **[Master Documentation Index](docs/INDEX.md)**: Complete catalog of all architectural specifications, operational guides, deployment procedures, QA test matrices, and archived implementation plans.
 - **[Local Quick Start Guide](docs/deployment/QUICK_START.md)**: Local developer onboarding for Windows / XAMPP / PHP 8.3 / MySQL / `dev_router.php`.
 - **[Production Deployment Guide](docs/deployment/PRODUCTION_DEPLOYMENT.md)**: Production deployment instructions for Linux, Nginx/PHP-FPM, Docker, and MySQL 8.

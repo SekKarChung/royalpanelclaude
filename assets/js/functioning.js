@@ -690,6 +690,8 @@ $(document).on('click', '.btn-toggle-favorite', function(e) {
 // -------------------------
 
 function category_detail() {
+  // This script also runs on public pages without an order form.
+  if (!document.getElementById("neworder_category") || !document.getElementById("neworder_services")) return;
   var catId = $("#neworder_category").val();
   $("#orders-drop, #category-drop").addClass("is-loading");
   $.post(

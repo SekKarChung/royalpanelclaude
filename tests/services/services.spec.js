@@ -2,6 +2,14 @@
 const { test, expect } = require("@playwright/test");
 
 test.describe("Services Page", () => {
+  test.beforeEach(async ({ context, baseURL }) => {
+    if (process.env.CUSTOMER_FIXTURE_URL) {
+      await context.route("**/*", route =>
+        new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort()
+      );
+    }
+  });
+
   test("1. Page response: returns 200, contains #services-page, body under 1.2MB", async ({
     request,
   }) => {
@@ -185,7 +193,7 @@ test.describe("Services Page", () => {
     page.on("request", (request) => {
       const url = request.url();
       if (
-        url.includes("action=services_list") ||
+        new URLSearchParams(request.postData() || "").get("action") === "services_list" ||
         url.includes("services_list")
       ) {
         servicesListRequests.push(url);

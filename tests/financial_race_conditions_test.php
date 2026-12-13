@@ -103,7 +103,8 @@ function createTestClient(
         INSERT INTO clients SET
             first_name='Race', last_name='Test', username=:un,
             email=:em, password=:pw, balance=:bal, balance_type=:bt,
-            debit_limit=0, register_date=:dt, apikey=:ak, timezone='0'
+            debit_limit=0, register_date=:dt, apikey=:ak, timezone='0',
+            login_ip='', register_ip='127.0.0.1', coustm_rate=0, referral_code=:ref
     ",
         )
         ->execute([
@@ -114,6 +115,7 @@ function createTestClient(
             "bt" => $balanceType,
             "dt" => date("Y.m.d H:i:s"),
             "ak" => bin2hex(random_bytes(16)),
+            "ref" => bin2hex(random_bytes(8)),
         ]);
     return (int) $conn->lastInsertId();
 }
@@ -896,50 +898,18 @@ echo "════════════════════════�
 echo "  SECTION 5: NEGATIVE BALANCE GUARD\n";
 echo "════════════════════════════════════════════════════════════════════════════\n\n";
 
-$checkRes = $conn->query("
-    SELECT CONSTRAINT_NAME, CHECK_CLAUSE
-    FROM information_schema.CHECK_CONSTRAINTS
-    WHERE CONSTRAINT_SCHEMA = DATABASE()
-      AND TABLE_NAME = 'clients'
-      AND CHECK_CLAUSE LIKE '%balance%'
-");
-$balanceCheck = $checkRes->fetchAll();
-
-$trigRes = $conn->query("
-    SELECT TRIGGER_NAME, ACTION_TIMING, EVENT_MANIPULATION
-    FROM information_schema.TRIGGERS
-    WHERE TRIGGER_SCHEMA = DATABASE()
-      AND EVENT_OBJECT_TABLE = 'clients'
-");
-$triggers = $trigRes->fetchAll();
-
-$balColRes = $conn->query("SHOW COLUMNS FROM clients LIKE 'balance'");
-$balCol = $balColRes->fetch();
-$isUnsigned = stripos($balCol["Type"] ?? "", "unsigned") !== false;
-
-$hasBalCheck = count($balanceCheck) > 0;
-$hasBalTrigger = false;
-foreach ($triggers as $t) {
-    if (
-        stripos($t["ACTION_TIMING"] ?? "", "BEFORE") !== false &&
-        stripos($t["EVENT_MANIPULATION"] ?? "", "UPDATE") !== false
-    ) {
-        $hasBalTrigger = true;
-    }
-}
-
-if ($hasBalCheck) {
-    pass("clients.balance has a CHECK constraint");
-} elseif ($isUnsigned) {
-    pass("clients.balance is UNSIGNED — MySQL rejects negative values");
-} elseif ($hasBalTrigger) {
-    pass("clients has a BEFORE UPDATE trigger guarding balance");
-} else {
-    warn(
-        "No CHECK, UNSIGNED, or trigger on clients.balance — negative balances silently accepted",
-    );
-    $auditResults["missing_balance_guard"] =
-        "No DB-level negative balance guard on clients.balance";
+require_once $root . '/core/module/admin/migrations/20261121_wallet_credit_guard.php';
+assertTrue(walletGuardReady($conn), 'Prepaid and credit account limits are enforced by the managed CHECK');
+$creditId = createTestClient($conn, 0.0, 1);
+$conn->prepare('UPDATE clients SET debit_limit=10, balance=-10 WHERE client_id=?')->execute([$creditId]);
+try {
+    $conn->prepare('UPDATE clients SET balance=-10.00000001 WHERE client_id=?')->execute([$creditId]);
+    fail('Credit account exceeded its limit by one unit of precision');
+} catch (PDOException $e) {
+    if (!in_array((int)($e->errorInfo[1] ?? 0), [3819, 4025], true)) throw $e;
+    pass('Credit account can reach its limit but cannot exceed it');
+} finally {
+    cleanupTestClient($conn, $creditId);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

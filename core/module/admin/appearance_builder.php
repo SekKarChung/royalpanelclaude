@@ -1291,12 +1291,8 @@ if ($builderAction == "load") {
         );
     }
 
-    $publishLockName =
-        "theme_builder_publish:" .
-        hash(
-            "sha256",
-            $builderThemeName . ":" . $builderPageSlug,
-        );
+    // MySQL limits named locks to 64 characters. Hash the namespace as well.
+    $publishLockName = hash("sha256", "theme_builder_publish:" . $builderThemeName . ":" . $builderPageSlug);
 
     $lockStmt = $conn->prepare(
         "SELECT GET_LOCK(:lock_name, 10)",
@@ -2627,9 +2623,7 @@ if ($builderAction == "load") {
         );
     }
 
-    $lockName =
-        "theme_builder_settings_publish:" .
-        hash("sha256", $builderThemeName);
+    $lockName = hash("sha256", "theme_builder_settings_publish:" . $builderThemeName);
 
     $lockAcquired = false;
     $transactionStarted = false;

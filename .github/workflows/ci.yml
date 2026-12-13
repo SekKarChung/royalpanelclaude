@@ -22,7 +22,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: curl, mbstring, openssl, pdo_mysql, sodium, xml, zip, fileinfo
+          extensions: bcmath, curl, mbstring, openssl, pdo_mysql, sodium, xml, zip, fileinfo
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -90,7 +90,7 @@ jobs:
           php tests/backend/child_panel_preflight_test.php
           php tests/infrastructure_test.php
           php tests/deployment_rollback_test.php
-          php tests/financial_race_conditions_test.php
+          php tests/backend/financial_race_fixture.php
 
       - name: Authenticated builder release gate (disposable database)
         env:
@@ -103,6 +103,7 @@ jobs:
           node tests/frontend/admin_vendor_offline_test.cjs
           node tests/frontend/broadcast_preview_test.cjs
           node tests/frontend/order_handler_ownership_test.cjs
+          python3 tests/theme_builder/run_release_fixture.py --customer-only
           python3 tests/theme_builder/run_release_fixture.py
 
   container-smoke:

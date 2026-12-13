@@ -2,15 +2,15 @@
 
 $title .= $languageArray["signup.title"];
 
-if( $_SESSION["neira_userlogin"]){
+if( !empty($_SESSION["neira_userlogin"])){
   Header("Location:".site_url(''));
   exit;
 }
 elseif( $settings["register_page"] == 1 ){
-  include 'themes/404.php';
-die();
+  http_response_code(404);
+  exit('Registration is unavailable.');
 }
-  $referral       = $_SESSION['referral'];
+  $referral       = $_SESSION['referral'] ?? '';
 
   if( $_POST ){
     // CSRF Token Validation
@@ -29,14 +29,14 @@ die();
 
   if( !$error && $_POST ){
 
-  $first_name     = htmlentities(trim($_POST["first_name"]));
-  $last_name      = htmlentities(trim($_POST["last_name"]));
-  $email          = mb_strtolower(htmlentities(trim($_POST["email"])));
-  $username       = mb_strtolower(htmlentities(trim($_POST["username"])));
-  $phone          = htmlentities(trim($_POST["telephone"]));
+  $first_name     = htmlentities(trim($_POST["first_name"] ?? ""));
+  $last_name      = htmlentities(trim($_POST["last_name"] ?? ""));
+  $email          = mb_strtolower(htmlentities(trim($_POST["email"] ?? "")));
+  $username       = mb_strtolower(htmlentities(trim($_POST["username"] ?? "")));
+  $phone          = htmlentities(trim($_POST["telephone"] ?? ""));
   $pass           = (string) $_POST["password"];
   $pass_again     = (string) $_POST["password_again"];
-  $terms          = htmlentities($_POST["terms"]);
+  $terms          = htmlentities($_POST["terms"] ?? "");
   $captcha        = $_POST['g-recaptcha-response'] ?? '';
   $googlesecret   = $settings["recaptcha_secret"];
   $captcha_enabled = (int) ($settings['recaptcha'] ?? 1) === 2;
@@ -96,6 +96,7 @@ die();
     lang=:lang,
     telephone=:phone,
     register_date=:date,
+    debit_limit=0, coustm_rate=0, login_ip='', register_ip=:register_ip,
     apikey=:key,
     timezone=:timezone,
     referral=:referral,
@@ -109,7 +110,8 @@ die();
         "email"=>$email,
         "pass"=>password_hash($pass, PASSWORD_BCRYPT),
         "phone"=>$phone,
-        "date"=>date("Y.m.d H:i:s"),
+        "date"=>date("Y-m-d H:i:s"),
+        "register_ip"=>GetIP(),
         'key'=>$apikey,
         "timezone"=>$settings["site_timezone"],
         "referral"=>$referral,
@@ -120,7 +122,7 @@ die();
       if( $referral ): $ref = $referral; endif;
 
     if($settings["free_balance"] == 2):
-        $freeAmount = (float) $settings["free_amount"];
+        $freeAmount = (string) $settings["free_amount"];
         $update = $conn->prepare("UPDATE clients SET balance=:balance WHERE client_id=:id ");
         $update->execute(array("id"=>$client_id,"balance"=>$freeAmount));
         // Create payment record so it shows in admin/payments
@@ -132,7 +134,8 @@ die();
              payment_method=-1,
              payment_status=3,
              payment_delivery=2,
-             payment_mode='Manual',
+             payment_mode='Manuel',
+             payment_extra='',
              payment_create_date=:now,
              payment_update_date=:now2,
              payment_note='Free balance on signup',

@@ -51,7 +51,13 @@ try {
     expect(!ordersChildUniqReady($db), 'old expression is detected as not ready');
     // Checked before any non-strict session touches the table: MariaDB keeps the
     // SQL mode of the session that first opened it for generated-column evaluation.
-    expect(storeProviderId($db, 1, '8881') === 1292, 'old expression fails a provider id update under strict mode (1292)');
+    // MySQL can accept the legacy expression or report a different conversion
+    // error. Always require a real change after migration, even if it worked here.
+    $legacyResult = storeProviderId($db, 1, '8881');
+    $maria = stripos($db->getAttribute(PDO::ATTR_SERVER_VERSION), 'MariaDB') !== false;
+    expect($maria ? $legacyResult === 1292 : in_array($legacyResult, [null, 1292, 1366], true),
+        'legacy expression reproduces MariaDB error 1292 or a known MySQL outcome');
+    if ($legacyResult === null) $db->exec('UPDATE orders SET api_orderid = 0 WHERE order_id = 1');
     // Live data was written in non-strict mode, where the old expression only warned.
     $db->exec("SET SESSION sql_mode = ''");
     $db->exec('UPDATE orders SET api_orderid = 500 WHERE order_id = 4');

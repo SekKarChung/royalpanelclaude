@@ -31,6 +31,10 @@ function migrationPostconditions(PDO $conn, string $file, array $spec): bool
         $q->execute(['table' => $table, 'column' => $col]);
         if (!$q->fetchColumn()) return false;
     }
+    if ($file === '20261109_auth_token_expiry_001.php') {
+        require_once __DIR__ . '/20261109_auth_token_expiry_001.php';
+        return authExpiryReady($conn);
+    }
     if ($file === '20260713_rounding_and_dripfeed_settings_001.php') return roundingSettingsReady($conn);
     if ($file === '20261115_payment_method_audit.php') return paymentMethodVisibilityReady($conn) && paymentMethodAuditReady($conn);
     // These two postconditions read method_visible, which a later migration may

@@ -8,6 +8,7 @@ const root = fs.existsSync(path.join(nestedApp, 'package.json')) ? nestedApp : r
 const docsRoot = fs.existsSync(path.join(nestedApp, 'package.json')) ? repositoryRoot : root;
 const check = process.argv.includes('--check');
 const files = {
+  'bootstrap.bundle.min.js': 'bootstrap/dist/js/bootstrap.bundle.min.js',
   'jquery.min.js': 'jquery/dist/jquery.min.js',
   'jquery-ui.min.js': 'jquery-ui-dist/jquery-ui.min.js',
   'moment.min.js': 'moment/min/moment.min.js',
@@ -34,6 +35,8 @@ for (const [target, source] of Object.entries(files)) {
   }
 }
 const licenses = {
+  'bootstrap.txt': 'bootstrap/LICENSE',
+  'popper.js.txt': 'popper.js/dist/popper.js',
   'jquery.txt': 'jquery/LICENSE.txt',
   'jquery-ui.txt': 'jquery-ui-dist/LICENSE.txt',
   'moment.txt': 'moment/LICENSE',
@@ -45,10 +48,17 @@ const licenses = {
   'dompurify-mpl.txt': 'dompurify/LICENSE-MPL',
 };
 for (const [target, source] of Object.entries(licenses)) {
-  const data = fs.readFileSync(path.join(root, 'node_modules', source));
+  // License text is stored as LF in Git and may be checked out as CRLF.
+  let data = fs.readFileSync(path.join(root, 'node_modules', source), 'utf8').replace(/\r\n/g, '\n');
+  // Popper 1.x ships its license in the leading comment of the distribution.
+  if (target === 'popper.js.txt') {
+    const header = data.match(/^\/\*\*![\s\S]*?\*\//);
+    if (!header || !header[0].includes('@license')) throw new Error('Missing Popper license');
+    data = header[0] + '\n';
+  }
   const dest = path.join(docsRoot, 'docs/licenses/vendor-admin', target);
   if (check) {
-    if (!fs.existsSync(dest) || !data.equals(fs.readFileSync(dest))) { console.error(`Outdated vendor license: ${dest}`); errors++; }
+    if (!fs.existsSync(dest) || data !== fs.readFileSync(dest, 'utf8').replace(/\r\n/g, '\n')) { console.error(`Outdated vendor license: ${dest}`); errors++; }
   } else {
     fs.mkdirSync(path.dirname(dest), {recursive: true});
     fs.writeFileSync(dest, data);

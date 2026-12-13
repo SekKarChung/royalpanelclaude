@@ -6,22 +6,32 @@ acceptance is available.
 
 ## Local release gates
 
+Run these commands from the repository root after configuring an isolated test server.
+
 ```text
-composer --working-dir=RoyalPanel_1462026 install --prefer-dist --no-interaction
-composer --working-dir=RoyalPanel_1462026 validate --strict
-composer --working-dir=RoyalPanel_1462026 audit
-npm --prefix RoyalPanel_1462026 ci
-npm --prefix RoyalPanel_1462026 audit
+composer install --prefer-dist --no-interaction
+composer validate --strict
+composer audit
+npm ci
+npm audit
 python tools/run_project_checks.py -- npm test
 python tools/run_project_checks.py -- npm run test:all-features
 python tools/run_project_checks.py -- node tests/load_testing/helpers_test.cjs
 python tools/run_project_checks.py -- php tests/backend/managed_sdk_test.php
 python tools/run_project_checks.py -- php tests/backend/provider_transport_test.php
 python tools/run_project_checks.py -- php tests/backend/run_behavior_tests.php
+npx playwright install chromium
+python tools/run_project_checks.py -- python tests/theme_builder/run_release_fixture.py --customer-only
 python tools/run_project_checks.py -- python tests/theme_builder/run_release_fixture.py
 ```
 
-The backend and isolated builder runners require DB_HOST, DB_USER and DB_PASS
+The customer check installs a new panel, enables registration and tests a signup
+credit, a rejected deposit below the minimum and a local order. It verifies the
+resulting database records and exact balance without contacting a gateway.
+It then exercises Google signup and repeat login with a simulated identity,
+followed by the public services catalog tests in Chromium.
+
+The backend and isolated browser runners require DB_HOST, DB_USER and DB_PASS
 for a test-server account allowed to create/drop disposable databases. They never
 use DB_NAME as an existing application target. The builder runner also requires
 installed Playwright Chromium (`npx playwright install chromium`). It creates a

@@ -50,6 +50,8 @@ $conn = new PDO(
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
 );
 $problems = [];
+require_once $appRoot . '/core/module/admin/migrations/20261109_auth_token_expiry_001.php';
+if (!authExpiryReady($conn)) $problems[] = 'reset and verification logs require automatic creation timestamps';
 require_once $appRoot . '/core/module/admin/migrations/20261121_wallet_credit_guard.php';
 if (!walletGuardReady($conn)) $problems[] = 'clients wallet credit guard is missing or incompatible';
 require_once $appRoot . '/core/module/admin/migrations/20261120_child_panel_claim.php';

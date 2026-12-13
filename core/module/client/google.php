@@ -91,7 +91,7 @@ if(isset($_REQUEST['code'])):
           $row    = $conn->prepare("SELECT * FROM clients WHERE email=:email");
         $row  -> execute(array("email"=>$email));
         $row    = $row->fetch(PDO::FETCH_ASSOC);
-        $access = json_decode($row["access"],true);
+        $access = json_decode($row["access"] ?? "{}",true) ?: [];
 
         unset($_SESSION["recaptcha"]);
 
@@ -105,11 +105,11 @@ if(isset($_REQUEST['code'])):
         $_SESSION["auth_version"] = (int) $row["auth_version"];
         unset($_SESSION["otp_verified"], $_SESSION["admin_otp"], $_SESSION["neira_adminlogin"]);
         $_SESSION["recaptcha"]                = false;
-        if( $access["admin_access"] ):
+        if( !empty($access["admin_access"]) ):
             $_SESSION["neira_adminlogin"] = 1;
         endif;
         if( $remember ){
-            if($access["admin_access"]):
+            if(!empty($access["admin_access"])):
                 royalpanel_setcookie("a_login", 'ok', strtotime('+7 days'));
             endif;
             royalpanel_setcookie("u_id", $row["client_id"], strtotime('+7 days'));
@@ -123,7 +123,7 @@ if(isset($_REQUEST['code'])):
         $insert = $conn->prepare("INSERT INTO client_report SET client_id=:c_id, action=:action, report_ip=:ip, report_date=:date ");
         $insert->execute(array("c_id"=>$row["client_id"],"action"=>"Member logged in.","ip"=>GetIP(),"date"=>date("Y-m-d H:i:s") ));
         $update = $conn->prepare("UPDATE clients SET login_date=:date, login_ip=:ip WHERE client_id=:c_id ");
-        $update->execute(array("c_id"=>$row["client_id"],"date"=>date("Y.m.d H:i:s"),"ip"=>GetIP() ));
+        $update->execute(array("c_id"=>$row["client_id"],"date"=>date("Y-m-d H:i:s"),"ip"=>GetIP() ));
         header('Location:'.site_url(''));
         exit;
 
@@ -164,6 +164,7 @@ $pass = $credentials['password'];
        email=:email,
        password=:password,
        register_date=:date,
+       debit_limit=0, coustm_rate=0, login_ip=:login_ip, login_date=:login_date, register_ip=:register_ip,
        apikey=:key,
        timezone=:timezone,
        referral=:referral,
@@ -174,7 +175,10 @@ $insert = $insert->execute(array(
         "username"=>$username,
         "email"=>$email,
         "password"=>password_hash($pass, PASSWORD_BCRYPT),
-        "date"=>date("Y.m.d H:i:s"),
+        "date"=>date("Y-m-d H:i:s"),
+        "register_ip"=>GetIP(),
+        "login_ip"=>GetIP(),
+        "login_date"=>date("Y-m-d H:i:s"),
         'key'=>$apikey,
         "timezone"=>$settings["site_timezone"],
         "referral"=>$referral,

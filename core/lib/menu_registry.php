@@ -513,7 +513,13 @@ if (!function_exists("royalpanel_menu_sync_system_rows")) {
         }
 
         royalpanel_menu_ensure_schema($conn);
+        royalpanel_menu_seed_system_rows($conn);
+        $done = true;
+    }
 
+    // Seed every new panel within its own transaction, without request caching or DDL.
+    function royalpanel_menu_seed_system_rows($conn): void
+    {
         $existingStmt = $conn->query("SELECT * FROM menu ORDER BY id ASC");
         $existingRows = $existingStmt
             ? $existingStmt->fetchAll(PDO::FETCH_ASSOC)
@@ -531,9 +537,9 @@ if (!function_exists("royalpanel_menu_sync_system_rows")) {
             if (!isset($byTag[$tag])) {
                 $insert = $conn->prepare(
                     "INSERT INTO menu
-                        (name, tag, status, public, edit, menu_order, menu_order_signed, icon_class)
+                        (name, tag, status, public, edit, unique_id, menu_order, menu_order_signed, icon_class)
                      VALUES
-                        (:name, :tag, :status, :public, 0, :menu_order, :menu_order_signed, :icon_class)",
+                        (:name, :tag, :status, :public, 0, 0, :menu_order, :menu_order_signed, :icon_class)",
                 );
                 $insert->execute([
                     "name" => $definition["name"],
@@ -578,8 +584,6 @@ if (!function_exists("royalpanel_menu_sync_system_rows")) {
                 $stmt->execute($params);
             }
         }
-
-        $done = true;
     }
 }
 

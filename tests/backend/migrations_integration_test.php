@@ -17,6 +17,24 @@ function runMigration(array $arguments): int {
 if (runMigration(['--check']) !== 1) throw new RuntimeException('Check should report missing schema');
 if ((int) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='schema_migrations'")->fetchColumn() !== 0) throw new RuntimeException('Check mutated schema');
 if (runMigration(['--apply']) !== 0 || runMigration(['--apply']) !== 0 || runMigration(['--check']) !== 0) throw new RuntimeException('Migration runner failed');
+// Simulate an interrupted migration on an already recorded release.
+$db->exec('ALTER TABLE verify_log MODIFY COLUMN created_at DATETIME NULL DEFAULT NULL');
+$expiry = '--only=20261109_auth_token_expiry_001.php';
+if (runMigration(['--check', $expiry]) !== 1 || runMigration(['--apply', $expiry]) !== 0 ||
+    runMigration(['--check', $expiry]) !== 0) throw new RuntimeException('Missing token defaults were not repaired');
+if ($db->query("SELECT created_at FROM verify_log WHERE token='synthetic-verification'")->fetchColumn() !== null) {
+    throw new RuntimeException('Historical verification token was renewed');
+}
+$db->exec("INSERT INTO verify_log (client_id,token,type) VALUES (1,'new-verification',1)");
+if (!$db->query("SELECT created_at FROM verify_log WHERE token='new-verification'")->fetchColumn()) {
+    throw new RuntimeException('New verification token was not timestamped');
+}
+require_once __DIR__ . '/../../core/module/admin/migrations/20261121_wallet_credit_guard.php';
+if (!walletGuardReady($db) ||
+    walletGuardMatches("debit_limit >= 0 AND balance_type = '2' AND balance >= 0 OR balance_type = '1' AND balance >= -debit_limit") ||
+    walletGuardMatches("debit_limit >= 0 AND ((balance_type = '2' AND balance >= 0) OR (balance_type = '1' AND balance >= -debit_limit-1))")) {
+    throw new RuntimeException('Wallet guard equivalence failed');
+}
 $db->exec('ALTER TABLE theme_layouts DROP INDEX idx_theme_page_status, ADD INDEX idx_theme_page_status (theme_name,page_slug,status)');
 if (runMigration(['--check', '--only=20261109_builder_version_011.php']) !== 1 || runMigration(['--apply', '--only=20261109_builder_version_011.php']) !== 1) throw new RuntimeException('Builder migration accepted a non-unique layout index');
 $db->exec('ALTER TABLE theme_layouts DROP INDEX idx_theme_page_status, ADD UNIQUE INDEX idx_theme_page_status (theme_name,page_slug,status)');

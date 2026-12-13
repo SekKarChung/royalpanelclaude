@@ -33,6 +33,15 @@ assert.ok(sources > 10, "Expected all Dockerfile context sources to be checked")
 console.log(`Docker build context includes ${sources} explicitly copied sources`);
 console.log(`Docker build context includes ${appTools} explicitly copied tools`);
 
+// Both the source and public copies must be present in a clean checkout.
+const appRoot = path.dirname(dockerfilePath);
+for (const file of ['grapesjs/grapes.min.css', 'grapesjs/grapes.min.js', 'qrcode-generator/qrcode.js']) {
+  const source = fs.readFileSync(path.join(appRoot, 'assets/vendor', file));
+  const published = fs.readFileSync(path.join(appRoot, 'public/assets/vendor', file));
+  assert.ok(source.length && source.equals(published), 'Missing or outdated builder asset: ' + file);
+}
+console.log('Builder editor and QR assets are present and synchronized');
+
 const composerPath = fs.existsSync(path.join(root, "composer.json"))
   ? path.join(root, "composer.json")
   : path.join(root, "RoyalPanel_1462026", "composer.json");

@@ -17,14 +17,16 @@ def main():
     parser.add_argument("--grep", help="Run matching browser cases for diagnosis; default runs the full release suite")
     parser.add_argument("--browser", choices=("chromium", "firefox", "webkit", "all"), default="chromium",
                         help="Playwright browser engine for the authenticated suite")
+    parser.add_argument("--customer-only", action="store_true", help="Exercise signup, checkout validation and a local order on a new database")
     args = parser.parse_args()
     for key in ("DB_HOST", "DB_USER", "DB_PASS"):
         if key not in os.environ:
             raise RuntimeError(f"{key} must be explicitly set for the isolated test server")
-    if (ROOT / "core/temp/client/FixtureTest").exists():
+    if not args.customer_only and (ROOT / "core/temp/client/FixtureTest").exists():
         raise RuntimeError("Reserved fixture theme exists; refusing to overwrite it")
 
-    output = ROOT / "artifacts" / ("builder-release-" + secrets.token_hex(4))
+    suite = "customer" if args.customer_only else "builder"
+    output = ROOT / "artifacts" / (suite + "-release-" + secrets.token_hex(4))
     output.mkdir(parents=True)
     database = "royalpanel_backend_test_" + secrets.token_hex(4) + "_builder_test"
     mysql = os.environ.get("MYSQL_CLIENT_BINARY") or (
@@ -93,7 +95,11 @@ def main():
         sql((ROOT / "db/schema.sql").read_text(encoding="utf8"), database)
         run("migrations", ["php", "core/module/admin/migrations/run_migration_cli.php", "--apply"])
         run("install", ["php", "tools/install.php"])
-        run("fixture", ["php", "tests/theme_builder/fixture_database.php", "--seed"])
+        if args.customer_only:
+            env["CUSTOMER_FIXTURE_URL"] = base
+            run("seed", ["php", "tests/addfunds/customer_fixture.php", "seed"])
+        else:
+            run("fixture", ["php", "tests/theme_builder/fixture_database.php", "--seed"])
         server_log = (output / "server.log").open("w", encoding="utf8")
         server = subprocess.Popen(
             ["php", "-S", address, "-t", str(ROOT / "public"),
@@ -110,6 +116,20 @@ def main():
                 time.sleep(0.02)
         else:
             raise RuntimeError("Fixture server did not start")
+        if args.customer_only:
+            run("customer", ["node", str(ROOT / "node_modules/@playwright/test/cli.js"),
+                             "test", "-c", "tests/addfunds/playwright.config.js",
+                             "--output", str(output / "results")])
+            run("verify", ["php", "tests/addfunds/customer_fixture.php", "verify"])
+            run("google-signup", ["php", "tests/addfunds/google_fixture.php"])
+            run("google-login", ["php", "tests/addfunds/google_fixture.php"])
+            env["ROYALPANEL_BASE_URL"] = base
+            env.pop("SERVICES_STORAGE_STATE", None)
+            run("services", ["node", str(ROOT / "node_modules/@playwright/test/cli.js"),
+                             "test", "-c", "tests/services/playwright.config.js", "--workers", "1",
+                             "--output", str(output / "services")])
+            print("Customer journey passed. Evidence:", output)
+            return
         run("login", ["node", "tests/theme_builder/make_storage_state.cjs", base, str(state)], 90)
         auth = json.loads(Path(str(state) + ".auth.json").read_text())
         env.update(

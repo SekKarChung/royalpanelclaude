@@ -64,6 +64,11 @@ function recurseCopy(string $src, string $dst, array $allowedExtensions, int &$c
         // Checked-in vendor mirrors can intentionally differ from old source bundles.
         // Preserve these immutable release assets; application assets still sync/check.
         $normalSource = str_replace('\\', '/', $src);
+        // Never publish uploaded payment receipts or mutable music files.
+        if (str_contains($normalSource, '/assets/images/bank_payments/') ||
+            str_contains($normalSource, '/assets/uploads/')) {
+            $skipped++; return;
+        }
         if (is_file($dst) && (str_contains($normalSource, '/assets/fonts/') ||
             str_contains($normalSource, '/assets/webfonts/') ||
             str_contains($normalSource, '/assets/js/datepicker/'))) {
