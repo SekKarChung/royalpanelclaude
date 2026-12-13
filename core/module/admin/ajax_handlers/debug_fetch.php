@@ -15,31 +15,31 @@ $subAction = $_POST['sub_action'] ?? $_GET['sub_action'] ?? '';
 
 switch ($subAction) {
     case 'get_error_logs':
-        $lines = (int)($_POST['lines'] ?? 100);
+        $lines = max(1, min(500, (int)($_POST['lines'] ?? 100)));
         $logs = Logger::getRecentLogs('error', $lines);
         echo json_encode(['status' => 'ok', 'data' => $logs]);
         break;
 
     case 'get_ajax_logs':
-        $lines = (int)($_POST['lines'] ?? 50);
+        $lines = max(1, min(500, (int)($_POST['lines'] ?? 50)));
         $logs = Logger::getRecentLogs('ajax', $lines);
         echo json_encode(['status' => 'ok', 'data' => $logs]);
         break;
 
     case 'get_cron_logs':
-        $lines = (int)($_POST['lines'] ?? 50);
+        $lines = max(1, min(500, (int)($_POST['lines'] ?? 50)));
         $logs = Logger::getRecentLogs('cron', $lines);
         echo json_encode(['status' => 'ok', 'data' => $logs]);
         break;
 
     case 'get_db_logs':
-        $lines = (int)($_POST['lines'] ?? 50);
+        $lines = max(1, min(500, (int)($_POST['lines'] ?? 50)));
         $logs = Logger::getRecentLogs('db', $lines);
         echo json_encode(['status' => 'ok', 'data' => $logs]);
         break;
 
     case 'get_app_logs':
-        $lines = (int)($_POST['lines'] ?? 50);
+        $lines = max(1, min(500, (int)($_POST['lines'] ?? 50)));
         $logs = Logger::getRecentLogs('app', $lines);
         echo json_encode(['status' => 'ok', 'data' => $logs]);
         break;

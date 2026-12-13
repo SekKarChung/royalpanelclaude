@@ -569,6 +569,10 @@ if ($action == "delete_paymentmethod_display") {
     require_once PATH .
         "/core/module/admin/ajax_handlers/delete_paymentmethod_display.php";
 }
+// Debug dashboard (admin/debug): read-only log data, guarded by the "logs" permission above.
+if ($action == "debug_fetch") {
+    require_once PATH . "/core/module/admin/ajax_handlers/debug_fetch.php";
+}
 if ($action == "bulk_payment_method_action") {
     require_once PATH .
         "/core/module/admin/ajax_handlers/bulk_payment_method_action.php";

@@ -120,7 +120,7 @@ elseif(route(1) == "edit" && $_POST):
         $errorText = "Enter your current password to change your e-mail or phone.";
     } else {
 
-    if($_POST["telephone"]):
+    if(!empty($_POST["telephone"])):
     
         $phone = htmlspecialchars($_POST["telephone"]);
     
@@ -133,12 +133,12 @@ elseif(route(1) == "edit" && $_POST):
         }else{    
             $update = $conn->prepare("UPDATE clients SET telephone=:telephone WHERE client_id=:id ");
             $update = $update->execute(array("id"=>$user["client_id"],"telephone"=>$phone));
-            header("Location:".site_url("verify"));
+            $contactChanged = true;
         }
         
     endif;
 
-    if($_POST["email"]):
+    if(!empty($_POST["email"])):
     
         $email = htmlspecialchars($_POST["email"]);
         
@@ -154,10 +154,16 @@ elseif(route(1) == "edit" && $_POST):
         }else{
             $update = $conn->prepare("UPDATE clients SET email=:email WHERE client_id=:id ");
             $update = $update->execute(array("id"=>$user["client_id"],"email"=>$email));
-            header("Location:".site_url("verify"));
+            $contactChanged = true;
         }
         
     endif;
+
+    // Redirect once, after both fields are handled, and stop rendering.
+    if (!empty($contactChanged) && empty($error)) {
+        header("Location:".site_url("verify"));
+        exit();
+    }
     }
     
 elseif(route(1) && $search->rowCount()):
