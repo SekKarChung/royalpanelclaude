@@ -133,8 +133,12 @@ if (route(1) == "v2"):
         1,
         (int)($settings["minimum_dripfeed_interval"] ?? 1),
     );
+    // expiry[]=... arrives as an array; strtotime() would throw a TypeError on it.
     $expiryRaw = $_POST["expiry"] ?? "";
-    $expiry = $expiryRaw !== "" ? date("Y.m.d", strtotime($expiryRaw)) : "1970-01-01";
+    $expiryIsValidType = is_string($expiryRaw);
+    $expiryRaw = $expiryIsValidType ? trim($expiryRaw) : "";
+    $expiryTimestamp = $expiryRaw !== "" ? strtotime($expiryRaw) : false;
+    $expiry = $expiryTimestamp !== false ? date("Y-m-d", $expiryTimestamp) : "1970-01-01";
     $ordersRaw = trim((string) ($_POST["orders"] ?? ""));
     $refillId = trim((string) ($_POST["refill"] ?? ""));
     $subscriptions = 0;
@@ -147,6 +151,9 @@ if (route(1) == "v2"):
                 $apiNumericError = "Invalid value for field: " . $apiField;
                 break;
             }
+        }
+        if ($apiNumericError === null && !$expiryIsValidType) {
+            $apiNumericError = "Invalid value for field: expiry";
         }
     }
 
@@ -728,6 +735,16 @@ if (route(1) == "v2"):
                 elseif (
                     $serviceDetail["service_package"] >= 11 &&
                     $serviceDetail["service_package"] <= 19 &&
+                    $delay !== "" &&
+                    preg_match('/^\d{1,9}$/', $delay) !== 1
+                ):
+                    $output = [
+                        "error" => "Invalid value for field: delay",
+                        "status" => 107,
+                    ];
+                elseif (
+                    $serviceDetail["service_package"] >= 11 &&
+                    $serviceDetail["service_package"] <= 19 &&
                     $otoMax < $otoMin
                 ):
                     $output = [
@@ -847,6 +864,16 @@ if (route(1) == "v2"):
                         $subscriptions = 1;
                     endif;
 
+                    // Values for integer columns must already be integers: in MySQL strict
+                    // mode "" and "10-20" are rejected instead of quietly truncated. A
+                    // subscription's range lives in subscriptions_min/max, and its
+                    // order_quantity is 0, as on the new-order page.
+                    $orderQuantity = $subscriptions == 2 ? 0 : (int) $quantity;
+                    $subscriptionPosts = (int) $posts;
+                    $subscriptionDelay = (int) $delay;
+                    $subscriptionMin = (int) $otoMin;
+                    $subscriptionMax = (int) $otoMax;
+
                     // Idempotent retries: an identical payload within the retry window
                     // returns the order that already exists instead of charging twice.
                     $apiRequestKeyBase = apiOrderRequestKey(
@@ -908,7 +935,7 @@ if (route(1) == "v2"):
                             }
 
                             $insert = $conn->prepare(
-                                "INSERT INTO orders SET order_where=:order_where, order_start=:count, order_profit=:profit, order_error=:error, client_id=:c_id, service_id=:s_id, order_extras=:extras,order_quantity=:quantity, order_charge=:price, order_url=:url, order_url_norm=:url_norm, order_request_key=:request_key, dripfeed=:dripfeed, dripfeed_runs=:runs, dripfeed_interval=:interval, dripfeed_totalcharges=:totalcharges, dripfeed_totalquantity=:totalquantity, dripfeed_delivery=0, order_create=:create, last_check=:last ",
+                                "INSERT INTO orders SET order_where=:order_where, order_start=:count, order_profit=:profit, order_error=:error, order_detail=:detail, client_id=:c_id, service_id=:s_id, order_extras=:extras,order_quantity=:quantity, order_charge=:price, order_url=:url, order_url_norm=:url_norm, order_request_key=:request_key, dripfeed=:dripfeed, dripfeed_runs=:runs, dripfeed_interval=:interval, dripfeed_totalcharges=:totalcharges, dripfeed_totalquantity=:totalquantity, dripfeed_delivery=0, order_create=:create, last_check=:last ",
                             );
                             try {
                                 $insert->execute([
@@ -916,9 +943,11 @@ if (route(1) == "v2"):
                                     "count" => 0,
                                     "c_id" => $clientDetail["client_id"],
                                     "error" => "-",
+                                    // Local orders carry no provider state, as on the new-order page.
+                                    "detail" => "",
                                     "s_id" => $serviceDetail["service_id"],
                                     "extras" => $extras,
-                                    "quantity" => $quantity,
+                                    "quantity" => $orderQuantity,
                                     "price" => $price,
                                     "profit" => $price,
                                     "url" => $link,
@@ -1085,7 +1114,7 @@ if (route(1) == "v2"):
 
                             $insert = $conn->prepare("INSERT INTO orders SET order_where=:order_where, order_error=:error, order_detail=:detail, client_id=:c_id,
                         service_id=:s_id, order_quantity=:quantity, order_charge=:price, order_url=:url, order_url_norm=:url_norm, order_request_key=:request_key,
-                        order_create=:create, order_extras=:extra, last_check=:last_check,
+                        order_create=:create, order_extras=:extra, last_check=:last_check, order_profit=0,
                         order_api=:api, api_serviceid=:api_serviceid, subscriptions_status=:s_status,
                         subscriptions_type=:subscriptions, subscriptions_username=:username, subscriptions_posts=:posts, subscriptions_old_posts=:old_posts,
                         subscriptions_delay=:delay, subscriptions_min=:min,
@@ -1100,7 +1129,7 @@ if (route(1) == "v2"):
                                     "detail" => $detail_value,
                                     "error" => "-",
                                     "s_id" => $serviceDetail["service_id"],
-                                    "quantity" => $quantity,
+                                    "quantity" => $orderQuantity,
                                     // Drip-feed parents store the TOTAL charge (matches web-created
                                     // parents and cron/dripfeed.php refund math: charge/runs*remaining).
                                     "price" => $price,
@@ -1115,11 +1144,11 @@ if (route(1) == "v2"):
                                     "s_status" => $subscriptions_status ?? "active",
                                     "subscriptions" => $subscriptions,
                                     "username" => $username,
-                                    "posts" => $posts,
+                                    "posts" => $subscriptionPosts,
                                     "old_posts" => $oldPosts === "" ? 0 : (int) $oldPosts,
-                                    "delay" => $delay,
-                                    "min" => $otoMin,
-                                    "max" => $otoMax,
+                                    "delay" => $subscriptionDelay,
+                                    "min" => $subscriptionMin,
+                                    "max" => $subscriptionMax,
                                     "expiry" => $expiry,
                                     "dripfeed" => $dripfeed,
                                     "runs" => max(1, (int) $runs),

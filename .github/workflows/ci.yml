@@ -53,6 +53,7 @@ jobs:
       - run: php tests/payment_handlers/handler_audit_test.php
       - run: php tests/backend/managed_sdk_test.php
       - run: php tests/backend/provider_transport_test.php
+      - run: php tests/backend/order_insert_columns_test.php
       - run: node tests/load_testing/helpers_test.cjs
       - run: python3 tests/cron/scraper_config_test.py
       - run: node tests/frontend/upload_routing_test.cjs
@@ -79,6 +80,7 @@ jobs:
           php core/module/admin/migrations/run_migration_cli.php --check
           php tools/schema_check.php
           php tests/backend/run_behavior_tests.php
+          php tests/backend/api_order_strict_test.php
           php tests/backend/child_panel_preflight_test.php
           php tests/infrastructure_test.php
           php tests/deployment_rollback_test.php

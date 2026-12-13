@@ -737,7 +737,8 @@ if ($_POST):
                     dripfeed_totalquantity=:totalquantity,
                     dripfeed_delivery=0,
                     subscriptions_type=:subscriptions,
-                    order_detail=:detail"
+                    order_detail=:detail,
+                    order_profit=0"
             );
             neworderExecute($insert, [
                 "request_key" => $requestKey,

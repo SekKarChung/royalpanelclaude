@@ -1888,7 +1888,7 @@ try {
     // Removed api_servicetype from INSERT as it likely doesn't exist in orders table
     $orderInsert = $conn->prepare("
         INSERT INTO orders SET
-            order_error = '-', order_detail = 'cronpending', client_id = :cid, service_id = :sid,
+            order_error = '-', order_detail = 'cronpending', order_extras = '', client_id = :cid, service_id = :sid,
             order_quantity = :qty, order_charge = :charge, order_url = :url,
             order_create = :created_at, last_check = :checked_at,
             order_status = 'pending', api_charge = 0, order_profit = 0,
