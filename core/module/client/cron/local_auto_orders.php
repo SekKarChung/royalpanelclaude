@@ -180,6 +180,7 @@ if (function_exists("fastcgi_finish_request")) {
 
 // Initialize centralized logging
 require_once __DIR__ . "/../../../../core/lib/debug.php";
+require_once __DIR__ . "/../../../../core/lib/money.php";
 Logger::init(["enabled" => true, "log_level" => "DEBUG"]);
 Logger::cron("Starting local_auto_orders");
 
@@ -2308,8 +2309,11 @@ foreach ($subs as $sub) {
         $priceStmt->execute(["s_id" => $sub["service_id"], "c_id" => $sub["client_id"]]);
         $customPrice = $priceStmt->fetchColumn();
 
-        $service_price_per_1000 = ($customPrice !== false && is_numeric($customPrice)) ? (float)$customPrice : (float)$svcInfo["service_price"];
-        $charge = ($service_price_per_1000 / 1000) * $qty;
+        // Exact decimal strings (money.php), same formula as order placement.
+        $service_price_per_1000 = ($customPrice !== false && is_numeric($customPrice))
+            ? moneyNormalize((string) $customPrice)
+            : (is_numeric($svcInfo["service_price"] ?? null) ? moneyNormalize((string) $svcInfo["service_price"]) : moneyNormalize(0));
+        $userRate = $service_price_per_1000;
 
         // Apply User Level System Discount if active
         $levelModuleQuery = $conn->prepare("SELECT status FROM modules WHERE id = 7 LIMIT 1");
@@ -2323,20 +2327,21 @@ foreach ($subs as $sub) {
             $levelStmt = $conn->prepare("SELECT discount_percent FROM user_levels WHERE min_spent <= :spent ORDER BY min_spent DESC LIMIT 1");
             $levelStmt->execute(["spent" => $clientSpent]);
             $userLevel = $levelStmt->fetch(PDO::FETCH_ASSOC);
-            if ($userLevel && (float)$userLevel["discount_percent"] > 0) {
-                $charge = $charge * (1 - ((float)$userLevel["discount_percent"] / 100));
+            if ($userLevel && is_numeric($userLevel["discount_percent"]) && moneyCmp((string) $userLevel["discount_percent"], "0") > 0) {
+                $userRate = moneyPercentOff($userRate, (string) $userLevel["discount_percent"]);
             }
         }
+        $charge = moneyPerThousand($userRate, (int) $qty);
 
         // Ensure minimum charge of 0.01 to prevent zero-charge orders
-        if ($charge < 0.01) {
-            $charge = 0.01;
+        if (moneyCmp($charge, "0.01") < 0) {
+            $charge = moneyNormalize("0.01");
             debug_cron_log(
                 "Charge floored to 0.01 for order (price_per_1000=$service_price_per_1000, qty=$qty)",
             );
         }
 
-        if ($sub["balance"] < $charge) {
+        if (moneyCmp(is_numeric($sub["balance"] ?? null) ? (string) $sub["balance"] : 0, $charge) < 0) {
             debug_cron_log(
                 "Insufficient balance for User " . $sub["client_id"],
             );
@@ -2352,7 +2357,7 @@ foreach ($subs as $sub) {
             );
             $balStmt->execute(["cid" => $sub["client_id"]]);
             $freshBal = $balStmt->fetch(PDO::FETCH_ASSOC);
-            if (!$freshBal || (float) $freshBal["balance"] < $charge) {
+            if (!$freshBal || moneyCmp((string) $freshBal["balance"], $charge) < 0) {
                 $conn->rollBack();
                 debug_cron_log(
                     "Insufficient balance (fresh check) for User " .
@@ -2463,8 +2468,8 @@ foreach ($subs as $sub) {
                 "Order created successfully for $post_url. Charge: $charge",
             );
 
-            $sub["balance"] = (float) $freshBal["balance"] - $charge;
-            $sub["spent"] = (float) $freshBal["spent"] + $charge;
+            $sub["balance"] = moneySub((string) $freshBal["balance"], $charge);
+            $sub["spent"] = moneyAdd((string) $freshBal["spent"], $charge);
             $processed_count++;
             $total_logged++;
             if ($post_type_label === "old") {

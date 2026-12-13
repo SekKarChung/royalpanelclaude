@@ -16,12 +16,14 @@ function referralAward($conn, array $settings, array $client, $amount, int $sour
     }
 
     require_once __DIR__ . '/money.php';
-    $percent = (float) ($settings['ref_bonus'] ?? 0);
-    // Exact: amount x percent / 100, rounded half up to cents.
-    $commission = $percent > 0
-        ? (float) moneyRound(bcdiv(bcmul(moneyNormalize(is_string($amount) ? $amount : (float) $amount), moneyNormalize($percent), MONEY_WORK_SCALE), '100', MONEY_WORK_SCALE), 2)
-        : 0.0;
-    if ($percent <= 0 || $percent > 100 || $commission <= 0) {
+    $percentRaw = $settings['ref_bonus'] ?? 0;
+    $percent = is_numeric($percentRaw) ? moneyNormalize(is_string($percentRaw) ? $percentRaw : (float) $percentRaw) : '0';
+    if (moneyCmp($percent, '0') <= 0 || moneyCmp($percent, '100') > 0) {
+        return false;
+    }
+    // Exact decimal string: amount x percent / 100, rounded half up to cents.
+    $commission = moneyRound(bcdiv(bcmul(moneyNormalize(is_string($amount) ? $amount : (float) $amount), $percent, MONEY_WORK_SCALE), '100', MONEY_WORK_SCALE), 2);
+    if (moneyCmp($commission, '0') <= 0) {
         return false;
     }
 
@@ -54,7 +56,7 @@ function referralAward($conn, array $settings, array $client, $amount, int $sour
                 'source' => $sourcePaymentId,
                 'referrer' => (int) $referrer['client_id'],
                 'referred' => $referredId,
-                'amount' => number_format($commission, 2, '.', ''),
+                'amount' => $commission,
             ]);
             if ($claim->rowCount() !== 1) {
                 if ($ownTransaction) {
@@ -78,8 +80,8 @@ function referralAward($conn, array $settings, array $client, $amount, int $sour
         );
         $insert->execute([
             'client_id' => (int) $referrer['client_id'],
-            'client_balance' => (float) $referrer['balance'] + $commission,
-            'amount' => number_format($commission, 2, '.', ''),
+            'client_balance' => moneyRound(moneyAdd((string) $referrer['balance'], $commission), 2),
+            'amount' => $commission,
             'note' => $note,
             'note2' => $note,
             'created' => $now,

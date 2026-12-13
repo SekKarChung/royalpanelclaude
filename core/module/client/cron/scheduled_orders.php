@@ -39,6 +39,7 @@ error_log('[SCHEDULED-CRON] Module enabled');
 
 require_once __DIR__ . '/cron_lock.php';
 require_once __DIR__ . '/../../../lib/scheduled_orders.php';
+require_once __DIR__ . '/../../../lib/money.php';
 $lock = new CronLock('scheduled_orders');
 if (!$lock->acquire()) {
     echo json_encode(['status' => 'ok', 'processed' => 0, 'message' => 'Already running']);
@@ -49,7 +50,8 @@ if (!$lock->acquire()) {
 function scheduledOrdersInsertOrder(PDO $conn, array $scheduled, array $payload): int
 {
     $now = date('Y.m.d H:i:s');
-    $price = (float) ($payload['price'] ?? $scheduled['expected_charge']);
+    // Exact decimal string (money.php): DECIMAL columns take it as-is, no float rounding.
+    $price = moneyNormalize($payload['price'] ?? $scheduled['expected_charge']);
     $isSubscription = scheduledOrdersIsSubscription($payload);
     $isApi = !empty($payload['is_api']);
     $dripfeed = (int) ($payload['dripfeed'] ?? 1);
@@ -127,7 +129,7 @@ function scheduledOrdersFailAndRefund(PDO $conn, int $scheduleId, string $reason
         if (!is_array($payload)) throw new RuntimeException('Cannot determine reservation type from invalid scheduled order payload; manual review required.');
         $isSubscription = scheduledOrdersIsSubscription($payload);
         error_log('[SCHEDULED-CRON] FailAndRefund — charge=' . $charge . ' is_subscription=' . ($isSubscription ? 'true' : 'false') . ' client_id=' . (int) $scheduled['client_id']);
-        if ($charge > 0 && !$isSubscription) {
+        if (moneyCmp($charge, '0') > 0 && !$isSubscription) {
             error_log('[SCHEDULED-CRON] FailAndRefund — refunding charge=' . $charge . ' to client_id=' . (int) $scheduled['client_id']);
             // Native prepared statements reject duplicate named params; use unique names.
             $refund = $conn->prepare('UPDATE clients SET balance = balance + :charge_bal, spent = spent - :charge_spent WHERE client_id = :client_id');

@@ -9,7 +9,7 @@ require_once __DIR__ . '/portable_schema_helpers.php';
 
 // Bootstrap when run from CLI
 if (!isset($conn)) {
-    $config = require __DIR__ . '/../../../int/config.php';
+    $config = require __DIR__ . '/../../../../int/config.php';
     require_once __DIR__ . '/../../../lib/Database.php';
     $conn = new LoggedPDO(
         "mysql:host={$config['db']['host']};dbname={$config['db']['name']};charset={$config['db']['charset']}",

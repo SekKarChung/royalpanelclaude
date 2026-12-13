@@ -2,6 +2,7 @@
 // core/module/client/cron/check_subs_status.php
 
 require_once "smmapi.php";
+require_once __DIR__ . "/../../../lib/money.php";
 
 // Quick HEAD handler
 header("Content-Type: text/plain");
@@ -353,9 +354,10 @@ foreach ($orders as $order) {
                             print_r($child_api_response, true),
                     );
 
-                    $api_charge = isset($child_api_response["charge"])
-                        ? (float) $child_api_response["charge"]
-                        : 0;
+                    // Exact decimal strings (money.php) for every amount below.
+                    $api_charge = isset($child_api_response["charge"]) && is_numeric($child_api_response["charge"])
+                        ? moneyAbs((string) $child_api_response["charge"])
+                        : moneyNormalize(0);
                     $start_count = isset($child_api_response["start_count"])
                         ? (int) $child_api_response["start_count"]
                         : 0;
@@ -375,28 +377,30 @@ foreach ($orders as $order) {
                     $priceStmt->execute(["s_id" => $order["service_id"], "c_id" => $order["client_id"]]);
                     $customPrice = $priceStmt->fetchColumn();
 
-                    $service_price = ($customPrice !== false && is_numeric($customPrice)) ? (float)$customPrice : (float)($service_info["service_price"] ?? 0);
+                    $service_price = ($customPrice !== false && is_numeric($customPrice))
+                        ? moneyNormalize((string) $customPrice)
+                        : (is_numeric($service_info["service_price"] ?? null) ? moneyNormalize((string) $service_info["service_price"]) : moneyNormalize(0));
                     $api_detail = json_decode(
                         $service_info["api_detail"] ?? "{}",
                         true,
                     );
-                    $api_rate = (float) ($api_detail["rate"] ?? 0);
+                    $api_rate = is_numeric($api_detail["rate"] ?? null) ? moneyNormalize((string) $api_detail["rate"]) : moneyNormalize(0);
 
+                    // Delivered quantity estimated from the provider charge: charge * 1000 / rate.
                     $quantity = 0;
-                    if ($api_rate > 0 && $api_charge > 0) {
-                        $rate_per_unit = $api_rate / 1000;
-                        $quantity = round($api_charge / $rate_per_unit);
+                    if (moneyCmp($api_rate, "0") > 0 && moneyCmp($api_charge, "0") > 0) {
+                        $quantity = (int) moneyRound(moneyDiv(moneyMul($api_charge, 1000), $api_rate), 0);
                     }
 
-                    $user_charge = 0;
+                    $user_charge = moneyNormalize(0);
+                    $userRate = $service_price;
                     // Only calculate user charge if parent order has charge=0 (not pre-charged)
-                    $parent_charge = (float) ($order["order_charge"] ?? 0);
+                    $parent_charge = moneyNormalize(is_numeric($order["order_charge"] ?? null) ? (string) $order["order_charge"] : 0);
                     if (
-                        $parent_charge <= 0 &&
-                        $service_price > 0 &&
+                        moneyCmp($parent_charge, "0") <= 0 &&
+                        moneyCmp($service_price, "0") > 0 &&
                         $quantity > 0
                     ) {
-                        $user_charge = ($service_price / 1000) * $quantity;
 
                         // Apply User Level System Discount if active
                         $levelModuleQuery = $conn->prepare("SELECT status FROM modules WHERE id = 7 LIMIT 1");
@@ -410,11 +414,13 @@ foreach ($orders as $order) {
                             $levelStmt = $conn->prepare("SELECT discount_percent FROM user_levels WHERE min_spent <= :spent ORDER BY min_spent DESC LIMIT 1");
                             $levelStmt->execute(["spent" => $clientSpent]);
                             $userLevel = $levelStmt->fetch(PDO::FETCH_ASSOC);
-                            if ($userLevel && (float)$userLevel["discount_percent"] > 0) {
-                                $user_charge = $user_charge * (1 - ((float)$userLevel["discount_percent"] / 100));
+                            if ($userLevel && is_numeric($userLevel["discount_percent"]) && moneyCmp((string) $userLevel["discount_percent"], "0") > 0) {
+                                $userRate = moneyPercentOff($userRate, (string) $userLevel["discount_percent"]);
                             }
                         }
-                    } elseif ($parent_charge > 0) {
+                        // Same formula as order placement: discounted rate / 1000 * quantity, rounded once.
+                        $user_charge = moneyPerThousand($userRate, $quantity);
+                    } elseif (moneyCmp($parent_charge, "0") > 0) {
                         debug_subs_log(
                             "Skipping child charge deduction - parent order #{$order["order_id"]} already charged {$parent_charge}",
                         );
@@ -429,26 +435,18 @@ foreach ($orders as $order) {
                     // to prevent double-charging on crash/retry.
                     $conn->beginTransaction();
                     try {
-                        if ($user_charge > 0) {
+                        if (moneyCmp($user_charge, "0") > 0) {
                             // Lock client row to prevent concurrent balance deductions
                             $lockStmt = $conn->prepare(
-                                "SELECT balance FROM clients WHERE client_id = :cid FOR UPDATE",
+                                "SELECT balance, balance_type, debit_limit FROM clients WHERE client_id = :cid FOR UPDATE",
                             );
                             $lockStmt->execute(["cid" => $order["client_id"]]);
-                            $currentBalance = (float) $lockStmt->fetchColumn();
-
-                            $limits = $conn->prepare(
-                                "SELECT balance_type, debit_limit FROM clients WHERE client_id = :cid LIMIT 1",
-                            );
-                            $limits->execute(["cid" => $order["client_id"]]);
-                            $l = $limits->fetch(PDO::FETCH_ASSOC) ?: ["balance_type" => 2, "debit_limit" => 0];
-                            $allowNegative = (int) $l["balance_type"] === 1
-                                && ($currentBalance - $user_charge) >= -1 * (float) $l["debit_limit"];
-                            if (!$allowNegative && $currentBalance < $user_charge) {
+                            $lockedClient = $lockStmt->fetch(PDO::FETCH_ASSOC) ?: ["balance" => "0", "balance_type" => 2, "debit_limit" => "0"];
+                            if (!moneyWalletCanPay($lockedClient, $user_charge)) {
                                 // S-CRON-07: never drop a delivered post. Record the delivery,
                                 // flag the parent for admin follow-up, skip the charge.
                                 $insufficientFlagged = true;
-                                $user_charge = 0.0;
+                                $user_charge = moneyNormalize(0);
                                 $conn
                                     ->prepare(
                                         "INSERT INTO client_report SET client_id = :cid, action = :a, report_ip = 'cron', report_date = NOW()",

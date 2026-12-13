@@ -55,6 +55,7 @@ function apiPost(array $post): array
     $out = (string) stream_get_contents($pipes[1]); $err = (string) stream_get_contents($pipes[2]);
     fclose($pipes[1]); fclose($pipes[2]);
     proc_close($process);
+    $GLOBALS['apiLastStderr'] = $err;
     $json = json_decode(trim($out), true);
     if (!is_array($json)) throw new RuntimeException("API worker returned no JSON.\nstdout: {$out}\nstderr: {$err}");
     return $json;
@@ -139,7 +140,11 @@ try {
 
     $reply = $add(['service' => $localSubscription, 'link' => 'https://example.invalid/f'] + $subscriptionFields);
     $row = orderRow($db, $reply);
-    expect($row !== null && (int) $row['order_quantity'] === 0, 'local subscription order is stored (' . json_encode($reply) . ')');
+    expect($row !== null && (int) $row['order_quantity'] === 0 && $row['subscriptions_type'] === '2'
+        && $row['subscriptions_username'] === 'fixture_user' && (int) $row['subscriptions_min'] === 10
+        && (int) $row['subscriptions_max'] === 20 && (int) $row['subscriptions_posts'] === 5
+        && $row['subscriptions_expiry'] === '2031-01-31',
+        'local subscription order is stored with its subscription fields (' . json_encode($reply) . ')');
 
     $reply = $add(['service' => $subscription, 'delay' => 'soon'] + $subscriptionFields);
     expect(($reply['status'] ?? null) === 107 && ($reply['error'] ?? '') === 'Invalid value for field: delay',
@@ -151,9 +156,24 @@ try {
         && (int) $db->query('SELECT COUNT(*) FROM orders')->fetchColumn() === $before,
         'expiry[] is rejected without a crash (' . json_encode($reply) . ')');
 
+    foreach (['quantity' => ['100'], 'min' => ['10']] as $field => $value) {
+        $reply = $add(['service' => $provider, 'link' => 'https://example.invalid/h', 'quantity' => '100', $field => $value]);
+        expect(($reply['status'] ?? null) === 107 && ($reply['error'] ?? '') === 'Invalid value for field: ' . $field
+            && !str_contains((string) ($GLOBALS['apiLastStderr'] ?? ''), 'Array to string')
+            && (int) $db->query('SELECT COUNT(*) FROM orders')->fetchColumn() === $before,
+            $field . '[] is rejected without a PHP warning (' . json_encode($reply) . ')');
+    }
+
     $balance = (float) $db->query('SELECT balance FROM clients WHERE client_id = ' . $clientId)->fetchColumn();
     // 0.2 local + 0.2 provider + 0.004 comments + 0.4 drip-feed; subscriptions are charged per delivery.
     expect(abs($balance - (1000 - 0.804)) < 0.000001, 'client is charged exactly once per placed order');
+
+    // Rates keep all 8 stored decimals, as on the new-order page (client_price() rounded to 4).
+    $precise = $service(['service_package' => '1', 'service_price' => '2.12345678']);
+    $reply = $add(['service' => $precise, 'link' => 'https://example.invalid/i', 'quantity' => '1000']);
+    $row = orderRow($db, $reply);
+    expect($row !== null && (string) $row['order_charge'] === '2.12345678',
+        'API charge uses the exact 8-decimal rate (' . json_encode($row['order_charge'] ?? $reply) . ')');
 } finally {
     $server->exec('DROP DATABASE IF EXISTS `' . $name . '`');
     putenv($previousName === false ? 'DB_NAME' : 'DB_NAME=' . $previousName);

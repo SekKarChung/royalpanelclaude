@@ -4,7 +4,7 @@
 
 **Everything is configured and running!**
 
-- ✅ **MySQL Database**: Running (chung_royalpanel)
+- ✅ **MySQL Database**: Running (the database named by `DB_NAME` in `.env`)
 - ✅ **PHP Web Server**: Running on port 8080
 - ✅ **Cron Jobs**: All 13 cron jobs running automatically
 - ✅ **Port 8080**: Active and listening
@@ -88,7 +88,7 @@ All cron jobs are running automatically with the following intervals:
 
 ### Database Connection
 - **Host**: localhost
-- **Database**: chung_royalpanel
+- **Database**: the value of `DB_NAME` in `.env`
 - **User**: root
 - **Password**: (empty)
 

@@ -490,10 +490,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ]);
                         $conn->commit();
                         massorder_log('info', 'api order queued (cronpending)', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'orderId' => $order_last_id, 'price' => $price ]);
-                        $user = $conn->prepare("SELECT * FROM clients WHERE client_id=:id");
-                        $user->execute(array("id"=>$_SESSION["neira_userid"] ));
-                        $user = $user->fetch(PDO::FETCH_ASSOC);
-                        $user['auth'] = $_SESSION["neira_userlogin"];
 
                         $order_details[] = [
                             'service_id' => $service_id,

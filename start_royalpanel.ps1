@@ -233,7 +233,7 @@ Write-Host ""
 Write-Host "=== Step 5: Testing Database Connection ===" -ForegroundColor Yellow
 Write-Host ""
 
-$dbTestScript = Join-Path $ProjectRoot "db_test.php"
+$dbTestScript = Join-Path $ProjectRoot "tools\db_check.php"
 if (Test-Path $dbTestScript) {
     $dbOutput = & $PhpPath $dbTestScript 2>&1
     Write-Host $dbOutput -ForegroundColor White
@@ -241,15 +241,15 @@ if (Test-Path $dbTestScript) {
     if ($dbOutput -match "DB CONNECTED SUCCESSFULLY") {
         Write-Success "Database connection verified!"
     } else {
-        Write-Error "Database connection failed!"
+        # Warn instead of stopping: startup used to skip this check entirely.
+        Write-Warn "Database connection check failed; the panel will show errors until this is fixed."
         Write-Host "Please check:" -ForegroundColor Yellow
         Write-Host "  1. MySQL is running" -ForegroundColor White
-        Write-Host "  2. The database named by DB_NAME in .env exists" -ForegroundColor White
-        Write-Host "  3. DB_HOST, DB_USER and DB_PASS in .env are correct" -ForegroundColor White
-        exit 1
+        Write-Host "  2. DB_HOST, DB_NAME, DB_USER, DB_PASS, CRON_SECRET_KEY and APP_TIMEZONE are set in the environment PHP runs in" -ForegroundColor White
+        Write-Host "  3. The database named by DB_NAME exists and the credentials are correct" -ForegroundColor White
     }
 } else {
-    Write-Warn "db_test.php not found, skipping DB test"
+    Write-Warn "tools\db_check.php not found, skipping DB test"
 }
 
 Write-Host ""

@@ -178,15 +178,16 @@ function paymentResolveBonus($conn, int $methodId, float|string $requestedAmount
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$row) {
-        return ['amount' => 0.0, 'row' => null];
+        return ['amount' => moneyRound('0', 2), 'row' => null];
     }
 
-    // Percentage bonuses are computed exactly and rounded half up to cents.
+    // Exact decimal string: fixed bonuses as stored, percentage bonuses
+    // computed exactly and rounded half up to cents.
     $bonus = (int) $row['bonus_type'] === 1
-        ? (float) $row['bonus_amount']
-        : (float) moneyRound(bcdiv(bcmul(moneyNormalize($requestedAmount), moneyNormalize((string) $row['bonus_amount']), MONEY_WORK_SCALE), '100', MONEY_WORK_SCALE), 2);
+        ? moneyRound(moneyNormalize((string) $row['bonus_amount']), 2)
+        : moneyRound(bcdiv(bcmul(moneyNormalize($requestedAmount), moneyNormalize((string) $row['bonus_amount']), MONEY_WORK_SCALE), '100', MONEY_WORK_SCALE), 2);
 
-    return ['amount' => max(0.0, $bonus), 'row' => $row];
+    return ['amount' => moneyCmp($bonus, '0') > 0 ? $bonus : moneyRound('0', 2), 'row' => $row];
 }
 
 function paymentComplete(
@@ -250,7 +251,7 @@ function paymentComplete(
         if ($payment['payment_credit_base'] !== null && $payment['payment_bonus_base'] !== null) {
             $snapshotCode = (string) $payment['payment_base_currency'];
             $creditAmount = paymentConvertExact($conn, (string) $payment['payment_credit_base'], $snapshotCode, $baseCode);
-            $bonus = ['amount' => (float) paymentConvertExact($conn, (string) $payment['payment_bonus_base'], $snapshotCode, $baseCode)];
+            $bonus = ['amount' => paymentConvertExact($conn, (string) $payment['payment_bonus_base'], $snapshotCode, $baseCode)];
         } else {
             // Historical pending rows have no snapshot; preserve their existing contract.
             $paymentCode = currencyNormaliseCode($payment['payment_currency'] ?? $baseCode) ?: $baseCode;
@@ -284,14 +285,14 @@ function paymentComplete(
             'client_balance' => $balanceBefore,
             'payment_amount' => $requested,
             'gateway_txn_id' => $gatewayTransactionId,
-            'bonus_amount' => number_format((float) $bonus['amount'], 2, '.', ''),
+            'bonus_amount' => moneyRound(moneyNormalize($bonus['amount']), 2),
             'payment_note' => json_encode($callbackData, JSON_UNESCAPED_SLASHES),
             'updated_at' => date('Y-m-d H:i:s'),
             'payment_id' => $paymentId,
         ]);
 
-        if ($bonus['amount'] > 0) {
-            paymentRecordBonus($conn, $paymentId, (int) $payment['client_id'], (float) $bonus['amount'], $payment['method_name'], $payment['payment_ip'], (float) moneyAdd($balanceBefore, $creditAmount));
+        if (moneyCmp($bonus['amount'], '0') > 0) {
+            paymentRecordBonus($conn, $paymentId, (int) $payment['client_id'], $bonus['amount'], $payment['method_name'], $payment['payment_ip'], moneyAdd($balanceBefore, $creditAmount));
         }
 
         $report = $conn->prepare(
@@ -372,11 +373,14 @@ function paymentFail($conn, int $paymentId, string $reason, array $callbackData 
     ]);
 }
 
-function paymentRecordBonus($conn, int $mainPaymentId, int $clientId, float $bonusAmount, string $methodName, string $ip, float $balanceAfterMain): void
+/** Amounts may be exact decimal strings (preferred) or legacy floats. */
+function paymentRecordBonus($conn, int $mainPaymentId, int $clientId, float|string $bonusAmount, string $methodName, string $ip, float|string $balanceAfterMain): void
 {
-    if ($bonusAmount <= 0) {
+    $bonusAmount = moneyNormalize($bonusAmount);
+    if (moneyCmp($bonusAmount, '0') <= 0) {
         return;
     }
+    $balanceAfterMain = moneyNormalize($balanceAfterMain);
 
     // 1. Credit client balance with the bonus
     $updateClientBonus = $conn->prepare(
@@ -405,8 +409,9 @@ function paymentRecordBonus($conn, int $mainPaymentId, int $clientId, float $bon
     );
     $insertBonusPayment->execute([
         'client_id' => $clientId,
-        'client_balance' => $balanceAfterMain,
-        'amount' => $bonusAmount,
+        // payments amounts are DECIMAL(15,2).
+        'client_balance' => moneyRound($balanceAfterMain, 2),
+        'amount' => moneyRound($bonusAmount, 2),
         'now' => date('Y-m-d H:i:s'),
         'now2' => date('Y-m-d H:i:s'),
         'note' => $methodName . ' Transaction Bonus #' . $mainPaymentId,

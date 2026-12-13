@@ -1772,7 +1772,6 @@ if ($_POST):
                         "ip" => GetIP()
                     ]);
                 }
-                @file_put_contents(PATH . "/logs/audit_debug.log", date('[Y-m-d H:i:s]') . " AUDIT: bulk_cancel_refund by admin=" . ((int)$user["client_id"]) . " orders=" . count($bulkCancelAuditEntries) . "\n", FILE_APPEND);
             } else {
                 $conn->rollBack();
                 echo json_encode([
@@ -2354,7 +2353,6 @@ if ($_POST):
                     "detail" => "Refunded client ID #{$order['client_id']} amount {$return} for partial status on order #{$id}",
                     "ip" => GetIP()
                 ]);
-                @file_put_contents(PATH . "/logs/audit_debug.log", date('[Y-m-d H:i:s]') . " AUDIT: partial_order_refund by admin=" . ((int)$user["client_id"]) . " order=#{$id} amount={$return}\n", FILE_APPEND);
 
                 $error = 1;
                 $errorText = "Transaction successful";
@@ -2491,7 +2489,6 @@ if ($_POST):
                         "detail" => "Refunded client ID #{$order['client_id']} amount {$order['order_charge']} for canceled order #{$id}",
                         "ip" => GetIP()
                     ]);
-                    @file_put_contents(PATH . "/logs/audit_debug.log", date('[Y-m-d H:i:s]') . " AUDIT: cancel_order_refund by admin=" . ((int)$user["client_id"]) . " order=#{$id} amount={$order['order_charge']}\n", FILE_APPEND);
                 else:
                     $conn->rollBack();
                 endif;

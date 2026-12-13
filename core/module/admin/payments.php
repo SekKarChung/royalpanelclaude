@@ -232,7 +232,6 @@ if ($_POST):
                         "detail" => "Credited client ID #{$payment['client_id']} amount {$payment['payment_amount']} via confirmed bank payment ID #{$id}",
                         "ip" => GetIP()
                     ]);
-                    @file_put_contents(PATH . "/logs/audit_debug.log", date('[Y-m-d H:i:s]') . " AUDIT: confirm_payment by admin=" . ((int)$_SESSION["neira_userid"]) . " payment=#{$id} amount={$payment['payment_amount']}\n", FILE_APPEND);
                     if (
                         !empty($_POST["apply_bonus"]) &&
                         (float) $payment["payment_amount"] > 0
@@ -409,7 +408,6 @@ if ($_POST):
                     "detail" => "Manually credited client ID #{$user['client_id']} amount {$amount} via new payment entry",
                     "ip" => GetIP()
                 ]);
-                @file_put_contents(PATH . "/logs/audit_debug.log", date('[Y-m-d H:i:s]') . " AUDIT: create_payment_credit by admin=" . ((int)$_SESSION["neira_userid"]) . " amount={$amount}\n", FILE_APPEND);
                 if (!empty($_POST["apply_bonus"]) && (float) $amount > 0) {
                     $bonusInfo = paymentResolveBonus($conn, 7, (float) $amount);
                     if ($bonusInfo["amount"] > 0) {
@@ -694,7 +692,7 @@ if ($_POST):
                     "\n[Admin Manual Complete] " .
                     ($admin_note !== "" ? $admin_note : "No reason provided") .
                     " by admin " .
-                    (int) $user["id"] .
+                    (int) ($_SESSION["neira_userid"] ?? 0) .
                     " at " .
                     date("Y-m-d H:i:s");
                 $updatePayment->execute([

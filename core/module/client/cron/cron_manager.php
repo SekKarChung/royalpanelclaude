@@ -15,7 +15,6 @@ if (!$isCli) {
 }
 
 // --- CONFIG ---
-$BASE_URL = null; // Auto-detected below
 $CRON_DIR = __DIR__;
 $PROJECT_ROOT = realpath($CRON_DIR . "/../../../../");
 require_once $PROJECT_ROOT . '/core/lib/cron_runtime.php';
@@ -27,19 +26,6 @@ if (!is_file($configPath)) {
     die("Config not found at: $configPath\n");
 }
 $mainConfig = require $configPath;
-
-// Auto-detect base URL from config or request
-if (!empty($mainConfig["site_url"] ?? "")) {
-    $BASE_URL = rtrim($mainConfig["site_url"], "/");
-} elseif (!empty($_SERVER["HTTP_HOST"])) {
-    $protocol =
-        !empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off"
-            ? "https"
-            : "http";
-    $BASE_URL = "$protocol://" . $_SERVER["HTTP_HOST"];
-} else {
-    $BASE_URL = "http://127.0.0.1:8005";
-}
 
 // Define all cron jobs with their intervals (in seconds)
 $cronSchedule = require $PROJECT_ROOT . '/core/lib/cron_schedule.php';
@@ -263,7 +249,6 @@ if (PHP_SAPI === 'cli' && defined('CRON_MANAGER_TESTING') && CRON_MANAGER_TESTIN
 // --- CLI MODE: Continuous Runner ---
 if ($isCli) {
     cm_log("=== RoyalPanel Cron Manager Started ===");
-    cm_log("Base URL: $BASE_URL");
     cm_log("Running " . count($CRON_JOBS) . " cron jobs");
     cm_log("Press Ctrl+C to stop");
     cm_log("");

@@ -35,4 +35,5 @@ return [
     '20261203_blog_urls.php' => ['mode' => 'function', 'columns' => ['blogs.url']],
     '20261204_coupon_lifecycle.php' => ['mode' => 'function', 'columns' => ['kuponlar.is_active', 'kuponlar.expires_at', 'kuponlar.created_at', 'kupon_kullananlar.created_at']],
     '20261205_coupon_redemption_unique.php' => ['mode' => 'function', 'columns' => ['kupon_kullananlar.uye_id', 'kupon_kullananlar.kuponadi']],
+    '20261206_orders_child_uniq_strict.php' => ['mode' => 'function', 'columns' => ['orders.idx_child_uniq']],
 ];

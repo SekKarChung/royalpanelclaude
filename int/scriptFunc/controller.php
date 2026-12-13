@@ -300,8 +300,12 @@ function email_check($email)
 function userdata_check($where, $data)
 {
     global $conn;
+    // The column name is part of the SQL text, so only known columns are accepted.
+    if (!in_array($where, ["email", "username", "telephone"], true)) {
+        throw new InvalidArgumentException("Unsupported client lookup column.");
+    }
     $stmt = $conn->prepare(
-        "SELECT * FROM clients WHERE " . $where . " = :data",
+        "SELECT 1 FROM clients WHERE `" . $where . "` = :data LIMIT 1",
     );
     $stmt->execute(["data" => $data]);
     return $stmt->rowCount() > 0;
@@ -1169,17 +1173,6 @@ function conrate($value, string $format = "rate")
         ? balanceFormat($converted)
         : rateFormat($converted);
     return ($currency["symbol"] ?? "") . $formatted;
-}
-
-// Fetch URL content without POST.
-function fspcurlwithoutpost($url)
-{
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, $url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-    $output = curl_exec($ch);
-    curl_close($ch);
-    return $output;
 }
 
 // Retrieve live currency rate.

@@ -32,20 +32,24 @@ if (route(1) == "v2"):
     /** Keep API pricing consistent with the new-order page. */
     /**
      * The client's per-1000 rate after coustm_rate and level discounts, as an
-     * exact decimal string (money.php). Stored rates have 8 decimals, which
-     * client_price()'s float returns exactly for any realistic rate.
+     * exact decimal string (money.php). Reads the same DECIMAL(20,8) price as
+     * the new-order and mass-order pages (client price, else service price)
+     * without client_price()'s float and 4-decimal rounding, so a service
+     * costs the same through every channel.
      */
     function apiClientRate($serviceId, array $clientDetail): string
     {
-        $rate = moneyNormalize((float) client_price($serviceId, $clientDetail["client_id"]), MONEY_SCALE);
-        if ((float) ($clientDetail["coustm_rate"] ?? 0) > 0) {
-            $rate = moneyPercentOff($rate, (string) $clientDetail["coustm_rate"]);
-        }
-        // Same rule as applyLevelDiscount(): module 7 on, highest min_spent <= spent.
-        $level = neworderResolveLevelDiscount($GLOBALS["conn"], (float) ($clientDetail["spent"] ?? 0));
-        if ($level["discount_percent"] > 0) {
-            $rate = moneyPercentOff($rate, $level["discount_percent"]);
-        }
+        $conn = $GLOBALS["conn"];
+        $q = $conn->prepare(
+            "SELECT COALESCE(cp.service_price, s.service_price)
+               FROM services s
+               LEFT JOIN clients_price cp ON cp.service_id = s.service_id AND cp.client_id = :client
+              WHERE s.service_id = :service",
+        );
+        $q->execute(["client" => $clientDetail["client_id"], "service" => $serviceId]);
+        $base = $q->fetchColumn();
+        $base = is_numeric($base) ? (string) $base : "0";
+        $rate = neworderApplyClientDiscounts($conn, $base, $clientDetail)["rate_exact"];
         return moneyCmp($rate, "0") < 0 ? moneyNormalize(0) : $rate;
     }
 
@@ -118,33 +122,42 @@ if (route(1) == "v2"):
 
     // API input is data, not HTML. Escaping it here corrupts signed keys, URLs,
     // and comments before the values are stored or sent to a provider.
-    $action = strtolower(trim((string) ($_POST["action"] ?? "")));
-    $key = trim((string) ($_POST["key"] ?? ""));
-    $orderid = trim((string) ($_POST["order"] ?? ""));
-    $serviceid = trim((string) ($_POST["service"] ?? ""));
-    $quantity = trim((string) ($_POST["quantity"] ?? ""));
-    $link = trim((string) ($_POST["link"] ?? ""));
-    $username = trim((string) ($_POST["username"] ?? ""));
-    $posts = trim((string) ($_POST["posts"] ?? ""));
-    $delay = trim((string) ($_POST["delay"] ?? ""));
-    $otoMin = trim((string) ($_POST["min"] ?? ""));
-    $otoMax = trim((string) ($_POST["max"] ?? ""));
-    $oldPosts = trim((string) ($_POST["old_posts"] ?? ""));
-    $comments = (string) ($_POST["comments"] ?? "");
-    $runs = trim((string) ($_POST["runs"] ?? ""));
-    $interval = trim((string) ($_POST["interval"] ?? ""));
+    // field[]=... arrives as an array: casting it to string emits a PHP warning
+    // and strtotime() would throw a TypeError. Such fields read as "" and are
+    // reported as invalid for "add" below.
+    $apiArrayFields = [];
+    $apiInput = static function (string $field, bool $trim = true) use (&$apiArrayFields): string {
+        $value = $_POST[$field] ?? "";
+        if (!is_scalar($value)) {
+            $apiArrayFields[] = $field;
+            return "";
+        }
+        return $trim ? trim((string) $value) : (string) $value;
+    };
+    $action = strtolower($apiInput("action"));
+    $key = $apiInput("key");
+    $orderid = $apiInput("order");
+    $serviceid = $apiInput("service");
+    $quantity = $apiInput("quantity");
+    $link = $apiInput("link");
+    $username = $apiInput("username");
+    $posts = $apiInput("posts");
+    $delay = $apiInput("delay");
+    $otoMin = $apiInput("min");
+    $otoMax = $apiInput("max");
+    $oldPosts = $apiInput("old_posts");
+    $comments = $apiInput("comments", false);
+    $runs = $apiInput("runs");
+    $interval = $apiInput("interval");
     $minimumDripfeedInterval = max(
         1,
         (int)($settings["minimum_dripfeed_interval"] ?? 1),
     );
-    // expiry[]=... arrives as an array; strtotime() would throw a TypeError on it.
-    $expiryRaw = $_POST["expiry"] ?? "";
-    $expiryIsValidType = is_string($expiryRaw);
-    $expiryRaw = $expiryIsValidType ? trim($expiryRaw) : "";
+    $expiryRaw = $apiInput("expiry");
     $expiryTimestamp = $expiryRaw !== "" ? strtotime($expiryRaw) : false;
     $expiry = $expiryTimestamp !== false ? date("Y-m-d", $expiryTimestamp) : "1970-01-01";
-    $ordersRaw = trim((string) ($_POST["orders"] ?? ""));
-    $refillId = trim((string) ($_POST["refill"] ?? ""));
+    $ordersRaw = $apiInput("orders");
+    $refillId = $apiInput("refill");
     $subscriptions = 0;
 
     // Reject non-integer numeric input before any arithmetic (prevents TypeError / HTTP 500).
@@ -156,8 +169,8 @@ if (route(1) == "v2"):
                 break;
             }
         }
-        if ($apiNumericError === null && !$expiryIsValidType) {
-            $apiNumericError = "Invalid value for field: expiry";
+        if ($apiNumericError === null && $apiArrayFields) {
+            $apiNumericError = "Invalid value for field: " . $apiArrayFields[0];
         }
     }
 
@@ -924,7 +937,9 @@ if (route(1) == "v2"):
                             }
 
                             $insert = $conn->prepare(
-                                "INSERT INTO orders SET order_where=:order_where, order_start=:count, order_profit=:profit, order_error=:error, order_detail=:detail, client_id=:c_id, service_id=:s_id, order_extras=:extras,order_quantity=:quantity, order_charge=:price, order_url=:url, order_url_norm=:url_norm, order_request_key=:request_key, dripfeed=:dripfeed, dripfeed_runs=:runs, dripfeed_interval=:interval, dripfeed_totalcharges=:totalcharges, dripfeed_totalquantity=:totalquantity, dripfeed_delivery=0, order_create=:create, last_check=:last ",
+                                "INSERT INTO orders SET order_where=:order_where, order_start=:count, order_profit=:profit, order_error=:error, order_detail=:detail, client_id=:c_id, service_id=:s_id, order_extras=:extras,order_quantity=:quantity, order_charge=:price, order_url=:url, order_url_norm=:url_norm, order_request_key=:request_key, dripfeed=:dripfeed, dripfeed_runs=:runs, dripfeed_interval=:interval, dripfeed_totalcharges=:totalcharges, dripfeed_totalquantity=:totalquantity, dripfeed_delivery=0, order_create=:create, last_check=:last,
+                        subscriptions_status=:s_status, subscriptions_type=:subscriptions, subscriptions_username=:username, subscriptions_posts=:posts,
+                        subscriptions_old_posts=:old_posts, subscriptions_delay=:delay, subscriptions_min=:min, subscriptions_max=:max, subscriptions_expiry=:expiry ",
                             );
                             try {
                                 $insert->execute([
@@ -949,6 +964,17 @@ if (route(1) == "v2"):
                                     "totalquantity" => $totalquantity,
                                     "create" => date("Y.m.d H:i:s"),
                                     "last" => date("Y.m.d H:i:s"),
+                                    // Same subscription fields as the provider insert below, so a
+                                    // local package 11-19 order is a real subscription (type 2).
+                                    "s_status" => $subscriptions_status ?? "active",
+                                    "subscriptions" => $subscriptions,
+                                    "username" => $username,
+                                    "posts" => $subscriptionPosts,
+                                    "old_posts" => $oldPosts === "" ? 0 : (int) $oldPosts,
+                                    "delay" => $subscriptionDelay,
+                                    "min" => $subscriptionMin,
+                                    "max" => $subscriptionMax,
+                                    "expiry" => $expiry,
                                 ]);
                             } catch (PDOException $dupInsert) {
                                 if ((string) $dupInsert->getCode() === "23000") {

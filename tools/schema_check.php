@@ -136,6 +136,8 @@ if (!orderRequestColumnsReady($conn)) $problems[] = 'orders request key columns 
 if (!clientPriceKeyColumnsReady($conn)) $problems[] = 'clients_price key columns are missing or nullable';
 if (!paymentStatusReady($conn)) $problems[] = 'payments.payment_status must support the expected expiry status';
 if (!paymentBonusTypeReady($conn)) $problems[] = 'payments_bonus.bonus_type has an invalid definition or value';
+require_once $appRoot . '/core/module/admin/migrations/20261206_orders_child_uniq_strict.php';
+if (!ordersChildUniqReady($conn)) $problems[] = 'orders.idx_child_uniq is missing or fails under strict SQL mode; run migration 20261206_orders_child_uniq_strict.php';
 if ($problems) {
     fwrite(STDERR, "SCHEMA CHECK FAILED:\n - " . implode("\n - ", $problems) . "\n");
     exit(1);

@@ -9,7 +9,7 @@ RoyalPanel is an enterprise full-stack Social Media Marketing (SMM) Panel platfo
 - **Full-Stack SMM Storefront & Admin Portal**: Customer order management, dynamic category/service catalogs, custom pricing tiers, user balance management, and support ticketing.
 - **Provider API Integration**: Multi-provider failover, atomic order dispatch, balance caching, rate-limited polling, and retry budgets.
 - **Visual Theme Builder**: Visual page builder with AST node representation, section library packs, live preview engine, responsive breakpoints, and draft publishing workflows.
-- **Financial Accounting Integrity**: Atomic balance settlements with `DECIMAL(18,8)` precision, idempotent transaction protection, row-level locking, and payment gateway support (Stripe, PayPal, Payeer, and more).
+- **Financial Accounting Integrity**: Atomic balance settlements with `DECIMAL(20,8)` precision, idempotent transaction protection, row-level locking, and payment gateway support (Stripe, PayPal, Payeer, and more).
 - **Hardened Security Architecture**: CSRF tokens across all mutating actions, constant-time hash comparisons, strict output escaping, session isolation, and rate-limiting middleware.
 
 ---

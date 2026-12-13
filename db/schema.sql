@@ -627,7 +627,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `order_url_norm` varchar(768) DEFAULT NULL,
   `subscriptions_old_posts` int(11) NOT NULL DEFAULT 0,
   `instagram_id` varchar(255) DEFAULT NULL,
-  `idx_child_uniq` varchar(128) GENERATED ALWAYS AS (case when `api_orderid` is not null and `api_orderid` <> 0 and `api_orderid` <> '' then concat(`subscriptions_parentid`,'_',`api_orderid`) else NULL end) STORED,
+  `idx_child_uniq` varchar(128) GENERATED ALWAYS AS (case when `api_orderid` is not null and `api_orderid` <> 0 then concat(`subscriptions_parentid`,'_',`api_orderid`) else NULL end) STORED,
   PRIMARY KEY (`order_id`),
   UNIQUE KEY `uq_orders_client_request_key` (`client_id`,`order_request_key`),
   UNIQUE KEY `idx_subscription_child` (`idx_child_uniq`),

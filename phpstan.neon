@@ -74,6 +74,7 @@ parameters:
         - core/module/admin/migrations/20261203_blog_urls.php
         - core/module/admin/migrations/20261204_coupon_lifecycle.php
         - core/module/admin/migrations/20261205_coupon_redemption_unique.php
+        - core/module/admin/migrations/20261206_orders_child_uniq_strict.php
         - core/module/admin/migrations/portable_schema_helpers.php
         - core/lib/money.php
         - core/lib/admin_tools.php

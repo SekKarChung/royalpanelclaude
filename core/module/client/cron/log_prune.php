@@ -54,18 +54,22 @@ if (is_file($rotationScript)) {
     // Capture output
     ob_start();
     // We'll pass --execute via argv by creating a sub-process call
-    $phpBin = PHP_BINARY;
-    $cmd = escapeshellarg($phpBin) . ' ' . escapeshellarg($rotationScript) . ' --execute 2>&1';
-    if (!function_exists('shell_exec')) {
-        ob_end_clean();
-        fwrite(STDERR, "log_prune: rotation failed or shell_exec disabled\n");
-        http_response_code(500);
-        exit(1);
+    // Argument list, no shell (same as cron_manager.php); stderr is merged into the output.
+    $output = false;
+    $exitCode = 1;
+    if (function_exists('proc_open')) {
+        $pipes = [];
+        $proc = proc_open([PHP_BINARY, $rotationScript, '--execute'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+        if (is_resource($proc)) {
+            fclose($pipes[0]);
+            $output = stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+            $exitCode = proc_close($proc);
+        }
     }
-    $output = shell_exec($cmd);
     ob_end_clean();
-    if ($output === null || $output === false || trim((string) $output) === "") {
-        fwrite(STDERR, "log_prune: rotation failed or shell_exec disabled\n");
+    if ($output === false || $exitCode !== 0 || trim((string) $output) === "") {
+        fwrite(STDERR, "log_prune: rotation failed or proc_open disabled\n");
         http_response_code(500);
         exit(1);
     }

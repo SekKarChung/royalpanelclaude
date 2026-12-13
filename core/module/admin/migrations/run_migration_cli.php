@@ -82,6 +82,10 @@ function migrationPostconditions(PDO $conn, string $file, array $spec): bool
         require_once __DIR__ . '/20261205_coupon_redemption_unique.php';
         return couponRedemptionUniqueReady($conn);
     }
+    if ($file === '20261206_orders_child_uniq_strict.php') {
+        require_once __DIR__ . '/20261206_orders_child_uniq_strict.php';
+        return ordersChildUniqReady($conn);
+    }
     if ($file === '20261203_blog_urls.php') return indexMatches($conn, 'blogs', 'uq_blogs_url', ['url'], true);
     if ($file === '20261202_ai_blog.php') {
         require_once __DIR__ . '/20261202_ai_blog.php';
