@@ -160,82 +160,59 @@ $legacyBalanceUpdates = preg_match_all(
 echo "  Legacy inline balance updates: {$legacyBalanceUpdates}\n";
 
 // ---------------------------------------------------------------------------
-// 3. Verify callback authentication methods per gateway
+// 3. Callback authentication, per gateway
 // ---------------------------------------------------------------------------
-echo "\n--- 3. Callback Authentication Methods ---\n";
+// A balance is credited only by a gateway's callback. Each callback that can
+// credit must first confirm the payment: through a shared paymentSettle*()
+// call (which asks the gateway) or a constant-time signature check. Customers
+// are offered only the gateways in addfunds.php $certifiedGatewayIds, so each
+// of those needs such a callback. The others have no callback (they can
+// never credit) or one that is disabled.
+echo "\n--- 3. Callback Authentication ---\n";
 
-$gateways = [
-    "shopier" => ["hash_hmac", "signature"],
-    "paytr" => ["hash_hmac", "hash"],
-    "paywant" => ["hash_hmac", "Hash"],
-    "coinpayments" => ["HTTP_HMAC", "hmac"],
-    "stripe" => ["HTTP_STRIPE_SIGNATURE", "Webhook::constructEvent"],
-    "paypal" => ["OrdersCaptureRequest"],
-    "paytm" => ["verifychecksum", "CHECKSUMHASH"],
-    "perfectmoney" => ["check_v2_hash", "v2_hash"],
-    "kashier" => ["x-kashier-signature", "signature"],
-    "weepay" => ["secretKey", "secret"],
-    "mercadopago" => ["payment.updated", "access_token"],
-    "mollie" => ["isPaid"],
-    "opay" => ["hmac", "Authorization:Bearer"],
-    "thawani" => ["thawani-api-key"],
-    "esewa" => ["refId", "transrec"],
-    "khalti" => ["Authorization: Key"],
-    "youcan" => ["pri_key"],
-    "wish_money" => ["secret"],
-    "payeer" => ["apiPass"],
-    "webmoney" => ["CheckMD5"],
-    "cardlink" => ["Authorization: Bearer", "private_key"],
-    "billplz" => [],
-    "curlec" => [],
-    "fiuu" => [],
-    "flutterwave" => [],
-    "gbprimepay" => [],
-    "payumoney" => [],
-    "senangpay" => [],
-    "toyyibpay" => [],
-    "paytr_havale" => [],
-    "paytmqr" => [],
-];
+$addfundsSource = (string) file_get_contents($root . "/core/module/client/addfunds.php");
+preg_match_all("/^\s*(\d+)\s*=>\s*'([a-z0-9_]+)\.php',/m", $addfundsSource, $gatewayMap, PREG_SET_ORDER);
+preg_match('/\$certifiedGatewayIds\s*=\s*\[([0-9,\s]*)\]/', $addfundsSource, $certifiedMatch);
+$certifiedIds = array_map('intval', array_filter(array_map('trim', explode(',', $certifiedMatch[1] ?? '')), 'strlen'));
+assertTrue(count($gatewayMap) >= 20 && $certifiedIds !== [], 'Gateway map and certified gateway list read from addfunds.php');
 
-$authenticated = 0;
-$unauthenticated = 0;
-foreach ($gateways as $name => $patterns) {
-    $found = false;
-    foreach ($patterns as $pattern) {
-        if (strpos($paymentContent, $pattern) !== false) {
-            $found = true;
-            break;
-        }
-    }
-    // Also check handler file
-    $handlerFile = $handlerDir . "/" . $name . ".php";
-    if (!$found && file_exists($handlerFile)) {
-        $hContent = file_get_contents($handlerFile);
-        foreach ($patterns as $pattern) {
-            if (strpos($hContent, $pattern) !== false) {
-                $found = true;
-                break;
+$callbackAliases = ['toyyibpay' => 'toyyib'];
+$paymentSource = (string) file_get_contents($callbackFile);
+$counts = ['verified' => 0, 'disabled' => 0, 'no callback' => 0];
+foreach ($gatewayMap as [, $gatewayId, $name]) {
+    $gatewayId = (int) $gatewayId;
+    if ($name === 'stripe') {
+        // Stripe webhooks are handled in payment.php with a signed event.
+        $status = str_contains($paymentSource, 'Webhook::constructEvent') ? 'verified' : 'UNVERIFIED';
+    } else {
+        $file = $root . '/core/module/client/' . ($callbackAliases[$name] ?? $name) . '.php';
+        if (!is_file($file)) {
+            $status = 'no callback';
+        } else {
+            $source = (string) file_get_contents($file);
+            $body = preg_replace('~^<\?php\s*(?:(?://[^\n]*|/\*.*?\*/)\s*)*~s', '', $source);
+            $credits = preg_match('/paymentComplete\(|paymentSettle\w+\(|balance\s*=\s*balance\s*\+/', $source) === 1;
+            if (preg_match('/^(?:require[^;]*;\s*)*http_response_code\((?:410|503)\)/', $body) === 1) {
+                $status = 'disabled';
+            } elseif (!$credits) {
+                $status = 'no callback';
+            } else {
+                $status = preg_match('/paymentSettle\w+\(|hash_equals\(/', $source) === 1 ? 'verified' : 'UNVERIFIED';
             }
         }
     }
-
-    if ($found || empty($patterns)) {
-        if (!empty($patterns)) {
-            $authenticated++;
-            echo "  {$name}: authenticated\n";
-        } else {
-            echo "  {$name}: NO AUTH PATTERNS DEFINED (needs review)\n";
-            $unauthenticated++;
-        }
+    $certified = in_array($gatewayId, $certifiedIds, true);
+    echo "  {$name} (#{$gatewayId}): {$status}" . ($certified ? ', offered to customers' : '') . "\n";
+    if ($status === 'UNVERIFIED') {
+        fail("{$name}: callback credits a balance without verifying the payment");
+    } elseif ($certified && $status !== 'verified') {
+        fail("{$name}: offered to customers but has no verified callback");
     } else {
-        echo "  {$name}: WARNING - no auth patterns found\n";
-        $unauthenticated++;
+        $counts[$status]++;
     }
 }
-
-echo "\n  Gateways with authentication: {$authenticated}\n";
-echo "  Gateways needing review: {$unauthenticated}\n";
+assertTrue($counts['verified'] >= count($certifiedIds), 'Every offered gateway has a verified callback');
+echo "\n  Verified callbacks: {$counts['verified']}, disabled: {$counts['disabled']}, no callback (cannot credit): {$counts['no callback']}\n";
 
 // ---------------------------------------------------------------------------
 // 4. M5: Payment Handler Completeness & Callback Coverage

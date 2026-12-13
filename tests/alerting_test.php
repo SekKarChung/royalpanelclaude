@@ -83,7 +83,7 @@ echo "  ✓ sendMail() fully configured\n";
 // --- 1.2 Email Alert Triggers ---
 echo "\n--- 1.2 Email Alert Triggers ---\n";
 $alertTriggers = [
-    "payment.php" => "sendMail",
+    "../../lib/payment_flow.php" => "sendMail",
     "transferfunds.php" => "sendMail",
 ];
 // signup/auth use template/PaymentHelper for email notifications via PHPMailer class, not direct sendMail()
@@ -100,7 +100,8 @@ echo "  ✓ Email alert triggers verified\n";
 
 // --- 1.3 Payment Alert Settings ---
 echo "\n--- 1.3 Payment Alert Settings ---\n";
-$paymentContent = file_get_contents($root . "/core/module/client/payment.php");
+// Sent by paymentComplete() for every gateway, not by the Stripe callback alone.
+$paymentContent = file_get_contents($root . "/core/lib/payment_flow.php");
 assertTrue(
     strpos($paymentContent, "alert_newpayment") !== false,
     "Payment: Has alert_newpayment setting",
@@ -337,13 +338,12 @@ if (file_exists($headerPath)) {
         strpos($c, "addEventListener") !== false,
         "JS: Error event listener",
     );
+    // The unhandledrejection beacon and its client_error_logger endpoint were
+    // removed on purpose (the endpoint never existed); __logClientError is a
+    // no-op kept so existing callers stay safe.
     assertTrue(
-        strpos($c, "unhandledrejection") !== false,
-        "JS: Unhandled promise rejection",
-    );
-    assertTrue(
-        strpos($c, "client_error_logger") !== false,
-        "JS: Error logger endpoint",
+        strpos($c, "window.__logClientError = function() {}") !== false,
+        "JS: Client error helper is a safe no-op",
     );
     echo "  ✓ Client-side error reporting active\n";
 }
@@ -383,7 +383,7 @@ echo "\n=== PART 6: ALERT COVERAGE AUDIT ===\n\n";
 // --- 6.1 What triggers alerts ---
 echo "--- 6.1 Alert Trigger Coverage ---\n";
 $alertCoverage = [
-    "New payment received" => ["payment.php", "sendMail", "SMSUser"],
+    "New payment received" => ["../../lib/payment_flow.php", "sendMail", "SMSUser"],
     "New user registration" => ["signup.php", "sendMail"],
     "Fund transfer" => ["transferfunds.php", "sendMail"],
     "Low provider balance" => ["cron/balance_alert.php", "alert"],

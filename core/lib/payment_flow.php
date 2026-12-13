@@ -298,6 +298,8 @@ function paymentComplete(
         // Deposit, bonus and referral are one atomic accounting operation.
         referralAward($conn, $settings, $payment, $creditAmount, $paymentId);
         $conn->commit();
+        // After the commit: an alert failure must never undo or hide a settled payment.
+        paymentNotifyAdmin($settings, $creditAmount, $baseCode, (string) $payment['method_name']);
 
         return [
             'completed' => true,
@@ -309,6 +311,30 @@ function paymentComplete(
             $conn->rollBack();
         }
         throw $e;
+    }
+}
+
+/**
+ * Sends the admin a "new payment" e-mail and/or SMS when Settings > Alerts has
+ * it switched on (alert_newpayment = 2). alert_type: 1 SMS, 2 e-mail, 3 both.
+ * Never throws.
+ */
+function paymentNotifyAdmin(array $settings, float $amount, string $currency, string $methodName): void
+{
+    if ((int) ($settings['alert_newpayment'] ?? 1) !== 2) {
+        return;
+    }
+    $type = (int) ($settings['alert_type'] ?? 0);
+    $text = sprintf('A new payment has been received: %.2f %s via %s.', $amount, $currency, $methodName);
+    try {
+        if (($type === 1 || $type === 3) && function_exists('SMSUser') && !empty($settings['admin_telephone'])) {
+            SMSUser($settings['admin_telephone'], $text);
+        }
+        if (($type === 2 || $type === 3) && function_exists('sendMail') && !empty($settings['admin_mail'])) {
+            sendMail(['subject' => 'New Payment Received', 'body' => $text, 'mail' => $settings['admin_mail']]);
+        }
+    } catch (Throwable $e) {
+        error_log('[payment] Admin payment alert failed: ' . get_class($e));
     }
 }
 
