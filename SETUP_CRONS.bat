@@ -19,8 +19,8 @@ echo      - Runs automatically even after restart
 echo      - Requires Administrator PowerShell
 echo      - RECOMMENDED for production
 echo.
-echo  [3] Open Dashboard only (view cron status)
-echo      - Opens the web dashboard in browser
+echo  [3] Check cron status
+echo      - Runs tools\cron_health.php and reports failing jobs
 echo.
 echo  [4] View Logs
 echo      - Shows the last 50 lines of cron logs
@@ -68,9 +68,20 @@ goto :end
 
 :dashboard
 echo.
-echo [INFO] Opening dashboard...
+echo [INFO] Checking cron status...
 echo.
-start "" "http://127.0.0.1:8080/core/module/client/cron/cron_manager.php"
+:: PHP 8.2+ is required: ROYALPANEL_PHP, then php on PATH, then XAMPP.
+set "HEALTH_PHP="
+if defined ROYALPANEL_PHP if exist "%ROYALPANEL_PHP%" set "HEALTH_PHP=%ROYALPANEL_PHP%"
+if not defined HEALTH_PHP for /f "delims=" %%p in ('where php 2^>nul') do if not defined HEALTH_PHP set "HEALTH_PHP=%%p"
+if not defined HEALTH_PHP if exist "C:\xampp\php\php.exe" set "HEALTH_PHP=C:\xampp\php\php.exe"
+if not defined HEALTH_PHP (
+    echo [ERROR] PHP not found. Set ROYALPANEL_PHP to a PHP 8.2+ php.exe.
+    pause
+    goto :end
+)
+"%HEALTH_PHP%" "%~dp0tools\cron_health.php"
+pause
 goto :end
 
 :viewlogs

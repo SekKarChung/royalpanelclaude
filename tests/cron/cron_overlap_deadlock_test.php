@@ -248,30 +248,30 @@ check(
     "site_orders.php: Stale recovery at 5 minutes",
 );
 
-// local_auto_orders.php stale lock takeover
+// local_auto_orders.php overlap lock. The lock belongs to the open file
+// descriptor, so the OS releases it when the holder exits. By design nothing
+// takes over or kills a holder by age or recorded PID (see
+// PRODUCTION_DEPLOYMENT.md); a hung run is a supervisor/alerting matter.
 $l = file_get_contents($cronDir . "/local_auto_orders.php");
+$lockHelper = file_get_contents($cronDir . "/local_orders_lock.php");
 check(
-    strpos($l, "LOCK_STALE_AFTER") !== false,
-    "local_auto_orders.php: Has stale lock timeout constant",
+    strpos($l, "acquireLocalOrdersLock(") !== false && strpos($l, "exit(") !== false,
+    "local_auto_orders.php: Refuses to start while another run holds the lock",
 );
 check(
-    strpos($l, "_loc_is_pid_alive") !== false,
-    "local_auto_orders.php: Checks if lock holder PID is alive",
+    strpos($lockHelper, "LOCK_EX | LOCK_NB") !== false,
+    "local_orders_lock.php: Non-blocking exclusive flock",
 );
 check(
-    strpos($l, "_loc_kill_tree") !== false,
-    "local_auto_orders.php: Can kill stale lock holder process tree",
-);
-check(
-    strpos($l, "_loc_startup_sweeper") !== false,
-    "local_auto_orders.php: Startup sweeper kills zombie processes",
+    preg_match('/posix_kill|taskkill|proc_terminate|unlink\s*\(/i', $lockHelper) !== 1,
+    "local_orders_lock.php: Never kills a holder or deletes the lock file",
 );
 
 echo "\n  STALE RECOVERY TIMELINES:\n\n";
 echo "  api_orders.php:           site_orders.php:          local_auto_orders.php:\n";
 echo "  T+0   Claimed             T+0   Claimed             T+0   flock() acquired\n";
 echo "  T+12s HARD_RUNTIME        T+12s HARD_RUNTIME        T+90s HARD_RUNTIME\n";
-echo "  T+5m  Recovery ✓          T+5m  Recovery ✓          T+270s LOCK_STALE_AFTER\n\n";
+echo "  T+5m  Recovery ✓          T+5m  Recovery ✓          exit  OS releases lock\n\n";
 
 phaseEnd("Phase 3 - Stale Recovery");
 
@@ -366,9 +366,10 @@ check(
     strpos($mgr, ".tmp") !== false && strpos($mgr, "rename(") !== false,
     "cron_manager.php: Atomic state file writes via tmp+rename",
 );
+$cronScheduleForTest = require $root . "/core/lib/cron_schedule.php";
 check(
-    strpos($mgr, "sleep(2)") !== false,
-    "cron_manager.php: 2s delay between jobs",
+    strpos($mgr, "sleep(\$cronSchedule['job_delay'])") !== false && ($cronScheduleForTest["job_delay"] ?? 0) >= 1,
+    "cron_manager.php: Delay between jobs (job_delay = " . ($cronScheduleForTest["job_delay"] ?? "?") . "s)",
 );
 check(strpos($mgr, "sleep(10)") !== false, "cron_manager.php: 10s idle sleep");
 
@@ -383,32 +384,51 @@ phaseEnd("Phase 6 - Concurrent Cron Analysis");
 phase("Phase 7 - Deadlock Barrier");
 echo "─── Phase 7: Deadlock Barrier - Transaction Scope ─────────────────────\n\n";
 
-// api_orders.php
-$txPos = strpos($a, "beginTransaction()");
-$callPos = strpos($a, '$smmapi->action(');
-check($txPos !== false, "api_orders.php: Uses beginTransaction()");
-check(strpos($a, "rollBack()") !== false, "api_orders.php: Uses rollBack()");
-if ($txPos && $callPos) {
-    check(
-        $callPos < $txPos,
-        "api_orders.php: Provider API call OUTSIDE transaction",
-    );
+// Row locks are allowed only inside short transactions that never wait on the
+// network: every provider call must sit outside every transaction, and every
+// FOR UPDATE must sit inside one.
+$transactionSpans = static function (string $src): array {
+    $spans = [];
+    $offset = 0;
+    while (($start = strpos($src, "beginTransaction()", $offset)) !== false) {
+        $end = strpos($src, "->commit()", $start);
+        $spans[] = [$start, $end === false ? strlen($src) : $end];
+        $offset = $start + 1;
+    }
+    return $spans;
+};
+$insideSpan = static function (int $pos, array $spans): bool {
+    foreach ($spans as [$from, $to]) if ($pos > $from && $pos < $to) return true;
+    return false;
+};
+// Blank out comments (same length, so offsets stay valid) before scanning.
+$codeOnly = static function (string $src): string {
+    $out = "";
+    foreach (token_get_all($src) as $token) {
+        if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT], true)) {
+            $out .= preg_replace('/[^\n]/', " ", $token[1]);
+        } else {
+            $out .= is_array($token) ? $token[1] : $token;
+        }
+    }
+    return $out;
+};
+foreach (["api_orders.php" => $a, "site_orders.php" => $s] as $cronFile => $src) {
+    $src = $codeOnly($src);
+    $spans = $transactionSpans($src);
+    check($spans !== [] && strpos($src, "rollBack()") !== false, "$cronFile: Uses transactions with rollBack()");
+    preg_match_all('/->action\(|curl_exec\(|file_get_contents\(\s*[\'"]https?:/', $src, $calls, PREG_OFFSET_CAPTURE);
+    check($calls[0] !== [], "$cronFile: Provider calls located");
+    $callsInside = array_filter($calls[0], static fn(array $m): bool => $insideSpan($m[1], $spans));
+    check($callsInside === [], "$cronFile: Provider API calls OUTSIDE every transaction");
+    preg_match_all('/FOR UPDATE/', $src, $locks, PREG_OFFSET_CAPTURE);
+    $locksOutside = array_filter($locks[0], static fn(array $m): bool => !$insideSpan($m[1], $spans));
+    check($locksOutside === [], "$cronFile: FOR UPDATE only inside short transactions (" . count($locks[0]) . " found)");
 }
-check(
-    strpos($a, "FOR UPDATE") === false,
-    "api_orders.php: No SELECT ... FOR UPDATE",
-);
-
-// site_orders.php
-check(strpos($s, "rollBack()") !== false, "site_orders.php: Uses rollBack()");
-check(
-    strpos($s, "FOR UPDATE") === false,
-    "site_orders.php: No SELECT ... FOR UPDATE",
-);
 
 echo "\n  ROW-LOCK ANALYSIS:\n";
-echo "  Transaction scope is ~1ms per order. Dashboard reads via InnoDB MVCC\n";
-echo "  are NEVER blocked. No SELECT ... FOR UPDATE patterns found.\n\n";
+echo "  Row locks are taken only in short transactions that re-check one order\n";
+echo "  and never wait on a provider. Dashboard reads via InnoDB MVCC are not blocked.\n\n";
 
 phaseEnd("Phase 7 - Deadlock Barrier");
 

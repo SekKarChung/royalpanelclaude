@@ -2147,10 +2147,9 @@ if (file_exists("$root/assets/js/decorations.js")) {
 }
 
 // ==========================================================================
-echo "\n=== PART 47: MAIN.JS & SCRIPT.JS ERROR HANDLING ===\n\n";
+echo "\n=== PART 47: MAIN.JS ERROR HANDLING ===\n\n";
 
 $mainJs = file_get_contents("$root/assets/js/panel/perfect/main.js");
-$scriptJs = file_get_contents("$root/assets/js/panel/perfect/script.js");
 
 echo "--- 47.1 main.js landing page (non-dashboard) ---\n";
 assertTrue(
@@ -2159,14 +2158,8 @@ assertTrue(
 );
 echo "  ✓ main.js: landing page UI effects (non-critical path)\n";
 
-echo "--- 47.2 script.js Dashboard Functions ---\n";
-assertTrue(
-    strpos($scriptJs, "dashMenuToggle") !== false ||
-        strpos($scriptJs, "homeMenuToggle") !== false ||
-        strpos($scriptJs, "mainDropdown") !== false,
-    "script.js: Dashboard UI toggle functions present",
-);
-echo "  ✓ script.js: dashboard UI toggle functions\n";
+// 47.2 (script.js dashboard toggles) removed: that file was never loaded by
+// the Perfect theme and has been deleted.
 
 // ==========================================================================
 echo "\n=== PART 48: BOOTSTRAP.JS ERROR HANDLING ===\n\n";

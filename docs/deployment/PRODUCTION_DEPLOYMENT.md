@@ -13,7 +13,7 @@ Windows/XAMPP development scripts or PHP's built-in development server.
 
 ## Container deployment (requires staging validation)
 
-Run the container commands in this section from the `RoyalPanel_1462026/` application directory. The Compose build context is the parent repository. Return to the repository root for the bare-metal instructions below.
+Run the container commands in this section from the repository root, which is also the application directory and the Compose build context.
 
 `Dockerfile` and `docker-compose.yml` provide PHP-FPM, Nginx, MySQL, and one
 scheduler. Build from a clean release checkout. The build context excludes local
@@ -93,7 +93,7 @@ repository. The optional `ADSPOWER_API_URL` selects the service endpoint.
 
 ## Release procedure
 
-Run these bare-metal commands from the repository root. In web-server examples, `/var/www/RoyalPanel` denotes the application directory (the nested `RoyalPanel_1462026/` directory in this checkout); adapt the paths to the deployed location.
+Run these bare-metal commands from the repository root. In web-server examples, `/var/www/RoyalPanel` denotes the application directory (the repository root); adapt the paths to the deployed location.
 
 1. Build the release from a clean, committed Git revision. Do not copy a
    development working tree. `git status --porcelain` must produce no output.
@@ -151,7 +151,7 @@ Run these bare-metal commands from the repository root. In web-server examples, 
    these mappings, uploaded branding, category, blog, news and Files-page images
    return 404. Never alias the entire uploads directory: ticket attachments are private.
 
-2b. From the repository root run `composer --working-dir=RoyalPanel_1462026 install --no-dev --prefer-dist --no-interaction`, then `npm --prefix RoyalPanel_1462026 ci`, `npm --prefix RoyalPanel_1462026 run build:builder`, `node tools/vendor-admin-assets.cjs`, and `php RoyalPanel_1462026/copy_theme_assets.php` to produce deployment assets. Pinned admin
+2b. From the repository root run `composer install --no-dev --prefer-dist --no-interaction`, then `npm ci`, `npm run build:builder`, `node tools/vendor-admin-assets.cjs`, and `php copy_theme_assets.php` to produce deployment assets. Pinned admin
     dependency licenses are in `docs/licenses/vendor-admin/`.
 
 3. Create a server-owned environment file outside the repository and configure
@@ -185,14 +185,14 @@ Run these bare-metal commands from the repository root. In web-server examples, 
    `.cron_locks/`, and the explicitly required Twig cache directory. Database
    credentials must not be used by the shell user or stored in this repository.
 5. On a brand-new server, create an empty `utf8mb4` database and import the base
-   schema first: `mysql royalpanel < RoyalPanel_1462026/db/schema.sql`. On an existing server skip this.
+   schema first: `mysql royalpanel < db/schema.sql`. On an existing server skip this.
    Then back up the database and run the migration runner with the same
    environment used in production:
 
    ```bash
    php tools/migration_inventory.php --check
-   php RoyalPanel_1462026/core/module/admin/migrations/run_migration_cli.php --apply
-   php RoyalPanel_1462026/core/module/admin/migrations/run_migration_cli.php --check
+   php core/module/admin/migrations/run_migration_cli.php --apply
+   php core/module/admin/migrations/run_migration_cli.php --check
    php tools/schema_check.php
    ```
 
@@ -272,8 +272,8 @@ Run these bare-metal commands from the repository root. In web-server examples, 
    python tools/run_project_checks.py -- php tests/run_all_tests.php
    python tools/run_project_checks.py -- php tests/infrastructure_test.php
    python tools/run_project_checks.py -- php tests/deployment_rollback_test.php
-   composer --working-dir=RoyalPanel_1462026 analyse
-   npm --prefix RoyalPanel_1462026 ci
+   composer analyse
+   npm ci
    python tools/run_project_checks.py -- npm test
    python tools/run_project_checks.py -- npm run test:all-features
    ```

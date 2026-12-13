@@ -32,7 +32,7 @@ Write-Host ""
 Write-Host "Quick Links:" -ForegroundColor Yellow
 Write-Host "  Main Site:    http://127.0.0.1:8080" -ForegroundColor White
 Write-Host "  Admin Panel:  http://127.0.0.1:8080/admin" -ForegroundColor White
-Write-Host "  Cron Status:  http://127.0.0.1:8080/core/module/client/cron/cron_manager.php" -ForegroundColor White
+Write-Host "  Cron Status:  php tools\cron_health.php  (or SETUP_CRONS.bat, option 3)" -ForegroundColor White
 Write-Host ""
 
 # Show recent cron activity (resolve dynamically from script location)

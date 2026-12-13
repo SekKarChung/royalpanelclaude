@@ -35,38 +35,37 @@ RoyalPanel is an enterprise full-stack Social Media Marketing (SMM) Panel platfo
 
 ### Setup
 
-From the repository root, install dependencies in the application directory:
+From the repository root (which is also the application root), install dependencies:
 
 ```bash
-composer --working-dir=RoyalPanel_1462026 install
-npm --prefix RoyalPanel_1462026 ci
+composer install
+npm ci
 ```
 
-For a new installation, import `RoyalPanel_1462026/db/schema.sql` into a new
+For a new installation, import `db/schema.sql` into a new
 database, configure the environment, and run:
 
 ```bash
-php RoyalPanel_1462026/core/module/admin/migrations/run_migration_cli.php --apply
+php core/module/admin/migrations/run_migration_cli.php --apply
 php tools/schema_check.php
 ```
 
-Start the local server using `RoyalPanel_1462026/START_ROYALPANEL.bat` or
-`RoyalPanel_1462026/start_royalpanel.ps1`. See the deployment guide for
+Start the local server using `START_ROYALPANEL.bat` or
+`start_royalpanel.ps1`. See the deployment guide for
 production setup.
 
 ---
 
 ## 🧪 Automated Testing & Verification
 
-The existing tests expect a flat application root. The check runner creates a
-disposable snapshot combining the application, tests, tools and documentation;
-it does not move or modify the source directories. Common and individual npm test scripts invoked from the application directory use the same adapter automatically. From the repository root:
+The check runner copies the checkout into a disposable snapshot and runs the
+command there; it does not modify the source directories. From the repository root:
 
 ```bash
 python tools/run_project_checks.py -- npm test
 python tools/run_project_checks.py -- npm run test:all-features
 python tools/run_project_checks.py -- php tests/backend/run_behavior_tests.php
-composer --working-dir=RoyalPanel_1462026 analyse
+composer analyse
 ```
 
 Database tests require explicit `DB_HOST`, `DB_USER` and `DB_PASS` for an account
@@ -78,8 +77,12 @@ snapshot in the system temporary directory for inspection.
 ## 📁 Repository Structure
 
 ```
-RoyalPanel_1462026/              # Repository root
-├── RoyalPanel_1462026/          # Application, assets, dependencies, Docker files
+RoyalPanel_1462026/              # Repository and application root
+├── core/                        # Application code: lib/, module/ (controllers), temp/ (views)
+├── int/                         # Bootstrap and configuration
+├── db/                          # schema.sql for new installs
+├── assets/, public/             # Static assets; public/ is the web document root
+├── docker/, Dockerfile          # Container build and nginx configuration
 ├── tests/                       # Automated tests and fixtures
 ├── tools/                       # Maintenance commands and check runner
 ├── docs/                        # Deployment guides, specifications and reports

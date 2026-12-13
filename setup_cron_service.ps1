@@ -13,7 +13,7 @@
 
 .USAGE
     Right-click PowerShell -> Run as Administrator
-    cd C:\Users\karch\Downloads\RoyalPanel_1192025
+    cd <path to the RoyalPanel checkout>
     .\setup_cron_service.ps1
 #>
 

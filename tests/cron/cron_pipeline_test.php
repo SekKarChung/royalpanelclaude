@@ -9,11 +9,11 @@
  * 4. Database query correctness
  *
  * Run: php tests/cron/cron_pipeline_test.php
+ * Static source checks only: needs no database or environment.
  */
 declare(strict_types=1);
 
 $root = dirname(__DIR__, 2);
-$config = require $root . "/int/config.php";
 
 $passed = 0;
 $failed = 0;
@@ -252,20 +252,19 @@ if (file_exists($localAutoPath)) {
     );
 
     // 5d. Overlap protection (CronLock or flock)
+    $lockHelper = (string) @file_get_contents($cronDir . "/local_orders_lock.php");
     assertTrue(
-        strpos($content, "CronLock") !== false ||
-            strpos($content, "flock") !== false ||
-            strpos($content, "cron_lock") !== false,
-        "local_auto_orders.php: Uses CronLock or flock for overlap protection",
+        strpos($content, "acquireLocalOrdersLock(") !== false &&
+            strpos($lockHelper, "flock(") !== false,
+        "local_auto_orders.php: Uses flock (local_orders_lock.php) for overlap protection",
     );
 
-    // 5e. Startup sweeper for stale processes
+    // 5e. Scraper children cannot outlive their run: they are killed on
+    // timeout. A lock holder is never killed by age or PID (by design).
     assertTrue(
-        strpos($content, "sweep") !== false ||
-            strpos($content, "stale") !== false ||
-            strpos($content, "cleanup") !== false ||
-            strpos($content, "zombie") !== false,
-        "local_auto_orders.php: Has stale/zombie process cleanup logic",
+        strpos($content, "proc_terminate(") !== false &&
+            strpos($content, "shell_exec(") === false,
+        "local_auto_orders.php: Scraper processes run without a shell and are killed on timeout",
     );
 
     pass("local_auto_orders.php: queue routing and idempotency verified");
