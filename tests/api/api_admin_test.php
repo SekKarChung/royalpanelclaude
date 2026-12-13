@@ -279,8 +279,8 @@ $cronManagerPath = $root . "/core/module/client/cron/cron_manager.php";
 if (file_exists($cronManagerPath)) {
     $cmContent = file_get_contents($cronManagerPath);
     assertTrue(
-        strpos($cmContent, "cron_secret_key") !== false,
-        "cron_manager.php: Has secret key validation",
+        preg_match('/if \(!\$isCli\) \{\s*http_response_code\(404\);\s*exit;/', $cmContent) === 1,
+        "cron_manager.php: Refuses web requests (command line only)",
     );
     assertTrue(
         strpos($cmContent, "require") !== false,

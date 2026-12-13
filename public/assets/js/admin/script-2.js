@@ -3,6 +3,25 @@
 $(document).ready(function () {
   var site_url = $("head base").attr("href");
 
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // A legacy handler may answer with a script that sets window.location.
+  // Read the target URL as data instead of executing the response.
+  function legacyRedirectTarget(text) {
+    var match = /location(?:\.href)?\s*=\s*(["'])([^"'<>]*)\1|location\.(?:replace|assign)\(\s*(["'])([^"'<>]*)\3\s*\)/.exec(text);
+    if (!match) return null;
+    try {
+      var target = new URL(match[2] || match[4], window.location.href);
+      return target.origin === window.location.origin ? target.href : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   // minPriceCheckbox handler removed (was debug alert)
 
   // Global AJAX error handler
@@ -60,12 +79,9 @@ $(document).ready(function () {
           result = JSON.parse(rawResult);
         } catch (e) {
           // If parsing fails, check if it's a redirect or success response
-          if (
-            rawResult.includes("window.location") ||
-            rawResult.includes("redirect")
-          ) {
-            // Handle redirect response
-            eval(rawResult);
+          var redirectTarget = legacyRedirectTarget(rawResult);
+          if (redirectTarget) {
+            window.location.href = redirectTarget;
             return;
           }
           // For backward compatibility, treat non-JSON as success
@@ -95,10 +111,10 @@ $(document).ready(function () {
               // Check if table exists, if not, we might need to refresh
               if ($("table.table tbody").length > 0) {
                 var newRowHtml = `
-                                <tr id="provider-row-${provider.id}">
-                                    <td>${provider.id}</td>
-                                    <td>${provider.api_name}</td>
-                                    <td class="balance-cell">${provider.balance}</td>
+                                <tr id="provider-row-${escapeHtml(provider.id)}">
+                                    <td>${escapeHtml(provider.id)}</td>
+                                    <td>${escapeHtml(provider.api_name)}</td>
+                                    <td class="balance-cell">${escapeHtml(provider.balance)}</td>
                                     <td class="status-cell">
                                         <i class="fa fa-spinner fa-spin"></i> Checking...
                                     </td>
@@ -108,8 +124,8 @@ $(document).ready(function () {
                                                 Actions <span class="caret"></span>
                                             </button>
                                             <ul class="dropdown-menu dropdown-menu-right">
-                                               <li><a href="#" data-toggle="modal" data-target="#modalDiv" data-action="edit_provider" data-id="${provider.id}">Edit</a></li>
-                                               <li><a href="#" class="delete-provider" data-href="${site_url}admin/settings/providers/delete/${provider.id}">Delete</a></li>
+                                               <li><a href="#" data-toggle="modal" data-target="#modalDiv" data-action="edit_provider" data-id="${escapeHtml(provider.id)}">Edit</a></li>
+                                               <li><a href="#" class="delete-provider" data-href="${escapeHtml(site_url)}admin/settings/providers/delete/${encodeURIComponent(provider.id)}">Delete</a></li>
                                             </ul>
                                         </div>
                                     </td>

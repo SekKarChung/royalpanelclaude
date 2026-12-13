@@ -376,14 +376,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'message'    => "Failed to process order for '" . htmlspecialchars($service_detail["service_name"]) . "'."
                         ];
                     }
-                } catch (Exception $e) {
-                    $conn->rollBack();
+                } catch (Throwable $e) {
+                    if ($conn->inTransaction()) {
+                        $conn->rollBack();
+                    }
                     massorder_log('error', 'exception in local order', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'exception' => $e->getMessage(), 'trace' => $e->getTraceAsString() ]);
                     $order_details[] = [
                         'service_id' => $service_id,
                         'url'        => $url,
                         'quantity'   => $quantity,
-                        'message'    => "Exception - " . $e->getMessage()
+                        // The exception text is logged above; never show it to the customer.
+                        'message'    => "Could not process this order. Please try again or contact support."
                     ];
                 }
             } else {
@@ -517,8 +520,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'message'    => "Failed to process API order for '" . htmlspecialchars($service_detail["service_name"]) . "'."
                         ];
                     }
-                } catch (Exception $e) {
-                    $conn->rollBack();
+                } catch (Throwable $e) {
+                    if ($conn->inTransaction()) {
+                        $conn->rollBack();
+                    }
                     massorder_log('error', 'exception while queuing api order', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'exception' => $e->getMessage(), 'trace' => $e->getTraceAsString() ]);
                     $order_details[] = [
                         'service_id' => $service_id,

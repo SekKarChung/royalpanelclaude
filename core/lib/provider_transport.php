@@ -6,6 +6,17 @@ final class Transport
 {
     public static function post(string $url, array $fields, array $timeouts): array
     {
+        return self::request($url, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($fields)], $timeouts);
+    }
+
+    /** Read-only GET with the same URL checks, TLS verification and size limit as post(). */
+    public static function get(string $url, array $timeouts): array
+    {
+        return self::request($url, [CURLOPT_HTTPGET => true], $timeouts);
+    }
+
+    private static function request(string $url, array $method, array $timeouts): array
+    {
         $parts = parse_url($url);
         if (!is_array($parts) || !in_array(strtolower($parts['scheme'] ?? ''), ['http','https'], true)
             || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
@@ -13,9 +24,7 @@ final class Transport
         }
         $ch = curl_init($url);
         $body = ''; $retryAfter = null;
-        curl_setopt_array($ch, [
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => http_build_query($fields),
+        curl_setopt_array($ch, $method + [
             CURLOPT_RETURNTRANSFER => false,
             CURLOPT_ENCODING => '',
             CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,

@@ -38,42 +38,41 @@ if (!$api_details || empty($api_details[0]["api_url"])) {
 $api_url_base = explode("/api", $api_details[0]["api_url"]);
 $api_url = $api_url_base[0] . "/services";
 
-$curl = curl_init();
-curl_setopt_array($curl, array(
-    CURLOPT_URL => $scriptApiBase . "?url=" . urlencode($api_url),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_ENCODING => "",
-    CURLOPT_MAXREDIRS => 10,
-    CURLOPT_TIMEOUT => 60,
-    CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-    CURLOPT_CUSTOMREQUEST => "GET",
-));
-$jdata = curl_exec($curl);
-$err = curl_error($curl);
-curl_close($curl);
-
-$decoded_data = json_decode($jdata, true, 512, JSON_UNESCAPED_UNICODE);
+require_once __DIR__ . "/../../lib/provider_transport.php";
+$response = \RoyalPanel\Provider\Transport::get(
+    $scriptApiBase . "?url=" . urlencode($api_url),
+    [CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 60],
+);
+if ($response["error"] !== null || $response["status"] !== 200) {
+    error_log("[fetch.php] Provider metadata request failed: status=" . $response["status"]
+        . " error=" . ($response["error"] ?? "none"));
+    http_response_code(502);
+    exit("Could not reach the provider metadata service.");
+}
+$decoded_data = json_decode((string) $response["body"], true);
+if (!is_array($decoded_data)) {
+    http_response_code(502);
+    exit("The provider metadata service returned invalid data.");
+}
 $updated = false;
 
 $update_stmt = $conn->prepare("UPDATE services SET service_description = :description WHERE api_service = :api_service AND service_api = :service_api");
 
-if (is_array($decoded_data)) {
-    foreach ($decoded_data as $service) {
-        if (!is_array($service) || !isset($service["id"])) {
-            continue;
-        }
-        $id = $service["id"];
-        $description = htmlspecialchars_decode((string) ($service["description"] ?? ""));
+foreach ($decoded_data as $service) {
+    if (!is_array($service) || !isset($service["id"])) {
+        continue;
+    }
+    $id = $service["id"];
+    $description = htmlspecialchars_decode((string) ($service["description"] ?? ""));
 
-        $update_stmt->execute(array(
-            ':description' => $description,
-            ':api_service' => $id,
-            ':service_api' => $idse
-        ));
+    $update_stmt->execute(array(
+        ':description' => $description,
+        ':api_service' => $id,
+        ':service_api' => $idse
+    ));
 
-        if ($update_stmt->rowCount() > 0) {
-            $updated = true;
-        }
+    if ($update_stmt->rowCount() > 0) {
+        $updated = true;
     }
 }
 

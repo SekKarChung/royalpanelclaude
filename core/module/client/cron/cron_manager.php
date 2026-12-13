@@ -3,12 +3,16 @@
  * RoyalPanel Unified Cron Manager
  * Runs all cron jobs with proper intervals, logging, and health monitoring.
  *
- * Usage (CLI): php cron_manager.php
- * Usage (Web):  Access via browser for status dashboard
+ * Usage: php cron_manager.php (command line only)
+ * Job health: php tools/cron_health.php
  */
 
-// Detect if running via CLI or web
 $isCli = PHP_SAPI === "cli" || PHP_SAPI === "phpdbg";
+// Command line only. The old web status page had no authentication.
+if (!$isCli) {
+    http_response_code(404);
+    exit;
+}
 
 // --- CONFIG ---
 $BASE_URL = null; // Auto-detected below
@@ -396,174 +400,3 @@ if ($isCli) {
         }
     }
 }
-
-// --- WEB MODE: Status Dashboard ---
-header("Content-Type: text/html; charset=utf-8");
-$state = load_state();
-$now = time();
-?>
-<!DOCTYPE html>
-<html>
-<head>
-    <title>RoyalPanel Cron Manager</title>
-    <meta http-equiv="refresh" content="30">
-    <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 40px; background: #f5f7fa; }
-        h1 { color: #2d3748; margin-bottom: 8px; }
-        .subtitle { color: #718096; margin-bottom: 24px; }
-        table { width: 100%; border-collapse: collapse; background: white; box-shadow: 0 1px 3px rgba(0,0,0,0.1); border-radius: 8px; overflow: hidden; }
-        th { background: #4a5568; color: white; padding: 12px 16px; text-align: left; font-weight: 600; }
-        td { padding: 12px 16px; border-bottom: 1px solid #e2e8f0; }
-        tr:hover { background: #f7fafc; }
-        .status-ok { color: #38a169; font-weight: 600; }
-        .status-warn { color: #d69e2e; font-weight: 600; }
-        .status-err { color: #e53e3e; font-weight: 600; }
-        .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; }
-        .badge-ok { background: #c6f6d5; color: #22543d; }
-        .badge-warn { background: #fefcbf; color: #744210; }
-        .badge-err { background: #fed7d7; color: #742a2a; }
-        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
-        .stat-card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-        .stat-value { font-size: 32px; font-weight: 700; color: #2d3748; }
-        .stat-label { color: #718096; font-size: 14px; margin-top: 4px; }
-        .refresh-info { text-align: right; color: #a0aec0; font-size: 12px; margin-top: 16px; }
-    </style>
-</head>
-<body>
-    <h1>RoyalPanel Cron Manager</h1>
-    <p class="subtitle">Auto-refreshes every 30 seconds</p>
-
-    <div class="stats">
-        <?php
-        $totalJobs = count($CRON_JOBS);
-        $healthyJobs = 0;
-        $staleJobs = 0;
-        $failedJobs = 0;
-        foreach ($CRON_JOBS as $job) {
-            $key = $job["file"];
-            $s = $state[$key] ?? [];
-            $lastRun = $s["last_run"] ?? 0;
-            $isSuccess = !empty($s["last_success"]);
-            $isStale = $lastRun > 0 && $now - $lastRun > $job["interval"] * 3;
-            if ($isSuccess && !$isStale) {
-                $healthyJobs++;
-            } elseif ($isStale) {
-                $staleJobs++;
-            }
-            if (!$isSuccess && $lastRun > 0) {
-                $failedJobs++;
-            }
-        }
-        ?>
-        <div class="stat-card">
-            <div class="stat-value" style="color:#38a169"><?= $healthyJobs ?></div>
-            <div class="stat-label">Healthy Jobs</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value" style="color:#d69e2e"><?= $staleJobs ?></div>
-            <div class="stat-label">Stale Jobs</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value" style="color:#e53e3e"><?= $failedJobs ?></div>
-            <div class="stat-label">Failed Jobs</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-value"><?= $totalJobs ?></div>
-            <div class="stat-label">Total Jobs</div>
-        </div>
-    </div>
-
-    <table>
-        <thead>
-            <tr>
-                <th>Job</th>
-                <th>Interval</th>
-                <th>Last Run</th>
-                <th>Status</th>
-                <th>Duration</th>
-                <th>Runs</th>
-                <th>Response</th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php foreach ($CRON_JOBS as $job): ?>
-                <?php
-                $key = $job["file"];
-                $s = $state[$key] ?? [];
-                $lastRun = $s["last_run"] ?? 0;
-                $lastStatus = $s["last_status"] ?? "-";
-                $lastSuccess = $s["last_success"] ?? false;
-                $lastDuration = $s["last_duration"] ?? 0;
-                $runCount = $s["run_count"] ?? 0;
-                $lastResponse = $s["last_response"] ?? "-";
-
-                if ($lastRun > 0) {
-                    $ago = $now - $lastRun;
-                    if ($ago < 60) {
-                        $timeAgo = "{$ago}s ago";
-                    } elseif ($ago < 3600) {
-                        $timeAgo = floor($ago / 60) . "m ago";
-                    } else {
-                        $timeAgo = floor($ago / 3600) . "h ago";
-                    }
-                } else {
-                    $timeAgo = "Never";
-                }
-
-                $isStale = $lastRun > 0 && $ago > $job["interval"] * 3;
-                $statusClass =
-                    $lastRun === 0
-                        ? "status-warn"
-                        : ($lastSuccess && !$isStale
-                            ? "status-ok"
-                            : ($isStale
-                                ? "status-warn"
-                                : "status-err"));
-                $badgeClass =
-                    $lastRun === 0
-                        ? "badge-warn"
-                        : ($lastSuccess && !$isStale
-                            ? "badge-ok"
-                            : ($isStale
-                                ? "badge-warn"
-                                : "badge-err"));
-                $statusText =
-                    $lastRun === 0
-                        ? "Pending"
-                        : ($lastSuccess && !$isStale
-                            ? "OK"
-                            : ($isStale
-                                ? "Stale"
-                                : "Failed"));
-
-                $intervalText =
-                    $job["interval"] < 60
-                        ? "{$job["interval"]}s"
-                        : ($job["interval"] < 3600
-                            ? floor($job["interval"] / 60) . "m"
-                            : floor($job["interval"] / 3600) . "h");
-                ?>
-                <tr>
-                    <td><strong><?= htmlspecialchars(
-                        $job["name"],
-                    ) ?></strong><br><small style="color:#a0aec0"><?= htmlspecialchars(
-    $job["file"],
-) ?></small></td>
-                    <td><?= $intervalText ?></td>
-                    <td><?= $timeAgo ?></td>
-                    <td><span class="badge <?= $badgeClass ?>"><?= $statusText ?></span></td>
-                    <td><?= $lastDuration ? "{$lastDuration}s" : "-" ?></td>
-                    <td><?= $runCount ?></td>
-                    <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="<?= htmlspecialchars(
-                        $lastResponse,
-                    ) ?>"><?= htmlspecialchars($lastResponse) ?></td>
-                </tr>
-            <?php endforeach; ?>
-        </tbody>
-    </table>
-
-    <p class="refresh-info">Last updated: <?= date(
-        "Y-m-d H:i:s",
-    ) ?> | Refreshes in 30s</p>
-</body>
-</html>
