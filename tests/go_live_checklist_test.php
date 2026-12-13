@@ -71,7 +71,8 @@ echo "--- 1A: Frontend neworder.php balance deduction ---\n";
 
 assert_test(
     "neworder.php checks lockedUser balance before processing order",
-    strpos($neworderCode, "\$lockedUser[\"balance\"]") !== false,
+    strpos($neworderCode, "\$lockedUser[\"balance\"]") !== false ||
+        strpos($neworderCode, "moneyWalletCanPay(\$lockedUser") !== false,
     "Balance pre-check on locked user row",
 );
 

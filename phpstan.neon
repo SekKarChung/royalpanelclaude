@@ -75,6 +75,7 @@ parameters:
         - core/module/admin/migrations/20261204_coupon_lifecycle.php
         - core/module/admin/migrations/20261205_coupon_redemption_unique.php
         - core/module/admin/migrations/portable_schema_helpers.php
+        - core/lib/money.php
         - core/lib/admin_tools.php
         - core/lib/price_update_helpers.php
         - core/lib/coupon_helpers.php

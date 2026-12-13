@@ -252,22 +252,22 @@ assertSameValue(
 
 // Charge calculations
 assertSameValue(
-    2.5,
+    "2.50000000",
     neworderCalculateCharge(2.5, 2, 250, 1),
     "package 2 uses a flat charge",
 );
 assertSameValue(
-    1.0,
+    "1.00000000",
     neworderCalculateCharge(2.5, 3, 400, 1),
     "comment package charge uses comment quantity",
 );
 assertSameValue(
-    3.0,
+    "3.00000000",
     neworderCalculateCharge(2.5, 1, 400, 3),
     "drip-feed charge multiplies by runs",
 );
 assertSameValue(
-    0.0,
+    "0.00000000",
     neworderCalculateCharge(2.5, 11, 0, 1),
     "subscription parent is not charged at creation",
 );

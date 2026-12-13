@@ -495,10 +495,11 @@ if ($_POST):
         $providerQuantity,
         $quantity,
     );
-    $effectiveRate = (float) $serviceDetail["effective_price"];
+    // Exact decimal string from DECIMAL(20,8): the charge is computed without floats.
+    $effectiveRate = (string) $serviceDetail["effective_price"];
     // Apply all client-level discounts (coustm_rate + level system) for consistent pricing
     $discounts = neworderApplyClientDiscounts($conn, $effectiveRate, $user);
-    $discountedRate = $discounts["rate"];
+    $discountedRate = $discounts["rate_exact"];
     $price = neworderCalculateCharge(
         $discountedRate,
         $package,
@@ -632,13 +633,7 @@ if ($_POST):
         }
 
         if ($chargeImmediately) {
-            $insufficient =
-                ((int) $lockedUser["balance_type"] === 2 &&
-                    $price > (float) $lockedUser["balance"]) ||
-                ((int) $lockedUser["balance_type"] === 1 &&
-                    (float) $lockedUser["balance"] - $price <
-                        -1 * (float) $lockedUser["debit_limit"]);
-            if ($insufficient) {
+            if (!moneyWalletCanPay($lockedUser, $price)) {
                 throw new DomainException("insufficient_balance");
             }
         }
@@ -863,7 +858,7 @@ if ($_POST):
             $operation = "update_balance";
             // A free order changes no row, and MySQL reports 0 affected rows for
             // an unchanged row, so only a non-zero charge must update one client.
-            $isFreeOrder = (float) $price == 0.0;
+            $isFreeOrder = moneyIsZero($price);
             $balanceUpdate = $conn->prepare(
                 "UPDATE clients
                  SET balance = balance - :balance_price,

@@ -60,10 +60,12 @@ function scheduledOrdersCreate(
     array $user,
     array $service,
     array $payload,
-    float $charge,
+    float|string $charge,
     string $scheduledFor,
     string $requestKey,
 ): int {
+    require_once __DIR__ . '/money.php';
+    $charge = moneyNormalize($charge); // exact DECIMAL(20,8) string
     $clientId = (int) $user['client_id'];
     $normalisedLink = (string) ($payload['normalized_link'] ?? '');
     $serviceId = (int) $service['service_id'];
@@ -90,7 +92,7 @@ function scheduledOrdersCreate(
         $existing = $existingStmt->fetch(PDO::FETCH_ASSOC);
         if ($existing) {
             $existingPayload = json_decode((string) $existing['payload'], true);
-            if ((int)$existing['service_id'] !== $serviceId || (string)$existing['order_url_norm'] !== $normalisedLink || (string)$existing['scheduled_for'] !== $scheduledFor || (string)$existing['expected_charge'] !== sprintf('%.8F', $charge) || !is_array($existingPayload) || $existingPayload != $payload) {
+            if ((int)$existing['service_id'] !== $serviceId || (string)$existing['order_url_norm'] !== $normalisedLink || (string)$existing['scheduled_for'] !== $scheduledFor || moneyCmp((string)$existing['expected_charge'], $charge) !== 0 || !is_array($existingPayload) || $existingPayload != $payload) {
                 throw new DomainException('request_key_conflict');
             }
             $conn->commit();
@@ -129,8 +131,7 @@ function scheduledOrdersCreate(
         $chargeImmediately = !$isSubscription;
         error_log('[SCHEDULED-LIB] Create — charge_immediately=' . ($chargeImmediately ? 'true' : 'false'));
         if ($chargeImmediately) {
-            $insufficient = ((int) $client['balance_type'] === 2 && $charge > (float) $client['balance']) ||
-                ((int) $client['balance_type'] === 1 && (float) $client['balance'] - $charge < -1 * (float) $client['debit_limit']);
+            $insufficient = !moneyWalletCanPay($client, $charge);
             if ($insufficient) {
                 error_log('[SCHEDULED-LIB] Insufficient balance');
                 throw new DomainException('insufficient_balance');
@@ -156,7 +157,7 @@ function scheduledOrdersCreate(
         $scheduleId = (int) $conn->lastInsertId();
         error_log('[SCHEDULED-LIB] Create — INSERT success: schedule_id=' . $scheduleId . ' payload_size=' . strlen(json_encode($payload, JSON_THROW_ON_ERROR)));
 
-        if ($chargeImmediately && $charge > 0) {
+        if ($chargeImmediately && moneyCmp($charge, '0') > 0) {
             error_log('[SCHEDULED-LIB] Create — deducting balance: charge=' . $charge);
             // Native prepared statements reject duplicate named params; use unique names.
             $balance = $conn->prepare(

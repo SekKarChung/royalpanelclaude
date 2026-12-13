@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/money.php';
+
 function neworderNormalizeInput(array $post): array
 {
     $nullableInt = static function (string $key) use ($post): ?int {
@@ -91,19 +93,23 @@ function neworderEffectiveQuantity(array $input, array $service): int
     return max(0, (int) ($input["quantity"] ?? 0));
 }
 
+/**
+ * Order charge as an exact DECIMAL(20,8) string (see money.php): bind it to
+ * SQL as is. Pass the exact rate (neworderApplyClientDiscounts()['rate_exact']).
+ */
 function neworderCalculateCharge(
-    float $rate,
+    float|string $rate,
     int $package,
     int $quantity,
     int $runs = 1,
-): float {
+): string {
     if ($package >= 11 && $package <= 19) {
-        return 0.0;
+        return moneyNormalize(0);
     }
     if ($package === 2) {
-        return round($rate, 8);
+        return moneyNormalize($rate);
     }
-    return round(($rate / 1000) * $quantity * max(1, $runs), 8);
+    return moneyPerThousand($rate, $quantity, $runs);
 }
 
 /**
@@ -147,14 +153,18 @@ function neworderResolveLevelDiscount($conn, float $userSpent): array
  *        two level-system SELECTs are skipped (avoids N+1 queries in AJAX loops).
  * @return array{rate: float, coustmRatePct: float, levelName: string, levelDiscountPct: float}
  */
-function neworderApplyClientDiscounts($conn, float $baseRate, array $user, ?array $levelDiscount = null): array
+/**
+ * "rate" is a float for display; "rate_exact" is the same rate as a decimal
+ * string (16 decimals, not yet rounded) for charging.
+ */
+function neworderApplyClientDiscounts($conn, float|string $baseRate, array $user, ?array $levelDiscount = null): array
 {
-    $rate = $baseRate;
+    $rateExact = moneyNormalize($baseRate, MONEY_WORK_SCALE);
     $coustmRatePct = (float) ($user["coustm_rate"] ?? 0);
 
     // Apply per-client coustm_rate (percentage discount)
     if ($coustmRatePct > 0.0) {
-        $rate = $rate * (1 - ($coustmRatePct / 100));
+        $rateExact = moneyPercentOff($rateExact, (string) ($user["coustm_rate"]));
     }
 
     // Apply User Level System discount
@@ -166,11 +176,12 @@ function neworderApplyClientDiscounts($conn, float $baseRate, array $user, ?arra
     $levelDiscountPct = (float) ($levelDiscount["discount_percent"] ?? 0.0);
 
     if ($levelDiscountPct > 0.0) {
-        $rate = $rate * (1 - ($levelDiscountPct / 100));
+        $rateExact = moneyPercentOff($rateExact, $levelDiscount["discount_percent"]);
     }
 
     return [
-        "rate" => $rate,
+        "rate" => (float) $rateExact,
+        "rate_exact" => $rateExact,
         "coustmRatePct" => $coustmRatePct,
         "levelName" => $levelName,
         "levelDiscountPct" => $levelDiscountPct,

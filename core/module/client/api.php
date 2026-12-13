@@ -30,19 +30,23 @@ if (route(1) == "v2"):
     }
 
     /** Keep API pricing consistent with the new-order page. */
-    function apiClientRate($serviceId, array $clientDetail): float
+    /**
+     * The client's per-1000 rate after coustm_rate and level discounts, as an
+     * exact decimal string (money.php). Stored rates have 8 decimals, which
+     * client_price()'s float returns exactly for any realistic rate.
+     */
+    function apiClientRate($serviceId, array $clientDetail): string
     {
-        $rate = (float) client_price($serviceId, $clientDetail["client_id"]);
-        $customRate = (float) ($clientDetail["coustm_rate"] ?? 0);
-        if ($customRate > 0) {
-            $rate *= 1 - $customRate / 100;
+        $rate = moneyNormalize((float) client_price($serviceId, $clientDetail["client_id"]), MONEY_SCALE);
+        if ((float) ($clientDetail["coustm_rate"] ?? 0) > 0) {
+            $rate = moneyPercentOff($rate, (string) $clientDetail["coustm_rate"]);
         }
-
-        return max(0, (float) applyLevelDiscount(
-            $GLOBALS["conn"],
-            $rate,
-            $clientDetail["spent"] ?? 0,
-        ));
+        // Same rule as applyLevelDiscount(): module 7 on, highest min_spent <= spent.
+        $level = neworderResolveLevelDiscount($GLOBALS["conn"], (float) ($clientDetail["spent"] ?? 0));
+        if ($level["discount_percent"] > 0) {
+            $rate = moneyPercentOff($rate, $level["discount_percent"]);
+        }
+        return moneyCmp($rate, "0") < 0 ? moneyNormalize(0) : $rate;
     }
 
     /** Maps internal order_status to the status text used by the common SMM API v2. */
@@ -541,7 +545,7 @@ if (route(1) == "v2"):
             ):
                 if (
                     $serviceDetail["service_package"] == 2):
-                    $price = apiClientRate($serviceDetail["service_id"], $clientDetail);
+                    $price = moneyNormalize(apiClientRate($serviceDetail["service_id"], $clientDetail));
                     $quantity = (int) $serviceDetail["service_min"];
                     $serviceDetail["service_min"] = $quantity;
                     $serviceDetail["service_max"] = $quantity;
@@ -552,10 +556,7 @@ if (route(1) == "v2"):
                     $commentLines = neworderCommentLines($comments);
                     $comments = implode("\n", $commentLines);
                     $quantity = count($commentLines);
-                    $price =
-                        (apiClientRate($serviceDetail["service_id"], $clientDetail) /
-                            1000) *
-                        $quantity;
+                    $price = moneyPerThousand(apiClientRate($serviceDetail["service_id"], $clientDetail), $quantity);
                     $extras = json_encode(["comments" => $comments]);
                     $subscriptions_status = "active";
                     $subscriptions = 1;
@@ -564,24 +565,21 @@ if (route(1) == "v2"):
                     // subscription package) becomes 0 so the arithmetic cannot
                     // throw a TypeError. Empty quantity is rejected below.
                     $quantity = (int) $quantity;
-                    $price =
-                        (apiClientRate($serviceDetail["service_id"], $clientDetail) /
-                            1000) *
-                        $quantity;
+                    $price = moneyPerThousand(apiClientRate($serviceDetail["service_id"], $clientDetail), $quantity);
                 endif;
 
                 if ($runs && $interval):
                     $dripfeed = 2;
-                    $totalcharges = $price * $runs;
+                    $totalcharges = moneyMul($price, (int) $runs);
                     $totalquantity = $quantity * $runs;
-                    $price = $price * $runs;
+                    $price = $totalcharges;
                 else:
                     $dripfeed = 1;
                     $totalcharges = $price;
                     $totalquantity = $quantity;
                 endif;
 
-                $price = abs($price);
+                $price = moneyAbs($price);
 
                 if (($runs && empty($interval)) || ($interval && empty($runs))):
                     $output = [
@@ -771,23 +769,22 @@ if (route(1) == "v2"):
                         "status" => 112,
                     ];
                 elseif (
-                    $price > $clientDetail["balance"] &&
-                    $clientDetail["balance_type"] == 2
+                    (int) $clientDetail["balance_type"] === 2 &&
+                    !moneyWalletCanPay($clientDetail, $price)
                 ):
                     $output = [
                         "error" => "You have insufficient balance",
                         "status" => 113,
                     ];
                 elseif (
-                    $clientDetail["balance"] - $price <
-                        -1 * (float) $clientDetail["debit_limit"] &&
-                    $clientDetail["balance_type"] == 1
+                    (int) $clientDetail["balance_type"] === 1 &&
+                    !moneyWalletCanPay($clientDetail, $price)
                 ):
                     $output = [
                         "error" => "You have insufficient balance",
                         "status" => 113,
                     ];
-                elseif (0 > $price):
+                elseif (moneyCmp($price, "0") < 0):
                     $output = [
                         "error" => "You have insufficient balance",
                         "status" => 114,
@@ -839,10 +836,7 @@ if (route(1) == "v2"):
                         $commentLines = neworderCommentLines($comments);
                         $comments = implode("\n", $commentLines);
                         $quantity = count($commentLines);
-                        $price =
-                            (apiClientRate($serviceDetail["service_id"], $clientDetail) /
-                                1000) *
-                            $quantity;
+                        $price = moneyPerThousand(apiClientRate($serviceDetail["service_id"], $clientDetail), $quantity);
                         $extras = json_encode(["comments" => $comments]);
                         $subscriptions_status = "active";
                         $subscriptions = 1;
@@ -851,7 +845,7 @@ if (route(1) == "v2"):
                         $serviceDetail["service_package"] <= 19
                     ):
                         $quantity = $otoMin . "-" . $otoMax;
-                        $price = 0;
+                        $price = moneyNormalize(0);
                         $extras = json_encode([]);
                         $subscriptions = 2;
                         $subscriptions_status = "active";
@@ -924,12 +918,7 @@ if (route(1) == "v2"):
                             }
 
                             // Re-validate balance against locked row
-                            $insufficient =
-                                ((int) $lockedClient["balance_type"] === 2 &&
-                                    $price > (float) $lockedClient["balance"]) ||
-                                ((int) $lockedClient["balance_type"] === 1 &&
-                                    (float) $lockedClient["balance"] - $price <
-                                        -1 * (float) $lockedClient["debit_limit"]);
+                            $insufficient = !moneyWalletCanPay($lockedClient, $price);
                             if ($insufficient) {
                                 throw new RuntimeException("Insufficient balance.");
                             }
@@ -995,7 +984,7 @@ if (route(1) == "v2"):
                             $update->execute($params);
                             // A zero-price order (subscriptions package 11-19, free service) is a
                             // no-op UPDATE: MySQL reports 0 changed rows even though the row matched.
-                            if ($price > 0 && $update->rowCount() !== 1) {
+                            if (moneyCmp($price, "0") > 0 && $update->rowCount() !== 1) {
                                 throw new RuntimeException("Balance debit failed — possible race.");
                             }
 
@@ -1083,12 +1072,7 @@ if (route(1) == "v2"):
                             }
 
                             // Re-validate balance against locked row
-                            $insufficient =
-                                ((int) $lockedClient["balance_type"] === 2 &&
-                                    $price > (float) $lockedClient["balance"]) ||
-                                ((int) $lockedClient["balance_type"] === 1 &&
-                                    (float) $lockedClient["balance"] - $price <
-                                        -1 * (float) $lockedClient["debit_limit"]);
+                            $insufficient = !moneyWalletCanPay($lockedClient, $price);
                             if ($insufficient) {
                                 throw new RuntimeException("Insufficient balance.");
                             }
@@ -1189,7 +1173,7 @@ if (route(1) == "v2"):
                             }
                             $update_client->execute($params);
                             // Zero-price orders are no-op UPDATEs (0 changed rows); see manual path.
-                            if ($price > 0 && $update_client->rowCount() !== 1) {
+                            if (moneyCmp($price, "0") > 0 && $update_client->rowCount() !== 1) {
                                 throw new RuntimeException("Balance debit failed — possible race.");
                             }
 

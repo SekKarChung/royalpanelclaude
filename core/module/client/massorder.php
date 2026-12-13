@@ -247,15 +247,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             // Calculate the price with package-aware pricing and client-level discounts
-            $effectiveRate = (float)$service_detail["effective_price"];
+            // Exact decimal strings: the charge is computed without floats.
+            $effectiveRate = (string)$service_detail["effective_price"];
             $discounts = neworderApplyClientDiscounts($conn, $effectiveRate, $user);
-            $rate = $discounts["rate"];
+            $rate = $discounts["rate_exact"];
             $price = neworderCalculateCharge($rate, $package, $quantity);
 
             massorder_log('debug', 'price calculated', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'effectiveRate' => $effectiveRate, 'discountedRate' => $rate, 'package' => $package, 'quantity' => $quantity, 'price' => $price ]);
 
             // Check client funds
-            if ($user["balance_type"] == 2 && $price > $user["balance"]) {
+            if ((int) $user["balance_type"] === 2 && !moneyWalletCanPay($user, $price)) {
                 $order_details[] = [
                     'service_id' => $service_id,
                     'url'        => $url,
@@ -265,7 +266,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 massorder_log('warn', 'insufficient balance', [ 'requestId' => $massorderRequestId, 'lineNumber' => $lineNumber, 'balanceType' => 2, 'balance' => $user['balance'], 'price' => $price ]);
                 continue;
             }
-            if ($user["balance_type"] == 1 && ($user["balance"] - $price) < -$user["debit_limit"]) {
+            if ((int) $user["balance_type"] === 1 && !moneyWalletCanPay($user, $price)) {
                 $order_details[] = [
                     'service_id' => $service_id,
                     'url'        => $url,
@@ -287,9 +288,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
                     $lockStmt->execute(["cid" => $user["client_id"]]);
                     $locked = $lockStmt->fetch(PDO::FETCH_ASSOC);
-                    $insufficient = !$locked
-                        || ((int) $locked["balance_type"] === 2 && $price > (float) $locked["balance"])
-                        || ((int) $locked["balance_type"] === 1 && (float) $locked["balance"] - $price < -1 * (float) $locked["debit_limit"]);
+                    $insufficient = !$locked || !moneyWalletCanPay($locked, $price);
                     if ($insufficient) {
                         $conn->rollBack();
                         $order_details[] = [
@@ -400,9 +399,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
                     $lockStmt->execute(["cid" => $user["client_id"]]);
                     $locked = $lockStmt->fetch(PDO::FETCH_ASSOC);
-                    $insufficient = !$locked
-                        || ((int) $locked["balance_type"] === 2 && $price > (float) $locked["balance"])
-                        || ((int) $locked["balance_type"] === 1 && (float) $locked["balance"] - $price < -1 * (float) $locked["debit_limit"]);
+                    $insufficient = !$locked || !moneyWalletCanPay($locked, $price);
                     if ($insufficient) {
                         $conn->rollBack();
                         $order_details[] = [

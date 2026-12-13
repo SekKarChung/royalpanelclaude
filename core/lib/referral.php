@@ -15,8 +15,12 @@ function referralAward($conn, array $settings, array $client, $amount, int $sour
         return false;
     }
 
+    require_once __DIR__ . '/money.php';
     $percent = (float) ($settings['ref_bonus'] ?? 0);
-    $commission = round((float) $amount * $percent / 100, 2);
+    // Exact: amount x percent / 100, rounded half up to cents.
+    $commission = $percent > 0
+        ? (float) moneyRound(bcdiv(bcmul(moneyNormalize(is_string($amount) ? $amount : (float) $amount), moneyNormalize($percent), MONEY_WORK_SCALE), '100', MONEY_WORK_SCALE), 2)
+        : 0.0;
     if ($percent <= 0 || $percent > 100 || $commission <= 0) {
         return false;
     }

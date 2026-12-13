@@ -1,8 +1,22 @@
 <?php
 require_once __DIR__ . '/currency.php';
 require_once __DIR__ . '/referral.php';
+require_once __DIR__ . '/money.php';
 
 require_once __DIR__ . '/payment_contract.php';
+
+/**
+ * $amount converted between currency codes as an exact decimal string. The
+ * same currency keeps the stored DECIMAL value exactly; a real conversion
+ * uses the exchange rate and is rounded to 8 decimals.
+ */
+function paymentConvertExact($conn, $amount, string $fromCode, string $toCode): string
+{
+    if (currencyNormaliseCode($fromCode) !== '' && currencyNormaliseCode($fromCode) === currencyNormaliseCode($toCode)) {
+        return moneyNormalize(is_string($amount) ? $amount : (float) $amount);
+    }
+    return moneyNormalize(currencyConvertCodes($conn, $amount, $fromCode, $toCode));
+}
 
 /** Client IP for audit rows; cron scripts do not load the web helper GetIP(). */
 function paymentClientIp(): string
@@ -88,7 +102,7 @@ function paymentCreatePending(
     }
 
     $baseCode = paymentBaseCurrency($conn);
-    $creditBase = round(currencyConvertCodes($conn, $amounts['requested'], $panelCurrency, $baseCode), 8);
+    $creditBase = paymentConvertExact($conn, $amounts['requested'], $panelCurrency, $baseCode);
     $bonusBase = paymentResolveBonus($conn, (int) $method['id'], $creditBase)['amount'];
     $stmt = $conn->prepare(
         'INSERT INTO payments SET
@@ -152,7 +166,7 @@ function paymentCreatePending(
     ];
 }
 
-function paymentResolveBonus($conn, int $methodId, float $requestedAmount): array
+function paymentResolveBonus($conn, int $methodId, float|string $requestedAmount): array
 {
     $stmt = $conn->prepare(
         'SELECT bonus_amount, bonus_type
@@ -167,9 +181,10 @@ function paymentResolveBonus($conn, int $methodId, float $requestedAmount): arra
         return ['amount' => 0.0, 'row' => null];
     }
 
+    // Percentage bonuses are computed exactly and rounded half up to cents.
     $bonus = (int) $row['bonus_type'] === 1
         ? (float) $row['bonus_amount']
-        : round($requestedAmount * (float) $row['bonus_amount'] / 100, 2);
+        : (float) moneyRound(bcdiv(bcmul(moneyNormalize($requestedAmount), moneyNormalize((string) $row['bonus_amount']), MONEY_WORK_SCALE), '100', MONEY_WORK_SCALE), 2);
 
     return ['amount' => max(0.0, $bonus), 'row' => $row];
 }
@@ -234,15 +249,16 @@ function paymentComplete(
         $baseCode = paymentBaseCurrency($conn);
         if ($payment['payment_credit_base'] !== null && $payment['payment_bonus_base'] !== null) {
             $snapshotCode = (string) $payment['payment_base_currency'];
-            $creditAmount = round(currencyConvertCodes($conn, $payment['payment_credit_base'], $snapshotCode, $baseCode), 8);
-            $bonus = ['amount' => round(currencyConvertCodes($conn, $payment['payment_bonus_base'], $snapshotCode, $baseCode), 8)];
+            $creditAmount = paymentConvertExact($conn, (string) $payment['payment_credit_base'], $snapshotCode, $baseCode);
+            $bonus = ['amount' => (float) paymentConvertExact($conn, (string) $payment['payment_bonus_base'], $snapshotCode, $baseCode)];
         } else {
             // Historical pending rows have no snapshot; preserve their existing contract.
             $paymentCode = currencyNormaliseCode($payment['payment_currency'] ?? $baseCode) ?: $baseCode;
-            $creditAmount = round(currencyConvertCodes($conn, $requested, $paymentCode, $baseCode), 8);
+            $creditAmount = paymentConvertExact($conn, (string) $payment['payment_requested_amount'], $paymentCode, $baseCode);
             $bonus = paymentResolveBonus($conn, (int) $payment['payment_method'], $creditAmount);
         }
-        $balanceBefore = (float) $payment['balance'];
+        // Exact DECIMAL strings: the credit is bound to SQL without float rounding.
+        $balanceBefore = moneyNormalize((string) $payment['balance']);
 
         $updateClient = $conn->prepare(
             'UPDATE clients SET balance=balance+:credit WHERE client_id=:client_id'
@@ -275,7 +291,7 @@ function paymentComplete(
         ]);
 
         if ($bonus['amount'] > 0) {
-            paymentRecordBonus($conn, $paymentId, (int) $payment['client_id'], (float) $bonus['amount'], $payment['method_name'], $payment['payment_ip'], $balanceBefore + $creditAmount);
+            paymentRecordBonus($conn, $paymentId, (int) $payment['client_id'], (float) $bonus['amount'], $payment['method_name'], $payment['payment_ip'], (float) moneyAdd($balanceBefore, $creditAmount));
         }
 
         $report = $conn->prepare(

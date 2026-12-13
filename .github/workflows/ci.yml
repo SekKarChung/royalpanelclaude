@@ -57,6 +57,7 @@ jobs:
       - run: php tests/backend/payment_notify_test.php
       - run: php tests/ux_resiliency_test.php
       - run: php tests/backend/portable_migration_syntax_test.php
+      - run: php tests/backend/money_test.php
       - run: node tests/load_testing/helpers_test.cjs
       - run: python3 tests/cron/scraper_config_test.py
       - run: node tests/frontend/upload_routing_test.cjs
