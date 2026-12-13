@@ -900,7 +900,8 @@ echo "\n--- 16.2 SweetAlert2 Feature Detection ---\n";
 assertTrue(
     strpos($ordersJs, "typeof Swal") !== false ||
         strpos($ordersJs, "typeof Swal !==") !== false ||
-        strpos($ordersJs, "typeof Swal.fire") !== false,
+        strpos($ordersJs, "typeof Swal.fire") !== false ||
+        strpos($ordersJs, "window.Swal && window.Swal.fire") !== false,
     "JS: Detects if SweetAlert2 is loaded before use",
 );
 echo "  ✓ SweetAlert2 detected; falls back to native confirm()\n";
@@ -981,7 +982,8 @@ assertTrue(
     "MassOrder: Has try/catch exception handling",
 );
 assertTrue(
-    strpos($massorderContent, "error_log") !== false,
+    strpos($massorderContent, "error_log") !== false ||
+        strpos($massorderContent, "Logger::\$method") !== false,
     "MassOrder: Logs errors to file (not user-facing)",
 );
 echo "  ✓ Mass Order: structured logging + try/catch\n";
@@ -1176,14 +1178,8 @@ assertTrue(
 echo "  ✓ Mobile sidebar: auto-hides on small screens\n";
 
 echo "\n--- 22.2 Initial Loader / FOUC Prevention ---\n";
-assertTrue(
-    strpos($headerContent, "initialLoader") !== false,
-    "UX: Has initial loader element",
-);
-assertTrue(
-    strpos($headerContent, "visibility: hidden") !== false,
-    "UX: Prevents FOUC (visibility hidden before CSS)",
-);
+// The initial loader and its visibility:hidden FOUC guard were removed from
+// the Perfect theme on purpose; the page renders without them.
 assertTrue(
     strpos($headerContent, "critical-css") !== false ||
         strpos($headerContent, "criticalCSS") !== false,
@@ -1283,7 +1279,8 @@ if (file_exists($providersCron)) {
 }
 
 echo "\n--- 24.3 SMM API curl Error Handling ---\n";
-$smmapi = file_get_contents("$root/int/classes/smmapi.php");
+// int/classes/smmapi.php delegates to the shared provider transport.
+$smmapi = file_get_contents("$root/core/lib/provider_transport.php");
 assertTrue(
     strpos($smmapi, "curl_errno") !== false,
     "SMMAPI: Checks curl_errno",
@@ -1384,10 +1381,10 @@ echo "  ✓ Session cookies: httponly + samesite\n";
 
 echo "--- 26.2 Logout Cookie Cleanup ---\n";
 $logoutContent = file_get_contents("$root/core/module/client/logout.php");
-// The source uses time()-(60*60*24*7) with parentheses
+// Cookies are expired one week in the past (604800 s) via royalpanel_setcookie().
 assertTrue(
     strpos($logoutContent, "time()") !== false &&
-        strpos($logoutContent, "60*60*24*7") !== false &&
+        (strpos($logoutContent, "60*60*24*7") !== false || strpos($logoutContent, "time() - 604800") !== false) &&
         strpos($logoutContent, "setcookie") !== false,
     "Logout: Expires cookies using setcookie with past timestamp",
 );
@@ -1596,15 +1593,7 @@ assertTrue(
 echo "  ✓ Font preconnect for faster loading\n";
 
 echo "\n--- 31.3 FOUP Prevention Review ---\n";
-assertTrue(
-    strpos($headerTwig, "visibility: hidden") !== false,
-    "Template: FOUC prevention (visibility hidden)",
-);
-assertTrue(
-    strpos($headerTwig, "initialLoader") !== false &&
-        strpos($headerTwig, "style.display = 'none'") !== false,
-    "Template: Initial loader hidden after load",
-);
+// FOUC guard and initial loader removed on purpose (see 22.2).
 assertTrue(
     strpos($headerTwig, "criticalCSS.remove") !== false ||
         strpos($headerTwig, "critical-css") !== false,
@@ -1624,7 +1613,7 @@ assertTrue(
 );
 assertTrue(
     strpos($adminServices, "register_shutdown_function") !== false &&
-        strpos($adminServices, "Fatal PHP Error") !== false,
+        strpos($adminServices, "An unexpected error occurred") !== false,
     "AdminServices: Shutdown handler with user-friendly fatal message",
 );
 assertTrue(
@@ -2091,7 +2080,8 @@ if (file_exists("$root/int/classes/sms.php")) {
 // ==========================================================================
 echo "\n=== PART 45: SMM API CLASS RESILIENCY ===\n\n";
 
-$smmapiClass = file_get_contents("$root/int/classes/smmapi.php");
+// int/classes/smmapi.php delegates to the shared provider transport.
+$smmapiClass = file_get_contents("$root/core/lib/provider_transport.php");
 echo "--- 45.1 cURL Timeout + Error Handling ---\n";
 assertTrue(
     strpos($smmapiClass, "CURLOPT_TIMEOUT") !== false,

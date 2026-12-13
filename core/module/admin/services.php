@@ -2347,8 +2347,7 @@ elseif (isset($action) && $action === 'provider-capabilities'):
 endif;
 
 if ($action == "get-service-add"):
-    // CRITICAL: Add basic error handling before anything else
-    ini_set('display_errors', 1);
+    // Errors are logged, never displayed.
     error_reporting(E_ALL & ~E_DEPRECATED); ini_set('display_errors', '0'); // log, never display
 
     // DEBUG: Log the start of function execution

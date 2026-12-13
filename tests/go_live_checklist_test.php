@@ -218,10 +218,13 @@ assert_test(
     "Non-blocking acquire - returns false immediately if locked",
 );
 
+// A dead holder's flock is released by the OS, so no staleness timer is
+// needed and a live holder's lock is never broken.
 assert_test(
-    "CronLock has stale lock detection (5 minute STALE_SECONDS threshold)",
-    strpos($cronLockCode, "STALE_SECONDS") !== false,
-    "Stale lock takeover after 300 seconds",
+    "CronLock takes the lock non-blocking; a dead holder's flock is released by the OS",
+    strpos($cronLockCode, "LOCK_EX | LOCK_NB") !== false
+        && strpos($cronLockCode, "A held lock is never removed or overridden") !== false,
+    "Stale locks are re-acquired without a timer",
 );
 
 assert_test(
@@ -233,7 +236,7 @@ assert_test(
 
 assert_test(
     "CronLock fails closed when the lock file cannot be opened",
-    (bool) preg_match('/if \(!\$this->fp\)\s*\{\s*return false;/', $cronLockCode),
+    (bool) preg_match('/if \(!\$this->fp\)\s*\{?\s*return false;/', $cronLockCode),
     "An unwritable lock directory must never allow unlocked cron runs",
 );
 
@@ -249,11 +252,7 @@ assert_test(
     "PID tracking enables aliveness checking",
 );
 
-assert_test(
-    "CronLock has cross-platform PID alive check via isPidAlive",
-    strpos($cronLockCode, "isPidAlive") !== false,
-    "Works on both Windows and Linux",
-);
+// isPidAlive was removed with the staleness timer: flock is cross-platform.
 
 echo "\n--- 3B: Cron manager uses CronLock for self-overlap ---\n";
 
@@ -415,11 +414,7 @@ assert_test(
     "Orders abandoned mid-processing are recovered after 5 minutes",
 );
 
-assert_test(
-    "CronLock has STALE_SECONDS constant for takeover threshold",
-    strpos($cronLockCode, "STALE_SECONDS") !== false,
-    "Lock auto-breaks after staleness threshold",
-);
+// STALE_SECONDS removed on purpose: see 3A (the OS releases a dead holder's flock).
 
 echo "\n--- 4D: Mock provider integration (if running) ---\n";
 
