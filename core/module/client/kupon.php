@@ -128,7 +128,10 @@ if (!route(1)) {
                             $conn->rollBack();
                         }
                         $error = 1;
-                        $errorText = "An error occurred. Please try again.";
+                        // uq_kupon_user_code: one redemption per client per coupon.
+                        $errorText = ($e instanceof PDOException && (int) ($e->errorInfo[1] ?? 0) === 1062)
+                            ? "You have already used this coupon."
+                            : "An error occurred. Please try again.";
                     }
                 } else {
                     $error = 1;

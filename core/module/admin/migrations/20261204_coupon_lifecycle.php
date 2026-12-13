@@ -26,7 +26,14 @@ function couponLifecycleReady(PDO $conn): bool
             return false;
         }
     }
-    return indexMatches($conn, 'kupon_kullananlar', 'idx_kupon_user_code', ['uye_id', 'kuponadi'], false);
+    return couponLifecycleLookupKeyReady($conn);
+}
+
+/** The redeem-check lookup key: the original index, or 20261205's unique key that replaces it. */
+function couponLifecycleLookupKeyReady(PDO $conn): bool
+{
+    return indexMatches($conn, 'kupon_kullananlar', 'idx_kupon_user_code', ['uye_id', 'kuponadi'], false)
+        || indexMatches($conn, 'kupon_kullananlar', 'uq_kupon_user_code', ['uye_id', 'kuponadi'], true);
 }
 
 function migration_20261204_coupon_lifecycle(PDO $conn): void
@@ -43,7 +50,7 @@ function migration_20261204_coupon_lifecycle(PDO $conn): void
     if (!couponLifecycleColumnExists($conn, 'kupon_kullananlar', 'created_at')) {
         $conn->exec("ALTER TABLE `kupon_kullananlar` ADD COLUMN `created_at` DATETIME NULL DEFAULT CURRENT_TIMESTAMP");
     }
-    if (!indexMatches($conn, 'kupon_kullananlar', 'idx_kupon_user_code', ['uye_id', 'kuponadi'], false)) {
+    if (!couponLifecycleLookupKeyReady($conn)) {
         $conn->exec("ALTER TABLE `kupon_kullananlar` ADD KEY `idx_kupon_user_code` (`uye_id`, `kuponadi`)");
     }
     echo "[OK] coupon lifecycle columns available\n";

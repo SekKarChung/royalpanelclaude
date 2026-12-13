@@ -34,4 +34,5 @@ return [
     '20261202_ai_blog.php' => ['mode' => 'function', 'columns' => ['ai_blog_providers.api_key_enc', 'ai_blog_campaigns.next_run_at', 'ai_blog_runs.campaign_id']],
     '20261203_blog_urls.php' => ['mode' => 'function', 'columns' => ['blogs.url']],
     '20261204_coupon_lifecycle.php' => ['mode' => 'function', 'columns' => ['kuponlar.is_active', 'kuponlar.expires_at', 'kuponlar.created_at', 'kupon_kullananlar.created_at']],
+    '20261205_coupon_redemption_unique.php' => ['mode' => 'function', 'columns' => ['kupon_kullananlar.uye_id', 'kupon_kullananlar.kuponadi']],
 ];

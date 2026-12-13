@@ -84,6 +84,7 @@ jobs:
           php tools/schema_check.php
           php tests/backend/run_behavior_tests.php
           php tests/backend/api_order_strict_test.php
+          php tests/backend/coupon_redemption_unique_test.php
           php tests/backend/child_panel_preflight_test.php
           php tests/infrastructure_test.php
           php tests/deployment_rollback_test.php
