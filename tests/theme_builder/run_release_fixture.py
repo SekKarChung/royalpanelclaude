@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import socket
 import subprocess
@@ -84,6 +85,13 @@ def main():
         results.append({"name": label, "exit": result.returncode})
         (output / "builder-results.json").write_text(json.dumps(results, indent=2))
         print(f"{label}: exit {result.returncode}", flush=True)
+        if label in ("customer", "services") or label.startswith("browser"):
+            # Keep cookies, request bodies and screenshots out of CI output.
+            for line in (output / (label + ".log")).read_text(encoding="utf8", errors="replace").splitlines():
+                summary = re.match(r"^\s*(\d+ (?:passed|failed|skipped|did not run))\b", line)
+                failed = re.search(r"^\s*\d+\) .*?([\w.-]+\.spec\.js:\d+:\d+)", line)
+                if summary or failed:
+                    print(f"{label}: {(summary or failed).group(1)}", flush=True)
         if required and result.returncode:
             raise RuntimeError(f"{label} failed; see {output}")
         return result.returncode

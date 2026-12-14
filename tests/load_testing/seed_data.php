@@ -17,6 +17,7 @@ if (PHP_SAPI !== 'cli' || !preg_match('/\Aroyalpanel_(?:backend_test|load_test)_
     exit(1);
 }
 $root = dirname(__DIR__, 2);
+require_once $root . '/core/lib/neworder_page.php';
 $config = require $root . "/int/config.php";
 
 // Parse arguments
@@ -125,10 +126,11 @@ for ($i = 0; $i < $count; $i++) {
         $qty = random_int($minimum, max($minimum, min((int)$svc["service_max"], 1000)));
         $charge = round($qty * (rand(1, 50) / 1000), 2);
         $status = $orderStatuses[array_rand($orderStatuses)];
+        $url = "https://example.invalid/loadtest/" . bin2hex(random_bytes(4));
         $conn->prepare(
             "INSERT INTO orders SET
              client_id=:cid, service_id=:sid, order_quantity=:qty,
-             order_charge=:chg, order_url=:url, order_status=:st,
+             order_charge=:chg, order_url=:url, order_url_norm=:normalized, order_status=:st,
              order_error='-', order_detail='{}', order_profit=0, order_extras='{}',
              order_create=NOW(), last_check=NOW(), order_where='site'"
         )->execute([
@@ -136,7 +138,8 @@ for ($i = 0; $i < $count; $i++) {
             "sid" => $svc["service_id"],
             "qty" => $qty,
             "chg" => $charge,
-            "url" => "https://example.invalid/loadtest/" . bin2hex(random_bytes(4)),
+            "url" => $url,
+            "normalized" => neworderNormalizeLink($url),
             "st" => $status,
         ]);
     }
