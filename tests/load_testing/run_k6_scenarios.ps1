@@ -13,7 +13,7 @@ $ProjectRoot = Resolve-Path (Join-Path $ProjectRoot "..\..")
 $K6Dir = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "k6"
 $K6Exe = Join-Path $K6Dir "k6.exe"
 $ResultsDir = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "results"
-$BaseUrl = "http://127.0.0.1:8080"
+$BaseUrl = if ($env:BASE_URL) { $env:BASE_URL } else { "http://127.0.0.1:8080" }
 
 # Colors
 function Write-Info { param($msg) Write-Host "[INFO] $msg" -ForegroundColor Cyan }
@@ -54,7 +54,7 @@ Write-Info "Seeding test data..."
 $SeedScript = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "seed_data.php"
 $seedOutput = & php $SeedScript 50 2>&1
 if ($LASTEXITCODE -ne 0) {
-    Write-Warn "Seed data may have issues: $seedOutput"
+    throw "Fixture creation failed. Check the disposable database and previous fixture file."
 } else {
     Write-Success "Test data seeded (50 users)"
 }
@@ -74,7 +74,7 @@ $scenarios = @(
     @{ Name = "05 Login Burst"; File = "scenario_05_login_burst.js"; Desc = "30 VUs login burst" }
 )
 
-$globalResults = @()
+$failed = $false
 
 foreach ($scenario in $scenarios) {
     Write-Host ""
@@ -84,6 +84,7 @@ foreach ($scenario in $scenarios) {
 
     $scriptPath = Join-Path $K6Dir $scenario.File
     if (-not (Test-Path $scriptPath)) {
+        $failed = $true
         Write-Warn "Scenario file not found: $scriptPath — skipping"
         continue
     }
@@ -104,6 +105,7 @@ foreach ($scenario in $scenarios) {
     if ($LASTEXITCODE -eq 0) {
         Write-Success "$($scenario.Name) completed in $((Get-Date - $startTime).TotalMinutes.ToString('F1')) min"
     } else {
+        $failed = $true
         Write-Warn "$($scenario.Name) finished with exit code $LASTEXITCODE"
     }
 
@@ -122,7 +124,7 @@ Write-Success "Post-load baseline complete"
 # ---- Summary ----
 Write-Host ""
 Write-Host "==========================================" -ForegroundColor Green
-Write-Host "  ALL K6 SCENARIOS COMPLETE" -ForegroundColor Green
+Write-Host "  K6 SCENARIOS COMPLETE" -ForegroundColor Green
 Write-Host "==========================================" -ForegroundColor Green
 Write-Host ""
 Write-Info "Results saved in: $ResultsDir"
@@ -131,3 +133,4 @@ Get-ChildItem $ResultsDir -Filter "k6_*.json" | ForEach-Object {
 }
 Write-Host ""
 Write-Info "To generate report, run: php tests/load_testing/generate_report.php"
+if ($failed) { exit 1 }

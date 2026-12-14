@@ -13,6 +13,7 @@ export const options = {
     { target: 0, duration: '10s' },     // Drop off
   ],
   thresholds: {
+    login_success: ['rate>0.97'],
     http_req_duration: ['p(95)<5000'],  // Login can be slower
     http_req_failed: ['rate<0.03'],
   },

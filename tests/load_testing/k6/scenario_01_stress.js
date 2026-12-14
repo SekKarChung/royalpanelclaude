@@ -15,6 +15,8 @@ export const options = {
     { target: 0, duration: '1m' },     // Ramp down to 0
   ],
   thresholds: {
+    successful_requests: ['rate>0.98'],
+    login_failures: ['rate<0.01'],
     http_req_duration: ['p(95)<4000', 'p(99)<8000'],
     http_req_failed: ['rate<0.02'],
     http_reqs: ['rate>5'], // At least 5 req/s average
@@ -30,14 +32,12 @@ export default function () {
   const cookie = login(BASE, user.username, user.password);
 
   if (!cookie) {
-    // If login fails, do an unauthenticated request to still generate traffic
-    const resp = http.get(`${BASE}/auth/login`, { timeout: '10s' });
-    recordMetrics(resp, { page: 'login_fallback' });
-    sleep(1);
+    sleep(5);
     return;
   }
 
   const params = {
+    redirects: 0,
     headers: { 'Cookie': cookie },
     timeout: '10s',
     tags: { vu_id: user.username },

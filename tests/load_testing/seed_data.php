@@ -38,9 +38,12 @@ try {
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
     );
 } catch (Exception $e) {
-    die("DB connection failed: {$e->getMessage()}\n");
+    throw new RuntimeException("Cannot connect to the fixture database", 0, $e);
 }
 
+if ($conn->query("SELECT DATABASE()")->fetchColumn() !== getenv('DB_NAME')) {
+    throw new RuntimeException('Refusing an unexpected database');
+}
 $outputFile = __DIR__ . "/test_users.json";
 
 if ($cleanup) {
@@ -52,10 +55,10 @@ echo "=== Seeding Load Test Data ===\n\n";
 
 // Get existing services for realistic order data
 $services = $conn
-    ->query("SELECT service_id, service_min, service_max, category_id FROM services LIMIT 20")
+    ->query("SELECT service_id, service_min, service_max, category_id FROM services WHERE service_api=0 LIMIT 20")
     ->fetchAll(PDO::FETCH_ASSOC);
 if (empty($services)) {
-    die("No services found in database. Please seed services first.\n");
+    throw new RuntimeException("Seed a local service first");
 }
 
 // Get existing categories
@@ -63,20 +66,25 @@ $categories = $conn
     ->query("SELECT category_id FROM categories LIMIT 10")
     ->fetchAll(PDO::FETCH_COLUMN);
 if (empty($categories)) {
-    die("No categories found in database.\n");
+    throw new RuntimeException("Seed a category first");
+}
+
+if ($count < 1 || is_file($outputFile)) {
+    throw new RuntimeException('Use a positive count and clean up any previous fixtures before seeding');
 }
 
 $users = [];
-$orderStatuses = ["pending", "processing", "inprogress", "completed", "cancelled", "partial"];
+$orderStatuses = ["pending", "processing", "inprogress", "completed", "canceled", "partial"];
 $now = date("Y-m-d H:i:s");
 
 echo "Creating {$count} test users...\n";
 
+$conn->beginTransaction();
 $stmtUser = $conn->prepare(
     "INSERT INTO clients SET
      first_name=:fn, last_name=:ln, username=:un, email=:em,
      password=:pw, balance=:bal, register_date=NOW(), apikey=:ak,
-     timezone='0', coustm_rate=0"
+     timezone='0', coustm_rate=0, debit_limit=0, login_ip='', register_ip='127.0.0.1', referral_code=:ref"
 );
 
 $stmtCat = $conn->prepare(
@@ -85,7 +93,7 @@ $stmtCat = $conn->prepare(
 
 for ($i = 0; $i < $count; $i++) {
     $uid = "perf_load_" . bin2hex(random_bytes(4));
-    $password = "LoadTest123!";
+    $password = bin2hex(random_bytes(18));
     $hashedPw = password_hash($password, PASSWORD_BCRYPT);
     $apiKey = bin2hex(random_bytes(16));
     $balance = rand(100, 10000) / 10;
@@ -98,6 +106,7 @@ for ($i = 0; $i < $count; $i++) {
         "pw" => $hashedPw,
         "bal" => $balance,
         "ak" => $apiKey,
+        "ref" => bin2hex(random_bytes(8)),
     ]);
 
     $clientId = $conn->lastInsertId();
@@ -108,57 +117,45 @@ for ($i = 0; $i < $count; $i++) {
         $stmtCat->execute(["cid" => $clientId, "catid" => $catId]);
     }
 
-    // Add admin access for admin page testing
-    $access = json_encode([
-        "admin_access" => true,
-        "users" => true,
-        "orders" => true,
-        "services" => true,
-        "payments" => true,
-        "tickets" => true,
-        "subscriptions" => true,
-        "dripfeed" => true,
-        "reports" => true,
-        "settings" => true,
-    ]);
-    $conn->prepare("UPDATE clients SET access=:acc WHERE client_id=:id")
-        ->execute(["acc" => $access, "id" => $clientId]);
-
     // Create 2-5 orders per user
     $orderCount = rand(2, 5);
     for ($j = 0; $j < $orderCount; $j++) {
         $svc = $services[array_rand($services)];
-        $qty = rand($svc["service_min"] ?: 10, min($svc["service_max"] ?: 1000, 1000));
+        $minimum = max(1, (int)$svc["service_min"]);
+        $qty = random_int($minimum, max($minimum, min((int)$svc["service_max"], 1000)));
         $charge = round($qty * (rand(1, 50) / 1000), 2);
         $status = $orderStatuses[array_rand($orderStatuses)];
         $conn->prepare(
             "INSERT INTO orders SET
              client_id=:cid, service_id=:sid, order_quantity=:qty,
              order_charge=:chg, order_url=:url, order_status=:st,
-             order_create=:dt, last_check=:dt, order_where='loadtest'"
+             order_error='-', order_detail='{}', order_profit=0, order_extras='{}',
+             order_create=NOW(), last_check=NOW(), order_where='site'"
         )->execute([
             "cid" => $clientId,
             "sid" => $svc["service_id"],
             "qty" => $qty,
             "chg" => $charge,
-            "url" => "https://example.com/loadtest/" . bin2hex(random_bytes(4)),
+            "url" => "https://example.invalid/loadtest/" . bin2hex(random_bytes(4)),
             "st" => $status,
-            "dt" => $now,
         ]);
     }
 
-    // Create ticket for some users
-    if (rand(0, 1) === 0) {
+    $orderId = (int)$conn->lastInsertId();
+
+    // Always exercise the ticket path at least once.
+    if ($i === 0 || rand(0, 1) === 0) {
         $conn->prepare(
             "INSERT INTO tickets SET
-             client_id=:cid, ticket_subject=:sub, ticket_message=:msg,
-             ticket_date=:dt, ticket_status='open'"
+             client_id=:cid, subject=:sub, time=NOW(), lastupdate_time=NOW(), status='pending'"
         )->execute([
             "cid" => $clientId,
             "sub" => "Load Test Ticket #" . bin2hex(random_bytes(3)),
-            "msg" => "This is an automated load test ticket.",
-            "dt" => $now,
         ]);
+        $conn->prepare("INSERT INTO ticket_reply SET ticket_id=?, client_id=?, support_team='', time=NOW(), message=?")
+            ->execute([
+                (int)$conn->lastInsertId(), $clientId, "Automated fixture ticket",
+            ]);
     }
 
     $users[] = [
@@ -166,6 +163,8 @@ for ($i = 0; $i < $count; $i++) {
         "password" => $password,
         "email" => $uid . "@loadtest.local",
         "api_key" => $apiKey,
+        "order_id" => $orderId,
+        "service_id" => (int)$svc["service_id"],
         "client_id" => (int) $clientId,
         "balance" => (float) $balance,
     ];
@@ -175,17 +174,24 @@ for ($i = 0; $i < $count; $i++) {
     }
 }
 
-// Write test users JSON for k6 scripts
-file_put_contents(
-    $outputFile,
-    json_encode(["users" => $users, "created_at" => $now, "total" => count($users)], JSON_PRETTY_PRINT)
-);
+// Publish credentials only after every synthetic record has been prepared.
+$stream = fopen($outputFile, 'xb');
+if (!$stream) throw new RuntimeException('Clean up previous test fixtures before seeding');
+try {
+    if (!chmod($outputFile, 0600)) throw new RuntimeException("Could not restrict fixture permissions");
+    $json = json_encode(["users" => $users, "created_at" => $now, "total" => count($users)], JSON_THROW_ON_ERROR);
+    if (fwrite($stream, $json) !== strlen($json)) throw new RuntimeException('Incomplete test fixture');
+    fclose($stream);
+    $conn->commit();
+} catch (Throwable $e) {
+    if (is_resource($stream)) fclose($stream);
+    unlink($outputFile);
+    throw $e;
+}
 
 echo "\n=== Seed Complete ===\n";
 echo "  Users created: " . count($users) . "\n";
-chmod($outputFile, 0600);
 echo "  Output file: {$outputFile}\n";
-echo "  Password for all users: LoadTest123!\n";
 echo "\nTo cleanup, run: php tests/load_testing/seed_data.php --cleanup\n";
 
 /**
@@ -194,30 +200,16 @@ echo "\nTo cleanup, run: php tests/load_testing/seed_data.php --cleanup\n";
 function cleanupLoadTestData(PDO $conn, string $outputFile): void {
     echo "=== Cleaning up load test data ===\n";
 
-    // Load test users to delete
-    $userIds = [];
-    if (is_file($outputFile)) {
-        $data = json_decode(file_get_contents($outputFile), true);
-        if (!empty($data["users"])) {
-            foreach ($data["users"] as $u) {
-                $userIds[] = (int) $u["client_id"];
-            }
-        }
-    }
-
-    // Also find any perf_load_* users directly
-    $stmt = $conn->query("SELECT client_id FROM clients WHERE username LIKE 'perf_load_%'");
-    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-        $userIds[] = (int) $row["client_id"];
-    }
-
-    $userIds = array_unique($userIds);
+    $conn->beginTransaction();
+    $userIds = $conn->query("SELECT client_id FROM clients
+        WHERE username REGEXP '^perf_load_[0-9a-f]{8}$' AND email=CONCAT(username,'@loadtest.local') FOR UPDATE")
+        ->fetchAll(PDO::FETCH_COLUMN);
 
     if (empty($userIds)) {
         echo "  No load test users found.\n";
     } else {
         $idList = implode(",", $userIds);
-        $tables = ["orders", "tickets", "client_report", "clients_category", "clients_service", "payments"];
+        $tables = ["orders", "ticket_reply", "tickets", "client_report", "clients_category", "clients_service", "payments"];
         foreach ($tables as $table) {
             $affected = $conn->exec("DELETE FROM {$table} WHERE client_id IN ({$idList})");
             echo "  Cleaned {$affected} rows from {$table}\n";
@@ -226,6 +218,7 @@ function cleanupLoadTestData(PDO $conn, string $outputFile): void {
         echo "  Deleted {$affected} test users\n";
     }
 
+    $conn->commit();
     if (is_file($outputFile)) {
         unlink($outputFile);
         echo "  Removed test_users.json\n";

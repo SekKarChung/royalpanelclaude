@@ -14,6 +14,8 @@ export const options = {
     { target: 5, duration: '1m' },       // Post-spike baseline
   ],
   thresholds: {
+    successful_requests: ['rate>0.98'],
+    login_failures: ['rate<0.01'],
     http_req_duration: ['p(95)<8000'],    // Lenient for spike
     http_req_failed: ['rate<0.05'],       // Allow more failures during spike
   },
@@ -27,13 +29,12 @@ export default function () {
   const cookie = login(BASE, user.username, user.password);
 
   if (!cookie) {
-    const resp = http.get(`${BASE}/auth/login`, { timeout: '10s' });
-    recordMetrics(resp, { page: 'login_fallback' });
-    sleep(1);
+    sleep(5);
     return;
   }
 
   const params = {
+    redirects: 0,
     headers: { 'Cookie': cookie },
     timeout: '15s',
   };

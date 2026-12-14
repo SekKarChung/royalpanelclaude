@@ -270,6 +270,10 @@ if (!is_dir($twigCacheDir)) {
 $twigCache = false;
 if (is_dir($twigCacheDir) && is_writable($twigCacheDir)) {
     $twigCache = $twigCacheDir;
+    if (PHP_OS_FAMILY === 'Windows') {
+        require_once __DIR__ . '/../core/lib/windows_twig_cache.php';
+        $twigCache = new WindowsTwigCache($twigCacheDir);
+    }
 } else {
     Logger::error("Twig cache directory is not writable; falling back to no-cache", ["dir" => $twigCacheDir], "app");
 }

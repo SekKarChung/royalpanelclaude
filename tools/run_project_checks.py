@@ -34,6 +34,19 @@ def ignore_runtime(directory, entries):
     return [name for name in entries if name in ignored or name.startswith('.env.') or name.endswith(('.log', '.session', '.session.sql'))]
 
 
+def copy_project_file(source, destination):
+    # npm creates relative symlinks on Unix. Copying the executable itself
+    # breaks imports such as ESLint's require('../package.json').
+    path = Path(source)
+    if os.name != 'nt' and path.parent.name == '.bin' and path.is_symlink():
+        modules = path.parent.parent
+        target = path.resolve(strict=True)
+        if modules.name == 'node_modules' and target.is_relative_to(modules.resolve()):
+            Path(destination).symlink_to(os.path.relpath(target, path.parent))
+            return destination
+    return shutil.copy2(source, destination)
+
+
 def preserve_evidence(stage):
     artifacts = stage / 'artifacts'
     if not artifacts.exists(): return None
@@ -79,7 +92,7 @@ def main():
     succeeded = False
     try:
         print('Preparing an isolated source snapshot...', flush=True)
-        shutil.copytree(APP, stage, dirs_exist_ok=True, ignore=ignore_runtime)
+        shutil.copytree(APP, stage, dirs_exist_ok=True, ignore=ignore_runtime, copy_function=copy_project_file)
         for folder in ('tests', 'tools', 'docs'):
             shutil.copytree(REPO / folder, stage / folder, dirs_exist_ok=True, ignore=ignore_runtime)
         # Tests run against a flat snapshot, where their original relative paths work.

@@ -13,6 +13,7 @@ export const options = {
     { target: 0, duration: '2m' },     // Ramp down
   ],
   thresholds: {
+    successful_requests: ['rate>0.98'],
     http_req_duration: ['p(95)<3000', 'p(99)<6000'],
     http_req_failed: ['rate<0.01'],
     login_failures: ['rate<0.01'],
@@ -35,6 +36,7 @@ export default function () {
   }
 
   const params = {
+    redirects: 0,
     headers: { 'Cookie': cookie },
     timeout: '15s',
   };
